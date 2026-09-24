@@ -2134,6 +2134,8 @@ char *LoadFileFromISO(u8 prog, char *path, char *filename, int *size);
 char *get_ext(char *file);
 u8 get_platform(char *file);
 void read_fav();
+void Save_GAMELIST_CACHE();
+int Load_GAMELIST_CACHE();
 int Draw_Progress_Bar(float x, float y, u8 size, float value, u32 color);
 u32 Get_PS2CRC();
 u32 Get_Original_PS2CRC();
@@ -4612,6 +4614,17 @@ void Load_GAMEPIC()
 		
 		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) goto next;
 		
+		{
+			// A slot is TEXTURE_GAMEPIC_SIZE_MAX bytes. A picture that decodes bigger than
+			// that (a bad download, a wrongly-sized cover, ...) must not be copied in : it
+			// would spill into the next slot and corrupt an unrelated game's cover.
+			size_t front_need = (size_t) GAMEPIC[slot].pitch * (size_t) GAMEPIC[slot].height;
+			if(front_need == 0 || front_need > TEXTURE_GAMEPIC_SIZE_MAX) {
+				FREE(GAMEPIC[slot].bmp_out);
+				goto next;
+			}
+		}
+		
 		GAMEPIC_SLOT_POS[slot] = gamepos;
 		texture_pointer = texture_mem + TEXTURE_POINTER_GAMEPIC(slot);	
 		memcpy(texture_pointer, GAMEPIC[slot].bmp_out, GAMEPIC[slot].pitch * GAMEPIC[slot].height);
@@ -4620,6 +4633,17 @@ void Load_GAMEPIC()
 				
 		PS1BACK_offset[slot] = 0;
 		if( Read_PS1BACK(gamepos, &PS1BACK[slot]) == FAILED) goto next;
+		{
+			// same guard for the PS1 back cover, which shares the same slot right after
+			// the front picture : it only has whatever room is left in the slot.
+			size_t back_need = (size_t) PS1BACK[slot].pitch * (size_t) PS1BACK[slot].height;
+			size_t front_used = (size_t) TEXTURE_GAMEPIC_SIZE(slot) * 4;
+			size_t back_room = (front_used < TEXTURE_GAMEPIC_SIZE_MAX) ? (TEXTURE_GAMEPIC_SIZE_MAX - front_used) : 0;
+			if(back_need == 0 || back_need > back_room) {
+				FREE(PS1BACK[slot].bmp_out);
+				goto next;
+			}
+		}
 		texture_pointer = texture_mem + TEXTURE_POINTER_GAMEPIC(slot) + TEXTURE_GAMEPIC_SIZE(slot);
 		memcpy(texture_pointer, PS1BACK[slot].bmp_out, PS1BACK[slot].pitch * PS1BACK[slot].height);
 		free(PS1BACK[slot].bmp_out);
@@ -4936,6 +4960,7 @@ u8 get_SectorSize(FILE*  fd, u32 *SectorSize, u32 *jmp)
 u8 get_FileOffset(FILE* fd, char *path, u64 *FileOffset, u32 *FileSize)
 {
 	u32 root_table = 0;
+	u32 root_size = 0;
 	u32 SectSize=0;
 	u32 JP=0;
 	
@@ -4946,7 +4971,9 @@ u8 get_FileOffset(FILE* fd, char *path, u64 *FileOffset, u32 *FileSize)
 	fread(&root_table, sizeof(u32), 1, fd);
 	if(root_table == 0) return FAILED;
 	
-	fseek(fd, SectSize*root_table, SEEK_SET);
+	// length in bytes of the root directory (same both-endian record as the LBA above)
+	fseek(fd, SectSize*0x10+0xAA+JP, SEEK_SET);
+	fread(&root_size, sizeof(u32), 1, fd);
 	
 	char *sector = (char *) malloc(SectSize);
 	if(sector == NULL) {
@@ -4954,34 +4981,49 @@ u8 get_FileOffset(FILE* fd, char *path, u64 *FileOffset, u32 *FileSize)
 		return FAILED;
 	}
 	
+	u32 dir_lba = root_table;
+	u32 dir_size = root_size;
+	
 	int i;
 	int k=0;
 	int len = strlen(path);
 	char item_name[255];
+	memset(item_name, 0, sizeof(item_name));
 	for(i=0; i <= len; i++) {
 		if(i==0 && path[0] == '/') continue;
 		
 		if(path[i] == '/' || i==len) {
+			if(k == 0) { free(sector); return FAILED; }
 			strncpy(item_name, path+i-k, k);
-			memset(sector, 0, sizeof(sector));
+			
 			u32 offset=0;
-			fread(sector, 1, SectSize, fd);
-			int j;
-			for(j=0; j<SectSize; j++) {
-				if(strncmpi((char *) &sector[j], (char *) item_name , k)==0) {
-					if(i==len) {
-						memcpy(&offset, &sector[j-0x1B], 4);
-						*FileOffset = (u64)offset*(u64)SectSize+(u64)JP;
-						u32 size=0;
-						memcpy(&size, &sector[j-0x13], 4);
-						*FileSize = size;
-						free(sector);
-						return SUCCESS;
-					}
-					memcpy(&offset, &sector[j-0x1B], 4);
-					fseek(fd, SectSize*offset, SEEK_SET);
+			u32 dsize=0;
+			
+			// A directory can span several sectors (PS2 discs often have a big root
+			// directory, SYSTEM.CNF is then not in the 1st sector) : look in all of them.
+			u32 nsect = (dir_size + 0x7FF) / 0x800;
+			if(nsect < 1) nsect = 1;
+			if(nsect > 16) nsect = 16;
+			
+			u32 sn;
+			for(sn=0; sn < nsect && offset == 0; sn++) {
+				fseek(fd, (u64)SectSize*(u64)(dir_lba+sn), SEEK_SET);
+				memset(sector, 0, SectSize);
+				fread(sector, 1, SectSize, fd);
 				
-					break;
+				int j;
+				for(j=0x1B; j<SectSize; j++) {
+					if(strncmpi((char *) &sector[j], (char *) item_name , k)==0) {
+						memcpy(&offset, &sector[j-0x1B], 4);
+						memcpy(&dsize, &sector[j-0x13], 4);
+						if(i==len) {
+							*FileOffset = (u64)offset*(u64)SectSize+(u64)JP;
+							*FileSize = dsize;
+							free(sector);
+							return SUCCESS;
+						}
+						break;
+					}
 				}
 			}
 			
@@ -4989,6 +5031,10 @@ u8 get_FileOffset(FILE* fd, char *path, u64 *FileOffset, u32 *FileSize)
 				free(sector);
 				return FAILED;
 			}
+			
+			dir_lba = offset;
+			dir_size = dsize;
+			
 			memset(item_name, 0, sizeof(item_name));
 			k=0;
 		}
@@ -8562,10 +8608,16 @@ void LOAD_COVER()
 	if(position_CURPIC<0) return;
 
 	if(Read_GAMEPIC_COVER2D(position, &COVER) == SUCCESS) {
-		texture_pointer = texture_mem + TEXTURE_POINTER_COVER;
-		memcpy(texture_pointer, COVER.bmp_out, COVER.pitch*COVER.height);
-		free(COVER.bmp_out);
-		COVER_offset = tiny3d_TextureOffset(texture_pointer);
+		size_t cover_need = (size_t) COVER.pitch * (size_t) COVER.height;
+		if(cover_need == 0 || cover_need > TEXTURE_COVER_SIZE_MAX) {
+			// too big for its fixed slot : drop it instead of corrupting the memory after it
+			FREE(COVER.bmp_out);
+		} else {
+			texture_pointer = texture_mem + TEXTURE_POINTER_COVER;
+			memcpy(texture_pointer, COVER.bmp_out, COVER.pitch*COVER.height);
+			free(COVER.bmp_out);
+			COVER_offset = tiny3d_TextureOffset(texture_pointer);
+		}
 	}
 }
 
@@ -14753,59 +14805,65 @@ void free_GAMELIST()
 	FREE(list_game_havepic);
 }
 
+// Same ordering rule as before (only the very first letter is case-normalized, the
+// rest of the title is compared as-is), but done with qsort() instead of a selection
+// sort : O(n log n) comparisons instead of O(n^2). For a 7000-game library that is
+// roughly 90,000 comparisons instead of 25 million, which is what was making
+// sort_GAMELIST() itself look like a scan that had stalled on very large libraries.
+typedef struct {
+	char *title;
+	char *path;
+	char *id;
+	u8 platform;
+	u8 havepic;
+} sort_entry_t;
+
+static int cmp_sort_entry(const void *pa, const void *pb)
+{
+	const sort_entry_t *a = (const sort_entry_t *) pa;
+	const sort_entry_t *b = (const sort_entry_t *) pb;
+	char ta[512], tb[512];
+	strcpy(ta, a->title);
+	strcpy(tb, b->title);
+	if(ta[0]>=97 && ta[0]<=123) ta[0]-=32;
+	if(tb[0]>=97 && tb[0]<=123) tb[0]-=32;
+	return strcmp(ta, tb);
+}
+
 void sort_GAMELIST()
 {
 	print_load("Sorting the game list");
 	
-	int min; 
-	char ta[512], tb[512];
-	u8 t;
-	int i, j;
-	for (i = 0; i<game_number; i++) { 
-		min = i;
-		for (j = i+1; j <= game_number; j++) { 
-			strcpy(ta , list_game_title[j]);
-			strcpy(tb, list_game_title[min]);
-			if(ta[0]>=97 && ta[0]<=123) ta[0]-=32;
-			if(tb[0]>=97 && tb[0]<=123) tb[0]-=32;
+	if(game_number >= 0) {
+		int n = game_number + 1;
+		sort_entry_t *entries = (sort_entry_t *) malloc(n * sizeof(sort_entry_t));
+		if(entries != NULL) {
+			int i;
+			for(i = 0; i < n; i++) {
+				entries[i].title    = list_game_title[i];
+				entries[i].path     = list_game_path[i];
+				entries[i].id       = list_game_ID[i];
+				entries[i].platform = list_game_platform[i];
+				entries[i].havepic  = list_game_havepic[i];
+			}
 			
-			if (strcmp(ta, tb) < 0) min = j;
+			qsort(entries, n, sizeof(sort_entry_t), cmp_sort_entry);
+			
+			for(i = 0; i < n; i++) {
+				list_game_title[i]    = entries[i].title;
+				list_game_path[i]     = entries[i].path;
+				list_game_ID[i]       = entries[i].id;
+				list_game_platform[i] = entries[i].platform;
+				list_game_havepic[i]  = entries[i].havepic;
+			}
+			
+			free(entries);
 		}
-		if(min==i) continue;
-		
-		strcpy(ta , list_game_title[min]);
-		
-		FREE(list_game_title[min]);
-		list_game_title[min] = strcpy_malloc(list_game_title[i]);
-		
-		FREE(list_game_title[i]);
-		list_game_title[i] = strcpy_malloc(ta); 
-		
-		strcpy(tb, list_game_path[min]);
-		
-		FREE(list_game_path[min]);
-		list_game_path[min] = strcpy_malloc(list_game_path[i]);
-		
-		FREE(list_game_path[i]);
-		list_game_path[i] = strcpy_malloc(tb);
-		
-		strcpy(tb, list_game_ID[min]);
-		
-		FREE(list_game_ID[min]);
-		list_game_ID[min] = strcpy_malloc(list_game_ID[i]);
-		
-		FREE(list_game_ID[i]);
-		list_game_ID[i] = strcpy_malloc(tb);
-		
-		t = list_game_platform[min];
-		list_game_platform[min] = list_game_platform[i];
-		list_game_platform[i] = t;
-		
-		t = list_game_havepic[min];
-		list_game_havepic[min] = list_game_havepic[i];
-		list_game_havepic[i] = t;
+		// if the allocation failed, we simply skip sorting rather than crash :
+		// the list stays usable, just not necessarily in alphabetical order.
 	}
 	
+	Save_GAMELIST_CACHE();
 }
 
 void add_GAMELIST(char *path)
@@ -14992,6 +15050,253 @@ void Load_GAMELIST()
 	
 	sort_GAMELIST();
 }
+
+//*********************************************
+// GAME LIST CACHE (saved to USRDIR/setting/gamelist.bin, delete it to force a rescan)
+// When the cache can't be used, the reason is written to USRDIR/setting/gamelist_cache.log
+//*********************************************
+
+#define GAMELIST_CACHE_MAGIC   0x4D475A4C   // "MGZL"
+#define GAMELIST_CACHE_VERSION 1
+
+// NOTE : fopen/fread/fwrite are ManaGunZ's own wrappers (mgz_io.c). Unlike the C library
+// they return a number of BYTES (not of items) and a negative value on error.
+// So never test their result against 1 : always use these helpers.
+static int cache_read(void *p, u32 n, FILE *fp)
+{
+	if(n == 0) return 1;
+	return ((s64) fread(p, 1, n, fp)) == (s64) n;
+}
+
+static int cache_write(void *p, u32 n, FILE *fp)
+{
+	if(n == 0) return 1;
+	return ((s64) fwrite(p, 1, n, fp)) == (s64) n;
+}
+
+static void GAMELIST_cache_path(char *out)
+{
+	sprintf(out, "%s/USRDIR/setting/gamelist.bin", ManaGunZ_path);
+}
+
+static void cache_log(int append, char *msg)
+{
+	char path[256];
+	sprintf(path, "%s/USRDIR/setting/gamelist_cache.log", ManaGunZ_path);
+	FILE *fp = fopen(path, append ? "ab" : "wb");
+	if(fp == NULL) return;
+	cache_write(msg, strlen(msg), fp);
+	cache_write("\n", 1, fp);
+	fclose(fp);
+}
+
+static int cache_put_str(FILE *fp, char *s)
+{
+	u16 len = (u16) strlen(s);
+	return cache_write(&len, sizeof(u16), fp) && cache_write(s, len, fp);
+}
+
+// read a string into a malloc'ed buffer (NULL if it failed)
+static char *cache_get_str(FILE *fp)
+{
+	u16 len;
+	if(!cache_read(&len, sizeof(u16), fp)) return NULL;
+	char *s = (char *) malloc(len + 1);
+	if(s == NULL) return NULL;
+	if(!cache_read(s, len, fp)) { free(s); return NULL; }
+	s[len] = 0;
+	return s;
+}
+
+// read a string into a fixed buffer (0 if it failed or is too long)
+static int cache_get_str_buf(FILE *fp, char *out, u32 out_size)
+{
+	u16 len;
+	if(!cache_read(&len, sizeof(u16), fp)) return 0;
+	if(len >= out_size) return 0;
+	if(!cache_read(out, len, fp)) return 0;
+	out[len] = 0;
+	return 1;
+}
+
+// mtime of a scan directory, 0 if it doesn't exist
+static u64 cache_dir_mtime(char *dir)
+{
+	struct stat s;
+	memset(&s, 0, sizeof(s));
+	if(stat(dir, &s) != 0) return 0;
+	return (u64) s.st_mtime;
+}
+
+// Write the current list to disk. Called after every change to the list.
+void Save_GAMELIST_CACHE()
+{
+	char path[256], msg[64];
+	GAMELIST_cache_path(path);
+
+	FILE *fp = fopen(path, "wb");
+	if(fp == NULL) {
+		cache_log(1, "save : can't create gamelist.bin");
+		return;
+	}
+
+	int ok = 1, i, j;
+	u32 magic = GAMELIST_CACHE_MAGIC, version = GAMELIST_CACHE_VERSION;
+	s32 n, count = 0;
+
+	// the optical drive is not cached (the disc may be gone at the next launch)
+	for(i = 0; i <= game_number; i++) if(list_game_platform[i] != BDVD) count++;
+
+	ok &= cache_write(&magic, sizeof(u32), fp);
+	ok &= cache_write(&version, sizeof(u32), fp);
+
+	// "fingerprint" : which devices and scan dirs were scanned, and their mtimes
+	n = device_number;
+	ok &= cache_write(&n, sizeof(s32), fp);
+	for(i = 0; i <= device_number; i++) ok &= cache_put_str(fp, list_device[i]);
+
+	n = scan_dir_number;
+	ok &= cache_write(&n, sizeof(s32), fp);
+	for(j = 0; j <= scan_dir_number; j++) ok &= cache_put_str(fp, scan_dir[j]);
+
+	for(i = 0; i <= device_number; i++) {
+		for(j = 0; j <= scan_dir_number; j++) {
+			char d[256];
+			sprintf(d, "/%s/%s", list_device[i], scan_dir[j]);
+			u64 mt = cache_dir_mtime(d);
+			ok &= cache_write(&mt, sizeof(u64), fp);
+		}
+	}
+
+	// the games
+	ok &= cache_write(&count, sizeof(s32), fp);
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] == BDVD) continue;
+		ok &= cache_write(&list_game_platform[i], sizeof(u8), fp);
+		ok &= cache_put_str(fp, list_game_path[i]);
+		ok &= cache_put_str(fp, list_game_title[i]);
+		ok &= cache_put_str(fp, list_game_ID[i]);
+	}
+	fclose(fp);
+
+	if(!ok) {
+		unlink(path);
+		cache_log(1, "save : write error, cache removed");
+		return;
+	}
+	sprintf(msg, "save : %d games", (int) count);
+	cache_log(1, msg);
+}
+
+#define CACHE_FAIL(...) do { snprintf(msg, sizeof(msg), __VA_ARGS__); goto fail; } while(0)
+
+// Try to fill the list from the cache. Returns SUCCESS only if the cache is
+// present AND still matches the current devices / scan dirs / dir mtimes.
+// On FAILED the list is left empty (game_number == -1) so the caller can scan.
+int Load_GAMELIST_CACHE()
+{
+	char path[256], msg[400], buf[256];
+	GAMELIST_cache_path(path);
+
+	FILE *fp = fopen(path, "rb");
+	if(fp == NULL) {
+		print_load("Game list cache : none yet");
+		cache_log(0, "no cache file yet (normal on the first launch)");
+		return FAILED;
+	}
+
+	u32 magic = 0, version = 0;
+	s32 n = 0, count = 0;
+	int i, j;
+
+	free_GAMELIST();
+	game_number = -1;
+
+	if(!cache_read(&magic, sizeof(u32), fp)) CACHE_FAIL("file too short");
+	if(magic != GAMELIST_CACHE_MAGIC) CACHE_FAIL("bad file header");
+	if(!cache_read(&version, sizeof(u32), fp)) CACHE_FAIL("file too short");
+	if(version != GAMELIST_CACHE_VERSION) CACHE_FAIL("cache format v%d, expected v%d", (int) version, GAMELIST_CACHE_VERSION);
+
+	// same devices ?
+	if(!cache_read(&n, sizeof(s32), fp)) CACHE_FAIL("file truncated (devices)");
+	if(n != device_number) CACHE_FAIL("device count changed : cached %d, now %d", (int) n + 1, (int) device_number + 1);
+	for(i = 0; i <= device_number; i++) {
+		if(!cache_get_str_buf(fp, buf, sizeof(buf))) CACHE_FAIL("file truncated (device names)");
+		if(strcmp(buf, list_device[i]) != 0) CACHE_FAIL("device #%d changed : cached '%s', now '%s'", i, buf, list_device[i]);
+	}
+
+	// same scan dirs ?
+	if(!cache_read(&n, sizeof(s32), fp)) CACHE_FAIL("file truncated (scan dirs)");
+	if(n != scan_dir_number) CACHE_FAIL("scan dir count changed : cached %d, now %d", (int) n + 1, (int) scan_dir_number + 1);
+	for(j = 0; j <= scan_dir_number; j++) {
+		if(!cache_get_str_buf(fp, buf, sizeof(buf))) CACHE_FAIL("file truncated (scan dir names)");
+		if(strcmp(buf, scan_dir[j]) != 0) CACHE_FAIL("scan dir #%d changed : cached '%s', now '%s'", j, buf, scan_dir[j]);
+	}
+
+	// scan dirs untouched since last time ?  (catches games added / removed)
+	for(i = 0; i <= device_number; i++) {
+		for(j = 0; j <= scan_dir_number; j++) {
+			char d[256];
+			u64 mt = 0, now;
+			sprintf(d, "/%s/%s", list_device[i], scan_dir[j]);
+			if(!cache_read(&mt, sizeof(u64), fp)) CACHE_FAIL("file truncated (folder times)");
+			now = cache_dir_mtime(d);
+			if(mt != now) CACHE_FAIL("folder changed : %s (time %llu -> %llu)", d, (unsigned long long) mt, (unsigned long long) now);
+		}
+	}
+
+	if(!cache_read(&count, sizeof(s32), fp)) CACHE_FAIL("file truncated (game count)");
+	if(count < 0 || count >= MAX_GAME) CACHE_FAIL("bad game count %d", (int) count);
+
+	for(i = 0; i < count; i++) {
+		u8 plat = 0;
+		char *gpath = NULL, *gtitle = NULL, *gid = NULL;
+
+		if(!cache_read(&plat, sizeof(u8), fp)) CACHE_FAIL("file truncated (games)");
+		gpath  = cache_get_str(fp);
+		gtitle = cache_get_str(fp);
+		gid    = cache_get_str(fp);
+		if(!gpath || !gtitle || !gid) {
+			FREE(gpath); FREE(gtitle); FREE(gid);
+			CACHE_FAIL("file truncated (game #%d)", i);
+		}
+
+		// cheap sanity check : a game that vanished invalidates the cache
+		if(path_info(gpath) == _NOT_EXIST) {
+			snprintf(msg, sizeof(msg), "game not found any more : %s", gpath);
+			FREE(gpath); FREE(gtitle); FREE(gid);
+			goto fail;
+		}
+
+		game_number++;
+		list_game_path     = (char **) realloc(list_game_path,     (game_number+1) * sizeof(char *));
+		list_game_title    = (char **) realloc(list_game_title,    (game_number+1) * sizeof(char *));
+		list_game_ID       = (char **) realloc(list_game_ID,       (game_number+1) * sizeof(char *));
+		list_game_platform = (u8 *)     realloc(list_game_platform, (game_number+1) * sizeof(u8));
+		list_game_havepic  = (u8 *)     realloc(list_game_havepic,  (game_number+1) * sizeof(u8));
+
+		list_game_path[game_number]     = gpath;    // takes ownership
+		list_game_title[game_number]    = gtitle;
+		list_game_ID[game_number]       = gid;
+		list_game_platform[game_number] = plat;
+		list_game_havepic[game_number]  = GAMEPIC_NONE;
+	}
+
+	fclose(fp);
+	sprintf(msg, "loaded %d games from the cache", (int) (game_number + 1));
+	cache_log(0, msg);
+	return SUCCESS;
+
+fail:
+	fclose(fp);
+	free_GAMELIST();
+	game_number = -1;
+	print_load("Game list cache : %s", msg);
+	cache_log(0, msg);
+	return FAILED;
+}
+
+#undef CACHE_FAIL
 
 void Copy_Game(char *src, char *dst)
 {	
@@ -16220,7 +16525,11 @@ int download(char *url, char *dst)
 		goto end;
 	}
 
-	if(httpCode != HTTP_STATUS_CODE_OK && httpCode >= 400 ) {
+	if(httpCode != HTTP_STATUS_CODE_OK) {
+		// Anything other than exactly 200 is treated as a failure, including a
+		// redirect (301/302/etc) : this function does not follow redirects itself,
+		// so a redirect response has no real picture in its body, and saving it
+		// anyway used to be reported as a successful download.
 		//print_load("Error : Status code (%d)", httpCode);
 		ret=FAILED;
 		goto end;
@@ -16240,10 +16549,12 @@ int download(char *url, char *dst)
 		else prog_bar1_value=0;
 	}
 	
+	u64 total_recv = 0;
 	while(nRecv != 0) {
 		if(httpRecvResponse(httpTrans, (void*) getBuffer, sizeof(getBuffer)-1, &nRecv) > 0) break;
 		if(nRecv == 0)	break;
 		fwrite((char*) getBuffer, nRecv, 1, fp);
+		total_recv += nRecv;
 		if(cancel==YES) break;
 		dl+=nRecv;
 		if(length != 0) {
@@ -16264,6 +16575,30 @@ int download(char *url, char *dst)
 		Delete(dst);
 		ret=FAILED;
 		cancel=NO;
+	}
+	
+	// Sanity-check what actually landed on disk : a status 200 with an error page,
+	// an empty body, or a file too small to be a real picture must not be kept and
+	// reported as a successful cover download.
+	if(ret==SUCCESS && total_recv < 512) {
+		Delete(dst);
+		ret=FAILED;
+	}
+	
+	if(ret==SUCCESS) {
+		u8 head[8];
+		memset(head, 0, sizeof(head));
+		FILE *chk = fopen(dst, "rb");
+		if(chk != NULL) {
+			fread(head, 1, sizeof(head), chk);
+			fclose(chk);
+		}
+		u8 is_jpg = (head[0]==0xFF && head[1]==0xD8 && head[2]==0xFF);
+		u8 is_png = (head[0]==0x89 && head[1]=='P' && head[2]=='N' && head[3]=='G');
+		if(chk == NULL || (!is_jpg && !is_png)) {
+			Delete(dst);
+			ret=FAILED;
+		}
 	}
 	
 end:
@@ -18303,7 +18638,7 @@ u32 Download_covers()
 		http://www.suruga-ya.jp	
 		http://www.jeuxactu.com
 		http://www.jeuxvideo.com
-		
+		*/
 		
 		u8 found = NO;
 		int n,k;
@@ -18319,6 +18654,7 @@ u32 Download_covers()
 			}
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
 			
+#if 0 // scene7 + renascene stay disabled (only GameTDB was requested)
 			char lowID[10];
 			strcpy(lowID, game_ID);
 			lowID[0]=lowit(lowID[0]);
@@ -18355,6 +18691,7 @@ u32 Download_covers()
 			}
 			
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
+#endif
 			print_load("FAILED : %s", list_game_title[i]); 
 		} else
 		if(list_game_platform[i] == JB_PS2 || list_game_platform[i] == ISO_PS2) {
@@ -18362,6 +18699,7 @@ u32 Download_covers()
 			//sprintf(link, "http://opl.sksapps.com/art/%s_COV.jpg", game_ID);
 			//if( download(link, out) == SUCCESS) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
 			
+#if 0 // oplmanager.no-ip.info stays disabled
 			sprintf(link, "http://oplmanager.no-ip.info/site/?gamedetails&game=%s", game_ID);
 			if(download(link, "/dev_hdd0/game/MANAGUNZ0/USRDIR/temp")==SUCCESS) {
 				char *data;
@@ -18381,6 +18719,7 @@ u32 Download_covers()
 			
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
 			
+#endif
 			char region[3] = {'U','P','J'};
 			char letter[27][4];
 			strcpy(letter[0], "0-9"); for(n=0; n < 26; n++) sprintf(letter[1+n], "%c", 65+n);
@@ -18455,7 +18794,8 @@ u32 Download_covers()
 			
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
 			else print_load("FAILED : %s", list_game_title[i]); 
-		} else
+		}
+#if 0
 		if(list_game_platform[i] == JB_PSP || list_game_platform[i] == ISO_PSP) {
 			
 			//sprintf(link, "http://damox.net/images/covers/PSP/%s.jpg", game_ID);
@@ -18500,7 +18840,7 @@ u32 Download_covers()
 			
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
 		}
-		*/
+#endif // PSP sources (scene7/renascene) stay disabled
 		
 		print_load("FAILED : %s", list_game_title[i]); 
 		
@@ -41825,7 +42165,15 @@ int main(void)
 		}
 	}
 	
-	Load_GAMELIST();
+	if( Load_GAMELIST_CACHE() == SUCCESS ) {
+		print_load("Game list loaded from cache");
+		if( path_info("/dev_bdvd") != _NOT_EXIST ) {
+			add_GAMELIST("/dev_bdvd");
+			sort_GAMELIST();
+		}
+	} else {
+		Load_GAMELIST(); // full scan, sort_GAMELIST() then writes the cache
+	}
 	
 	print_load("Get Favorite game list");
 	read_fav();
