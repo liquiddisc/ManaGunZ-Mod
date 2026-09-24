@@ -4284,6 +4284,78 @@ static void flow_log(char *format, ...)
 	flow_log_lines++;
 }
 
+// Small activity log in the top right corner of the game list : what runs in the
+// background (checking / loading covers, saving the game list, mounting drives).
+//  bg_activity(...) : what is running now (one line, replaced), bg_activity(NULL) when done
+//  bg_event(...)    : something that happened (the last 3 stay a few seconds)
+#define BG_LINE			96
+#define BG_EVENTS		3
+#define BG_EVENT_TIME	5000000 // us
+static char bg_activity_str[BG_LINE];
+static volatile u8 bg_activity_on = NO;
+static char bg_event_str[BG_EVENTS][BG_LINE];
+static volatile u64 bg_event_time[BG_EVENTS];
+
+static void bg_activity(char *format, ...)
+{
+	if(format == NULL) { bg_activity_on = NO; return; }
+	char line[BG_LINE];
+	va_list opt;
+	va_start(opt, format);
+	vsnprintf(line, sizeof(line), format, opt);
+	va_end(opt);
+	strcpy(bg_activity_str, line);
+	bg_activity_on = YES;
+}
+
+static void bg_event(char *format, ...)
+{
+	char line[BG_LINE];
+	va_list opt;
+	va_start(opt, format);
+	vsnprintf(line, sizeof(line), format, opt);
+	va_end(opt);
+	int i;
+	for(i = BG_EVENTS-1; i > 0; i--) {
+		strcpy(bg_event_str[i], bg_event_str[i-1]);
+		bg_event_time[i] = bg_event_time[i-1];
+	}
+	strcpy(bg_event_str[0], line);
+	bg_event_time[0] = sysGetSystemTime();
+	flow_log("%s", line);
+}
+
+void Draw_bg_log()
+{
+	u64 now = sysGetSystemTime();
+	float y = 8;
+	int i;
+
+	FontSize(12);
+	SetFontZ(0);
+
+	char line[BG_LINE];
+	for(i = -1; i < BG_EVENTS; i++) {
+		if(i < 0) {
+			if(!bg_activity_on) continue;
+			strncpy(line, bg_activity_str, BG_LINE-1);
+		} else {
+			if(bg_event_time[i] == 0 || now - bg_event_time[i] > BG_EVENT_TIME) continue;
+			strncpy(line, bg_event_str[i], BG_LINE-1);
+		}
+		line[BG_LINE-1] = 0;
+
+		float w = WidthFromStr(line) + 8;
+		float x = X_MAX - 34 - w; // left of the loading icon
+		Draw_Box(x, y, 0, 0, w, 14, 0x000000A0, NO);
+		FontColor(i < 0 ? 0xFFFFFFFF : 0xC0C0C0FF);
+		DrawString(x + 4, y + 1, line);
+		y += 15;
+	}
+
+	FontColor(COLOR_1);
+}
+
 u8 Have_GAMEPIC(int game_pos)
 {
 	u8 ret = GAMEPIC_NONE;
@@ -4648,6 +4720,7 @@ void resume_Load_GAMEPIC()
 void Load_GAMEPIC()
 {
 	Load_GAMEPIC_busy = YES;
+	bg_activity("Loading covers");
 	
 	int e = 0;
 	int texture_loaded_number = 0;
@@ -4734,6 +4807,7 @@ next:
 	GAMEPIC_SLOT_LAST = LOCAL_SLOT_FIRST;
 	GAMEPIC_SLOT_LAST = LOCAL_SLOT_LAST;
 	
+	bg_activity(NULL);
 	Load_GAMEPIC_busy = NO;
 }
 
@@ -4770,6 +4844,7 @@ void Load_GAMEPIC_thread(void *unused)
 			// cleared first : a new request made during the pass starts another pass
 			Load_GAMEPIC_init=NO;
 			flow_log("cover check : %d games, UI %d, 3D %d", (int) game_number+1, (int) UI_position, (int) FLOW_3D);
+			u64 check_start = sysGetSystemTime();
 			int i;
 			for(i=0; i<=game_number; i++) {
 				// on exit / mount the main thread waits for this thread : don't make it
@@ -4778,9 +4853,12 @@ void Load_GAMEPIC_thread(void *unused)
 				GAMEPIC_safe_point();
 				if(game_number < i) break; // the list got shorter while paused
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
+				if(i % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
 				list_game_havepic[i] = Have_GAMEPIC(i);
 			}
 			flow_log("cover check done");
+			bg_activity(NULL);
+			bg_event("Covers checked : %d games in %d s", (int) game_number+1, (int) ((sysGetSystemTime() - check_start) / 1000000));
 			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
 			flow_log("covers loaded");
 		} else
@@ -13194,10 +13272,12 @@ void NTFS_mount_all()
 // unmounting a drive it's reading froze ManaGunZ (e.g. the root display preview).
 void mount_USB_all()
 {
+	bg_activity("Mounting USB drives");
 	pause_Load_GAMEPIC();
 	NTFS_mount_all();
 	exFAT_mount_all();
 	resume_Load_GAMEPIC();
+	bg_activity(NULL);
 }
 
 //*******************************************************
@@ -15300,12 +15380,15 @@ static u64 cache_dir_mtime(char *dir)
 // Write the current list to disk. Called after every change to the list.
 void Save_GAMELIST_CACHE()
 {
+	bg_activity("Saving the game list");
 	char path[256], msg[64];
 	GAMELIST_cache_path(path);
 
 	FILE *fp = fopen(path, "wb");
 	if(fp == NULL) {
 		cache_log(1, "save : can't create gamelist.bin");
+		bg_activity(NULL);
+		bg_event("Game list : can't save it");
 		return;
 	}
 
@@ -15351,8 +15434,12 @@ void Save_GAMELIST_CACHE()
 	if(!ok) {
 		unlink(path);
 		cache_log(1, "save : write error, cache removed");
+		bg_activity(NULL);
+		bg_event("Game list : write error");
 		return;
 	}
+	bg_activity(NULL);
+	bg_event("Game list saved : %d games", (int) count);
 	sprintf(msg, "save : %d games", (int) count);
 	cache_log(1, msg);
 }
@@ -22935,15 +23022,259 @@ void webman_save_last_game(char *mgz_path)
 	flow_log("webMAN last game : %s", wm_path);
 }
 
-u8 MountGame(char *GamePath)
-{
-	u8 platform = get_platform(GamePath);
+//*******************************************************
+// PS2 / PSP ISO on NTFS or exFAT -> internal HDD
+//*******************************************************
+// The PS2 emulator and the PSP launcher can't read an ISO served by the raw-sector plugin
+// (sprx_iso) : the ISO is copied to /dev_hdd0/PS2ISO or /dev_hdd0/PSPISO and mounted from
+// there. A complete copy (same name, same size) is reused. The copies made here are listed
+// in USRDIR/setting/hdd_copies.txt, oldest first : they are deleted, oldest first, when the
+// HDD needs room for a new one.
 
-	if(can_be_mounted(platform)==NO || is_66600(GamePath)) {
-		print_load("Error : Cannot be mounted");
+static char mount_error[256]; // why the last MountGame failed, shown to the user
+
+#define HDD_COPY_BUF	(4*1024*1024)
+
+typedef struct {
+	FILE *in;
+	u64 size;
+	u8 *buf[2];
+	volatile s64 len[2];	// bytes waiting in buf[k] to be written, -1 = free
+	volatile u8 error, stop;
+} hdd_copy_t;
+
+// reads the source while the main thread writes the other buffer to the HDD
+static void hdd_copy_reader(void *arg)
+{
+	hdd_copy_t *c = (hdd_copy_t *) arg;
+	u64 done = 0;
+	int k = 0;
+	while(!c->stop && done < c->size) {
+		while(c->len[k] >= 0 && !c->stop) usleep(200);
+		if(c->stop) break;
+		u64 want = c->size - done;
+		if(want > HDD_COPY_BUF) want = HDD_COPY_BUF;
+		s64 n = (s64) fread(c->buf[k], 1, want, c->in);
+		if(n <= 0) { c->error = YES; break; }
+		done += n;
+		c->len[k] = n;
+		k ^= 1;
+	}
+	sysThreadExit(0);
+}
+
+static void hdd_copies_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/hdd_copies.txt", ManaGunZ_id);
+}
+
+// the copies made here that still exist, oldest first
+static int hdd_copies_read(char lines[][256], int max)
+{
+	char path[128], *mem;
+	int size = 0, n = 0;
+	hdd_copies_path(path);
+	mem = LoadFile(path, &size);
+	if(mem == NULL) return 0;
+	char *p = mem;
+	while(*p && n < max) {
+		char *e = strchr(p, '\n');
+		if(e) *e = 0;
+		if(p[0] == '/' && strlen(p) < 256 && path_info(p) == _FILE) strcpy(lines[n++], p);
+		if(!e) break;
+		p = e + 1;
+	}
+	free(mem);
+	return n;
+}
+
+static void hdd_copies_write(char lines[][256], int n)
+{
+	char path[128];
+	hdd_copies_path(path);
+	FILE *fp = fopen(path, "wb");
+	if(fp == NULL) return;
+	int i;
+	for(i = 0; i < n; i++) {
+		fwrite(lines[i], 1, strlen(lines[i]), fp);
+		fwrite("\n", 1, 1, fp);
+	}
+	fclose(fp);
+}
+
+// the copy screen's progress line, without print_load's DEBUG pauses
+static void hdd_copy_status(char *format, ...)
+{
+	va_list opt;
+	va_start(opt, format);
+	vsnprintf(loading_log[0], sizeof(loading_log[0]), format, opt);
+	va_end(opt);
+}
+
+// copies src to /dev_hdd0/PS2ISO|PSPISO ; local = the path to mount. SUCCESS / FAILED (mount_error)
+u8 copy_to_hdd0(char *src, u8 platform, char *local)
+{
+	char *name = strrchr(src, '/');
+	if(name == NULL) return FAILED;
+	name++;
+
+	if(is_splitted_iso(src)) {
+		snprintf(mount_error, sizeof(mount_error), "Split ISOs (.iso.0, .iso.1...) on NTFS / exFAT aren't supported : join them first.");
 		return FAILED;
 	}
 
+	char *dir = (platform == ISO_PS2) ? "/dev_hdd0/PS2ISO" : "/dev_hdd0/PSPISO";
+	mkdir(dir, 0777);
+	snprintf(local, 512, "%s/%s", dir, name);
+
+	u64 size = get_size(src);
+	if(size == 0) {
+		snprintf(mount_error, sizeof(mount_error), "Can't read %s", src);
+		return FAILED;
+	}
+
+	// already copied ?
+	if(path_info(local) == _FILE && get_size(local) == size) {
+		print_load("Using the copy on the internal HDD : %s", local);
+		return SUCCESS;
+	}
+
+	// room on the HDD : delete the oldest copies made here if needed (keeps 1 GB free)
+	static char copies[64][256];
+	int nb = hdd_copies_read(copies, 64);
+	u64 need = size + 1024ULL*1024*1024;
+	u64 freespace = GetFreeSpace("/dev_hdd0/");
+	int k = 0;
+	while(freespace < need && k < nb) {
+		if(strcmp(copies[k], local) != 0) {
+			print_load("Deleting an old copy to make room : %s", copies[k]);
+			Delete(copies[k]);
+		}
+		k++;
+		freespace = GetFreeSpace("/dev_hdd0/");
+	}
+	if(k) {
+		memmove(copies, copies[k], (nb - k) * sizeof(copies[0]));
+		nb -= k;
+		hdd_copies_write(copies, nb);
+	}
+	if(freespace < need) {
+		snprintf(mount_error, sizeof(mount_error), "Not enough room on the internal HDD : the game needs %.1f GB (+1 GB kept free), %.1f GB free.",
+			(double) size / 1073741824.0, (double) freespace / 1073741824.0);
+		return FAILED;
+	}
+
+	char part[520];
+	snprintf(part, sizeof(part), "%s.part", local);
+
+	hdd_copy_t c;
+	memset(&c, 0, sizeof(c));
+	c.size = size;
+	c.len[0] = c.len[1] = -1;
+	c.buf[0] = (u8 *) malloc(HDD_COPY_BUF);
+	c.buf[1] = (u8 *) malloc(HDD_COPY_BUF);
+	c.in = fopen(src, "rb");
+	FILE *out = fopen(part, "wb");
+
+	u8 ret = FAILED;
+	if(c.buf[0] == NULL || c.buf[1] == NULL || c.in == NULL || out == NULL) {
+		snprintf(mount_error, sizeof(mount_error), "Can't start the copy to the internal HDD (%s)",
+			c.in == NULL ? "can't open the ISO" : out == NULL ? "can't create the file on the HDD" : "out of memory");
+		goto end;
+	}
+
+	pause_Load_GAMEPIC(); // the USB drive is all for the copy
+	bg_activity("Copying %s to the internal HDD", name);
+
+	print_head("Copying to the internal HDD");
+	print_load("%s", name);
+	print_load(" ");
+	cancel = NO;
+	prog_bar1_value = 0;
+
+	sys_ppu_thread_t reader;
+	sysThreadCreate(&reader, hdd_copy_reader, &c, 1000, 0x4000, THREAD_JOINABLE, "hdd_copy");
+
+	u64 done = 0, t0 = sysGetSystemTime(), last = 0;
+	u8 werr = NO;
+	int b = 0;
+	while(done < size) {
+		while(c.len[b] < 0 && !c.error && cancel == NO) usleep(200);
+		if(c.len[b] < 0) break; // read error or cancelled
+		s64 n = c.len[b];
+		if((s64) fwrite(c.buf[b], 1, n, out) != n) { werr = YES; break; }
+		done += n;
+		c.len[b] = -1;
+		b ^= 1;
+
+		u64 now = sysGetSystemTime();
+		if(now - last > 250000 || done == size) {
+			last = now;
+			double sec = (double) (now - t0) / 1000000.0;
+			double speed = sec > 0 ? (double) done / sec : 0;
+			int left = speed > 0 ? (int) ((double) (size - done) / speed) : 0;
+			prog_bar1_value = (int) ((done * 100) / size);
+			hdd_copy_status("%.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)",
+				(double) done / 1048576.0, (double) size / 1048576.0, speed / 1048576.0, left / 60, left % 60);
+		}
+		if(cancel == YES) break;
+	}
+
+	c.stop = YES;
+	u64 tret;
+	sysThreadJoin(reader, &tret);
+	fclose(out); out = NULL;
+	prog_bar1_value = -1;
+	bg_activity(NULL);
+	resume_Load_GAMEPIC();
+
+	if(done == size && !werr && !c.error && cancel == NO) {
+		Delete(local);
+		if(rename(part, local) == 0) {
+			ret = SUCCESS;
+			if(nb < 64) strcpy(copies[nb++], local);
+			hdd_copies_write(copies, nb);
+			bg_event("Copied to the internal HDD : %s", name);
+		} else snprintf(mount_error, sizeof(mount_error), "The copy finished but couldn't be renamed : %s", part);
+	} else {
+		snprintf(mount_error, sizeof(mount_error), "%s", cancel == YES ? "Copy cancelled." :
+			werr ? "Write error on the internal HDD (full ?)" : "Read error on the USB drive.");
+	}
+	if(ret == FAILED) Delete(part);
+	cancel = NO;
+
+end:
+	if(out) fclose(out);
+	if(c.in) fclose(c.in);
+	FREE(c.buf[0]);
+	FREE(c.buf[1]);
+	return ret;
+}
+
+u8 MountGame(char *GamePath)
+{
+	u8 platform = get_platform(GamePath);
+	
+	mount_error[0] = 0;
+	
+	if(can_be_mounted(platform)==NO || is_66600(GamePath)) {
+		print_load("Error : Cannot be mounted");
+		snprintf(mount_error, sizeof(mount_error), "This game can't be mounted by ManaGunZ.");
+		return FAILED;
+	}
+	
+	if(platform == ISO_PS2 && HEN) {
+		snprintf(mount_error, sizeof(mount_error), "PS3HEN can't run PS2 ISOs (only PS2 Classics / encrypted games). A CFW with Cobra is needed.");
+		return FAILED;
+	}
+	
+	// PS2 / PSP on NTFS or exFAT : copied to the internal HDD first, then mounted from there
+	static char hdd_path[512];
+	if((platform == ISO_PS2 || platform == ISO_PSP) && (is_ntfs(GamePath) || is_exFAT(GamePath))) {
+		if(copy_to_hdd0(GamePath, platform, hdd_path) == FAILED) return FAILED;
+		GamePath = hdd_path;
+	}
+	
 	// before mounting : a PS3 game with direct boot doesn't come back here
 	webman_save_last_game(GamePath);
 	
@@ -22959,6 +23290,7 @@ u8 MountGame(char *GamePath)
 		
 		if(payload == NO_PAYLOAD) {
 			print_load("Error : can't be mounted, no payload available");
+			snprintf(mount_error, sizeof(mount_error), "No payload available (Cobra / Mamba) to mount PS3 games.");
 			return FAILED;
 		}
 		
@@ -22998,6 +23330,7 @@ u8 MountGame(char *GamePath)
 				mamba = install_mamba();
 				if(!mamba) {
 					print_load("Error : 0x01234567");
+					snprintf(mount_error, sizeof(mount_error), "Cobra / Mamba isn't running and Mamba couldn't be installed.");
 					return FAILED;
 				}
 			}
@@ -23012,6 +23345,7 @@ u8 MountGame(char *GamePath)
 		cobra_MountISO(emul);
 	} else {
 		print_load("Error : 0x11223344");
+		snprintf(mount_error, sizeof(mount_error), "Unknown kind of game.");
 		return FAILED;
 	}
 	
@@ -42206,12 +42540,29 @@ void input_MAIN()
 			else show_msg("FAILED : EXIT !");
 #else
 			if(mounted) {
+				// PSP : started from the PSP launcher on the XMB (told once)
+				u8 plat = get_platform(list_game_path[position]);
+				if(plat == ISO_PSP) {
+					char flag[128];
+					sprintf(flag, "/dev_hdd0/game/%s/USRDIR/setting/psp_hint_shown", ManaGunZ_id);
+					if(path_info(flag) == _NOT_EXIST) {
+						DrawDialogOK("PSP game mounted.\n\nStart it from the XMB with a PSP launcher game "
+							"(a PSP Remaster or PSP Minis title installed on the PS3), not from the disc icon.");
+						FILE *f = fopen(flag, "wb");
+						if(f) fclose(f);
+					}
+				}
 				end_Load_GAMEPIC();
 				end_load_CURPIC();
 				sysModuleUnload(SYSMODULE_PNGDEC);
 				sysModuleUnload(SYSMODULE_JPGDEC);
 				ioPadEnd();
 				exit(0);
+			} else {
+				// say why instead of doing nothing
+				char msg[320];
+				snprintf(msg, sizeof(msg), "The game wasn't mounted.\n\n%s", mount_error[0] ? mount_error : "Unknown error.");
+				DrawDialogOK(msg);
 			}
 #endif
 		} else {
@@ -42940,7 +43291,8 @@ int main(void)
 		Draw_MAIN();
 		Draw_MAIN_input();
 		Draw_Load_GAMEPIC();
-		
+		Draw_bg_log();
+
 		Draw_filter();
 		Draw_filter_input();
 		
@@ -42992,6 +43344,7 @@ void Draw_scene()
 		Draw_MemMonitor();
 		Draw_MAIN();
 		Draw_filter();
-		Draw_MENU();	
+		Draw_MENU();
+		Draw_bg_log();
 	}
 }
