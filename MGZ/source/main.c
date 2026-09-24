@@ -4256,45 +4256,71 @@ char *GetPath_GAMEPIC_UNK(int game_pos, int n)
 	
 }
 
+// USRDIR/setting/flow.log : what the cover thread is doing, to find where the game
+// list freezes. Rewritten at each launch, limited to FLOW_LOG_MAX lines.
+#define FLOW_LOG_MAX 400
+static int flow_log_lines = -1;
+
+static void flow_log(char *format, ...)
+{
+	if(flow_log_lines >= FLOW_LOG_MAX) return;
+
+	char line[300], path[128];
+	va_list opt;
+	va_start(opt, format);
+	int n = sprintf(line, "[%9.2f] ", (double) sysGetSystemTime() / 1000000.0);
+	vsnprintf(&line[n], sizeof(line) - n - 1, format, opt);
+	va_end(opt);
+	strcat(line, "\n");
+
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/flow.log", ManaGunZ_id);
+	FILE *fp = fopen(path, flow_log_lines < 0 ? "wb" : "ab");
+	if(flow_log_lines < 0) flow_log_lines = 0;
+	if(fp == NULL) return;
+	fwrite(line, 1, strlen(line), fp);
+	fclose(fp);
+	flow_log_lines++;
+}
+
 u8 Have_GAMEPIC(int game_pos)
 {
 	u8 ret = GAMEPIC_NONE;
-	
+
 	if(list_game_platform[game_pos] == ISO_PS3 || list_game_platform[game_pos] == JB_PS3 || list_game_platform[game_pos] == BDVD
-	|| list_game_platform[game_pos] == ISO_PSP || list_game_platform[game_pos] == JB_PSP) ret += GAMEPIC_ICON0;
-	
+	|| list_game_platform[game_pos] == ISO_PSP || list_game_platform[game_pos] == JB_PSP) ret |= GAMEPIC_ICON0;
+
 // 3D
 	int n = 0;
 	while(1)
 	{
 		char *GAMEPIC_path = GetPath_GAMEPIC_COVER3D(game_pos, n);
 		if( GAMEPIC_path == NULL) break;
-		
-		if(path_info(GAMEPIC_path) == _FILE) { ret += GAMEPIC_COVER3D; break; }
+
+		if(path_info(GAMEPIC_path) == _FILE) { ret |= GAMEPIC_COVER3D; FREE(GAMEPIC_path); break; }
 		FREE(GAMEPIC_path);
-		
+
 		n++;
 	}
-			
+
 	n=0;
 	while(1)
 	{
 		char *GAMEPIC_path = GetPath_GAMEPIC_COVER2D(game_pos, n);
 		if( GAMEPIC_path == NULL) break;
-		
-		if(path_info(GAMEPIC_path) == _FILE) { ret += GAMEPIC_COVER2D; break; }
+
+		if(path_info(GAMEPIC_path) == _FILE) { ret |= GAMEPIC_COVER2D; FREE(GAMEPIC_path); break; }
 		FREE(GAMEPIC_path);
-		
+
 		n++;
 	}
-	
+
 	n=0;
 	while(1)
 	{
 		char *GAMEPIC_path = GetPath_GAMEPIC_UNK(game_pos, n);
 		if( GAMEPIC_path == NULL) break;
-		
-		if(path_info(GAMEPIC_path) == _FILE) { ret += Get_PIC(GAMEPIC_path); break; }
+
+		if(path_info(GAMEPIC_path) == _FILE) { ret |= Get_PIC(GAMEPIC_path); FREE(GAMEPIC_path); break; }
 		FREE(GAMEPIC_path);
 		
 		n++;
@@ -4613,17 +4639,20 @@ void Load_GAMEPIC()
 		slot = VRAM_NewSlot(gamepos);
 		if( slot == -1)  break;
 		
+		flow_log("load #%d %s : %s", gamepos, list_game_ID[gamepos], list_game_path[gamepos]);
 		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) goto next;
-		
+
 		{
 			// A slot is TEXTURE_GAMEPIC_SIZE_MAX bytes. A picture that decodes bigger than
 			// that (a bad download, a wrongly-sized cover, ...) must not be copied in : it
 			// would spill into the next slot and corrupt an unrelated game's cover.
 			size_t front_need = (size_t) GAMEPIC[slot].pitch * (size_t) GAMEPIC[slot].height;
 			if(front_need == 0 || front_need > TEXTURE_GAMEPIC_SIZE_MAX) {
+				flow_log("  %dx%d is too big for the slot, skipped", (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height);
 				FREE(GAMEPIC[slot].bmp_out);
 				goto next;
 			}
+			flow_log("  ok %dx%d", (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height);
 		}
 		
 		GAMEPIC_SLOT_POS[slot] = gamepos;
@@ -4696,10 +4725,20 @@ void Load_GAMEPIC_thread(void *unused)
 		Load_GAMEPIC_busy = NO;
 		if( Load_GAMEPIC_init ) {
 			Load_GAMEPIC_busy=YES;
-			int i;
-			for(i=0; i<=game_number; i++) list_game_havepic[i] = Have_GAMEPIC(i);
+			// cleared first : a new request made during the pass starts another pass
 			Load_GAMEPIC_init=NO;
-			Load_GAMEPIC();
+			flow_log("cover check : %d games, UI %d, 3D %d", (int) game_number+1, (int) UI_position, (int) FLOW_3D);
+			int i;
+			for(i=0; i<=game_number; i++) {
+				// on exit / mount the main thread waits for this thread : don't make it
+				// wait for thousands of games
+				if(Load_GAMEPIC_flag != YES) break;
+				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
+				list_game_havepic[i] = Have_GAMEPIC(i);
+			}
+			flow_log("cover check done");
+			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
+			flow_log("covers loaded");
 		} else
 		if(position < 0) {
 			sleep(1);
@@ -4728,7 +4767,9 @@ void start_Load_GAMEPIC()
 {	
 	if(Load_GAMEPIC_flag==NO) {
 		Load_GAMEPIC_flag = YES;
-		sysThreadCreate(&Load_GAMEPIC_id, Load_GAMEPIC_thread, NULL, 999, 0x2000, THREAD_JOINABLE, "Load_GAMEPIC");
+		flow_log("start : %d games", (int) game_number+1);
+		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
+		sysThreadCreate(&Load_GAMEPIC_id, Load_GAMEPIC_thread, NULL, 999, 0x20000, THREAD_JOINABLE, "Load_GAMEPIC");
 	}
 }
 
