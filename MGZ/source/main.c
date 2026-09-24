@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <malloc.h>
@@ -16715,7 +16716,7 @@ int download(char *url, char *dst)
 			goto end;
 		} else ssl_init=YES;
 
-		caList = (httpsData *)malloc(sizeof(httpsData));
+		caList = (httpsData *)malloc(2 * sizeof(httpsData)); // 2 entries are filled
 		ret = sslCertificateLoader(SSL_LOAD_CERT_ALL, NULL, 0, &cert_size);
 		if (ret < 0) {
 			print_load("Error : sslCertificateLoader failed (%x)", ret);
@@ -16995,7 +16996,7 @@ int http_response(char *url)
 			goto end;
 		} else ssl_init=YES;
 
-		caList = (httpsData *)malloc(sizeof(httpsData));
+		caList = (httpsData *)malloc(2 * sizeof(httpsData)); // 2 entries are filled
 		ret = sslCertificateLoader(SSL_LOAD_CERT_ALL, NULL, 0, &cert_size);
 		if (ret < 0) {
 			print_load("Error : sslCertificateLoader failed (%x)", ret);
@@ -17199,7 +17200,7 @@ int upload(char *url, char *src)
 			goto end;
 		} else ssl_init=YES;
 
-		caList = (httpsData *)malloc(sizeof(httpsData));
+		caList = (httpsData *)malloc(2 * sizeof(httpsData)); // 2 entries are filled
 		ret = sslCertificateLoader(SSL_LOAD_CERT_ALL, NULL, 0, &cert_size);
 		if (ret < 0) {
 			print_load("Error : sslCertificateLoader failed (%x)", ret);
@@ -19349,11 +19350,657 @@ u32 Download_covers_3D()
 	return nb_dl;
 }
 
+//*******************************************************
+// Covers v2 : one HTTP session, a status list, fewer and better sources
+//*******************************************************
+// - One HTTP client for the whole run (keep-alive, short timeouts) instead of loading the
+//   network modules and certificates again for every picture.
+// - USRDIR/covers/covers_status.txt remembers what was found / not found, so the next run only
+//   looks for new games (and, if asked, for the ones not found last time).
+// - Covers already there are counted, not logged (each log line waits 1 s in DEBUG mode).
+// - 2D : gamecovers.free.fr (all, right size) ; PS3 : GameTDB ; PS1 / PS2 : xlenore by serial ;
+//   PS1 / PS2 / PSP : libretro-thumbnails by name, without version tags (v1.2, Ver. 4.1...).
+//   psxdatacenter.com is dropped : it is https only now and needed 27 guesses per game.
+// - 3D : PS3 only (GameTDB coverfullHQ -> 950x520 covers/3D/<ID>.jpg), no by-ID source for the others.
+
+// loading screen log line without print_load's 1 s DEBUG pauses
+static void cover_log(char *format, ...)
+{
+	int i;
+	for(i = 19; i > 0; i--) strcpy(loading_log[i], loading_log[i-1]);
+	va_list opt;
+	va_start(opt, format);
+	vsnprintf(loading_log[0], sizeof(loading_log[0]), format, opt);
+	va_end(opt);
+}
+
+typedef struct {
+	u8 net_mod, net, http_mod, http, https_mod, ssl_mod, ssl, https;
+	u8 https_ok;				// NO after the first https connection failure
+	void *http_pool, *ssl_pool, *cert_buffer;
+	httpsData *caList;
+	httpClientId client;
+} http_session_t;
+
+static http_session_t HS;
+
+static void http_session_close()
+{
+	if(HS.client) httpDestroyClient(HS.client);
+	if(HS.https) httpsEnd();
+	if(HS.ssl) sslEnd();
+	if(HS.http) httpEnd();
+	if(HS.net) netDeinitialize();
+	if(HS.http_mod) sysModuleUnload(SYSMODULE_HTTP);
+	if(HS.https_mod) sysModuleUnload(SYSMODULE_HTTPS);
+	if(HS.ssl_mod) sysModuleUnload(SYSMODULE_SSL);
+	if(HS.net_mod) sysModuleUnload(SYSMODULE_NET);
+	FREE(HS.caList);
+	FREE(HS.http_pool);
+	FREE(HS.ssl_pool);
+	FREE(HS.cert_buffer);
+	memset(&HS, 0, sizeof(HS));
+}
+
+static u8 http_session_open()
+{
+	memset(&HS, 0, sizeof(HS));
+
+	if(sysModuleLoad(SYSMODULE_NET) < 0) goto fail;
+	HS.net_mod = YES;
+	if(netInitialize() < 0) goto fail;
+	HS.net = YES;
+	if(sysModuleLoad(SYSMODULE_HTTP) < 0) goto fail;
+	HS.http_mod = YES;
+	HS.http_pool = malloc(0x10000);
+	if(HS.http_pool == NULL || httpInit(HS.http_pool, 0x10000) < 0) goto fail;
+	HS.http = YES;
+
+	// https is optional : the PS3's SSL is old, http sources still work without it
+	if(sysModuleLoad(SYSMODULE_HTTPS) >= 0) HS.https_mod = YES;
+	if(HS.https_mod && sysModuleLoad(SYSMODULE_SSL) >= 0) HS.ssl_mod = YES;
+	if(HS.ssl_mod) {
+		HS.ssl_pool = malloc(0x40000);
+		if(HS.ssl_pool && sslInit(HS.ssl_pool, 0x40000) >= 0) HS.ssl = YES;
+	}
+	if(HS.ssl) {
+		s32 cert_size = 0;
+		HS.caList = (httpsData *) malloc(2 * sizeof(httpsData));
+		if(HS.caList && sslCertificateLoader(SSL_LOAD_CERT_ALL, NULL, 0, &cert_size) >= 0
+		&& (HS.cert_buffer = malloc(cert_size)) != NULL
+		&& sslCertificateLoader(SSL_LOAD_CERT_ALL, HS.cert_buffer, cert_size, NULL) >= 0) {
+			HS.caList[0].ptr = HS.cert_buffer;
+			HS.caList[0].size = cert_size;
+			HS.caList[1].ptr = github_cert;
+			HS.caList[1].size = sizeof(github_cert);
+			if(httpsInit(2, HS.caList) >= 0) HS.https = YES;
+		}
+	}
+	HS.https_ok = HS.https;
+
+	if(httpCreateClient(&HS.client) < 0) { HS.client = 0; goto fail; }
+	httpClientSetKeepAlive(HS.client, 1);
+	httpClientSetAutoRedirect(HS.client, 1);
+	httpClientSetConnTimeout(HS.client, 5 * 1000000LL);
+	httpClientSetRecvTimeout(HS.client, 10 * 1000000LL);
+	httpClientSetSendTimeout(HS.client, 10 * 1000000LL);
+	httpClientSetUserAgent(HS.client, "ManaGunZ");
+	return SUCCESS;
+
+fail:
+	http_session_close();
+	return FAILED;
+}
+
+#define HTTP_GET_OK		1
+#define HTTP_GET_NONE	0	// not there (404...) or not a picture
+#define HTTP_GET_LINK	2	// a small text file naming the real file (libretro symlink)
+
+// GET url -> dst. HTTP_GET_OK only for a real JPG / PNG. link (256) gets a symlink target.
+static int http_get(char *url, char *dst, char *link)
+{
+	u8 is_https = (strncmp(url, "https", 5) == 0);
+	if(is_https && !HS.https_ok) return HTTP_GET_NONE;
+
+	int ret = HTTP_GET_NONE, httpCode = 0;
+	s32 size = 0;
+	httpUri uri;
+	httpTransId trans = 0;
+	void *uri_pool = NULL;
+	FILE *fp = NULL;
+	u64 total = 0;
+
+	if(httpUtilParseUri(&uri, url, NULL, 0, &size) < 0) return HTTP_GET_NONE;
+	uri_pool = malloc(size);
+	if(uri_pool == NULL) return HTTP_GET_NONE;
+	if(httpUtilParseUri(&uri, url, uri_pool, size, 0) < 0) goto end;
+
+	if(httpCreateTransaction(&trans, HS.client, HTTP_METHOD_GET, &uri) < 0) { trans = 0; goto end; }
+	s32 r = httpSendRequest(trans, NULL, 0, NULL);
+	if(r < 0) {
+		if(is_https) {
+			HS.https_ok = NO; // the PS3's SSL can't talk to this server : no more https this run
+			cover_log("https doesn't work here (%x) : http sources only", r);
+		}
+		goto end;
+	}
+	if(httpResponseGetStatusCode(trans, &httpCode) < 0 || httpCode != HTTP_STATUS_CODE_OK) goto end;
+
+	fp = fopen(dst, "wb");
+	if(fp == NULL) goto end;
+	s32 nRecv = -1;
+	while(1) {
+		if(httpRecvResponse(trans, (void*) getBuffer, sizeof(getBuffer)-1, &nRecv) < 0) break;
+		if(nRecv <= 0) break;
+		fwrite((char*) getBuffer, nRecv, 1, fp);
+		total += nRecv;
+		if(cancel == YES) break;
+	}
+	fclose(fp); fp = NULL;
+
+	// libretro-thumbnails : a symlink comes as a few bytes naming the real picture
+	if(link && 0 < total && total < 256) {
+		char *mem; int n = 0;
+		mem = LoadFile(dst, &n);
+		if(mem) {
+			mem[n] = 0;
+			char *e = mem + strlen(mem);
+			while(e > mem && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ')) *--e = 0;
+			if(strlen(mem) > 4 && strcasecmp(mem + strlen(mem) - 4, ".png") == 0 && strchr(mem, '/') == NULL) {
+				strcpy(link, mem);
+				ret = HTTP_GET_LINK;
+			}
+			free(mem);
+		}
+		Delete(dst);
+		goto end;
+	}
+
+	if(total >= 512 && cancel == NO) {
+		u8 head[4] = {0};
+		FILE *chk = fopen(dst, "rb");
+		if(chk) { fread(head, 1, 4, chk); fclose(chk); }
+		if((head[0]==0xFF && head[1]==0xD8 && head[2]==0xFF) || (head[0]==0x89 && head[1]=='P' && head[2]=='N' && head[3]=='G')) ret = HTTP_GET_OK;
+	}
+	if(ret != HTTP_GET_OK) Delete(dst);
+
+end:
+	if(fp) fclose(fp);
+	if(trans) httpDestroyTransaction(trans);
+	FREE(uri_pool);
+	return ret;
+}
+
+// ---------- status list ----------
+
+typedef struct {
+	char key[64];	// game ID, or "N:" + title for a game without a usable ID
+	u8 kind;		// 2 = 2D, 3 = 3D
+	u8 found;
+	int line;		// order in the file
+} cover_status_t;
+
+static cover_status_t *CS = NULL;
+static int CS_n = 0, CS_max = 0;
+
+static void covers_status_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/covers/covers_status.txt", ManaGunZ_id);
+}
+
+static int cs_cmp(const void *a, const void *b)
+{
+	const cover_status_t *x = a, *y = b;
+	int r = strcmp(x->key, y->key);
+	return r ? r : (int) x->kind - (int) y->kind;
+}
+
+// same, then file order : the last line of a key ends up last
+static int cs_cmp_line(const void *a, const void *b)
+{
+	int r = cs_cmp(a, b);
+	return r ? r : ((const cover_status_t *) a)->line - ((const cover_status_t *) b)->line;
+}
+
+static void covers_status_add(char *key, u8 kind, u8 found)
+{
+	if(CS_n == CS_max) {
+		int m = CS_max ? CS_max * 2 : 1024;
+		cover_status_t *p = (cover_status_t *) realloc(CS, m * sizeof(cover_status_t));
+		if(p == NULL) return;
+		CS = p; CS_max = m;
+	}
+	strncpy(CS[CS_n].key, key, sizeof(CS[CS_n].key)-1);
+	CS[CS_n].key[sizeof(CS[CS_n].key)-1] = 0;
+	CS[CS_n].kind = kind;
+	CS[CS_n].found = found;
+	CS[CS_n].line = CS_n;
+	CS_n++;
+}
+
+// lines "KEY<TAB>2D|3D<TAB>found|none" ; the last line for a key wins
+static void covers_status_load()
+{
+	FREE(CS); CS_n = CS_max = 0;
+	char path[128], *mem;
+	int size = 0;
+	covers_status_path(path);
+	mem = LoadFile(path, &size);
+	if(mem == NULL) return;
+	char *p = mem;
+	while(*p) {
+		char *e = strchr(p, '\n');
+		if(e) *e = 0;
+		char *t1 = strchr(p, '\t');
+		char *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
+		if(t1 && t2) {
+			*t1 = 0; *t2 = 0;
+			covers_status_add(p, t1[1] == '3' ? 3 : 2, strncmp(t2 + 1, "found", 5) == 0);
+		}
+		if(!e) break;
+		p = e + 1;
+	}
+	free(mem);
+	// stable order : keep the LAST entry of each key
+	int i, j = 0;
+	for(i = 0; i < CS_n; i++) CS[i].key[63] = 0;
+	qsort(CS, CS_n, sizeof(cover_status_t), cs_cmp_line); // duplicates adjacent, in file order
+	for(i = 0; i < CS_n; i++) {
+		if(j > 0 && cs_cmp(&CS[j-1], &CS[i]) == 0) { CS[j-1] = CS[i]; continue; }
+		CS[j++] = CS[i];
+	}
+	CS_n = j;
+}
+
+// -1 = never looked for, 0 = not found, 1 = found
+static int covers_status_get(char *key, u8 kind)
+{
+	if(CS_n == 0) return -1;
+	cover_status_t k;
+	memset(&k, 0, sizeof(k));
+	strncpy(k.key, key, sizeof(k.key)-1);
+	k.kind = kind;
+	cover_status_t *r = (cover_status_t *) bsearch(&k, CS, CS_n, sizeof(cover_status_t), cs_cmp);
+	return r ? r->found : -1;
+}
+
+// appended as we go, so an interrupted run keeps what it did
+static void covers_status_append(char *key, u8 kind, u8 found)
+{
+	char path[128], line[128];
+	covers_status_path(path);
+	FILE *fp = fopen(path, "ab");
+	if(fp == NULL) return;
+	snprintf(line, sizeof(line), "%s\t%s\t%s\n", key, kind == 3 ? "3D" : "2D", found ? "found" : "none");
+	fwrite(line, 1, strlen(line), fp);
+	fclose(fp);
+}
+
+// ---------- names ----------
+
+static u8 is_version_word(char *w)
+{
+	// v1 v1.0 V1.23 ver4.1 Ver.1.4 version2 rev1 (a word that is only a version)
+	char *p = w;
+	if(strncasecmp(p, "version", 7) == 0) p += 7; else
+	if(strncasecmp(p, "ver", 3) == 0) p += 3; else
+	if(strncasecmp(p, "rev", 3) == 0) p += 3; else
+	if(*p == 'v' || *p == 'V') p += 1; else
+	return NO;
+	if(*p == '.') p++;
+	if(*p < '0' || '9' < *p) return NO;
+	while(('0' <= *p && *p <= '9') || *p == '.') p++;
+	return *p == 0;
+}
+
+// "SLUS_217.38.Game Name v1.02 [SLUS-21738] (Ver. 1.4)" -> "Game Name"
+static void clean_title(char *in, char *out, int out_size)
+{
+	char tmp[256];
+	strncpy(tmp, in, sizeof(tmp)-1); tmp[sizeof(tmp)-1] = 0;
+
+	// leading serial : "SLUS_217.38." / "SLUS-21738 - " / "ULUS10041_"
+	char *p = tmp;
+	if(strlen(p) > 9 && isalpha((u8)p[0]) && isalpha((u8)p[1]) && isalpha((u8)p[2]) && isalpha((u8)p[3])
+	&& (p[4] == '_' || p[4] == '-' || isdigit((u8)p[4]))) {
+		char *q = p + 4;
+		if(*q == '_' || *q == '-') q++;
+		int d = 0;
+		while(isdigit((u8)*q) || *q == '.') { if(isdigit((u8)*q)) d++; q++; }
+		if(d == 5) {
+			while(*q == ' ' || *q == '.' || *q == '_' || *q == '-') q++;
+			p = q;
+		}
+	}
+
+	// words, dropping [tags] and version words ("Ver." + number too)
+	char word[128];
+	out[0] = 0;
+	while(*p) {
+		while(*p == ' ' || *p == '_') p++;
+		if(*p == 0) break;
+		if(*p == '[') { char *e = strchr(p, ']'); if(!e) break; p = e + 1; continue; }
+		int n = 0;
+		while(*p && *p != ' ' && *p != '_' && n < 127) word[n++] = *p++;
+		word[n] = 0;
+		if(is_version_word(word)) continue;
+		if(strcasecmp(word, "ver.") == 0 || strcasecmp(word, "ver") == 0 || strcasecmp(word, "version") == 0) {
+			// "Ver. 1.4" : skip the number that follows
+			while(*p == ' ') p++;
+			if(isdigit((u8)*p)) { while(*p && *p != ' ') p++; }
+			continue;
+		}
+		// "(v1.02)" / "(Ver 1.0)"
+		if(word[0] == '(' && word[n-1] == ')') {
+			char inner[128];
+			strncpy(inner, word + 1, n - 2); inner[n-2] = 0;
+			if(is_version_word(inner)) continue;
+		}
+		if(strlen(out) + n + 2 >= out_size) break;
+		if(out[0]) strcat(out, " ");
+		strcat(out, word);
+	}
+}
+
+// libretro-thumbnails file names : &*/:`<>?\| become _ ; then URL encoded
+static void libretro_name_url(char *base, char *title, char *out, int out_size)
+{
+	char name[300];
+	int i, n = 0;
+	for(i = 0; title[i] && n < (int) sizeof(name)-1; i++) {
+		char c = title[i];
+		if(strchr("&*/:`<>?\\|", c)) c = '_';
+		name[n++] = c;
+	}
+	name[n] = 0;
+
+	int o = snprintf(out, out_size, "%s", base);
+	for(i = 0; name[i] && o < out_size - 4; i++) {
+		u8 c = (u8) name[i];
+		if(isalnum(c) || strchr("-_.~()!'", c)) out[o++] = c;
+		else o += sprintf(out + o, "%%%02X", c);
+	}
+	out[o] = 0;
+	if(o < out_size - 5) strcat(out, ".png");
+}
+
+// region tags to try for a name, from the ID
+static int name_regions(char *id, char regions[3][24])
+{
+	char r = (strlen(id) >= 3) ? toupper((u8)id[2]) : 0;
+	if(r == 'U') { strcpy(regions[0], " (USA)"); strcpy(regions[1], ""); return 2; }
+	if(r == 'E') { strcpy(regions[0], " (Europe)"); strcpy(regions[1], " (Europe, Australia)"); strcpy(regions[2], ""); return 3; }
+	if(r == 'J' || r == 'P') { strcpy(regions[0], " (Japan)"); strcpy(regions[1], ""); return 2; }
+	strcpy(regions[0], " (USA)"); strcpy(regions[1], " (Europe)"); strcpy(regions[2], ""); return 3;
+}
+
+// ---------- one game ----------
+
+static u8 is_ps3(u8 p) { return p == ISO_PS3 || p == JB_PS3 || p == BDVD; }
+static u8 is_ps2(u8 p) { return p == ISO_PS2 || p == JB_PS2; }
+static u8 is_ps1(u8 p) { return p == ISO_PS1 || p == JB_PS1; }
+static u8 is_psp(u8 p) { return p == ISO_PSP || p == JB_PSP; }
+
+// a real disc ID : BLUS30443, ULUS10041, SLUS_200.62
+static u8 usable_id(char *id)
+{
+	if(id == NULL || strlen(id) < 9 || strstr(id, "MGZ_ERROR")) return NO;
+	int i, letters = 0, digits = 0;
+	for(i = 0; id[i]; i++) {
+		if(isalpha((u8)id[i])) letters++; else
+		if(isdigit((u8)id[i])) digits++;
+	}
+	return letters == 4 && digits == 5;
+}
+
+static void cover_size_2D(u8 plat, u32 *w, u32 *h)
+{
+	if(is_ps3(plat)) { *w = 260; *h = 300; } else
+	if(is_ps2(plat)) { *w = 250; *h = 350; } else
+	if(is_ps1(plat)) { *w = 250; *h = 250; } else
+	                 { *w = 200; *h = 340; }
+}
+
+// big picture (xlenore / libretro) -> cover at ManaGunZ's size
+static u8 get_resized(char *url, char *tmp, char *out, u32 w, u32 h, char *used)
+{
+	char link[256] = {0};
+	int r = http_get(url, tmp, link);
+	if(r == HTTP_GET_LINK) {
+		// same folder, the name the symlink gives
+		char url2[600], *s;
+		strcpy(url2, url);
+		s = strrchr(url2, '/');
+		if(s == NULL) return FAILED;
+		char *e = link + strlen(link) - 4; // drop ".png" : libretro_name_url adds it
+		*e = 0;
+		char base[600];
+		s[1] = 0;
+		strcpy(base, url2);
+		libretro_name_url(base, link, url2, sizeof(url2));
+		r = http_get(url2, tmp, NULL);
+	}
+	if(r != HTTP_GET_OK) return FAILED;
+	u8 ok = Resize_to_JPG(tmp, out, w, h);
+	Delete(tmp);
+	if(ok == SUCCESS && used) strcpy(used, url);
+	return ok;
+}
+
+static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png, char *source)
+{
+	char link[600];
+	u8 plat = list_game_platform[i];
+	u32 w, h;
+	cover_size_2D(plat, &w, &h);
+
+	if(usable_id(id)) {
+		// all : gamecovers.free.fr, pictures already at ManaGunZ's sizes
+		sprintf(link, "http://gamecovers.free.fr/download.php?file=%s.jpg", id);
+		if(http_get(link, out, NULL) == HTTP_GET_OK) { strcpy(source, "gamecovers"); return SUCCESS; }
+
+		if(is_ps3(plat)) {
+			char *reg[4] = {"US", "EN", "JA", "FR"};
+			if(id[2] == 'E') { reg[0] = "EN"; reg[1] = "FR"; reg[2] = "DE"; reg[3] = "US"; }
+			if(id[2] == 'J') { reg[0] = "JA"; reg[1] = "US"; reg[2] = "EN"; reg[3] = "FR"; }
+			int k;
+			for(k = 0; k < 4; k++) {
+				sprintf(link, "http://art.gametdb.com/ps3/cover/%s/%s.jpg", reg[k], id);
+				if(get_resized(link, tmp_jpg, out, w, h, NULL) == SUCCESS) { sprintf(source, "GameTDB %s", reg[k]); return SUCCESS; }
+			}
+		}
+
+		if(is_ps1(plat) || is_ps2(plat)) {
+			// SLUS_200.62 -> SLUS-20062
+			char serial[16];
+			int k, n = 0;
+			for(k = 0; id[k] && n < 10; k++) {
+				if(k == 4) serial[n++] = '-';
+				if(isalnum((u8)id[k])) serial[n++] = toupper((u8)id[k]);
+			}
+			serial[n] = 0;
+			sprintf(link, "https://raw.githubusercontent.com/xlenore/%s/main/covers/default/%s.jpg", is_ps2(plat) ? "ps2-covers" : "psx-covers", serial);
+			if(get_resized(link, tmp_jpg, out, w, h, NULL) == SUCCESS) { strcpy(source, "xlenore"); return SUCCESS; }
+		}
+	}
+
+	// by name : PS1 / PS2 / PSP (libretro-thumbnails)
+	if(is_ps1(plat) || is_ps2(plat) || is_psp(plat)) {
+		char name[256], full[300];
+		clean_title(list_game_title[i], name, sizeof(name));
+		if(name[0] == 0) return FAILED;
+
+		char *sys = is_ps2(plat) ? "Sony_-_PlayStation_2" : is_ps1(plat) ? "Sony_-_PlayStation" : "Sony_-_PlayStation_Portable";
+		char base[160];
+		sprintf(base, "https://raw.githubusercontent.com/libretro-thumbnails/%s/master/Named_Boxarts/", sys);
+
+		// the title may already have its region : "Game (USA)"
+		u8 has_region = (strchr(name, '(') != NULL);
+		char regions[3][24];
+		int nr = has_region ? 1 : name_regions(id, regions);
+		if(has_region) regions[0][0] = 0;
+		int k;
+		for(k = 0; k < nr; k++) {
+			snprintf(full, sizeof(full), "%s%s", name, regions[k]);
+			libretro_name_url(base, full, link, sizeof(link));
+			if(get_resized(link, tmp_png, out, w, h, NULL) == SUCCESS) { snprintf(source, 128, "libretro \"%s\"", full); return SUCCESS; }
+			if(!HS.https_ok) break;
+		}
+	}
+
+	return FAILED;
+}
+
+static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
+{
+	char link[256];
+	char *reg[3] = {"US", "EN", "JA"};
+	if(id[2] == 'E') { reg[0] = "EN"; reg[1] = "FR"; reg[2] = "DE"; }
+	if(id[2] == 'J') { reg[0] = "JA"; reg[1] = "US"; reg[2] = "EN"; }
+	int k, q;
+	char *quality[2] = {"coverfullHQ", "coverfull"};
+	for(q = 0; q < 2; q++) {
+		for(k = 0; k < 3; k++) {
+			sprintf(link, "http://art.gametdb.com/ps3/%s/%s/%s.jpg", quality[q], reg[k], id);
+			if(get_resized(link, tmp_jpg, out, COVER3D_PS3_W, COVER3D_PS3_H, NULL) == SUCCESS) return SUCCESS;
+			if(cancel == YES) return FAILED;
+		}
+	}
+	return FAILED;
+}
+
+// ---------- all games ----------
+
+u32 Download_covers_v2()
+{
+	char dir[128], out[256], tmp_jpg[160], tmp_png[160], key[64], id[20], source[128];
+	int i, j;
+
+	sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers", ManaGunZ_id); mkdir(dir, 0777);
+	sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers/3D", ManaGunZ_id); mkdir(dir, 0777);
+	sprintf(tmp_jpg, "/dev_hdd0/game/%s/USRDIR/covers/dl_temp.jpg", ManaGunZ_id);
+	sprintf(tmp_png, "/dev_hdd0/game/%s/USRDIR/covers/dl_temp.png", ManaGunZ_id);
+
+	covers_status_load();
+
+	// covers not found last time : look again ?
+	int misses = 0;
+	for(i = 0; i < CS_n; i++) if(!CS[i].found) misses++;
+	u8 retry = NO;
+	if(misses) {
+		char msg[300];
+		snprintf(msg, sizeof(msg), "%d cover%s weren't found last time.\n\nLook for them again ?\n\n"
+			"Yes : look again (slower)\nNo : only look for the games not checked yet", misses, misses > 1 ? "s" : "");
+		end_loading();
+		retry = DrawDialogYesNo(msg);
+		start_loading();
+	}
+
+	print_head("Downloading covers");
+	cover_log("Connecting...");
+	if(http_session_open() == FAILED) {
+		cover_log("Error : network not available");
+		FREE(CS); CS_n = CS_max = 0;
+		return 0;
+	}
+	cover_log("https : %s", HS.https ? "available" : "not available (http sources only)");
+
+	u32 nb_dl = 0, nb_have = 0, nb_skip = 0, nb_fail = 0;
+	u64 t0 = sysGetSystemTime();
+
+	for(i = 0; i <= game_number; i++) {
+		if(cancel == YES) break;
+		prog_bar1_value = game_number > 0 ? (i * 100) / game_number : 0;
+		sprintf(head_title, "Covers %d / %d  -  %u new, %u already there, %u not found", i+1, (int) game_number+1, nb_dl, nb_have, nb_fail);
+
+		u8 plat = list_game_platform[i];
+		memset(id, 0, sizeof(id));
+		strncpy(id, list_game_ID[i], sizeof(id)-1);
+		for(j = 0; id[j]; j++) id[j] = upit(id[j]);
+
+		if(is_ps3(plat) && strncmp(id, "NP", 2) == 0) continue; // PSN : ICON0 is used
+
+		u8 idok = usable_id(id);
+		if(idok) strcpy(key, id);
+		else snprintf(key, sizeof(key), "N:%s", list_game_title[i]);
+
+		// ----- 2D -----
+		// where ManaGunZ looks : covers/<ID>.JPG (GetPath_GAMEPIC_COVER2D n=1), or, for a game
+		// without a usable ID (they all share one placeholder ID), <game>.COVER.jpg next to it (n=12)
+		if(idok) snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
+		else {
+			char gp[512];
+			strncpy(gp, list_game_path[i], sizeof(gp)-1); gp[sizeof(gp)-1] = 0;
+			RemoveExtension(gp);
+			snprintf(out, sizeof(out), "%s.COVER.jpg", gp);
+		}
+		int n2 = 0;
+		u8 have2 = NO;
+		while(1) {
+			char *p = GetPath_GAMEPIC_COVER2D(i, n2);
+			if(p == NULL) break;
+			if(path_info(p) == _FILE) have2 = YES;
+			FREE(p);
+			if(have2) break;
+			n2++;
+		}
+		if(have2) nb_have++;
+		else {
+			int st = covers_status_get(key, 2);
+			if(st == 0 && !retry) nb_skip++;
+			else
+			if(!idok && !(is_ps1(plat) || is_ps2(plat) || is_psp(plat))) {
+				// no ID and no name source for this system (PS3 homebrew...)
+				if(st != 0) { covers_status_append(key, 2, NO); }
+				nb_fail++;
+			} else {
+				source[0] = 0;
+				if(find_cover_2D(i, id, out, tmp_jpg, tmp_png, source) == SUCCESS) {
+					cover_log("New cover : %s  (%s)", list_game_title[i], source);
+					covers_status_append(key, 2, YES);
+					nb_dl++;
+				} else {
+					if(cancel == YES) break;
+					cover_log("Not found : %s  [%s]", list_game_title[i], idok ? id : "no ID");
+					covers_status_append(key, 2, NO);
+					nb_fail++;
+				}
+			}
+		}
+
+		// ----- 3D (PS3) -----
+		if(is_ps3(plat) && idok && !Have_COVER3D_file(i)) {
+			int st = covers_status_get(key, 3);
+			if(st == 0 && !retry) continue;
+			// same name as GetPath_GAMEPIC_COVER3D(i, 0)
+			snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/3D/%s.jpg", ManaGunZ_id, list_game_ID[i]);
+			if(find_cover_3D(id, out, tmp_jpg) == SUCCESS) {
+				cover_log("New 3D cover : %s", list_game_title[i]);
+				covers_status_append(key, 3, YES);
+				nb_dl++;
+			} else {
+				if(cancel == YES) break;
+				covers_status_append(key, 3, NO);
+			}
+		}
+	}
+
+	http_session_close();
+	prog_bar1_value = -1;
+
+	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
+	cover_log("Done in %d:%02d : %u new, %u already there, %u not found%s", sec / 60, sec % 60, nb_dl, nb_have, nb_fail,
+		nb_skip ? " (+ skipped : not found last time)" : "");
+	bg_event("Covers : %u new, %u not found", nb_dl, nb_fail + nb_skip);
+
+	FREE(CS); CS_n = CS_max = 0;
+	return nb_dl;
+}
+
 u32 Download_covers()
 {
-	u32 nb_dl = Download_covers_2D();
-	if(cancel==YES) return nb_dl;
-	return nb_dl + Download_covers_3D();
+	// (the old Download_covers_2D / _3D are kept above but not used any more)
+	return Download_covers_v2();
 }
 
 //*******************************************************
