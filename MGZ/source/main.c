@@ -4258,7 +4258,7 @@ char *GetPath_GAMEPIC_UNK(int game_pos, int n)
 
 // USRDIR/setting/flow.log : what the cover thread is doing, to find where the game
 // list freezes. Rewritten at each launch, limited to FLOW_LOG_MAX lines.
-#define FLOW_LOG_MAX 400
+#define FLOW_LOG_MAX 1000
 static int flow_log_lines = -1;
 
 static void flow_log(char *format, ...)
@@ -4609,6 +4609,34 @@ u8 VRAM_isFull()
 	return YES;
 }
 
+// The main thread unmounts and remounts the NTFS / exFAT drives (file manager, root
+// display preview, refresh, rescan). The cover thread must not be inside a file on
+// those drives then : it waits at a safe point until the remount is done.
+static volatile u8 GAMEPIC_pause = NO;
+static volatile u8 GAMEPIC_paused = NO;
+
+static void GAMEPIC_safe_point()
+{
+	if(GAMEPIC_pause == NO) return;
+	GAMEPIC_paused = YES;
+	while(GAMEPIC_pause == YES && Load_GAMEPIC_flag == YES) usleep(1000);
+	GAMEPIC_paused = NO;
+}
+
+void pause_Load_GAMEPIC()
+{
+	if(Load_GAMEPIC_flag != YES) return;
+	GAMEPIC_pause = YES;
+	int t;
+	for(t = 0; t < 30000 && GAMEPIC_paused == NO; t++) usleep(1000); // 30 s max
+	flow_log(GAMEPIC_paused ? "cover thread paused for a remount" : "cover thread didn't pause in 30 s, remounting anyway");
+}
+
+void resume_Load_GAMEPIC()
+{
+	GAMEPIC_pause = NO;
+}
+
 void Load_GAMEPIC()
 {
 	Load_GAMEPIC_busy = YES;
@@ -4639,6 +4667,7 @@ void Load_GAMEPIC()
 		slot = VRAM_NewSlot(gamepos);
 		if( slot == -1)  break;
 		
+		GAMEPIC_safe_point();
 		flow_log("load #%d %s : %s", gamepos, list_game_ID[gamepos], list_game_path[gamepos]);
 		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) goto next;
 
@@ -4722,6 +4751,7 @@ void Load_GAMEPIC_thread(void *unused)
 	init_Load_GAMEPIC();
 	
 	while(Load_GAMEPIC_flag == YES) {
+		GAMEPIC_safe_point();
 		Load_GAMEPIC_busy = NO;
 		if( Load_GAMEPIC_init ) {
 			Load_GAMEPIC_busy=YES;
@@ -4733,6 +4763,7 @@ void Load_GAMEPIC_thread(void *unused)
 				// on exit / mount the main thread waits for this thread : don't make it
 				// wait for thousands of games
 				if(Load_GAMEPIC_flag != YES) break;
+				GAMEPIC_safe_point();
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
 				list_game_havepic[i] = Have_GAMEPIC(i);
 			}
@@ -11468,10 +11499,30 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 	
 	if(is_ntfs(temp))
 	{
-		struct statvfs vfs;
-        ps3ntfs_statvfs(temp, &vfs);
-        DeviceInfo->FreeSpace = (((u64)vfs.f_bsize * vfs.f_bfree));
-		DeviceInfo->TotalSpace = (((u64)vfs.f_bsize * vfs.f_blocks));
+		// ps3ntfs_statvfs reads the drive's whole cluster bitmap (over 100 MB on a big
+		// drive, seconds on USB 2.0) and the root window asks for every drive twice in a
+		// row : keep the result 10 s.
+		static u64 space_time[8], space_free[8], space_total[8];
+		int d = -1;
+		sscanf(temp, "/ntfs%d", &d);
+		u64 now = sysGetSystemTime();
+		if(0 <= d && d < 8 && space_time[d] != 0 && now - space_time[d] < 10000000) {
+			DeviceInfo->FreeSpace = space_free[d];
+			DeviceInfo->TotalSpace = space_total[d];
+		} else {
+			struct statvfs vfs;
+			memset(&vfs, 0, sizeof(vfs));
+			ps3ntfs_statvfs(temp, &vfs);
+			DeviceInfo->FreeSpace = (((u64)vfs.f_bsize * vfs.f_bfree));
+			DeviceInfo->TotalSpace = (((u64)vfs.f_bsize * vfs.f_blocks));
+			u64 end = sysGetSystemTime();
+			flow_log("%s free space read in %.1f s", temp, (double) (end - now) / 1000000.0);
+			if(0 <= d && d < 8) {
+				space_time[d] = end;
+				space_free[d] = DeviceInfo->FreeSpace;
+				space_total[d] = DeviceInfo->TotalSpace;
+			}
+		}
 		temp[n]=0;
 		
 		strcpy(DeviceInfo->Label, ntfsGetVolumeName(temp));
@@ -13124,6 +13175,16 @@ void NTFS_mount_all()
 	mountCount = ntfsMountAll(&mounts, NTFS_SU | NTFS_FORCE);
 	if(mountCount < 0) print_load("Error : ntfsMountAll failed	%d", mountCount);
 
+}
+
+// Unmount + mount again every NTFS and exFAT drive, with the cover thread paused :
+// unmounting a drive it's reading froze ManaGunZ (e.g. the root display preview).
+void mount_USB_all()
+{
+	pause_Load_GAMEPIC();
+	NTFS_mount_all();
+	exFAT_mount_all();
+	resume_Load_GAMEPIC();
 }
 
 //*******************************************************
@@ -17357,10 +17418,8 @@ void end_MemMonitor()
 
 void getDevices()
 {
-	print_debug("ntfs_mount_all");
-	NTFS_mount_all();
-	print_debug("exFAT_mount_all");
-	exFAT_mount_all();
+	print_debug("mount_USB_all");
+	mount_USB_all();
 	
 	print_load("Get devices");
 
@@ -27125,11 +27184,9 @@ void Window(char *directory)
 		return;
 	}
 #endif
-	
-	NTFS_mount_all();
-	
-	exFAT_mount_all();
-	
+
+	mount_USB_all();
+
 	if(path_info("/dev_hdd1")==_NOT_EXIST) {
 		sys_fs_mount("CELL_FS_UTILITY:HDD1", "CELL_FS_FAT", "/dev_hdd1", 0);
 		//sysFsAioInit("/dev_hdd1");
@@ -29798,10 +29855,8 @@ void AutoRefresh_Windows()
 
 	if(PlugAndPlay == NO) {start_PlugAndPlay(); return;}
 	if(do_Refresh == NO) return;
-	
-	NTFS_mount_all();
-	
-	exFAT_mount_all();
+
+	mount_USB_all();
 	
 	RefreshDevices();
 
@@ -41725,6 +41780,55 @@ void update_GRID()
 //Main
 //*******************************************************
 
+// letter used by the Flow L1/R1 jump : A-Z, '#' for digits (sorted before A),
+// '*' for anything else (sorted after Z)
+static char Flow_letter(int pos)
+{
+	unsigned char c = (unsigned char) list_game_title[pos][0];
+	if('a' <= c && c <= 'z') c -= 32;
+	if('A' <= c && c <= 'Z') return c;
+	if('0' <= c && c <= '9') return '#';
+	return '*';
+}
+
+// Flow : go to the first shown game of the next (dir > 0) or previous (dir < 0) letter.
+// The list is sorted by title, so a letter is a run of games. It wraps around.
+void Flow_JumpLetter(int dir)
+{
+	if(position < 0 || game_number < 0) return;
+
+	int n = game_number + 1;
+	char cur = Flow_letter(position);
+	int i, p, found = -1;
+
+	if(dir > 0) {
+		for(i=1; i<n; i++) {
+			p = (position + i) % n;
+			if(Show_it(p) == YES && Flow_letter(p) != cur) {found = p; break;}
+		}
+	} else {
+		char prev = 0;
+		for(i=1; i<n; i++) {
+			p = (position - i + n) % n;
+			if(Show_it(p) == NO) continue;
+			char l = Flow_letter(p);
+			if(found == -1) {
+				if(l == cur) continue;
+				prev = l;
+				found = p;
+			} else
+			if(l == prev) found = p;
+			else break;
+		}
+	}
+
+	if(found == -1) return; // every shown game has the same letter
+
+	position = found;
+	FLOW_ShowBack = NO;
+	MOVE_animated = NO;
+}
+
 void input_MAIN()
 {
 	if(filter==YES) return;
@@ -41750,7 +41854,8 @@ void input_MAIN()
 		sysProcessExitSpawn2("/dev_hdd0/game/MANAGUNZ0/USRDIR/ManaGunZ.self", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 	}
 	
-	if(OldPad(BUTTON_R1)) Display_PIC1=YES;
+	// in Flow, R1 jumps to the next letter instead
+	if(OldPad(BUTTON_R1) && UI_position!=FLOW) Display_PIC1=YES;
 	else Display_PIC1=NO;
 	
 	if(OldPad(BUTTON_L1)) {
@@ -41970,7 +42075,19 @@ void input_MAIN()
 			if(FLOW_Zoom==YES) FLOW_Zoom=NO;
 			else FLOW_Zoom=YES;
 		}
-		
+
+		// L1 / R1 : previous / next letter.
+		// L1 acts when it's released without a d-pad press, so the L1 + d-pad
+		// shortcuts above (memory monitor, refresh) still work.
+		static u8 L1_jump = NO;
+		if(NewPad(BUTTON_L1)) L1_jump = YES;
+		if(OldPad(BUTTON_L1) && (NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT) || NewPad(BUTTON_UP) || NewPad(BUTTON_DOWN))) L1_jump = NO;
+		if(L1_jump && !OldPad(BUTTON_L1)) {
+			L1_jump = NO;
+			Flow_JumpLetter(-1);
+		}
+		if(NewPad(BUTTON_R1)) Flow_JumpLetter(1);
+
 	}
 
 }
@@ -42022,6 +42139,16 @@ void Draw_MAIN_input()
 	
 	x=DrawSpam(x, y);
 	x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
+
+	if(UI_position==FLOW && Game_stuff) {
+		// L1 / R1 : jump to the previous / next letter. On the same line if there's
+		// room before the tags on the right, else just above the tags.
+		float tags_x = X_MAX-10-4*tagbox_min_width;
+		FontSize(16);
+		float need = 16*2 + 5 + WidthFromStr("A-Z") + 10;
+		if(x + need <= tags_x) x=DrawButton(x, y, "A-Z", BUTTON_L1 | BUTTON_R1);
+		else DrawButton(tags_x, y - INPUT_SIZE - 6, "A-Z", BUTTON_L1 | BUTTON_R1);
+	}
 
 	x=X_MAX-10-4*tagbox_min_width;
 	y=INPUT_Y;
