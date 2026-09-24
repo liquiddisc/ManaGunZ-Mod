@@ -15357,6 +15357,10 @@ void Save_GAMELIST_CACHE()
 // the list is readable but the drives / folders changed since it was saved
 #define CACHE_STALE(...) do { snprintf(msg, sizeof(msg), __VA_ARGS__); if(!force) goto stale; if(reason[0]==0) strcpy(reason, msg); } while(0)
 
+// the game folders the cache was made with (read by Load_GAMELIST_CACHE)
+static char cache_scan_dir[MAX_SCANDIR][128];
+static int cache_scan_dir_number = -1;
+
 // Fill the list from the cache.
 //  SUCCESS        : the list is loaded (force=NO : it still matches the drives / folders)
 //  GAMELIST_STALE : force=NO only, the list is readable but something changed (why : reason)
@@ -15404,8 +15408,12 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 	if(n < -1 || n >= MAX_SCANDIR) CACHE_FAIL("bad scan dir count %d", (int) n);
 	cached_dirs = n;
 	if(n != scan_dir_number) CACHE_STALE("game folder list changed : %d folders before, %d now", (int) n + 1, (int) scan_dir_number + 1);
+	cache_scan_dir_number = -1;
 	for(j = 0; j <= cached_dirs; j++) {
 		if(!cache_get_str_buf(fp, buf, sizeof(buf))) CACHE_FAIL("file truncated (scan dir names)");
+		strncpy(cache_scan_dir[j], buf, sizeof(cache_scan_dir[j]) - 1);
+		cache_scan_dir[j][sizeof(cache_scan_dir[j]) - 1] = 0;
+		cache_scan_dir_number = j;
 		if(cached_dirs == scan_dir_number && strcmp(buf, scan_dir[j]) != 0) CACHE_STALE("game folder #%d changed : %s before, %s now", j, buf, scan_dir[j]);
 	}
 
@@ -42600,13 +42608,14 @@ int main(void)
 
 	if( cache_ret == GAMELIST_STALE ) {
 		// Something changed since the last scan : ask instead of rescanning thousands
-		// of games on our own.
-		char diag_msg[600];
+		// of games on our own. (a system dialog holds 512 characters at most)
+		char diag_msg[512];
 		snprintf(diag_msg, sizeof(diag_msg),
-			"The saved game list doesn't match any more :\n%s\n\n"
-			"Scan all the games again ?\n\n"
-			"Yes : scan again\n"
-			"No : load the previous list (new games aren't added, missing ones are removed)",
+			"The saved game list doesn't match any more :\n%.140s\n\n"
+			"Yes : scan everything again\n"
+			"No : use the previous list (then you can scan only new game folders)\n\n"
+			"Note : the previous list only works if every USB drive is in the same USB port "
+			"as when it was scanned. Games it can't find are removed from it.",
 			cache_reason);
 		end_loading();
 		u8 rescan = DrawDialogYesNo(diag_msg);
@@ -42615,7 +42624,48 @@ int main(void)
 		if( rescan == NO ) {
 			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
 				cache_ret = SUCCESS;
-				Save_GAMELIST_CACHE(); // saved with today's drives / folders : no question next time
+
+				// game folders in scan_dir.txt that the previous list wasn't made with
+				u8 is_new[MAX_SCANDIR] = {0};
+				int k, m, nb_new = 0;
+				char new_names[300] = {0};
+				for(k = 0; k <= scan_dir_number; k++) {
+					u8 known = NO;
+					for(m = 0; m <= cache_scan_dir_number; m++) {
+						if(strcmp(scan_dir[k], cache_scan_dir[m]) == 0) known = YES;
+					}
+					if(known) continue;
+					is_new[k] = YES;
+					nb_new++;
+					if(strlen(new_names) + strlen(scan_dir[k]) + 3 < sizeof(new_names)) {
+						if(new_names[0]) strcat(new_names, ", ");
+						strcat(new_names, scan_dir[k]);
+					}
+				}
+
+				u8 scan_new = NO;
+				if( 0 < nb_new ) {
+					snprintf(diag_msg, sizeof(diag_msg),
+						"New game folder%s : %.200s\n\n"
+						"Scan only %s and add %s games to the previous list ?\n"
+						"(the games already in the list aren't scanned again)\n\n"
+						"Yes : scan only the new folder%s\n"
+						"No : keep the previous list as it is",
+						nb_new > 1 ? "s" : "", new_names,
+						nb_new > 1 ? "these folders" : "this folder", nb_new > 1 ? "their" : "its",
+						nb_new > 1 ? "s" : "");
+					end_loading();
+					scan_new = DrawDialogYesNo(diag_msg);
+					start_loading();
+				}
+
+				if( scan_new == YES ) {
+					for(k = 0; k <= scan_dir_number; k++) {
+						if(is_new[k]) add_SCANDIR(scan_dir[k]); // scans it on every drive, sorts, saves the cache
+					}
+				} else {
+					Save_GAMELIST_CACHE(); // saved with today's drives / folders : no question next time
+				}
 			}
 		}
 	}
