@@ -1757,6 +1757,7 @@ static char *STR_UPD_MGZ_DESC=NULL;
 #define STR_UPD_MGZ_DESC_DEFAULT			"Download and install the latest version of ManaGunZ."
 static char *STR_GAME_PATHS=NULL;
 #define STR_GAME_PATHS_DEFAULT				"Game backup paths"
+#define STR_RESCAN_FOLDERS					"Rescan game folders"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
 static char *STR_XMB_PRIO=NULL;
@@ -15145,8 +15146,11 @@ void remove_SCANDIR(char *scan_path)
 		memset(temp, 0, sizeof(temp));
 		sprintf(temp, "/%s/%s", list_device[i], scan_path);
 
+		int len = strlen(temp);
 		for(j=0; j<=game_number;  j++) {
-			if(strncmp(temp, list_game_path[j], strlen(temp))==0) {
+			// "/ntfs0:/PS2" must not match "/ntfs0:/PS2ISO/..."
+			if(strncmp(temp, list_game_path[j], len)==0
+			&& (list_game_path[j][len] == '/' || list_game_path[j][len] == 0)) {
 				remove_GAMELIST(j);
 				j--; // the next game moved into position j
 			}
@@ -17326,7 +17330,71 @@ void write_scan_dir()
 		fputs("\n", fp);
 	}
 	fclose(fp);
-	
+
+}
+
+// Scan again only the game folders typed on the keyboard ("PS2ISO" or "PS2ISO, PSAGAMES"),
+// on every drive; the rest of the game list isn't touched. A folder that isn't in the
+// game backup paths yet is added to them. Call it without the loading screen.
+// Returns the number of folders scanned.
+int rescan_folders_OSK()
+{
+	char names[256];
+	memset(names, 0, sizeof(names));
+
+	// nothing behind the keyboard : at startup the game list isn't on screen yet
+	u8 old_scene = scene;
+	scene = 0xFF;
+	int ret = Get_OSK_String("Game folders to scan again, e.g. PS2ISO, PSAGAMES", names, 255);
+	scene = old_scene;
+	if(ret != SUCCESS || names[0] == 0) return 0;
+
+	int done = 0;
+	char report[480] = {0};
+	char line[160];
+	char *tok = names;
+
+	start_loading();
+	while(tok != NULL && *tok != 0) {
+		char *comma = strchr(tok, ',');
+		if(comma) *comma = 0;
+
+		// "  /PS2ISO/ " -> "PS2ISO"
+		while(*tok == ' ' || *tok == '/') tok++;
+		char *e = tok + strlen(tok);
+		while(e > tok && (e[-1] == ' ' || e[-1] == '/')) *--e = 0;
+
+		if(*tok != 0 && strlen(tok) < 128) {
+			int k;
+			u8 known = NO;
+			for(k = 0; k <= scan_dir_number; k++) if(strcmp(scan_dir[k], tok) == 0) known = YES;
+
+			if(known == NO && MAX_SCANDIR <= scan_dir_number+1) {
+				snprintf(line, sizeof(line), "%s : not scanned, already 10 game folders\n", tok);
+			} else {
+				if(known == NO) {
+					scan_dir_number++;
+					strcpy(scan_dir[scan_dir_number], tok);
+					write_scan_dir();
+				}
+				print_head("Scanning %s", tok);
+				remove_SCANDIR(tok);
+				s64 before = game_number;
+				add_SCANDIR(tok); // scans it on every drive, sorts, saves the cache
+				snprintf(line, sizeof(line), "%s : %d games%s\n", tok, (int) (game_number - before),
+					known ? "" : " (added to the game backup paths)");
+				done++;
+			}
+			if(strlen(report) + strlen(line) < sizeof(report)) strcat(report, line);
+		}
+
+		tok = comma ? comma + 1 : NULL;
+	}
+	end_loading();
+
+	if(report[0]) DrawDialogOK(report);
+
+	return done;
 }
 
 //*******************************************************
@@ -30292,6 +30360,9 @@ void Draw_HELP()
 	if(item_is(STR_GAME_PATHS)) {
 		DrawString(x, y, STR_GAME_PATHS_DESC);
 	} else
+	if(item_is(STR_RESCAN_FOLDERS)) {
+		DrawString(x, y, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
+	} else
 	if(item_is(STR_UPD_MGZ)) {
 		DrawString(x, y, STR_UPD_MGZ_DESC);
 	} else
@@ -37419,6 +37490,8 @@ void init_SETTINGS()
 	for(i=0; i <= scan_dir_number; i++) {
 		add_item_value_MENU(scan_dir[i]);
 	}
+
+	add_item_MENU(STR_RESCAN_FOLDERS, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -38196,6 +38269,12 @@ u8 SETTINGS_CROSS()
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
 	} else 
+	if(item_is(STR_RESCAN_FOLDERS)) {
+		if( 0 < rescan_folders_OSK() ) {
+			init_Load_GAMEPIC();
+			init_SETTINGS(); // the game backup paths may have a new folder
+		}
+	} else
 	if(item_is(STR_GAME_PATHS)) {
 		char tmpName[128];
 		memset(tmpName, 0, sizeof(tmpName));
@@ -42666,6 +42745,14 @@ int main(void)
 				} else {
 					Save_GAMELIST_CACHE(); // saved with today's drives / folders : no question next time
 				}
+
+				end_loading();
+				if( DrawDialogYesNo("Scan specific game folders again ?\n\n"
+					"Yes : type their names (e.g. PS2ISO, PSAGAMES), only they are scanned\n"
+					"No : start with this list") == YES ) {
+					rescan_folders_OSK();
+				}
+				start_loading();
 			}
 		}
 	}
