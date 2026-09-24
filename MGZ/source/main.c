@@ -71,6 +71,7 @@
 #include "tga_reader.h"
 #include "dds_reader.h"
 #include "makepng.h"
+#include "makejpg.h"
 
 #include "cobra.h"
 #include "ps3mapi.h"
@@ -15076,13 +15077,13 @@ static int cache_write(void *p, u32 n, FILE *fp)
 
 static void GAMELIST_cache_path(char *out)
 {
-	sprintf(out, "%s/USRDIR/setting/gamelist.bin", ManaGunZ_path);
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/gamelist.bin", ManaGunZ_id);
 }
 
 static void cache_log(int append, char *msg)
 {
 	char path[256];
-	sprintf(path, "%s/USRDIR/setting/gamelist_cache.log", ManaGunZ_path);
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_cache.log", ManaGunZ_id);
 	FILE *fp = fopen(path, append ? "ab" : "wb");
 	if(fp == NULL) return;
 	cache_write(msg, strlen(msg), fp);
@@ -18570,7 +18571,7 @@ char upit(char in){
 	return in;
 } 
 
-u32 Download_covers()
+u32 Download_covers_2D()
 {
 	int i;
 	char game_ID[20];
@@ -18847,6 +18848,125 @@ u32 Download_covers()
 	}
 	
 	return nb_dl;
+
+}
+// 3D covers : ManaGunZ reads USRDIR/covers/3D/<ID>.jpg (back + spine + front in one picture).
+// Only PS3 has a source for them by game ID : GameTDB's "coverfullHQ" scans (2000x1080), which
+// are too big for a texture slot, so they are shrunk to 950x520 (the PS3 3D box size) and saved
+// as JPEG. The low-res "coverfull" (340x184) is only used when there is no HQ scan.
+// PS1 jewel cases already use the 2D front, and there is no by-ID source of PS2/PSP/PS1 back
+// scans, so they keep using their 2D cover.
+
+#define COVER3D_PS3_W	950
+#define COVER3D_PS3_H	520
+
+u8 Have_COVER3D_file(int game_pos)
+{
+	int n = 0;
+	while(1) {
+		char *path = GetPath_GAMEPIC_COVER3D(game_pos, n);
+		if(path == NULL) break;
+		u8 ret = (path_info(path) == _FILE);
+		FREE(path);
+		if(ret) return YES;
+		n++;
+	}
+	return NO;
+}
+
+u8 Resize_to_JPG(char *src, char *dst, u32 width, u32 height)
+{
+	imgData in, out;
+
+	if(imgLoadFromFile(src, &in, NO) == FAILED) return FAILED;
+
+	u8 ret = FAILED;
+	if(in.width == width && in.height == height) {
+		ret = make_jpg(dst, in, 90);
+	} else
+	if(resize_img(&in, &out, width, height) == SUCCESS) {
+		ret = make_jpg(dst, out, 90);
+		FREE(out.bmp_out);
+	}
+	FREE(in.bmp_out);
+
+	if(ret == FAILED) Delete(dst);
+	return ret;
+}
+
+u32 Download_covers_3D()
+{
+	int i, n, q;
+	char game_ID[20];
+	char link[255];
+	char out[255];
+	char tmp[255];
+
+	// most likely GameTDB region first (from the 3rd letter of the ID), then all of them
+	char region[17][4] = {"US","EN","FR","ES","DE","IT","AU","NL","PT","SE","DK","NO","FI","TR","KO","RU","JA"};
+	char *quality[2] = {"coverfullHQ", "coverfull"};
+
+	u32 nb_dl = 0;
+
+	print_head("Downloading 3D covers");
+
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/covers/3D", ManaGunZ_id);
+	mkdir(out, 0777);
+	sprintf(tmp, "/dev_hdd0/game/%s/USRDIR/covers/3D/dl_temp.jpg", ManaGunZ_id);
+
+	for(i=0; i<=game_number; i++) {
+		prog_bar1_value = game_number ? (i*100)/game_number : 0;
+
+		if(cancel==YES) break;
+
+		if(list_game_platform[i] != BDVD && list_game_platform[i] != JB_PS3 && list_game_platform[i] != ISO_PS3) continue;
+
+		memset(game_ID, 0, sizeof(game_ID));
+		strncpy(game_ID, list_game_ID[i], sizeof(game_ID)-1);
+		int j;
+		for(j=0; j < strlen(game_ID); j++) game_ID[j] = upit(game_ID[j]);
+		if(strlen(game_ID) != 9 || strstr(game_ID, "NP") != NULL) continue;
+
+		if(Have_COVER3D_file(i)) {print_load("OK : %s", list_game_title[i]); continue;}
+
+		// same name as GetPath_GAMEPIC_COVER3D(i, 0)
+		sprintf(out, "/dev_hdd0/game/%s/USRDIR/covers/3D/%s.jpg", ManaGunZ_id, list_game_ID[i]);
+
+		int first = -1;
+		if(game_ID[2]=='U') first = 0; else
+		if(game_ID[2]=='E') first = 1; else
+		if(game_ID[2]=='J') first = 16; else
+		if(game_ID[2]=='K') first = 14;
+
+		u8 found = NO;
+		for(q=0; q<2 && found==NO; q++) {
+			for(n=-1; n<17; n++) {
+				int r = (n == -1) ? first : n;
+				if(r == -1 || (n != -1 && n == first)) continue;
+				if(cancel==YES) break;
+				sprintf(link, "http://art.gametdb.com/ps3/%s/%s/%s.jpg", quality[q], &region[r][0], game_ID);
+				if(download(link, tmp) == SUCCESS) {
+					if(Resize_to_JPG(tmp, out, COVER3D_PS3_W, COVER3D_PS3_H) == SUCCESS) found = YES;
+					Delete(tmp);
+					break;
+				}
+			}
+		}
+
+		if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++;}
+		else print_load("FAILED : %s", list_game_title[i]);
+	}
+
+	prog_bar1_value = -1;
+
+	return nb_dl;
+}
+
+u32 Download_covers()
+{
+	u32 nb_dl = Download_covers_2D();
+	if(cancel==YES) return nb_dl;
+	return nb_dl + Download_covers_3D();
 }
 
 //*******************************************************
