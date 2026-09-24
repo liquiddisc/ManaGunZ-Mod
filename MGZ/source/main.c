@@ -1759,6 +1759,8 @@ static char *STR_UPD_MGZ_DESC=NULL;
 static char *STR_GAME_PATHS=NULL;
 #define STR_GAME_PATHS_DEFAULT				"Game backup paths"
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
+#define STR_SCAN_NEW_GAMES					"Scan for new games"
+#define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_WM_LASTGAME						"Mount the last game at startup (webMAN)"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
@@ -15217,6 +15219,92 @@ void get_GAMELIST(char *scan_path)
 	closedir(d);
 }
 
+static int cmp_str_ptr(const void *a, const void *b)
+{
+	return strcmp(*(char * const *) a, *(char * const *) b);
+}
+
+// get_GAMELIST, but only the games that aren't in known[] (sorted) are read
+static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, int *seen)
+{
+	DIR *d = opendir(scan_path);
+	if(d==NULL) return;
+
+	struct dirent *dir;
+	while ((dir = readdir(d))) {
+		if(!strcmp(dir->d_name, ".") || !strcmp(dir->d_name, "..")) continue;
+		if(cancel == YES) break;
+		if(game_number+2==MAX_GAME) {
+			print_load("Warning : too many games !");
+			break;
+		}
+
+		char temp[512];
+		snprintf(temp, sizeof(temp), "%s/%s", scan_path, dir->d_name);
+
+		// a known game : no need to open it
+		char *k = temp;
+		if(nk > 0 && bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr) != NULL) {
+			(*seen)++;
+			continue;
+		}
+
+		char *ext = get_ext(temp);
+		if( strcmp(ext, _SDIR) == 0) {
+			get_GAMELIST_new(temp, known, nk, added, seen);
+		} else {
+			s64 before = game_number;
+			print_head("New games : %d  -  %s", *added, dir->d_name);
+			add_GAMELIST(temp);
+			if(game_number > before) {
+				(*added)++;
+				print_load("New : %s", list_game_title[game_number]);
+			}
+		}
+	}
+	closedir(d);
+}
+
+// Keep the game list and add only the games that aren't in it yet : every game folder
+// on every drive, sub-folders included (they don't change the game folder's date, so
+// the startup check can't see a game added in PS2ISO/Action/). Games already listed
+// aren't opened again. Returns the number of games added; the list is sorted and saved.
+int scan_new_games()
+{
+	pause_Load_GAMEPIC();
+
+	int nk = game_number + 1, added = 0, seen = 0;
+	char **known = NULL;
+	if(nk > 0) {
+		known = (char **) malloc(nk * sizeof(char *));
+		if(known == NULL) { resume_Load_GAMEPIC(); return 0; }
+		memcpy(known, list_game_path, nk * sizeof(char *)); // the strings stay, the array may move
+		qsort(known, nk, sizeof(char *), cmp_str_ptr);
+	}
+
+	int i, j;
+	for(i=0; i<=device_number; i++) {
+		for(j=0; j<=scan_dir_number; j++) {
+			char temp[256];
+			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], scan_dir[j]);
+			if(path_info(temp) != _DIRECTORY) continue;
+			print_load("Looking for new games : %s", temp);
+			get_GAMELIST_new(temp, known, nk, &added, &seen);
+			if(cancel == YES) break;
+		}
+		if(cancel == YES) break;
+	}
+	FREE(known);
+
+	print_load("%d new games (%d already in the list)", added, seen);
+	if(0 < added) sort_GAMELIST(); // saves the list too
+	else Save_GAMELIST_CACHE();    // today's drives / folder dates : no startup question next time
+	bg_event("Scan : %d new games", added);
+
+	resume_Load_GAMEPIC();
+	return added;
+}
+
 void remove_SCANDIR(char *scan_path)
 {
 	pause_Load_GAMEPIC();
@@ -19381,12 +19469,45 @@ typedef struct {
 	void *http_pool, *ssl_pool, *cert_buffer;
 	httpsData *caList;
 	httpClientId client;
+	sys_ppu_thread_t wd_id;
+	u8 wd_run;
 } http_session_t;
 
 static http_session_t HS;
 
+// Watchdog : the PS3's own timeouts don't cover everything (an SSL handshake or a
+// server that stops sending mid-picture can block for good : the covers "froze" at
+// a different game each run, and O did nothing because it's only checked between
+// requests). A request running longer than HTTP_WD_LIMIT, or O pressed, is aborted.
+#define HTTP_WD_LIMIT	(20 * 1000000ULL)
+static volatile httpTransId wd_trans = 0;
+static volatile u64 wd_start = 0;
+static volatile u8 wd_fired = NO;
+
+static void http_watchdog_thread(void *unused)
+{
+	while(HS.wd_run) {
+		usleep(200000);
+		httpTransId t = wd_trans;
+		if(t == 0) continue;
+		if(cancel == YES || HTTP_WD_LIMIT < sysGetSystemTime() - wd_start) {
+			if(!wd_fired) {
+				wd_fired = YES;
+				httpTransactionAbortConnection(t);
+			}
+		}
+	}
+	sysThreadExit(0);
+}
+
 static void http_session_close()
 {
+	if(HS.wd_run) {
+		u64 r;
+		HS.wd_run = NO;
+		sysThreadJoin(HS.wd_id, &r);
+	}
+	wd_trans = 0;
 	if(HS.client) httpDestroyClient(HS.client);
 	if(HS.https) httpsEnd();
 	if(HS.ssl) sslEnd();
@@ -19401,6 +19522,20 @@ static void http_session_close()
 	FREE(HS.ssl_pool);
 	FREE(HS.cert_buffer);
 	memset(&HS, 0, sizeof(HS));
+}
+
+static u8 http_client_new()
+{
+	if(HS.client) httpDestroyClient(HS.client);
+	HS.client = 0;
+	if(httpCreateClient(&HS.client) < 0) { HS.client = 0; return FAILED; }
+	httpClientSetKeepAlive(HS.client, 1);
+	httpClientSetAutoRedirect(HS.client, 1);
+	httpClientSetConnTimeout(HS.client, 5 * 1000000LL);
+	httpClientSetRecvTimeout(HS.client, 10 * 1000000LL);
+	httpClientSetSendTimeout(HS.client, 10 * 1000000LL);
+	httpClientSetUserAgent(HS.client, "ManaGunZ");
+	return SUCCESS;
 }
 
 static u8 http_session_open()
@@ -19439,18 +19574,64 @@ static u8 http_session_open()
 	}
 	HS.https_ok = HS.https;
 
-	if(httpCreateClient(&HS.client) < 0) { HS.client = 0; goto fail; }
-	httpClientSetKeepAlive(HS.client, 1);
-	httpClientSetAutoRedirect(HS.client, 1);
-	httpClientSetConnTimeout(HS.client, 5 * 1000000LL);
-	httpClientSetRecvTimeout(HS.client, 10 * 1000000LL);
-	httpClientSetSendTimeout(HS.client, 10 * 1000000LL);
-	httpClientSetUserAgent(HS.client, "ManaGunZ");
+	if(http_client_new() == FAILED) goto fail;
+
+	wd_trans = 0;
+	HS.wd_run = YES;
+	if(sysThreadCreate(&HS.wd_id, http_watchdog_thread, NULL, 1000, 0x4000, THREAD_JOINABLE, "http_watchdog") != 0) HS.wd_run = NO;
 	return SUCCESS;
 
 fail:
 	http_session_close();
 	return FAILED;
+}
+
+// a server that times out 3 times in a row is left alone for the rest of the run
+// (otherwise every game would wait 20 s per request for it)
+#define HOST_MAX 8
+static char host_name[HOST_MAX][64];
+static u8 host_fails[HOST_MAX];
+static int host_n = 0;
+
+static void host_of(char *url, char *out)
+{
+	char *p = strstr(url, "://");
+	p = p ? p + 3 : url;
+	int n = 0;
+	while(p[n] && p[n] != '/' && n < 63) { out[n] = p[n]; n++; }
+	out[n] = 0;
+}
+
+static int host_slot(char *url)
+{
+	char h[64];
+	host_of(url, h);
+	int i;
+	for(i = 0; i < host_n; i++) if(strcmp(host_name[i], h) == 0) return i;
+	if(host_n == HOST_MAX) return -1;
+	strcpy(host_name[host_n], h);
+	host_fails[host_n] = 0;
+	return host_n++;
+}
+
+static u8 host_is_dead(char *url)
+{
+	int i = host_slot(url);
+	return i >= 0 && host_fails[i] >= 3;
+}
+
+static void host_timeout(char *url)
+{
+	int i = host_slot(url);
+	if(i < 0) return;
+	host_fails[i]++;
+	cover_log("%s didn't answer in 20 s%s", host_name[i], host_fails[i] >= 3 ? " (3 times : not used any more this run)" : "");
+}
+
+static void host_answered(char *url)
+{
+	int i = host_slot(url);
+	if(i >= 0) host_fails[i] = 0;
 }
 
 #define HTTP_GET_OK		1
@@ -19462,6 +19643,8 @@ static int http_get(char *url, char *dst, char *link)
 {
 	u8 is_https = (strncmp(url, "https", 5) == 0);
 	if(is_https && !HS.https_ok) return HTTP_GET_NONE;
+	if(HS.client == 0 || cancel == YES) return HTTP_GET_NONE;
+	wd_fired = NO;
 
 	int ret = HTTP_GET_NONE, httpCode = 0;
 	s32 size = 0;
@@ -19476,16 +19659,24 @@ static int http_get(char *url, char *dst, char *link)
 	if(uri_pool == NULL) return HTTP_GET_NONE;
 	if(httpUtilParseUri(&uri, url, uri_pool, size, 0) < 0) goto end;
 
+	if(host_is_dead(url)) goto end;
 	if(httpCreateTransaction(&trans, HS.client, HTTP_METHOD_GET, &uri) < 0) { trans = 0; goto end; }
+	wd_fired = NO;
+	wd_start = sysGetSystemTime();
+	wd_trans = trans;
 	s32 r = httpSendRequest(trans, NULL, 0, NULL);
 	if(r < 0) {
+		if(wd_fired && cancel == NO) host_timeout(url);
+		else
 		if(is_https) {
 			HS.https_ok = NO; // the PS3's SSL can't talk to this server : no more https this run
 			cover_log("https doesn't work here (%x) : http sources only", r);
 		}
 		goto end;
 	}
-	if(httpResponseGetStatusCode(trans, &httpCode) < 0 || httpCode != HTTP_STATUS_CODE_OK) goto end;
+	if(httpResponseGetStatusCode(trans, &httpCode) < 0) goto end;
+	host_answered(url);
+	if(httpCode != HTTP_STATUS_CODE_OK) goto end;
 
 	fp = fopen(dst, "wb");
 	if(fp == NULL) goto end;
@@ -19495,9 +19686,15 @@ static int http_get(char *url, char *dst, char *link)
 		if(nRecv <= 0) break;
 		fwrite((char*) getBuffer, nRecv, 1, fp);
 		total += nRecv;
-		if(cancel == YES) break;
+		if(cancel == YES || wd_fired) break;
 	}
 	fclose(fp); fp = NULL;
+	if(wd_fired) {
+		// cut by the watchdog : not a whole picture
+		if(cancel == NO) host_timeout(url);
+		Delete(dst);
+		goto end;
+	}
 
 	// libretro-thumbnails : a symlink comes as a few bytes naming the real picture
 	if(link && 0 < total && total < 256) {
@@ -19526,9 +19723,12 @@ static int http_get(char *url, char *dst, char *link)
 	if(ret != HTTP_GET_OK) Delete(dst);
 
 end:
+	wd_trans = 0;
 	if(fp) fclose(fp);
 	if(trans) httpDestroyTransaction(trans);
 	FREE(uri_pool);
+	// an aborted connection : start the next request on a fresh client
+	if(wd_fired && http_client_new() == FAILED) cancel = YES;
 	return ret;
 }
 
@@ -19872,7 +20072,9 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 
 // ---------- all games ----------
 
-u32 Download_covers_v2()
+// auto_new = YES : after a scan added games. No questions, no network = nothing said,
+// and only the games never checked before (covers_status.txt) are looked at.
+u32 Download_covers_v2(u8 auto_new)
 {
 	char dir[128], out[256], tmp_jpg[160], tmp_png[160], key[64], id[20], source[128];
 	int i, j;
@@ -19888,7 +20090,7 @@ u32 Download_covers_v2()
 	int misses = 0;
 	for(i = 0; i < CS_n; i++) if(!CS[i].found) misses++;
 	u8 retry = NO;
-	if(misses) {
+	if(misses && !auto_new) {
 		char msg[300];
 		snprintf(msg, sizeof(msg), "%d cover%s weren't found last time.\n\nLook for them again ?\n\n"
 			"Yes : look again (slower)\nNo : only look for the games not checked yet", misses, misses > 1 ? "s" : "");
@@ -19897,10 +20099,12 @@ u32 Download_covers_v2()
 		start_loading();
 	}
 
-	print_head("Downloading covers");
-	cover_log("Connecting...");
+	print_head(auto_new ? "Downloading the covers of the new games" : "Downloading covers");
+	cover_log("Connecting...  (O : cancel)");
+	host_n = 0;
 	if(http_session_open() == FAILED) {
 		cover_log("Error : network not available");
+		if(auto_new) bg_event("Covers : no network, not downloaded");
 		FREE(CS); CS_n = CS_max = 0;
 		return 0;
 	}
@@ -19925,6 +20129,10 @@ u32 Download_covers_v2()
 		if(idok) strcpy(key, id);
 		else snprintf(key, sizeof(key), "N:%s", list_game_title[i]);
 
+		// checked before (found or not) : nothing to do in auto mode, not even a look at the drive
+		int st2 = covers_status_get(key, 2);
+		if(auto_new && st2 != -1 && (!is_ps3(plat) || !idok || covers_status_get(key, 3) != -1)) { nb_skip++; continue; }
+
 		// ----- 2D -----
 		// where ManaGunZ looks : covers/<ID>.JPG (GetPath_GAMEPIC_COVER2D n=1), or, for a game
 		// without a usable ID (they all share one placeholder ID), <game>.COVER.jpg next to it (n=12)
@@ -19945,9 +20153,13 @@ u32 Download_covers_v2()
 			if(have2) break;
 			n2++;
 		}
-		if(have2) nb_have++;
+		if(have2) {
+			nb_have++;
+			// remembered, so the next automatic run doesn't look at the drive for it
+			if(st2 == -1) covers_status_append(key, 2, YES);
+		}
 		else {
-			int st = covers_status_get(key, 2);
+			int st = st2;
 			if(st == 0 && !retry) nb_skip++;
 			else
 			if(!idok && !(is_ps1(plat) || is_ps2(plat) || is_psp(plat))) {
@@ -19973,6 +20185,7 @@ u32 Download_covers_v2()
 		if(is_ps3(plat) && idok && !Have_COVER3D_file(i)) {
 			int st = covers_status_get(key, 3);
 			if(st == 0 && !retry) continue;
+			if(auto_new && st != -1) continue;
 			// same name as GetPath_GAMEPIC_COVER3D(i, 0)
 			snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/3D/%s.jpg", ManaGunZ_id, list_game_ID[i]);
 			if(find_cover_3D(id, out, tmp_jpg) == SUCCESS) {
@@ -19991,8 +20204,9 @@ u32 Download_covers_v2()
 
 	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
 	cover_log("Done in %d:%02d : %u new, %u already there, %u not found%s", sec / 60, sec % 60, nb_dl, nb_have, nb_fail,
-		nb_skip ? " (+ skipped : not found last time)" : "");
-	bg_event("Covers : %u new, %u not found", nb_dl, nb_fail + nb_skip);
+		nb_skip ? (auto_new ? " (+ skipped : checked before)" : " (+ skipped : not found last time)") : "");
+	if(cancel == YES) cover_log("Cancelled");
+	bg_event("Covers : %u new, %u not found", nb_dl, auto_new ? nb_fail : nb_fail + nb_skip);
 
 	FREE(CS); CS_n = CS_max = 0;
 	return nb_dl;
@@ -20001,7 +20215,41 @@ u32 Download_covers_v2()
 u32 Download_covers()
 {
 	// (the old Download_covers_2D / _3D are kept above but not used any more)
-	return Download_covers_v2();
+	return Download_covers_v2(NO);
+}
+
+// after a scan added games : their covers, without questions (setting STR_AUTO_COVERS)
+// on unless USRDIR/setting/auto_covers.txt says 0
+static void auto_covers_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/auto_covers.txt", ManaGunZ_id);
+}
+
+u8 get_auto_covers()
+{
+	char path[128];
+	auto_covers_path(path);
+	FILE *fp = fopen(path, "rb");
+	if(fp == NULL) return YES;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '0' ? NO : YES;
+}
+
+void set_auto_covers(u8 on)
+{
+	char path[128];
+	auto_covers_path(path);
+	FILE *fp = fopen(path, "wb");
+	if(fp == NULL) return;
+	fputc(on ? '1' : '0', fp);
+	fclose(fp);
+}
+
+void Download_covers_new_games()
+{
+	if(get_auto_covers() == NO || game_number < 0) return;
+	if( 0 < Download_covers_v2(YES) ) init_Load_GAMEPIC();
 }
 
 //*******************************************************
@@ -23546,6 +23794,80 @@ typedef struct {
 	char path[WM_MAX_LAST_GAMES][WM_MAX_PATH_LEN];
 } __attribute__((packed)) wm_lastgames_t;
 
+#define WM_MGZ_DIR	WM_TMP "/mgz"	// ours : webMAN's prepNTFS only clears the .ntfs[] files right in wmtmp
+
+// A PS3 ISO on NTFS / exFAT that webMAN has no .ntfs[PS3ISO] file for (its prepNTFS
+// only looks in PS3ISO or PS3/PS3ISO, one sub-folder deep) : make one ourselves, like
+// prepNTFS does (rawseciso_args, the sectors, their sizes, one track) in wmtmp/mgz.
+// webMAN hands the file's bytes to its raw_iso plugin, the same one ManaGunZ mounts with.
+static u8 webman_make_ntfs_file(char *mgz_path, char *out)
+{
+	if(get_platform(mgz_path) != ISO_PS3) return FAILED;
+	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
+	if(!ntfs && !exfat) return FAILED;
+
+	u8 *args = (u8 *) malloc(0x10000);
+	u32 *sections = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
+	u32 *sizes = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
+	u8 ret = FAILED;
+	if(args == NULL || sections == NULL || sizes == NULL) goto end;
+	memset(args, 0, 0x10000);
+
+	int parts = ntfs ? ps3ntfs_file_to_sectors(mgz_path, sections, sizes, MAX_SECTIONS, 1)
+	                 : fflib_file_to_sectors(mgz_path, sections, sizes, MAX_SECTIONS, 1);
+	if(parts <= 0) goto end;
+	if(is_splitted_iso(mgz_path) == YES) { // Game.iso.0, .1, ...
+		char part[512];
+		int o, n;
+		for(o = 1; o < 32 && parts < MAX_SECTIONS; o++) {
+			strcpy(part, mgz_path);
+			sprintf(part + strlen(part) - 1, "%d", o);
+			if(path_info(part) != _FILE) break;
+			n = ntfs ? ps3ntfs_file_to_sectors(part, sections + parts, sizes + parts, MAX_SECTIONS - parts, 1)
+			         : fflib_file_to_sectors(part, sections + parts, sizes + parts, MAX_SECTIONS - parts, 1);
+			if(n <= 0) goto end;
+			parts += n;
+		}
+	}
+	// room for the arrays and one 8 byte track after them
+	if(parts >= MAX_SECTIONS - 1) goto end;
+
+	rawseciso_args *a = (rawseciso_args *) args;
+	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
+	a->emu_mode = EMU_PS3;
+	a->num_sections = parts;
+	a->num_tracks = 1;
+	u32 len = parts * sizeof(u32);
+	memcpy(args + sizeof(rawseciso_args), sections, len);
+	memcpy(args + sizeof(rawseciso_args) + len, sizes, len);
+	u8 *track = args + sizeof(rawseciso_args) + 2 * len; // ScsiTrackDescriptor
+	track[1] = 0x14;	// adr_control
+	track[2] = 1;		// track_number
+	// track_start_addr = 0
+	int total = sizeof(rawseciso_args) + 2 * len + 8;
+
+	char name[256];
+	char *file = strrchr(mgz_path, '/') + 1;
+	strncpy(name, file, sizeof(name) - 1); name[sizeof(name) - 1] = 0;
+	char *dot = strrchr(name, '.');
+	if(dot && strcasecmp(dot, ".0") == 0) { *dot = 0; dot = strrchr(name, '.'); } // Game.iso.0
+	if(dot) *dot = 0;
+
+	mkdir(WM_MGZ_DIR, 0777);
+	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS3ISO]", WM_MGZ_DIR, name);
+	FILE *fp = fopen(out, "wb");
+	if(fp == NULL) goto end;
+	if((int) fwrite(args, 1, total, fp) == total) ret = SUCCESS;
+	fclose(fp);
+	if(ret == FAILED) Delete(out);
+
+end:
+	FREE(args);
+	FREE(sections);
+	FREE(sizes);
+	return ret;
+}
+
 // ManaGunZ path -> the path webMAN mounts, SUCCESS if there is one
 static u8 webman_game_path(char *mgz_path, char *out)
 {
@@ -23554,7 +23876,7 @@ static u8 webman_game_path(char *mgz_path, char *out)
 		return SUCCESS;
 	}
 
-	if(is_ntfs(mgz_path) == NO) return FAILED; // exFAT : webMAN can't mount it at startup
+	if(is_ntfs(mgz_path) == NO) return webman_make_ntfs_file(mgz_path, out); // exFAT
 
 	// "/ntfs0:/PS2ISO/[sub/]Game.iso" -> "/dev_hdd0/tmp/wmtmp/[[sub] ]Game[.iso].ntfs[PS2ISO]"
 	char *p = strstr(mgz_path, ":/");
@@ -23585,7 +23907,7 @@ static u8 webman_game_path(char *mgz_path, char *out)
 	int ext_len = strlen(ext);
 
 	DIR *d = opendir(WM_TMP);
-	if(d == NULL) return FAILED;
+	if(d == NULL) return webman_make_ntfs_file(mgz_path, out);
 	struct dirent *dir;
 	u8 found = NO;
 	while((dir = readdir(d))) {
@@ -23612,20 +23934,39 @@ static u8 webman_game_path(char *mgz_path, char *out)
 	}
 	closedir(d);
 
-	return found ? SUCCESS : FAILED;
+	if(found) return SUCCESS;
+	return webman_make_ntfs_file(mgz_path, out);
 }
+
+int webman_lastgame_state();
+u8 webman_set_lastgame(u8 on);
+
+// the user switched "Mount the last game at startup" off in our Settings : don't turn it on again
+#define WM_LASTGAME_OFF_FLAG	"/dev_hdd0/tmp/wmtmp/mgz/lastgame_off"
 
 // write the game in webMAN's last_game.txt and last_games.bin (same rules as webMAN)
 void webman_save_last_game(char *mgz_path)
 {
-	if(path_info(WM_TMP) != _DIRECTORY) return; // no webMAN MOD
+	if(path_info(WM_TMP) != _DIRECTORY) {
+		bg_event("webMAN MOD not found : the game won't come back at startup");
+		flow_log("webMAN last game : no %s (webMAN MOD not installed)", WM_TMP);
+		return;
+	}
 
 	char wm_path[WM_MAX_PATH_LEN];
 	memset(wm_path, 0, sizeof(wm_path));
 	if(webman_game_path(mgz_path, wm_path) == FAILED) {
-		flow_log("webMAN last game : no webMAN path for %s (NTFS : not prepared by webMAN yet ; exFAT : not supported)", mgz_path);
+		bg_event("Not saved as webMAN's last game (this kind of game)");
+		flow_log("webMAN last game : no webMAN path for %s", mgz_path);
 		return;
 	}
+
+	// asked for : the mounted game comes back at every startup
+	int lastp = webman_lastgame_state();
+	if(lastp == 0 && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
+		if(webman_set_lastgame(YES) == SUCCESS) bg_event("webMAN : last game at startup turned on");
+	}
+	if(webman_lastgame_state() == 0) bg_event("webMAN's \"last game at startup\" is off (Settings)");
 
 	FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
 	if(fp == NULL) return;
@@ -31556,6 +31897,12 @@ void Draw_HELP()
 	if(item_is(STR_GAME_PATHS)) {
 		DrawString(x, y, STR_GAME_PATHS_DESC);
 	} else
+	if(item_is(STR_SCAN_NEW_GAMES)) {
+		DrawString(x, y, "Keeps the game list and adds the games it doesn't have (sub-folders too).");
+	} else
+	if(item_is(STR_AUTO_COVERS)) {
+		DrawString(x, y, "After a scan adds games, their covers are downloaded (O cancels).");
+	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		DrawString(x, y, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
 	} else
@@ -38690,8 +39037,11 @@ void init_SETTINGS()
 		add_item_value_MENU(scan_dir[i]);
 	}
 
+	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
 	add_item_MENU(STR_RESCAN_FOLDERS, ITEM_TEXTBOX);
-	
+	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
+
 	int wm_lastp = webman_lastgame_state();
 	if(0 <= wm_lastp) {
 		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
@@ -39268,12 +39618,23 @@ void update_SETTINGS()
 			init_SETTINGS();
 		}
 	} else
+	if(item_is(STR_AUTO_COVERS)) {
+		set_auto_covers(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
 	if(item_is(STR_WM_LASTGAME)) {
 		u8 on = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
 		start_loading();
 		print_head("webMAN MOD settings");
 		u8 ok = webman_set_lastgame(on);
 		end_loading();
+		if(ok == SUCCESS) {
+			if(on) Delete(WM_LASTGAME_OFF_FLAG);
+			else {
+				mkdir(WM_MGZ_DIR, 0777);
+				FILE *ff = fopen(WM_LASTGAME_OFF_FLAG, "wb");
+				if(ff) fclose(ff);
+			}
+		}
 		if(ok == FAILED) {
 			ITEMS_VALUE_POSITION[ITEMS_POSITION] = !on;
 			show_msg("Couldn't change webMAN's setting");
@@ -39492,8 +39853,23 @@ u8 SETTINGS_CROSS()
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
 	} else 
+	if(item_is(STR_SCAN_NEW_GAMES)) {
+		start_loading();
+		print_head("Scan for new games");
+		int added = scan_new_games();
+		if( 0 < added ) Download_covers_new_games();
+		end_loading();
+		if( 0 < added ) init_Load_GAMEPIC();
+		char msg[128];
+		if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
+		else strcpy(msg, "No new games.");
+		show_msg(msg);
+	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
+			start_loading();
+			Download_covers_new_games();
+			end_loading();
 			init_Load_GAMEPIC();
 			init_SETTINGS(); // the game backup paths may have a new folder
 		}
@@ -43925,74 +44301,38 @@ int main(void)
 	char cache_reason[400];
 	int cache_ret = Load_GAMELIST_CACHE(NO, cache_reason);
 
+	u8 new_games = NO; // the list got games it didn't have : their covers are downloaded
+
 	if( cache_ret == GAMELIST_STALE ) {
 		// Something changed since the last scan : ask instead of rescanning thousands
 		// of games on our own. (a system dialog holds 512 characters at most)
 		char diag_msg[512];
 		snprintf(diag_msg, sizeof(diag_msg),
 			"The saved game list doesn't match any more :\n%.140s\n\n"
-			"Yes : scan everything again\n"
-			"No : use the previous list (then you can scan only new game folders)\n\n"
+			"Keep it and add only the new games ?\n\n"
+			"Yes : keep the previous list, add the games it doesn't have (fast)\n"
+			"No : other choices\n\n"
 			"Note : the previous list only works if every USB drive is in the same USB port "
-			"as when it was scanned. Games it can't find are removed from it.",
+			"as when it was scanned.",
 			cache_reason);
 		end_loading();
-		u8 rescan = DrawDialogYesNo(diag_msg);
+		u8 keep = DrawDialogYesNo(diag_msg);
+		u8 rescan = YES;
+		if( keep == NO ) {
+			rescan = DrawDialogYesNo("Scan all the games again ?\n\n"
+				"Yes : scan everything again (slow with many games)\n"
+				"No : use the previous list as it is");
+		}
 		start_loading();
 
-		if( rescan == NO ) {
+		if( keep == YES || rescan == NO ) {
 			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
 				cache_ret = SUCCESS;
-
-				// game folders in scan_dir.txt that the previous list wasn't made with
-				u8 is_new[MAX_SCANDIR] = {0};
-				int k, m, nb_new = 0;
-				char new_names[300] = {0};
-				for(k = 0; k <= scan_dir_number; k++) {
-					u8 known = NO;
-					for(m = 0; m <= cache_scan_dir_number; m++) {
-						if(strcmp(scan_dir[k], cache_scan_dir[m]) == 0) known = YES;
-					}
-					if(known) continue;
-					is_new[k] = YES;
-					nb_new++;
-					if(strlen(new_names) + strlen(scan_dir[k]) + 3 < sizeof(new_names)) {
-						if(new_names[0]) strcat(new_names, ", ");
-						strcat(new_names, scan_dir[k]);
-					}
-				}
-
-				u8 scan_new = NO;
-				if( 0 < nb_new ) {
-					snprintf(diag_msg, sizeof(diag_msg),
-						"New game folder%s : %.200s\n\n"
-						"Scan only %s and add %s games to the previous list ?\n"
-						"(the games already in the list aren't scanned again)\n\n"
-						"Yes : scan only the new folder%s\n"
-						"No : keep the previous list as it is",
-						nb_new > 1 ? "s" : "", new_names,
-						nb_new > 1 ? "these folders" : "this folder", nb_new > 1 ? "their" : "its",
-						nb_new > 1 ? "s" : "");
-					end_loading();
-					scan_new = DrawDialogYesNo(diag_msg);
-					start_loading();
-				}
-
-				if( scan_new == YES ) {
-					for(k = 0; k <= scan_dir_number; k++) {
-						if(is_new[k]) add_SCANDIR(scan_dir[k]); // scans it on every drive, sorts, saves the cache
-					}
+				if( keep == YES ) {
+					if( 0 < scan_new_games() ) new_games = YES; // sorts and saves the list
 				} else {
 					Save_GAMELIST_CACHE(); // saved with today's drives / folders : no question next time
 				}
-
-				end_loading();
-				if( DrawDialogYesNo("Scan specific game folders again ?\n\n"
-					"Yes : type their names (e.g. PS2ISO, PSAGAMES), only they are scanned\n"
-					"No : start with this list") == YES ) {
-					rescan_folders_OSK();
-				}
-				start_loading();
 			}
 		}
 	}
@@ -44005,8 +44345,12 @@ int main(void)
 		}
 	} else {
 		Load_GAMELIST(); // full scan, sort_GAMELIST() then writes the cache
+		new_games = YES;
 	}
-	
+
+	// covers of the games never checked before (Settings : "Covers for new games")
+	if( new_games ) Download_covers_new_games();
+
 	print_load("Get Favorite game list");
 	read_fav();
 
