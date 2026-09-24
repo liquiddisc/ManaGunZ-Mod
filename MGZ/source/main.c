@@ -5012,11 +5012,23 @@ u8 get_FileOffset(FILE* fd, char *path, u64 *FileOffset, u32 *FileSize)
 				memset(sector, 0, SectSize);
 				fread(sector, 1, SectSize, fd);
 				
-				int j;
-				for(j=0x1B; j<SectSize; j++) {
-					if(strncmpi((char *) &sector[j], (char *) item_name , k)==0) {
-						memcpy(&offset, &sector[j-0x1B], 4);
-						memcpy(&dsize, &sector[j-0x13], 4);
+				// Walk the ISO9660 directory records of this sector and compare the
+				// whole name ("NAME" or "NAME;1"). Searching the name anywhere in the
+				// sector used to match inside other names/garbage, giving a random
+				// file size : the scan then tried to read hundreds of MB (looked stuck).
+				u8 *rec = (u8 *) sector + JP;
+				u32 pos = 0;
+				while(pos + 0x21 < 0x800) {
+					u32 rec_len = rec[pos];
+					if(rec_len == 0) break;           // rest of the sector is padding
+					if(rec_len < 0x22 || pos + rec_len > 0x800) break;
+					u32 name_len = rec[pos+0x20];
+					if(0x21 + name_len <= rec_len && k <= name_len
+					&& strncmpi((char *) &rec[pos+0x21], (char *) item_name, k)==0
+					&& (name_len == k || rec[pos+0x21+k] == ';')) {
+						memcpy(&offset, &rec[pos+0x06], 4);  // big-endian LBA
+						memcpy(&dsize, &rec[pos+0x0E], 4);   // big-endian size
+						if(offset == 0) break;
 						if(i==len) {
 							*FileOffset = (u64)offset*(u64)SectSize+(u64)JP;
 							*FileSize = dsize;
@@ -5025,6 +5037,7 @@ u8 get_FileOffset(FILE* fd, char *path, u64 *FileOffset, u32 *FileSize)
 						}
 						break;
 					}
+					pos += rec_len;
 				}
 			}
 			
@@ -8493,9 +8506,15 @@ char *LoadFileFromISO(u8 prog, char *path, char *filename, int *size)
 
 	ret = get_FileOffset(f, filename, &file_offset, (u32 *) &file_size);
 	//print_load("Error : %s %llX", path, file_offset);
-	if(file_offset==0 || file_size==0 || ret == FAILED) {fclose(f); return NULL;}
+	if(file_offset==0 || file_size<=0 || ret == FAILED) {fclose(f); return NULL;}
 	
 	u8 split666 = is_66600(path);
+	
+	// never trust the size read from the disc image : a file can't end after the image
+	if(is_splitted_iso(path)==NO && split666==NO) {
+		u64 iso_size = get_size(path);
+		if(iso_size == 0 || file_offset + (u64) file_size > iso_size) {fclose(f); return NULL;}
+	}
 	
 	if(is_splitted_iso(path)==YES || split666) {
 
@@ -8537,8 +8556,9 @@ char *LoadFileFromISO(u8 prog, char *path, char *filename, int *size)
 	
 	fseek(f, file_offset, SEEK_SET);
 	
-	char *mem = malloc(file_size);
+	char *mem = malloc(file_size+1);
 	if(mem == NULL) {fclose(f); return NULL;}
+	mem[file_size] = 0; // callers use it as a string (SYSTEM.CNF)
 	
 	if(prog) prog_bar1_value=0;
 	u64 read = 0;
@@ -15058,7 +15078,7 @@ void Load_GAMELIST()
 //*********************************************
 
 #define GAMELIST_CACHE_MAGIC   0x4D475A4C   // "MGZL"
-#define GAMELIST_CACHE_VERSION 1
+#define GAMELIST_CACHE_VERSION 2   // 2 : IDs read with the fixed ISO/SYSTEM.CNF parser
 
 // NOTE : fopen/fread/fwrite are ManaGunZ's own wrappers (mgz_io.c). Unlike the C library
 // they return a number of BYTES (not of items) and a negative value on error.
@@ -18523,40 +18543,61 @@ check:
 // Covers
 //*******************************************************
 
+// SYSTEM.CNF : "BOOT2 = cdrom0:\\SLUS_200.62;1" (PS2) or "BOOT = cdrom:\\SCUS_944.55;1" (PS1).
+// Only the BOOT line is used and the ID is copied with a length limit : game_ID is 20 bytes.
+static u8 Get_ID_from_CNF(char *mem, char *game_ID)
+{
+	char *line = strstr(mem, "BOOT");
+	if(line == NULL) line = mem;
+	
+	char *eol = line;
+	while(*eol && *eol != '\r' && *eol != '\n') eol++;
+	
+	char *start = NULL, *p;
+	for(p = line; p < eol; p++) if(*p == '\\' || *p == ':' || *p == '/') start = p+1;
+	if(start == NULL) return FAILED;
+	
+	int n = 0;
+	while(start+n < eol && start[n] != ';' && start[n] != ' ' && start[n] != '\t' && n < 19) n++;
+	if(n == 0) return FAILED;
+	
+	memcpy(game_ID, start, n);
+	game_ID[n] = 0;
+	return SUCCESS;
+}
+
 u8 Get_ID(char *gpath, u8 platform, char *game_ID)
 {
-	if(platform == ISO_PS3 || platform == JB_PS3 || platform == BDVD) {
-		return GetParamSFO("TITLE_ID", game_ID, gpath);	
-	} else
-	if(platform == ISO_PSP || platform == JB_PSP) {
-		return GetParamSFO("DISC_ID", game_ID, gpath);
-	} else
+	char tmp_ID[128];
+	memset(tmp_ID, 0, sizeof(tmp_ID));
+	
+	if(platform == ISO_PS3 || platform == JB_PS3 || platform == BDVD || platform == ISO_PSP || platform == JB_PSP) {
+		u8 ret;
+		if(platform == ISO_PSP || platform == JB_PSP) ret = GetParamSFO("DISC_ID", tmp_ID, gpath);
+		else ret = GetParamSFO("TITLE_ID", tmp_ID, gpath);
+		if(ret == FAILED) return FAILED;
+		tmp_ID[19] = 0; // game_ID is 20 bytes
+		strcpy(game_ID, tmp_ID);
+		return SUCCESS;
+	}
+	
+	char *mem = NULL;
+	int size;
 	if(platform == ISO_PS2 || platform == ISO_PS1) {
-		char *mem = NULL;
-		int size;
 		mem = LoadFileFromISO(NO, gpath, "SYSTEM.CNF", &size);
-		if(mem==NULL) return FAILED;
-		if( strstr(mem, ";") != NULL) strtok(mem, ";");
-		if( strstr(mem, "\\") != NULL) strcpy(game_ID, &strrchr(mem, '\\')[1]); else
-		if( strstr(mem, ":") != NULL) strcpy(game_ID, &strrchr(mem, ':')[1]);
-		free(mem);
 	} else
 	if(platform == JB_PS2 || platform == JB_PS1) {
 		char temp[255];
-		sprintf(temp, "%s/SYSTEM.CNF", gpath);
-		char *mem = NULL;
-		int size;
+		snprintf(temp, sizeof(temp), "%s/SYSTEM.CNF", gpath);
 		mem = LoadFile(temp, &size);
-		if(mem==NULL) return FAILED;
-		if( strstr(mem, ";") != NULL) strtok(mem, ";");
-		if( strstr(mem, "\\") != NULL) strcpy(game_ID, &strrchr(mem, '\\')[1]); else
-		if( strstr(mem, ":") != NULL) strcpy(game_ID, &strrchr(mem, ':')[1]);
-		free(mem);
-	} 
+	}
 	else return FAILED;
 	
-	return SUCCESS;
+	if(mem==NULL) return FAILED;
+	u8 ret = Get_ID_from_CNF(mem, game_ID);
+	free(mem);
 	
+	return ret;
 }
 
 char lowit(char in){
@@ -19807,12 +19848,12 @@ char *LoadFile(char *path, int *file_size)
 	if(stat(path, &s) != 0) return NULL;  
 	if(S_ISDIR(s.st_mode)) return NULL;
 	
-	char *mem = malloc(s.st_size);
+	char *mem = malloc(s.st_size+1);
 	if(mem==NULL) return NULL;
-	memset(mem, 0, s.st_size);
+	memset(mem, 0, s.st_size+1);
 
 	FILE *f1 = fopen(path, "rb");
-	if(f1==NULL) return NULL;
+	if(f1==NULL) {free(mem); return NULL;}
 	
 	u64 read = fread(mem, sizeof(char), s.st_size, f1);
 	
@@ -27653,6 +27694,14 @@ u8 GetParamSFO(const char *name, char *value, char *path)
 
 	if(header.magic != SFO_MAGIC) {
 		print_load("Error : wrong magic value");
+		fclose(sfo);
+		return FAILED;
+	}
+	
+	// a real PARAM.SFO has a few dozen entries : a corrupt count would overflow the stack
+	if(header.nb_entries == 0 || header.nb_entries > 256) {
+		print_load("Error : bad param.sfo (%d entries)", (int) header.nb_entries);
+		fclose(sfo);
 		return FAILED;
 	}
 	
@@ -27683,6 +27732,7 @@ u8 GetParamSFO(const char *name, char *value, char *path)
 	
 	if(ENTRY_ID == -1) {
 		print_debug("Failed to find %s in param.sfo", name);
+		fclose(sfo);
 		return FAILED;
 	}
 	
@@ -27693,18 +27743,23 @@ u8 GetParamSFO(const char *name, char *value, char *path)
 	fseek(sfo, header.data_table_start + table_entry[ENTRY_ID].data_offset + sfo_start, SEEK_SET );
 	
 	if(table_entry[ENTRY_ID].data_type == SFO_DATA_TYPE_UTF8 || table_entry[ENTRY_ID].data_type == SFO_DATA_TYPE_UTF8S) {
-		entry_data_utf8 = (char *) malloc(table_entry[ENTRY_ID].data_max_len);
+		// callers give buffers of at least 128 bytes (TITLE_ID/DISC_ID : see Get_ID)
+		u32 dlen = table_entry[ENTRY_ID].data_max_len;
+		if(dlen > 127) dlen = 127;
+		entry_data_utf8 = (char *) malloc(dlen+1);
 		if(entry_data_utf8==NULL) {
 			fclose(sfo);
 			print_debug("Error : failed to malloc entry_data_utf8");
 			return FAILED;
 		}
-		fread(entry_data_utf8, 1, table_entry[i].data_max_len, sfo);
+		memset(entry_data_utf8, 0, dlen+1);
+		fread(entry_data_utf8, 1, dlen, sfo);
 		strcpy(value, entry_data_utf8);
 		free(entry_data_utf8);
 	} else
 	if(table_entry[ENTRY_ID].data_type == SFO_DATA_TYPE_INT32) {
-		fread(&entry_data_int32, 1, table_entry[i].data_max_len, sfo);
+		entry_data_int32 = 0;
+		fread(&entry_data_int32, 1, sizeof(u32), sfo);
 		entry_data_int32 = ES(entry_data_int32);
 		sprintf(value, "%d", entry_data_int32);
 	}
