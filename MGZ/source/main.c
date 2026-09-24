@@ -2136,7 +2136,8 @@ char *get_ext(char *file);
 u8 get_platform(char *file);
 void read_fav();
 void Save_GAMELIST_CACHE();
-int Load_GAMELIST_CACHE();
+#define GAMELIST_STALE 2
+int Load_GAMELIST_CACHE(u8 force, char *reason);
 int Draw_Progress_Bar(float x, float y, u8 size, float value, u32 color);
 u32 Get_PS2CRC();
 u32 Get_Original_PS2CRC();
@@ -4623,18 +4624,24 @@ static void GAMEPIC_safe_point()
 	GAMEPIC_paused = NO;
 }
 
+// pause / resume nest : the game list refresh remounts the drives inside its own pause
+static int GAMEPIC_pause_depth = 0;
+
 void pause_Load_GAMEPIC()
 {
-	if(Load_GAMEPIC_flag != YES) return;
+	GAMEPIC_pause_depth++;
+	if(GAMEPIC_pause_depth > 1) return;     // already paused
+	if(Load_GAMEPIC_flag != YES) return;    // not running
 	GAMEPIC_pause = YES;
 	int t;
 	for(t = 0; t < 30000 && GAMEPIC_paused == NO; t++) usleep(1000); // 30 s max
-	flow_log(GAMEPIC_paused ? "cover thread paused for a remount" : "cover thread didn't pause in 30 s, remounting anyway");
+	flow_log(GAMEPIC_paused ? "cover thread paused" : "cover thread didn't pause in 30 s, going on anyway");
 }
 
 void resume_Load_GAMEPIC()
 {
-	GAMEPIC_pause = NO;
+	if(GAMEPIC_pause_depth > 0) GAMEPIC_pause_depth--;
+	if(GAMEPIC_pause_depth == 0) GAMEPIC_pause = NO;
 }
 
 void Load_GAMEPIC()
@@ -4653,21 +4660,25 @@ void Load_GAMEPIC()
 	int i;
 	for(i=0; i<=game_number; i++)
 	{
+		// first thing : the list may change while the thread waits here
+		GAMEPIC_safe_point();
+		if(game_number < 0) break;
+
 		if(GAMEPIC_MAX<=texture_loaded_number) break;
 		if(game_number<texture_loaded_number) break;
-		
+
 		int gamepos = GAMEPIC_POSITION + e;
 		if(game_number<gamepos) gamepos = gamepos - game_number - 1;
 		if(gamepos<0) gamepos = game_number + gamepos + 1;
-		
+		if(gamepos<0 || game_number<gamepos) break;
+
 		int slot;
 		slot = VRAM_GetSlot(gamepos);
 		if(slot != -1) goto already_loaded;
-		
+
 		slot = VRAM_NewSlot(gamepos);
 		if( slot == -1)  break;
-		
-		GAMEPIC_safe_point();
+
 		flow_log("load #%d %s : %s", gamepos, list_game_ID[gamepos], list_game_path[gamepos]);
 		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) goto next;
 
@@ -4764,6 +4775,7 @@ void Load_GAMEPIC_thread(void *unused)
 				// wait for thousands of games
 				if(Load_GAMEPIC_flag != YES) break;
 				GAMEPIC_safe_point();
+				if(game_number < i) break; // the list got shorter while paused
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
 				list_game_havepic[i] = Have_GAMEPIC(i);
 			}
@@ -14912,20 +14924,27 @@ u8 Move(char *src, char *dst)
 // GAME LIST
 //*********************************************
 
+// Every change to the game list pauses the cover thread, which reads the list.
+// (pauses nest : an outer operation waits once, the inner ones cost nothing)
 void free_GAMELIST()
 {
+	pause_Load_GAMEPIC();
+
 	s64 i;
 	for(i=0; i<=game_number; i++) {
 		FREE(list_game_path[i]);
 		FREE(list_game_title[i]);
 		FREE(list_game_ID[i]);
 	}
-	
+
 	FREE(list_game_path);
 	FREE(list_game_title);
 	FREE(list_game_ID);
 	FREE(list_game_platform);
 	FREE(list_game_havepic);
+	game_number = -1;
+
+	resume_Load_GAMEPIC();
 }
 
 // Same ordering rule as before (only the very first letter is case-normalized, the
@@ -14956,7 +14975,8 @@ static int cmp_sort_entry(const void *pa, const void *pb)
 void sort_GAMELIST()
 {
 	print_load("Sorting the game list");
-	
+
+	pause_Load_GAMEPIC();
 	if(game_number >= 0) {
 		int n = game_number + 1;
 		sort_entry_t *entries = (sort_entry_t *) malloc(n * sizeof(sort_entry_t));
@@ -14985,7 +15005,8 @@ void sort_GAMELIST()
 		// if the allocation failed, we simply skip sorting rather than crash :
 		// the list stays usable, just not necessarily in alphabetical order.
 	}
-	
+	resume_Load_GAMEPIC();
+
 	Save_GAMELIST_CACHE();
 }
 
@@ -14994,7 +15015,9 @@ void add_GAMELIST(char *path)
 	u8 plat = get_platform(path);
 	
 	if(plat == UNK) return;
-	
+
+	pause_Load_GAMEPIC();
+
 	game_number++;
 	list_game_path = (char **) realloc(list_game_path, (game_number+1) * sizeof(char *));
 	list_game_title = (char **) realloc(list_game_title, (game_number+1) * sizeof(char *));
@@ -15024,14 +15047,18 @@ void add_GAMELIST(char *path)
 		list_game_ID[game_number] = strcpy_malloc("MGZ_ERROR.404");
 	}
 	
-	//list_game_havepic[game_number] = Have_GAMEPIC(game_number); 
+	//list_game_havepic[game_number] = Have_GAMEPIC(game_number);
 	list_game_havepic[game_number] = GAMEPIC_NONE;
+
+	resume_Load_GAMEPIC();
 }
 
 void remove_GAMELIST(s64 pos)
 {
 	if(pos>game_number) return;
-	
+
+	pause_Load_GAMEPIC();
+
 	s64 i;
 	for(i=pos; i<game_number; i++) {
 		FREE(list_game_path[i]);
@@ -15069,6 +15096,8 @@ void remove_GAMELIST(s64 pos)
 			GAMEPIC_SLOT_POS[i]--;
 		}
 	}
+
+	resume_Load_GAMEPIC();
 }
 
 void get_GAMELIST(char *scan_path)
@@ -15107,34 +15136,43 @@ void get_GAMELIST(char *scan_path)
 
 void remove_SCANDIR(char *scan_path)
 {
+	pause_Load_GAMEPIC();
+
 	char temp[128];
 	int i, j;
 	for(i=0; i<=device_number; i++) {
-		
+
 		memset(temp, 0, sizeof(temp));
 		sprintf(temp, "/%s/%s", list_device[i], scan_path);
-		
+
 		for(j=0; j<=game_number;  j++) {
 			if(strncmp(temp, list_game_path[j], strlen(temp))==0) {
 				remove_GAMELIST(j);
+				j--; // the next game moved into position j
 			}
 		}
 	}
+
+	resume_Load_GAMEPIC();
 }
 
 void add_SCANDIR(char *scan_path)
 {
+	pause_Load_GAMEPIC();
+
 	char temp[128];
 	int i;
 	for(i=0; i<=device_number; i++) {
-		
+
 		memset(temp, 0, sizeof(temp));
 		sprintf(temp, "/%s/%s", list_device[i], scan_path);
-		
+
 		get_GAMELIST(temp);
 	}
-	
+
 	sort_GAMELIST();
+
+	resume_Load_GAMEPIC();
 }
 
 int GetPosition_GAMELIST(char *path)
@@ -15151,6 +15189,8 @@ int GetPosition_GAMELIST(char *path)
 
 void Load_GAMELIST()
 {
+	pause_Load_GAMEPIC();
+
 	free_GAMELIST();
 	game_number=-1;
 	
@@ -15170,8 +15210,10 @@ void Load_GAMELIST()
 			get_GAMELIST(scan_path);
 		}
 	}
-	
+
 	sort_GAMELIST();
+
+	resume_Load_GAMEPIC();
 }
 
 //*********************************************
@@ -15312,25 +15354,32 @@ void Save_GAMELIST_CACHE()
 }
 
 #define CACHE_FAIL(...) do { snprintf(msg, sizeof(msg), __VA_ARGS__); goto fail; } while(0)
+// the list is readable but the drives / folders changed since it was saved
+#define CACHE_STALE(...) do { snprintf(msg, sizeof(msg), __VA_ARGS__); if(!force) goto stale; if(reason[0]==0) strcpy(reason, msg); } while(0)
 
-// Try to fill the list from the cache. Returns SUCCESS only if the cache is
-// present AND still matches the current devices / scan dirs / dir mtimes.
-// On FAILED the list is left empty (game_number == -1) so the caller can scan.
-int Load_GAMELIST_CACHE()
+// Fill the list from the cache.
+//  SUCCESS        : the list is loaded (force=NO : it still matches the drives / folders)
+//  GAMELIST_STALE : force=NO only, the list is readable but something changed (why : reason)
+//  FAILED         : no cache, or it can't be read (why : reason)
+// force=YES loads the list whatever changed, without the games that are gone.
+// On anything but SUCCESS the list is left empty (game_number == -1).
+int Load_GAMELIST_CACHE(u8 force, char *reason)
 {
 	char path[256], msg[400], buf[256];
 	GAMELIST_cache_path(path);
+	reason[0] = 0;
 
 	FILE *fp = fopen(path, "rb");
 	if(fp == NULL) {
 		print_load("Game list cache : none yet");
 		cache_log(0, "no cache file yet (normal on the first launch)");
+		strcpy(reason, "no saved game list yet");
 		return FAILED;
 	}
 
 	u32 magic = 0, version = 0;
-	s32 n = 0, count = 0;
-	int i, j;
+	s32 n = 0, count = 0, cached_devices = 0, cached_dirs = 0;
+	int i, j, dropped = 0;
 
 	free_GAMELIST();
 	game_number = -1;
@@ -15342,29 +15391,35 @@ int Load_GAMELIST_CACHE()
 
 	// same devices ?
 	if(!cache_read(&n, sizeof(s32), fp)) CACHE_FAIL("file truncated (devices)");
-	if(n != device_number) CACHE_FAIL("device count changed : cached %d, now %d", (int) n + 1, (int) device_number + 1);
-	for(i = 0; i <= device_number; i++) {
+	if(n < -1 || n >= 32) CACHE_FAIL("bad device count %d", (int) n);
+	cached_devices = n;
+	if(n != device_number) CACHE_STALE("drive count changed : %d before, %d now", (int) n + 1, (int) device_number + 1);
+	for(i = 0; i <= cached_devices; i++) {
 		if(!cache_get_str_buf(fp, buf, sizeof(buf))) CACHE_FAIL("file truncated (device names)");
-		if(strcmp(buf, list_device[i]) != 0) CACHE_FAIL("device #%d changed : cached '%s', now '%s'", i, buf, list_device[i]);
+		if(cached_devices == device_number && strcmp(buf, list_device[i]) != 0) CACHE_STALE("drive #%d changed : %s before, %s now", i, buf, list_device[i]);
 	}
 
 	// same scan dirs ?
 	if(!cache_read(&n, sizeof(s32), fp)) CACHE_FAIL("file truncated (scan dirs)");
-	if(n != scan_dir_number) CACHE_FAIL("scan dir count changed : cached %d, now %d", (int) n + 1, (int) scan_dir_number + 1);
-	for(j = 0; j <= scan_dir_number; j++) {
+	if(n < -1 || n >= MAX_SCANDIR) CACHE_FAIL("bad scan dir count %d", (int) n);
+	cached_dirs = n;
+	if(n != scan_dir_number) CACHE_STALE("game folder list changed : %d folders before, %d now", (int) n + 1, (int) scan_dir_number + 1);
+	for(j = 0; j <= cached_dirs; j++) {
 		if(!cache_get_str_buf(fp, buf, sizeof(buf))) CACHE_FAIL("file truncated (scan dir names)");
-		if(strcmp(buf, scan_dir[j]) != 0) CACHE_FAIL("scan dir #%d changed : cached '%s', now '%s'", j, buf, scan_dir[j]);
+		if(cached_dirs == scan_dir_number && strcmp(buf, scan_dir[j]) != 0) CACHE_STALE("game folder #%d changed : %s before, %s now", j, buf, scan_dir[j]);
 	}
 
 	// scan dirs untouched since last time ?  (catches games added / removed)
-	for(i = 0; i <= device_number; i++) {
-		for(j = 0; j <= scan_dir_number; j++) {
-			char d[256];
+	u8 same_layout = (cached_devices == device_number && cached_dirs == scan_dir_number);
+	for(i = 0; i <= cached_devices; i++) {
+		for(j = 0; j <= cached_dirs; j++) {
 			u64 mt = 0, now;
-			sprintf(d, "/%s/%s", list_device[i], scan_dir[j]);
 			if(!cache_read(&mt, sizeof(u64), fp)) CACHE_FAIL("file truncated (folder times)");
+			if(!same_layout) continue;
+			char d[256];
+			sprintf(d, "/%s/%s", list_device[i], scan_dir[j]);
 			now = cache_dir_mtime(d);
-			if(mt != now) CACHE_FAIL("folder changed : %s (time %llu -> %llu)", d, (unsigned long long) mt, (unsigned long long) now);
+			if(mt != now) CACHE_STALE("folder changed : %s", d);
 		}
 	}
 
@@ -15388,7 +15443,9 @@ int Load_GAMELIST_CACHE()
 		if(path_info(gpath) == _NOT_EXIST) {
 			snprintf(msg, sizeof(msg), "game not found any more : %s", gpath);
 			FREE(gpath); FREE(gtitle); FREE(gid);
-			goto fail;
+			if(!force) goto stale;
+			dropped++;
+			continue;
 		}
 
 		game_number++;
@@ -15406,20 +15463,32 @@ int Load_GAMELIST_CACHE()
 	}
 
 	fclose(fp);
-	sprintf(msg, "loaded %d games from the cache", (int) (game_number + 1));
+	if(force) sprintf(msg, "loaded %d games from the previous list (%d gone)", (int) (game_number + 1), dropped);
+	else sprintf(msg, "loaded %d games from the cache", (int) (game_number + 1));
 	cache_log(0, msg);
 	return SUCCESS;
+
+stale:
+	fclose(fp);
+	free_GAMELIST();
+	game_number = -1;
+	strcpy(reason, msg);
+	print_load("Game list cache : %s", msg);
+	cache_log(0, msg);
+	return GAMELIST_STALE;
 
 fail:
 	fclose(fp);
 	free_GAMELIST();
 	game_number = -1;
+	strcpy(reason, msg);
 	print_load("Game list cache : %s", msg);
 	cache_log(0, msg);
 	return FAILED;
 }
 
 #undef CACHE_FAIL
+#undef CACHE_STALE
 
 void Copy_Game(char *src, char *dst)
 {	
@@ -17635,7 +17704,21 @@ void end_PlugAndPlay()
 	}
 }
 
+static void AutoRefresh_GAMELIST_run();
+
+// called every frame : only pause the cover thread when there is a refresh to do
 void AutoRefresh_GAMELIST()
+{
+	if(PlugAndPlay == NO || do_Refresh == NO) {
+		AutoRefresh_GAMELIST_run();
+		return;
+	}
+	pause_Load_GAMEPIC();
+	AutoRefresh_GAMELIST_run();
+	resume_Load_GAMEPIC();
+}
+
+static void AutoRefresh_GAMELIST_run()
 {
 #ifdef RPCS3
 	return;
@@ -38109,6 +38192,10 @@ u8 SETTINGS_CROSS()
 		char tmpName[128];
 		memset(tmpName, 0, sizeof(tmpName));
 		if(Get_OSK_String(STR_NEWFOLDER, tmpName, 128) == SUCCESS) {
+			int k, dup = NO;
+			for(k=0; k<=scan_dir_number; k++) if(strcmp(scan_dir[k], tmpName) == 0) dup = YES;
+			if(dup) show_msg("Already in the list"); else
+			if(scan_dir_number+1 >= MAX_SCANDIR) show_msg("Too many folders (10 max)"); else
 			if(tmpName[0]!=0) {
 				start_loading();
 				scan_dir_number++;
@@ -42508,7 +42595,32 @@ int main(void)
 		}
 	}
 	
-	if( Load_GAMELIST_CACHE() == SUCCESS ) {
+	char cache_reason[400];
+	int cache_ret = Load_GAMELIST_CACHE(NO, cache_reason);
+
+	if( cache_ret == GAMELIST_STALE ) {
+		// Something changed since the last scan : ask instead of rescanning thousands
+		// of games on our own.
+		char diag_msg[600];
+		snprintf(diag_msg, sizeof(diag_msg),
+			"The saved game list doesn't match any more :\n%s\n\n"
+			"Scan all the games again ?\n\n"
+			"Yes : scan again\n"
+			"No : load the previous list (new games aren't added, missing ones are removed)",
+			cache_reason);
+		end_loading();
+		u8 rescan = DrawDialogYesNo(diag_msg);
+		start_loading();
+
+		if( rescan == NO ) {
+			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
+				cache_ret = SUCCESS;
+				Save_GAMELIST_CACHE(); // saved with today's drives / folders : no question next time
+			}
+		}
+	}
+
+	if( cache_ret == SUCCESS ) {
 		print_load("Game list loaded from cache");
 		if( path_info("/dev_bdvd") != _NOT_EXIST ) {
 			add_GAMELIST("/dev_bdvd");
