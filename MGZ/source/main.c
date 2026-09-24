@@ -1759,6 +1759,7 @@ static char *STR_UPD_MGZ_DESC=NULL;
 static char *STR_GAME_PATHS=NULL;
 #define STR_GAME_PATHS_DEFAULT				"Game backup paths"
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
+#define STR_WM_LASTGAME						"Mount the last game at startup (webMAN)"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
 static char *STR_XMB_PRIO=NULL;
@@ -23669,6 +23670,74 @@ void webman_save_last_game(char *mgz_path)
 	flow_log("webMAN last game : %s", wm_path);
 }
 
+// webMAN's "Load last-played game on startup" : byte 65 of /dev_hdd0/tmp/wm_config.bin
+// (layout from webMAN MOD's include/init/wm_config.h, the file starts with 0x1337).
+// Changed through webMAN's own command /setup.ps3@65=1 (updates what it has in memory
+// and saves the file) ; if webMAN doesn't answer, the file is edited (read at its next start).
+#define WM_CONFIG_BIN			"/dev_hdd0/tmp/wm_config.bin"
+#define WM_CFG_LASTP			65	// 1 = load last-played game on startup
+#define WM_CFG_AUTOB			66	// 1 = autoboot_path is used (it wins over the last game)
+#define WM_CFG_AUTOBOOT_PATH	67	// char[256]
+
+static int webman_config_read(u8 *buf, int size)
+{
+	FILE *fp = fopen(WM_CONFIG_BIN, "rb");
+	if(fp == NULL) return -1;
+	s64 n = (s64) fread(buf, 1, size, fp);
+	fclose(fp);
+	if(n < WM_CFG_AUTOBOOT_PATH + 256 || buf[0] != 0x13 || buf[1] != 0x37) return -1;
+	return (int) n;
+}
+
+// -1 = no webMAN MOD config, else 0 / 1
+int webman_lastgame_state()
+{
+	u8 buf[WM_CFG_AUTOBOOT_PATH + 256];
+	if(webman_config_read(buf, sizeof(buf)) < 0) return -1;
+	return buf[WM_CFG_LASTP] ? 1 : 0;
+}
+
+// the autoboot game webMAN would mount instead of the last game, or NULL
+char *webman_autoboot(char *out)
+{
+	u8 buf[WM_CFG_AUTOBOOT_PATH + 256];
+	if(webman_config_read(buf, sizeof(buf)) < 0) return NULL;
+	if(buf[WM_CFG_AUTOB] == 0) return NULL;
+	memcpy(out, &buf[WM_CFG_AUTOBOOT_PATH], 255);
+	out[255] = 0;
+	if(out[0] != '/' || path_info(out) == _NOT_EXIST) return NULL;
+	return out;
+}
+
+u8 webman_set_lastgame(u8 on)
+{
+	char url[64];
+	sprintf(url, "http://127.0.0.1/setup.ps3@%d=%d", WM_CFG_LASTP, on ? 1 : 0);
+	int code = http_response(url);
+	if(webman_lastgame_state() == (on ? 1 : 0)) {
+		flow_log("webMAN last game at startup : %s (webMAN answered %d)", on ? "on" : "off", code);
+		return SUCCESS;
+	}
+
+	// webMAN didn't answer (not running, LITE edition...) : edit its settings file
+	int size = 0;
+	char *mem = LoadFile(WM_CONFIG_BIN, &size);
+	if(mem == NULL || size < WM_CFG_AUTOBOOT_PATH + 256 || (u8) mem[0] != 0x13 || (u8) mem[1] != 0x37) {
+		FREE(mem);
+		return FAILED;
+	}
+	mem[WM_CFG_LASTP] = on ? 1 : 0;
+	FILE *fp = fopen(WM_CONFIG_BIN, "wb");
+	u8 ok = NO;
+	if(fp) {
+		ok = ((s64) fwrite(mem, 1, size, fp) == (s64) size);
+		fclose(fp);
+	}
+	free(mem);
+	flow_log("webMAN last game at startup : %s (file edited, webMAN answered %d)", on ? "on" : "off", code);
+	return (ok && webman_lastgame_state() == (on ? 1 : 0)) ? SUCCESS : FAILED;
+}
+
 //*******************************************************
 // PS2 / PSP ISO on NTFS or exFAT -> internal HDD
 //*******************************************************
@@ -31490,6 +31559,9 @@ void Draw_HELP()
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		DrawString(x, y, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
 	} else
+	if(item_is(STR_WM_LASTGAME)) {
+		DrawString(x, y, "webMAN MOD mounts the last game mounted here at every start of the PS3 (hold L2+R2 at start to skip).");
+	} else
 	if(item_is(STR_UPD_MGZ)) {
 		DrawString(x, y, STR_UPD_MGZ_DESC);
 	} else
@@ -38619,6 +38691,12 @@ void init_SETTINGS()
 	}
 
 	add_item_MENU(STR_RESCAN_FOLDERS, ITEM_TEXTBOX);
+	
+	int wm_lastp = webman_lastgame_state();
+	if(0 <= wm_lastp) {
+		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
+		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
+	}
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -39188,6 +39266,24 @@ void update_SETTINGS()
 		if( FLOW_3D != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FLOW_3D = ITEMS_VALUE_POSITION[ITEMS_POSITION];
 			init_SETTINGS();
+		}
+	} else
+	if(item_is(STR_WM_LASTGAME)) {
+		u8 on = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
+		start_loading();
+		print_head("webMAN MOD settings");
+		u8 ok = webman_set_lastgame(on);
+		end_loading();
+		if(ok == FAILED) {
+			ITEMS_VALUE_POSITION[ITEMS_POSITION] = !on;
+			show_msg("Couldn't change webMAN's setting");
+		} else {
+			char ab[256], msg[400];
+			if(on && webman_autoboot(ab)) {
+				snprintf(msg, sizeof(msg), "Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. "
+					"Turn autoboot off in webMAN's setup to get the last game.", ab);
+				DrawDialogOK(msg);
+			} else show_msg(STR_DONE);
 		}
 	} else
 	if(item_is(STR_STYLE)) {
