@@ -251,9 +251,60 @@ u8 read_fw_unk()
 	return FAILED;
 }
 
+// A firmware whose offsets couldn't all be found (a DEX firmware newer than ManaGunZ, for
+// example) : remembered by its lv2 TOC, so the long search isn't done again at every
+// launch, and USRDIR/sys/fw_unk_report.txt says what was found (0 = not found).
+static void fw_unk_failed_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/sys/fw_unk_failed.dat", ManaGunZ_id);
+}
+
+static u8 fw_unk_failed_before(u64 toc)
+{
+	char path[255];
+	u64 v = 0;
+	fw_unk_failed_path(path);
+	FILE *fp = fopen(path, "rb");
+	if(!fp) return 0;
+	fread(&v, sizeof(u64), 1, fp);
+	fclose(fp);
+	return v == toc;
+}
+
+static void fw_unk_report(u64 toc, char *stage)
+{
+	char path[255];
+	fw_unk_failed_path(path);
+	FILE *fp = fopen(path, "wb");
+	if(fp) { fwrite(&toc, sizeof(u64), 1, fp); fclose(fp); }
+
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/sys/fw_unk_report.txt", ManaGunZ_id);
+	fp = fopen(path, "wb");
+	if(!fp) return;
+	char line[128];
+	#define REP(v) { sprintf(line, "%-22s 0x%016llX\n", #v, (unsigned long long) (v)); fwrite(line, 1, strlen(line), fp); }
+	sprintf(line, "Unknown firmware : %s offsets not all found\n", stage); fwrite(line, 1, strlen(line), fp);
+	sprintf(line, "lv2 0x3000 (TOC)       0x%016llX\n", (unsigned long long) toc); fwrite(line, 1, strlen(line), fp);
+	REP(FW_DATE_OFFSET) REP(FW_DATE_1) REP(FW_DATE_2)
+	REP(SYSCALL_TABLE) REP(OFFSET_FIX) REP(OFFSET_2_FIX) REP(OFFSET_FIX_LIC) REP(OFFSET_FIX_2B17) REP(OFFSET_FIX_3C)
+	REP(OPEN_HOOK) REP(BASE_ADDR) REP(LV2MOUNTADDR) REP(LV2MOUNTADDR_ESIZE) REP(LV2MOUNTADDR_CSIZE)
+	REP(OFFSET_1_IDPS) REP(OFFSET_2_IDPS)
+	REP(HV_START_OFFSET) REP(HTAB_OFFSET) REP(MMAP_OFFSET1) REP(MMAP_OFFSET2) REP(SPE_OFFSET)
+	#undef REP
+	fclose(fp);
+}
+
 u8 init_fw_unk()
 {		
 	if( read_fw_unk() == SUCCESS) return SUCCESS;
+
+	u64 toc_key = lv2peek(0x8000000000003000ULL);
+	if( fw_unk_failed_before(toc_key) ) {
+		print_load("Unknown firmware : its offsets weren't found before, going on without them");
+		print_load("(delete USRDIR/sys/fw_unk_failed.dat to search again)");
+		init_values();
+		return FAILED;
+	}
 	
 	print_load("New firmware ! Please wait while MGZ search for the new offsets...");
 	
@@ -307,7 +358,7 @@ u8 init_fw_unk()
 	u64 n;
 	
 	print_load("Searching lv2 offsets...");
-	for(n=0; n<size ; n++) {
+	for(n=0; n + 0x40 < size ; n++) { // (was n < size : read past the buffer when not all found)
 		if(!memcmp((char *) &memLV2[n+0x4], (char *) "/", 1))
 		if(!memcmp((char *) &memLV2[n+0x7], (char *) "/", 1))
 		if(!memcmp((char *) &memLV2[n+0xA], (char *) " ", 1))
@@ -417,7 +468,8 @@ u8 init_fw_unk()
 	free(memLV2);
 	
 	if(flag == FAILED) {
-		print_load("Error : can't find all offsets...");
+		print_load("Error : can't find all lv2 offsets : going on without them");
+		fw_unk_report(toc_key, "lv2");
 		init_values();
 		return FAILED;
 	} else {
@@ -446,7 +498,7 @@ u8 init_fw_unk()
 	
 	print_load("Searching lv1 offsets...");
 	size=0x1000000;
-	for(n=0x280000; n<size ; n++) {
+	for(n=0x280000; n + 0x100 < size ; n++) { // (was n < size : read past the buffer when not all found)
 	
 		if(compare(0xFF, (char *) &memLV1[n], (char *) flag_htab, sizeof(flag_htab))){
 			HTAB_OFFSET = n;
@@ -477,6 +529,8 @@ u8 init_fw_unk()
 	free(memLV1);
 	
 	if(flag == FAILED) {
+		print_load("Error : can't find all lv1 offsets : going on without them");
+		fw_unk_report(toc_key, "lv1");
 		init_values();
 		return FAILED;
 	}
