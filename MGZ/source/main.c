@@ -22792,14 +22792,160 @@ void mamba_Mount()
 	}
 }
 
+//*******************************************************
+// webMAN MOD : mount the last game at startup
+//*******************************************************
+// webMAN MOD (a boot plugin) mounts the path in /dev_hdd0/tmp/wmtmp/last_game.txt at
+// startup when "Load last-played game on startup" is on in its setup. ManaGunZ writes
+// the game it mounts there, and in webMAN's list of the last 5 games (last_games.bin).
+// webMAN mounts NTFS games through the .ntfs[FOLDER] files its prepNTFS makes in wmtmp.
+
+#define WM_TMP				"/dev_hdd0/tmp/wmtmp"
+#define WM_LAST_GAME_TXT	WM_TMP "/last_game.txt"
+#define WM_LAST_GAMES_BIN	WM_TMP "/last_games.bin"
+#define WM_MAX_LAST_GAMES	5
+#define WM_MAX_PATH_LEN		512
+
+typedef struct {
+	u8 last;
+	char path[WM_MAX_LAST_GAMES][WM_MAX_PATH_LEN];
+} __attribute__((packed)) wm_lastgames_t;
+
+// ManaGunZ path -> the path webMAN mounts, SUCCESS if there is one
+static u8 webman_game_path(char *mgz_path, char *out)
+{
+	if(strncmp(mgz_path, "/dev_hdd0/", 10) == 0 || strncmp(mgz_path, "/dev_usb", 8) == 0) {
+		strcpy(out, mgz_path);
+		return SUCCESS;
+	}
+
+	if(is_ntfs(mgz_path) == NO) return FAILED; // exFAT : webMAN can't mount it at startup
+
+	// "/ntfs0:/PS2ISO/[sub/]Game.iso" -> "/dev_hdd0/tmp/wmtmp/[[sub] ]Game[.iso].ntfs[PS2ISO]"
+	char *p = strstr(mgz_path, ":/");
+	if(p == NULL) return FAILED;
+	p += 2;
+
+	char folder[64], sub[128] = {0}, name[256], stem[256];
+	char *slash = strchr(p, '/');
+	if(slash == NULL || slash - p >= sizeof(folder)) return FAILED;
+	strncpy(folder, p, slash - p); folder[slash - p] = 0;
+
+	char *file = strrchr(mgz_path, '/') + 1;
+	if(strlen(file) >= sizeof(name)) return FAILED;
+	strcpy(name, file);
+	strcpy(stem, file);
+	char *dot = strrchr(stem, '.');
+	if(dot) *dot = 0;
+
+	if(file - 1 != slash) { // in a sub-folder : prepNTFS adds "[sub] " (last folder level)
+		char *s = file - 1;
+		char *s0 = s - 1;
+		while(s0 > slash && *s0 != '/') s0--;
+		if(s - s0 - 1 < sizeof(sub)) { strncpy(sub, s0 + 1, s - s0 - 1); sub[s - s0 - 1] = 0; }
+	}
+
+	char ext[80];
+	snprintf(ext, sizeof(ext), ".ntfs[%s]", folder);
+	int ext_len = strlen(ext);
+
+	DIR *d = opendir(WM_TMP);
+	if(d == NULL) return FAILED;
+	struct dirent *dir;
+	u8 found = NO;
+	while((dir = readdir(d))) {
+		int len = strlen(dir->d_name);
+		if(len <= ext_len || strcmp(&dir->d_name[len - ext_len], ext) != 0) continue;
+
+		char base[300];
+		if(len - ext_len >= sizeof(base)) continue;
+		strncpy(base, dir->d_name, len - ext_len); base[len - ext_len] = 0;
+
+		char with_sub[400];
+		u8 match = (strcmp(base, stem) == 0 || strcmp(base, name) == 0);
+		if(!match && sub[0]) {
+			snprintf(with_sub, sizeof(with_sub), "[%s] %s", sub, stem);
+			if(strcmp(base, with_sub) == 0) match = YES;
+			snprintf(with_sub, sizeof(with_sub), "[%s] %s", sub, name);
+			if(strcmp(base, with_sub) == 0) match = YES;
+		}
+		if(match) {
+			sprintf(out, "%s/%s", WM_TMP, dir->d_name);
+			found = YES;
+			break;
+		}
+	}
+	closedir(d);
+
+	return found ? SUCCESS : FAILED;
+}
+
+// write the game in webMAN's last_game.txt and last_games.bin (same rules as webMAN)
+void webman_save_last_game(char *mgz_path)
+{
+	if(path_info(WM_TMP) != _DIRECTORY) return; // no webMAN MOD
+
+	char wm_path[WM_MAX_PATH_LEN];
+	memset(wm_path, 0, sizeof(wm_path));
+	if(webman_game_path(mgz_path, wm_path) == FAILED) {
+		flow_log("webMAN last game : no webMAN path for %s (NTFS : not prepared by webMAN yet ; exFAT : not supported)", mgz_path);
+		return;
+	}
+
+	FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
+	if(fp == NULL) return;
+	fwrite(wm_path, 1, strlen(wm_path), fp);
+	fclose(fp);
+
+	wm_lastgames_t *lg = (wm_lastgames_t *) malloc(sizeof(wm_lastgames_t));
+	if(lg == NULL) return;
+	memset(lg, 0, sizeof(wm_lastgames_t));
+	lg->last = 0xFF;
+	fp = fopen(WM_LAST_GAMES_BIN, "rb");
+	if(fp) {
+		if((s64) fread(lg, 1, sizeof(wm_lastgames_t), fp) != (s64) sizeof(wm_lastgames_t)) {
+			memset(lg, 0, sizeof(wm_lastgames_t));
+			lg->last = 0xFF;
+		}
+		fclose(fp);
+	}
+
+	int n;
+	for(n = 0; n < WM_MAX_LAST_GAMES; n++) {
+		lg->path[n][WM_MAX_PATH_LEN-1] = 0;
+		if(strcmp(lg->path[n], wm_path) == 0) break;
+	}
+	if(lg->last >= WM_MAX_LAST_GAMES) {
+		lg->last = 0;
+		strcpy(lg->path[0], wm_path);
+	} else
+	if(n >= WM_MAX_LAST_GAMES) { // not in the list yet
+		lg->last++;
+		if(lg->last >= WM_MAX_LAST_GAMES) lg->last = 0;
+		strcpy(lg->path[lg->last], wm_path);
+	}
+
+	fp = fopen(WM_LAST_GAMES_BIN, "wb");
+	if(fp) {
+		fwrite(lg, 1, sizeof(wm_lastgames_t), fp);
+		fclose(fp);
+	}
+	free(lg);
+
+	flow_log("webMAN last game : %s", wm_path);
+}
+
 u8 MountGame(char *GamePath)
 {
 	u8 platform = get_platform(GamePath);
-	
+
 	if(can_be_mounted(platform)==NO || is_66600(GamePath)) {
 		print_load("Error : Cannot be mounted");
 		return FAILED;
 	}
+
+	// before mounting : a PS3 game with direct boot doesn't come back here
+	webman_save_last_game(GamePath);
 	
 	memset(GamPath, 0, 512);
 	memset(GamID, 0, 20);
