@@ -4900,7 +4900,11 @@ void Load_GAMEPIC_thread(void *unused)
 				if(game_number < i) break; // the list got shorter while paused
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
 				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
-				list_game_havepic[i] = Have_GAMEPIC(i);
+				u8 hp = Have_GAMEPIC(i);
+				// "no cover" is remembered : not when the game's drive can't be reached right now
+				// (not ready yet, unplugged...), it's looked at again next time instead
+				if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) hp = GAMEPIC_UNCHECKED;
+				list_game_havepic[i] = hp;
 				checked++;
 			}
 			flow_log("cover check done : %d checked", checked);
@@ -25067,9 +25071,59 @@ end:
 	return ret;
 }
 
+// PSP launchers (PSPC66820 / PSPM66820) : their files are all in USRDIR (ISO.BIN.EDAT, MINIS*.EDAT,
+// CONTENT/EBOOT.PBP). The user's PSPC66820 lost its USRDIR : on the XMB, with the game's cover,
+// and a black screen. A working launcher is backed up in USRDIR/backup/<ID> ; a launcher found
+// without its files is put back from there. Returns NO when a launcher is broken and can't be fixed.
+static u8 psp_launcher_ok(char *dir)
+{
+	char f[128];
+	snprintf(f, sizeof(f), "%s/USRDIR/ISO.BIN.EDAT", dir);
+	if(path_info(f) != _FILE) return NO;
+	snprintf(f, sizeof(f), "%s/USRDIR/CONTENT/EBOOT.PBP", dir);
+	if(path_info(f) != _FILE) return NO;
+	snprintf(f, sizeof(f), "%s/PARAM.SFO", dir);
+	return path_info(f) == _FILE;
+}
+
+u8 psp_launcher_guard()
+{
+	char *ids[2] = {"PSPC66820", "PSPM66820"};
+	char dir[128], bak[128];
+	u8 all_ok = YES;
+	int i;
+	for(i = 0; i < 2; i++) {
+		sprintf(dir, "/dev_hdd0/game/%s", ids[i]);
+		sprintf(bak, "/dev_hdd0/game/%s/USRDIR/backup/%s", ManaGunZ_id, ids[i]);
+		if(path_info(dir) != _DIRECTORY) continue; // not installed
+		if(psp_launcher_ok(dir)) {
+			if(!psp_launcher_ok(bak)) { // first time seen working : keep a copy
+				sprintf(bak, "/dev_hdd0/game/%s/USRDIR/backup", ManaGunZ_id);
+				mkdir(bak, 0777);
+				sprintf(bak, "/dev_hdd0/game/%s/USRDIR/backup/%s", ManaGunZ_id, ids[i]);
+				copy_cancel = NO;
+				if(Copy(dir, bak) == SUCCESS) flow_log("PSP launcher %s backed up", ids[i]);
+			}
+			continue;
+		}
+		// broken
+		if(psp_launcher_ok(bak)) {
+			copy_cancel = NO;
+			if(Copy(bak, dir) == SUCCESS && psp_launcher_ok(dir)) {
+				bg_event("PSP launcher %s was missing its files : repaired from ManaGunZ's backup", ids[i]);
+				continue;
+			}
+		}
+		all_ok = NO;
+		bg_event("PSP launcher %s is missing its files (USRDIR) : reinstall it", ids[i]);
+	}
+	return all_ok;
+}
+
 u8 MountGame(char *GamePath)
 {
 	u8 platform = get_platform(GamePath);
+	if(platform == ISO_PSP || platform == JB_PSP) psp_launcher_guard();
 	mount_time("read the game type");
 	
 	mount_error[0] = 0;
@@ -45273,6 +45327,7 @@ int main(void)
 	end_loading();
 	
 	lastgame_boot_report();
+	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	
 	start_Load_GAMEPIC();
 	
