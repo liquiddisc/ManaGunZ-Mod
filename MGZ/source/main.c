@@ -24085,6 +24085,20 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
 	if(!ntfs && !exfat) return FAILED;
 
+	// made before for this ISO and it hasn't changed since : reuse it (mapping every sector of
+	// a big ISO takes a while)
+	{
+		char name0[256];
+		char *file0 = strrchr(mgz_path, '/') + 1;
+		strncpy(name0, file0, sizeof(name0) - 1); name0[sizeof(name0) - 1] = 0;
+		char *dot0 = strrchr(name0, '.');
+		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
+		if(dot0) *dot0 = 0;
+		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS3ISO]", WM_MGZ_DIR, name0);
+		struct stat so, si;
+		if(stat(out, &so) == 0 && stat(mgz_path, &si) == 0 && so.st_mtime >= si.st_mtime) return SUCCESS;
+	}
+
 	u8 *args = (u8 *) malloc(0x10000);
 	u32 *sections = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
 	u32 *sizes = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
@@ -24181,37 +24195,18 @@ static u8 webman_game_path(char *mgz_path, char *out)
 		if(s - s0 - 1 < sizeof(sub)) { strncpy(sub, s0 + 1, s - s0 - 1); sub[s - s0 - 1] = 0; }
 	}
 
-	char ext[80];
-	snprintf(ext, sizeof(ext), ".ntfs[%s]", folder);
-	int ext_len = strlen(ext);
-
-	DIR *d = opendir(WM_TMP);
-	if(d == NULL) return webman_make_ntfs_file(mgz_path, out);
-	struct dirent *dir;
+	// the names prepNTFS can give it, checked directly (wmtmp can hold thousands of files :
+	// listing it made every mount slow). prepNTFS turns [ ] into ( ) in the sub-folder name.
+	int k;
+	for(k = 0; sub[k]; k++) { if(sub[k] == '[') sub[k] = '('; else if(sub[k] == ']') sub[k] = ')'; }
+	char *bases[2] = {stem, name};
 	u8 found = NO;
-	while((dir = readdir(d))) {
-		int len = strlen(dir->d_name);
-		if(len <= ext_len || strcmp(&dir->d_name[len - ext_len], ext) != 0) continue;
-
-		char base[300];
-		if(len - ext_len >= sizeof(base)) continue;
-		strncpy(base, dir->d_name, len - ext_len); base[len - ext_len] = 0;
-
-		char with_sub[400];
-		u8 match = (strcmp(base, stem) == 0 || strcmp(base, name) == 0);
-		if(!match && sub[0]) {
-			snprintf(with_sub, sizeof(with_sub), "[%s] %s", sub, stem);
-			if(strcmp(base, with_sub) == 0) match = YES;
-			snprintf(with_sub, sizeof(with_sub), "[%s] %s", sub, name);
-			if(strcmp(base, with_sub) == 0) match = YES;
-		}
-		if(match) {
-			sprintf(out, "%s/%s", WM_TMP, dir->d_name);
-			found = YES;
-			break;
-		}
+	for(k = 0; k < 4 && !found; k++) {
+		if(k >= 2 && sub[0] == 0) break;
+		if(k < 2) snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_TMP, bases[k], folder);
+		else snprintf(out, WM_MAX_PATH_LEN, "%s/[%s] %s.ntfs[%s]", WM_TMP, sub, bases[k-2], folder);
+		if(path_info(out) == _FILE) found = YES;
 	}
-	closedir(d);
 
 	if(found) return SUCCESS;
 	return webman_make_ntfs_file(mgz_path, out);
@@ -24241,8 +24236,11 @@ void webman_save_last_game(char *mgz_path)
 	}
 
 	// asked for : the mounted game comes back at every startup
+	// tried once per run : it goes through the network modules (a few seconds)
+	static u8 lastp_tried = NO;
 	int lastp = webman_lastgame_state();
-	if(lastp == 0 && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
+	if(lastp == 0 && !lastp_tried && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
+		lastp_tried = YES;
 		if(webman_set_lastgame(YES) == SUCCESS) bg_event("webMAN : last game at startup turned on");
 	}
 	if(webman_lastgame_state() == 0) bg_event("webMAN's \"last game at startup\" is off (Settings)");
@@ -24651,6 +24649,29 @@ end:
 	return ret;
 }
 
+// How long each step of a mount takes : USRDIR/setting/mount_times.txt (rewritten at each
+// step, so it's there even when the game starts and ManaGunZ doesn't come back).
+static u64 mount_t0 = 0, mount_start = 0;
+static char mount_times[768];
+
+void mount_time(char *step)
+{
+	u64 now = sysGetSystemTime();
+	if(step == NULL) { // start
+		mount_t0 = mount_start = now;
+		mount_times[0] = 0;
+		return;
+	}
+	char line[128];
+	snprintf(line, sizeof(line), "%-28s %6d ms\n", step, (int) ((now - mount_t0) / 1000));
+	if(strlen(mount_times) + strlen(line) < sizeof(mount_times) - 40) strcat(mount_times, line);
+	mount_t0 = now;
+	char out[768 + 64], path[128];
+	snprintf(out, sizeof(out), "%sTotal so far : %d ms\n", mount_times, (int) ((now - mount_start) / 1000));
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/mount_times.txt", ManaGunZ_id);
+	SaveFile(path, out, strlen(out));
+}
+
 // PSP launcher (Cobra's PSP Remasters launcher PSPC66820, then Minis PSPM66820).
 // *installed : its folder is there ; returns the EBOOT.BIN to start it with, or NULL.
 // What was found goes in USRDIR/setting/psp_launch.txt.
@@ -24696,6 +24717,7 @@ char *psp_launcher_eboot(u8 *installed)
 u8 MountGame(char *GamePath)
 {
 	u8 platform = get_platform(GamePath);
+	mount_time("read the game type");
 	
 	mount_error[0] = 0;
 	
@@ -24715,16 +24737,19 @@ u8 MountGame(char *GamePath)
 	if((platform == ISO_PS2 || platform == ISO_PSP) && (is_ntfs(GamePath) || is_exFAT(GamePath))) {
 		if(copy_to_hdd0(GamePath, platform, hdd_path) == FAILED) return FAILED;
 		GamePath = hdd_path;
+		mount_time("copy to the internal HDD");
 	}
 	
 	// before mounting : a PS3 game with direct boot doesn't come back here
 	webman_save_last_game(GamePath);
+	mount_time("webMAN last game");
 	
 	memset(GamPath, 0, 512);
 	memset(GamID, 0, 20);
 		
 	strcpy(GamPath, GamePath);	
 	Get_ID(GamPath, platform, GamID);
+	mount_time("read the game ID");
 	
 	iso = is_iso(GamePath);
 	
@@ -24747,6 +24772,7 @@ u8 MountGame(char *GamePath)
 			if(cobra) cobra_Mount(); else 
 			if(mamba) mamba_Mount();
 		}
+		mount_time("mount (Cobra / Mamba)");
 		
 		if(direct_boot) {
 			end_loading();
@@ -24786,6 +24812,7 @@ u8 MountGame(char *GamePath)
 		psp_umd_ret = 0;
 		cobra_MountISO(emul);
 		cobra_MountISO(emul);
+		mount_time("mount (Cobra)");
 		if(emul == EMU_PSP && psp_umd_ret != 0) {
 			// Cobra's codes (lib/cobra/source/error.h), not the C library's errno values
 			char *why = "Cobra couldn't set the PSP game";
@@ -44140,11 +44167,16 @@ void input_MAIN()
 	if(NewPad(BUTTON_CROSS) && Game_stuff == YES) {
 		
 		if(can_be_mounted(list_game_platform[position]) ){
+			mount_time(NULL);
 			start_loading();	
+			// the cover thread reads the drives too : it waits during the mount
+			pause_Load_GAMEPIC();
+			mount_time("pause the cover loading");
 			
 			read_game_setting(position);
 			
 			u8 mounted = MountGame(list_game_path[position]);
+			if(!mounted) resume_Load_GAMEPIC();
 			
 			end_loading();
 			
@@ -44164,8 +44196,10 @@ void input_MAIN()
 							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
 					}
 				}
+				resume_Load_GAMEPIC(); // so that it can stop
 				end_Load_GAMEPIC();
 				end_load_CURPIC();
+				mount_time("stop ManaGunZ's threads");
 				sysModuleUnload(SYSMODULE_PNGDEC);
 				sysModuleUnload(SYSMODULE_JPGDEC);
 				ioPadEnd();
