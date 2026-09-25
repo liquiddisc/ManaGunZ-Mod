@@ -1769,6 +1769,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RECHECK_COVERS					"Check covers again"
 #define STR_FLOW3D_WIDTH					"3D box width"
 #define STR_RESTORE_GAMELIST				"Restore the previous game list"
+#define STR_COVERS_LIST						"Make a covers download list"
 #define FLOW3D_WIDTH_MIN	60
 #define FLOW3D_WIDTH_STEP	5
 #define FLOW3D_WIDTH_N		17	// 60, 65 ... 140
@@ -20655,6 +20656,193 @@ u32 Download_covers_v2(u8 auto_new)
 	return nb_dl;
 }
 
+// ---------- a list of the games with where to download their covers ----------
+// Settings "Make a covers download list" : covers_list.html (links to click on a PC) and
+// covers_list.txt (tab separated), in USRDIR/setting and at the root of each USB drive.
+
+// "SLUS_209.46" / "SLUS20946" -> "SLUS-20946"
+static void dash_serial(char *id, char *out)
+{
+	int k, n = 0;
+	for(k = 0; id[k] && n < 10; k++) {
+		if(k == 4 && id[k] != '-') out[n++] = '-';
+		if(isalnum((u8)id[k])) out[n++] = toupper((u8)id[k]);
+	}
+	out[n] = 0;
+}
+
+// URL-encoded text (for a search link)
+static void url_encode(char *in, char *out, int out_size)
+{
+	int o = 0;
+	for(; *in && o < out_size - 4; in++) {
+		u8 c = (u8) *in;
+		if(isalnum(c) || strchr("-_.~", c)) out[o++] = c;
+		else if(c == ' ') out[o++] = '+';
+		else o += sprintf(out + o, "%%%02X", c);
+	}
+	out[o] = 0;
+}
+
+// fprintf for ManaGunZ's FILE (mgz_io : the C library's fprintf can't write to it)
+static void fput_fmt(FILE *f, const char *format, ...)
+{
+	char buf[1024];
+	va_list opt;
+	va_start(opt, format);
+	int n = vsnprintf(buf, sizeof(buf), format, opt);
+	va_end(opt);
+	if(n < 0) return;
+	if(n >= (int) sizeof(buf)) n = sizeof(buf) - 1;
+	fwrite(buf, 1, n, f);
+}
+
+// the same text, safe inside HTML
+static void html_text(FILE *f, char *t)
+{
+	for(; *t; t++) {
+		if(*t == '<') fputs("&lt;", f); else
+		if(*t == '>') fputs("&gt;", f); else
+		if(*t == '&') fputs("&amp;", f); else
+		fputc(*t, f);
+	}
+}
+
+typedef struct { char label[24]; char url[600]; } cover_link_t;
+
+// the places a game's covers can be found, n links
+static int cover_links(int i, cover_link_t *L)
+{
+	int n = 0;
+	u8 plat = list_game_platform[i];
+	char id[20], serial[16], name[256], enc[600];
+	memset(id, 0, sizeof(id));
+	strncpy(id, list_game_ID[i], sizeof(id) - 1);
+	int k;
+	for(k = 0; id[k]; k++) id[k] = upit(id[k]);
+	u8 idok = usable_id(id);
+	dash_serial(id, serial);
+	clean_title(list_game_title[i], name, sizeof(name));
+
+	#define LINK(lab, ...) do { if(n < 8) { strcpy(L[n].label, lab); snprintf(L[n].url, sizeof(L[n].url), __VA_ARGS__); n++; } } while(0)
+	if(idok) LINK("2D gamecovers", "http://gamecovers.free.fr/download.php?file=%s.jpg", id);
+	if(is_ps3(plat) && idok) {
+		char *reg = (id[2] == 'E') ? "EN" : (id[2] == 'J') ? "JA" : "US";
+		LINK("2D GameTDB", "https://art.gametdb.com/ps3/cover/%s/%s.jpg", reg, id);
+		LINK("3D GameTDB (full)", "https://art.gametdb.com/ps3/coverfullHQ/%s/%s.jpg", reg, id);
+		LINK("GameTDB page", "https://www.gametdb.com/PS3/%s", id);
+	}
+	if((is_ps2(plat) || is_ps1(plat)) && idok) {
+		char *repo = is_ps2(plat) ? "ps2-covers" : "psx-covers";
+		LINK("2D xlenore", "https://raw.githubusercontent.com/xlenore/%s/main/covers/default/%s.jpg", repo, serial);
+		LINK("3D render xlenore", "https://raw.githubusercontent.com/xlenore/%s/main/covers/3d/%s.png", repo, serial);
+	}
+	if((is_ps1(plat) || is_ps2(plat) || is_psp(plat)) && name[0]) {
+		char *sys = is_ps2(plat) ? "Sony_-_PlayStation_2" : is_ps1(plat) ? "Sony_-_PlayStation" : "Sony_-_PlayStation_Portable";
+		char base[160], full[300], regions[3][24];
+		sprintf(base, "https://raw.githubusercontent.com/libretro-thumbnails/%s/master/Named_Boxarts/", sys);
+		int nr = (strchr(name, '(') != NULL) ? 0 : name_regions(id, regions);
+		snprintf(full, sizeof(full), "%s%s", name, nr ? regions[0] : "");
+		libretro_name_url(base, full, enc, sizeof(enc));
+		LINK("2D libretro", "%s", enc);
+	}
+	if(name[0]) {
+		// the search works better without "(USA)", "(En,Fr,De)"...
+		char plain[256];
+		int a = 0, depth = 0;
+		for(k = 0; name[k] && a < (int) sizeof(plain) - 1; k++) {
+			if(name[k] == '(') { depth++; continue; }
+			if(name[k] == ')') { if(depth) depth--; continue; }
+			if(!depth) plain[a++] = name[k];
+		}
+		while(a && plain[a-1] == ' ') a--;
+		plain[a] = 0;
+		url_encode(plain, enc, sizeof(enc));
+		LINK("Full scans (search)", "https://www.thecoverproject.net/view.php?searchstring=%s", enc);
+	}
+	#undef LINK
+	return n;
+}
+
+// only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
+int make_covers_list(u8 only_missing, char *report, int report_size)
+{
+	char path_html[160], path_txt[160];
+	sprintf(path_html, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.html", ManaGunZ_id);
+	sprintf(path_txt, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.txt", ManaGunZ_id);
+	FILE *fh = fopen(path_html, "wb");
+	FILE *ft = fopen(path_txt, "wb");
+	if(fh == NULL || ft == NULL) {
+		if(fh) fclose(fh);
+		if(ft) fclose(ft);
+		snprintf(report, report_size, "Can't write in USRDIR/setting.");
+		return -1;
+	}
+	cover_link_t *L = (cover_link_t *) malloc(8 * sizeof(cover_link_t));
+	if(L == NULL) { fclose(fh); fclose(ft); snprintf(report, report_size, "Out of memory."); return -1; }
+
+	fputs("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>ManaGunZ covers</title>"
+		"<style>body{font-family:sans-serif;font-size:14px}td{padding:3px 8px;border-bottom:1px solid #ccc;vertical-align:top}"
+		"a{margin-right:10px}.no{color:#b00}</style></head><body>", fh);
+	fput_fmt(fh, "<h2>ManaGunZ : where to download the covers (%s)</h2>"
+		"<p>2D covers go in USRDIR/covers/&lt;ID&gt;.JPG, 3D ones in USRDIR/covers/3D/&lt;ID&gt;.jpg "
+		"(PS3 950x520, PS2 850x570, PSP 800x640 : back + spine + front). mgz_covers.py builds and packs them.</p>"
+		"<table><tr><th>Game</th><th>System</th><th>ID</th><th>2D</th><th>3D</th><th>Links</th></tr>",
+		only_missing ? "games missing a cover" : "all games");
+	fputs("title\tsystem\tid\thas_2D\thas_3D\tlinks\n", ft);
+
+	int i, listed = 0;
+	for(i = 0; i <= game_number; i++) {
+		u8 plat = list_game_platform[i];
+		if(plat == BDVD) continue;
+		u8 hp = list_game_havepic[i];
+		int has2 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER2D) ? 1 : 0);
+		int has3 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER3D) ? 1 : 0);
+		if(only_missing && has2 == 1 && has3 == 1) continue;
+		char *sys = is_ps3(plat) ? "PS3" : is_ps2(plat) ? "PS2" : is_ps1(plat) ? "PS1" : is_psp(plat) ? "PSP" : "?";
+		int n = cover_links(i, L), k;
+		char *yn[3] = {"?", "no", "yes"};
+
+		fputs("<tr><td>", fh); html_text(fh, list_game_title[i]);
+		fput_fmt(fh, "</td><td>%s</td><td>", sys); html_text(fh, list_game_ID[i]);
+		fput_fmt(fh, "</td><td class=\"%s\">%s</td><td class=\"%s\">%s</td><td>",
+			has2 == 0 ? "no" : "", yn[has2 + 1], has3 == 0 ? "no" : "", yn[has3 + 1]);
+		for(k = 0; k < n; k++) {
+			fputs("<a href=\"", fh); html_text(fh, L[k].url); fputs("\">", fh);
+			html_text(fh, L[k].label); fputs("</a>", fh);
+		}
+		fputs("</td></tr>\n", fh);
+
+		fput_fmt(ft, "%s\t%s\t%s\t%s\t%s", list_game_title[i], sys, list_game_ID[i], yn[has2 + 1], yn[has3 + 1]);
+		for(k = 0; k < n; k++) fput_fmt(ft, "\t%s", L[k].url);
+		fputs("\n", ft);
+		listed++;
+	}
+	fput_fmt(fh, "</table><p>%d games.</p></body></html>\n", listed);
+	fclose(fh);
+	fclose(ft);
+	free(L);
+
+	// a copy at the root of each USB drive, for the PC
+	int copies = 0, d;
+	char where[200] = {0};
+	for(d = 0; d <= device_number; d++) {
+		// USB drives only : dev_usbNNN, ntfsN:, exFATN:
+		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
+		char dst[128];
+		snprintf(dst, sizeof(dst), "/%s/ManaGunZ_covers_list.html", list_device[d]);
+		if(CopyFile(path_html, dst) == SUCCESS) {
+			snprintf(dst, sizeof(dst), "/%s/ManaGunZ_covers_list.txt", list_device[d]);
+			CopyFile(path_txt, dst);
+			copies++;
+			if(strlen(where) + strlen(list_device[d]) + 3 < sizeof(where)) { if(where[0]) strcat(where, ", "); strcat(where, list_device[d]); }
+		}
+	}
+	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
+		".txt are at the root of : %s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)");
+	return listed;
+}
+
 u32 Download_covers()
 {
 	// (the old Download_covers_2D / _3D are kept above but not used any more)
@@ -32908,6 +33096,9 @@ void Draw_HELP()
 	if(item_is(STR_FLOW3D_WIDTH)) {
 		DrawString(x, y, "Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).");
 	} else
+	if(item_is(STR_COVERS_LIST)) {
+		DrawString(x, y, "Writes a list of your games with links to their covers, to open on a PC.");
+	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
 		DrawString(x, y, "Puts back the game list saved before it lost many games (e.g. a drive wasn't ready).");
 	} else
@@ -40060,6 +40251,7 @@ void init_SETTINGS()
 	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
 	// "Rescan game folders" is part of "Scan games" now
 	add_item_MENU(STR_RECHECK_COVERS, ITEM_TEXTBOX);
+	add_item_MENU(STR_COVERS_LIST, ITEM_TEXTBOX);
 	{
 		char prev[128];
 		GAMELIST_prev_path(prev);
@@ -40895,6 +41087,19 @@ u8 SETTINGS_CROSS()
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
 	} else 
+	if(item_is(STR_COVERS_LIST)) {
+		char *items[2] = {"Games missing a cover", "All games"};
+		char *helps[2] = {"Only the games without a 2D or a 3D cover.", "Every game in your list."};
+		int choice = ChooseFromList("Covers download list", "Title, ID, what's there and the download links", items, helps, 2, 0);
+		if(choice >= 0) {
+			char report[480];
+			start_loading();
+			print_head("Covers download list");
+			make_covers_list(choice == 0 ? YES : NO, report, sizeof(report));
+			end_loading();
+			DrawDialogOK(report);
+		}
+	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
 		if(DrawDialogYesNo("Put back the previous game list ?\n\nThe current one is replaced.") == YES) {
 			char prev[128], cur[256], reason[400];
