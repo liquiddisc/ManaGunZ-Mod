@@ -75,6 +75,7 @@
 #include "makejpg.h"
 
 #include "cobra.h"
+#include "psp_fakeiso.h"
 #include "ps3mapi.h"
 
 #include "syscall8.h"
@@ -24940,6 +24941,132 @@ char *psp_launcher_eboot(u8 *installed)
 	return ret;
 }
 
+// the first n bytes of a file inside an ISO (EBOOT headers : the whole file can be big)
+static char *iso_file_head(char *iso, char *path, int n, int *got)
+{
+	*got = 0;
+	FILE *f = fopen(iso, "rb");
+	if(f == NULL) return NULL;
+	u64 off = 0;
+	u32 sz = 0;
+	char *mem = NULL;
+	if(get_FileOffset(f, path, &off, &sz) == SUCCESS && off != 0 && sz > 0) {
+		if((u32) n > sz) n = sz;
+		mem = (char *) malloc(n);
+		if(mem) {
+			fseek(f, off, SEEK_SET);
+			if((int) fread(mem, 1, n, f) == n) *got = n;
+			else { free(mem); mem = NULL; }
+		}
+	}
+	fclose(f);
+	return mem;
+}
+
+#define PSP_FAKE_HEADER	"/dev_hdd0/tmp/mgz_psp.iso"		// the fake disc's header (see psp_fakeiso.h)
+#define PSP_UMD_ROOT	"/dev_hdd0/tmp/mgz_psp_root"	// ICON0 / PARAM.SFO / EBOOT head for Cobra
+
+// PSP ISO on NTFS / exFAT, played from there (no copy to the internal HDD) : like webMAN MOD's
+// .ntfs[PSPISO] (made by prepISO), a fake disc holding the ISO is mounted by sprx_iso as
+// /dev_bdvd, and Cobra's PSP launcher is given /dev_bdvd/<name>. SUCCESS / FAILED (mount_error).
+u8 mount_psp_from_usb(char *iso)
+{
+	u8 ntfs = is_ntfs(iso), exfat = is_exFAT(iso);
+	if(!ntfs && !exfat) return FAILED;
+	char *name = strrchr(iso, '/');
+	if(name == NULL) return FAILED;
+	name++;
+	u64 size = get_size(iso);
+	if(size == 0) { snprintf(mount_error, sizeof(mount_error), "Can't read %s", iso); return FAILED; }
+
+	// 1. the fake disc's header, on the HDD
+	char shown[128];
+	u8 *hdr = fk_make_header(name, size, shown);
+	if(hdr == NULL) { strcpy(mount_error, "Out of memory (PSP fake disc)"); return FAILED; }
+	u8 ok = (SaveFile(PSP_FAKE_HEADER, (char *) hdr, fk_iso_size) == SUCCESS);
+	free(hdr);
+	if(!ok) { strcpy(mount_error, "Can't write " PSP_FAKE_HEADER); return FAILED; }
+
+	// 2. sprx_iso's arguments : rawseciso_args, the header's path (0x200), the sections (header
+	//    first, 0 : read from the file), then their sizes in sectors (the header's in 2048 bytes)
+	u8 *args = (u8 *) malloc(0x10000);
+	u32 max = (0x10000 - sizeof(rawseciso_args) - 0x200) / 8 - 1;
+	u32 *sec = (u32 *) malloc(max * sizeof(u32));
+	u32 *sz = (u32 *) malloc(max * sizeof(u32));
+	u8 ret = FAILED;
+	if(args == NULL || sec == NULL || sz == NULL) { strcpy(mount_error, "Out of memory (PSP mount)"); goto end; }
+	memset(args, 0, 0x10000);
+	int parts = ntfs ? ps3ntfs_file_to_sectors(iso, sec, sz, max, 1) : fflib_file_to_sectors(iso, sec, sz, max, 1);
+	if(parts <= 0 || (u32) parts >= max) {
+		snprintf(mount_error, sizeof(mount_error), parts <= 0 ? "Couldn't map the ISO on the drive (%d)" : "The ISO is too fragmented (%d pieces) : defragment the drive", parts);
+		goto end;
+	}
+	rawseciso_args *a = (rawseciso_args *) args;
+	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&iso[1])) : USB_MASS_STORAGE(exFAT_get_idx(iso));
+	a->emu_mode = EMU_BD | 0x800;	// mode 2 : fake ISO
+	a->num_sections = parts + 1;
+	a->num_tracks = 0;
+	char *p_path = (char *) (args + sizeof(rawseciso_args));
+	strncpy(p_path, PSP_FAKE_HEADER, 0x1FF);
+	u32 *s_sec = (u32 *) (args + sizeof(rawseciso_args) + 0x200);
+	u32 *s_sz = s_sec + parts + 1;
+	s_sec[0] = 0;
+	s_sz[0] = fk_iso_size / 2048;
+	memcpy(s_sec + 1, sec, parts * sizeof(u32));
+	memcpy(s_sz + 1, sz, parts * sizeof(u32));
+
+	// 3. mount it
+	{
+		unsigned int real_dt, eff_dt, iso_dt;
+		cobra_get_disc_type(&real_dt, &eff_dt, &iso_dt);
+		if(eff_dt != DISC_TYPE_NONE) { cobra_send_fake_disc_eject_event(); usleep(25000); }
+		if(iso_dt != DISC_TYPE_NONE) { cobra_umount_disc_image(); usleep(25000); }
+	}
+	cobra_unset_psp_umd();
+	cobra_unload_vsh_plugin(0);
+	char plugin[128];
+	sprintf(plugin, "/dev_hdd0/game/%s/USRDIR/sys/sprx_iso", ManaGunZ_id);
+	if(cobra_load_vsh_plugin(0, plugin, args, 0x10000) != 0) { strcpy(mount_error, "Couldn't load sprx_iso (PSP fake disc)"); goto end; }
+
+	char disc_file[200];
+	snprintf(disc_file, sizeof(disc_file), "/dev_bdvd/%s", shown);
+	int t;
+	for(t = 0; t < 100 && path_info(disc_file) != _FILE; t++) usleep(100000); // 10 s max
+	if(path_info(disc_file) != _FILE) { snprintf(mount_error, sizeof(mount_error), "The PSP fake disc didn't show up (%s)", disc_file); goto end; }
+
+	// 4. what Cobra reads to set the PSP game up, from the original ISO (no second mount : busy)
+	{
+		int n = 0;
+		char dir[160];
+		mkdir(PSP_UMD_ROOT, 0777);
+		mkdir(PSP_UMD_ROOT "/PSP_GAME", 0777);
+		mkdir(PSP_UMD_ROOT "/PSP_GAME/SYSDIR", 0777);
+		Delete(PSP_UMD_ROOT "/PSP_GAME/SYSDIR/EBOOT.OLD");
+		char *m = psp_icon0(iso, &n);
+		if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/ICON0.PNG", m, n); free(m); }
+		else Delete(PSP_UMD_ROOT "/PSP_GAME/ICON0.PNG");
+		m = LoadFileFromISO(NO, iso, "/PSP_GAME/PARAM.SFO", &n);
+		if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/PARAM.SFO", m, n); free(m); }
+		m = iso_file_head(iso, "/PSP_GAME/SYSDIR/EBOOT.OLD", 0x1000, &n); // prometheus
+		if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/SYSDIR/EBOOT.OLD", m, n); free(m); }
+		m = iso_file_head(iso, "/PSP_GAME/SYSDIR/EBOOT.BIN", 0x1000, &n);
+		if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/SYSDIR/EBOOT.BIN", m, n); free(m); }
+		(void) dir;
+	}
+
+	psp_umd_ret = cobra_set_psp_umd2(disc_file, PSP_UMD_ROOT, (char *) "/dev_hdd0/tmp/psp_icon.png", 0);
+	strncpy(psp_umd_path, disc_file, sizeof(psp_umd_path) - 1);
+	if(psp_umd_ret != 0) { snprintf(mount_error, sizeof(mount_error), "Cobra couldn't set the PSP game from the fake disc (error %X)", psp_umd_ret); goto end; }
+	ret = SUCCESS;
+
+end:
+	FREE(args);
+	FREE(sec);
+	FREE(sz);
+	if(ret == FAILED) flow_log("PSP from USB : %s", mount_error);
+	return ret;
+}
+
 u8 MountGame(char *GamePath)
 {
 	u8 platform = get_platform(GamePath);
@@ -24958,6 +25085,19 @@ u8 MountGame(char *GamePath)
 		return FAILED;
 	}
 	
+	// PSP on NTFS or exFAT : played from there through a fake disc (no copy). If that fails,
+	// copied to the internal HDD like PS2.
+	if(platform == ISO_PSP && (is_ntfs(GamePath) || is_exFAT(GamePath)) && cobra) {
+		webman_save_last_game(GamePath);
+		psp_umd_ret = 0;
+		if(mount_psp_from_usb(GamePath) == SUCCESS) {
+			mount_time("mount PSP from the USB drive");
+			return SUCCESS;
+		}
+		bg_event("PSP from the USB drive failed (%s) : copying to the HDD", mount_error);
+		mount_error[0] = 0;
+	}
+
 	// PS2 / PSP on NTFS or exFAT : copied to the internal HDD first, then mounted from there
 	static char hdd_path[512];
 	if((platform == ISO_PS2 || platform == ISO_PSP) && (is_ntfs(GamePath) || is_exFAT(GamePath))) {
