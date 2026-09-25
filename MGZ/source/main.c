@@ -13458,6 +13458,55 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 	}
 }
 
+// Tick-list : up / down, X ticks / unticks, START (or X on the last line) goes on, O cancels.
+// Returns the number ticked (checked[] updated), -1 : cancelled.
+int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label)
+{
+	int sel = 0, i;
+	ps3pad_read();
+	while(1) {
+		cls();
+		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) Draw_scene();
+		int rows = n + 1;
+		float lh = 26, w = 520;
+		float h = 60 + (subtitle ? 24 : 0) + rows * lh + 50;
+		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
+		Draw_Box(x, y, 3, 0, w, h, 0x101820F0, NO);
+		Draw_Box(x, y, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y + h - 2, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		SetFontZ(0);
+		float yy = y + 15;
+		FontSize(20); FontColor(0xFFFFFFFF);
+		DrawString(x + 20, yy, title);
+		yy += 32;
+		if(subtitle) { FontSize(15); FontColor(0xB0B0B0FF); DrawString(x + 20, yy, subtitle); yy += 24; }
+		FontSize(17);
+		for(i = 0; i < rows; i++) {
+			float yi = yy + i * lh;
+			if(i == sel) Draw_Box(x + 12, yi - 3, 2, 0, w - 24, lh - 2, 0x3060C0FF, NO);
+			FontColor(0xFFFFFFFF);
+			if(i < n) DrawFormatString(x + 30, yi, "[%s]  %s", checked[i] ? "X" : "  ", items[i]);
+			else DrawFormatString(x + 30, yi, "> %s", go_label);
+		}
+		FontSize(15); FontColor(0xFFFFFFFF);
+		float bx = x + 20, by = y + h - 30;
+		bx = DrawButton(bx, by, "Tick", BUTTON_CROSS);
+		bx = DrawButton(bx + 10, by, go_label, BUTTON_START);
+		DrawButton(bx + 10, by, "Cancel", BUTTON_CIRCLE);
+		tiny3d_Flip();
+		ps3pad_read();
+		if(NewPad(BUTTON_UP))   sel = (sel + rows - 1) % rows;
+		if(NewPad(BUTTON_DOWN)) sel = (sel + 1) % rows;
+		if(NewPad(BUTTON_CIRCLE)) return -1;
+		if(NewPad(BUTTON_START) || (NewPad(BUTTON_CROSS) && sel == n)) {
+			int c = 0;
+			for(i = 0; i < n; i++) if(checked[i]) c++;
+			return c;
+		}
+		if(NewPad(BUTTON_CROSS) && sel < n) checked[sel] = !checked[sel];
+	}
+}
+
 u8 DrawDialogYesNo(char * str)
 {
 	dialog_action = 0;
@@ -15583,10 +15632,59 @@ static int cmp_str_ptr(const void *a, const void *b)
 }
 
 // get_GAMELIST, but only the games that aren't in known[] (sorted) are read
+// Settings "Scan for new games" : folders that already have games are skipped (their files
+// aren't looked at, their sub-folders are). The folders of the listed games, sorted.
+static char **known_dirs = NULL;
+static int known_dirs_n = 0;
+static u8 skip_known_dirs = NO;
+
+static u8 is_known_dir(char *path)
+{
+	if(known_dirs_n == 0) return NO;
+	char *k = path;
+	return bsearch(&k, known_dirs, known_dirs_n, sizeof(char *), cmp_str_ptr) != NULL;
+}
+
+static void known_dirs_free()
+{
+	int i;
+	for(i = 0; i < known_dirs_n; i++) FREE(known_dirs[i]);
+	FREE(known_dirs);
+	known_dirs_n = 0;
+}
+
+// the folder of each listed game (no duplicates)
+static void known_dirs_make()
+{
+	known_dirs_free();
+	if(game_number < 0) return;
+	known_dirs = (char **) malloc((game_number + 1) * sizeof(char *));
+	if(known_dirs == NULL) return;
+	int i;
+	for(i = 0; i <= game_number; i++) {
+		char *sl = strrchr(list_game_path[i], '/');
+		if(sl == NULL || sl == list_game_path[i]) continue;
+		int l = sl - list_game_path[i];
+		char *dd = (char *) malloc(l + 1);
+		if(dd == NULL) continue;
+		memcpy(dd, list_game_path[i], l); dd[l] = 0;
+		known_dirs[known_dirs_n++] = dd;
+	}
+	qsort(known_dirs, known_dirs_n, sizeof(char *), cmp_str_ptr);
+	int j = 0;
+	for(i = 0; i < known_dirs_n; i++) {
+		if(j > 0 && strcmp(known_dirs[j-1], known_dirs[i]) == 0) { free(known_dirs[i]); continue; }
+		known_dirs[j++] = known_dirs[i];
+	}
+	known_dirs_n = j;
+}
+
 static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, int *seen)
 {
 	DIR *d = opendir(scan_path);
 	if(d==NULL) return;
+	// this folder had games at the last scan : only its sub-folders are looked at
+	u8 folders_only = skip_known_dirs && is_known_dir(scan_path);
 
 	struct dirent *dir;
 	while ((dir = readdir(d))) {
@@ -15605,6 +15703,11 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 		if(nk > 0 && bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr) != NULL) {
 			(*seen)++;
 			continue;
+		}
+
+		if(folders_only) {
+			u8 isdir = (dir->d_type == DT_DIR) || (dir->d_type == DT_UNKNOWN && path_info(temp) == _DIRECTORY);
+			if(!isdir) continue;
 		}
 
 		// the name first : if the drive stalls on this file, that's the one on screen
@@ -15634,9 +15737,19 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 // on every drive, sub-folders included (they don't change the game folder's date, so
 // the startup check can't see a game added in PS2ISO/Action/). Games already listed
 // aren't opened again. Returns the number of games added; the list is sorted and saved.
+int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs);
 int scan_new_games()
 {
+	return scan_new_games_ex(NO, NULL, 0);
+}
+
+// skip_known : folders that had games at the last scan are skipped (Settings "Scan for new games")
+// dirs : only these game folders (on every drive), else every game folder
+int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
+{
 	pause_Load_GAMEPIC();
+	skip_known_dirs = skip_known;
+	if(skip_known) known_dirs_make();
 
 	int nk = game_number + 1, added = 0, seen = 0;
 	char **known = NULL;
@@ -15649,10 +15762,11 @@ int scan_new_games()
 
 	scan_guard_begin();
 	int i, j;
+	int nd = dirs ? ndirs : scan_dir_number + 1;
 	for(i=0; i<=device_number; i++) {
-		for(j=0; j<=scan_dir_number; j++) {
+		for(j=0; j<nd; j++) {
 			char temp[256];
-			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], scan_dir[j]);
+			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs ? dirs[j] : scan_dir[j]);
 			if(path_info(temp) != _DIRECTORY) continue;
 			print_load("Looking for new games : %s", temp);
 			get_GAMELIST_new(temp, known, nk, &added, &seen);
@@ -15661,6 +15775,8 @@ int scan_new_games()
 		if(cancel == YES) break;
 	}
 	FREE(known);
+	skip_known_dirs = NO;
+	known_dirs_free();
 
 	print_load("%d new games (%d already in the list)", added, seen);
 	char *guard_msg = scan_guard_end();
@@ -33109,7 +33225,7 @@ void Draw_HELP()
 		DrawString(x, y, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawString(x, y, "A new folder, new games only, every game, or specific folders. START during a scan adds folders.");
+		DrawString(x, y, "New games (folders without games so far), or the folders you pick.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawString(x, y, "After a scan adds games, their covers are downloaded (O cancels).");
@@ -41128,26 +41244,61 @@ u8 SETTINGS_CROSS()
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		char *items[4] = {"Add the new games", "Add a new folder", "Rescan some folders", "Rescan everything"};
-		char *helps[4] = {
-			"Keeps your list and adds the games it doesn't have. Fast.",
-			"Type a folder at the root of the drives (e.g. PS2ISO, ROMS) to add it.",
-			"Type folders from your list (e.g. PS2ISO) : only those are scanned.",
-			"Makes the whole list again. Slow with many games (old list kept)."};
-		int choice = ChooseFromList("Scan games", "START during a scan : add more folders when it ends", items, helps, 4, 0);
+		char *items[2] = {"Scan for new games", "Scan specific folders"};
+		char *helps[2] = {
+			"Looks only in folders that had no games at the last scan. Fast.",
+			"Pick folders (PS2ISO, PSPISO...) : every new game in them is added."};
+		int choice = ChooseFromList("Scan games", "START during a scan : add more folders when it ends", items, helps, 2, 0);
 		int typed = 0;
-		u8 only_new = (choice == 0) ? YES : NO, full = NO;
-		if(choice == 1) typed = rescan_folders_OSK_msg("Folders at the root of the drives to scan, e.g. PS2ISO, ROMS");
-		if(choice == 2) typed = rescan_folders_OSK();
-		if(choice == 3) full = DrawDialogYesNo("Rescan every game ?\n\nIt can take a long time with many games. "
-			"Your current list is kept as a backup (Settings : Restore the previous game list).");
+		u8 only_new = NO, full = NO;
+		if(choice == 0) only_new = YES;
+		if(choice == 1) {
+			// the usual folders, then the other game folders already set
+			char *names[MAX_SCANDIR + 8];
+			u8 ticked[MAX_SCANDIR + 8];
+			char *base[7] = {"ROMS", "GAMES", "GAMEZ", "PSXISO", "PSXGAMES", "PS2ISO", "PSPISO"};
+			int nn = 0, k, m;
+			for(k = 0; k < 7; k++) names[nn++] = base[k];
+			for(k = 0; k <= scan_dir_number; k++) {
+				u8 dup = NO;
+				for(m = 0; m < nn; m++) if(strcasecmp(names[m], scan_dir[k]) == 0) dup = YES;
+				if(!dup && nn < MAX_SCANDIR + 8) names[nn++] = scan_dir[k];
+			}
+			memset(ticked, 0, sizeof(ticked));
+			int c = ChooseManyFromList("Scan specific folders", "Tick the folders at the root of the drives to scan",
+				names, nn, ticked, "Scan them");
+			if(c > 0) {
+				char *chosen[MAX_SCANDIR + 8];
+				int nc = 0;
+				for(k = 0; k < nn; k++) {
+					if(!ticked[k]) continue;
+					chosen[nc++] = names[k];
+					// kept in the game folders, so its games stay in the list next time
+					u8 known = NO;
+					for(m = 0; m <= scan_dir_number; m++) if(strcasecmp(scan_dir[m], names[k]) == 0) known = YES;
+					if(!known && scan_dir_number + 1 < MAX_SCANDIR) {
+						scan_dir_number++;
+						strcpy(scan_dir[scan_dir_number], names[k]);
+						write_scan_dir();
+					}
+				}
+				start_loading();
+				getDevices();
+				print_head("Scanning the chosen folders");
+				typed = scan_new_games_ex(NO, chosen, nc);
+				end_loading();
+				char msg[128];
+				snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders.", typed, typed == 1 ? "" : "s");
+				show_msg(msg);
+			}
+		}
 		int added = 0;
 		if( only_new == YES || full == YES ) {
 			start_loading();
 			getDevices(); // drives plugged in since ManaGunZ started
 			if( only_new == YES ) {
 				print_head("Scan for new games");
-				added = scan_new_games();
+				added = scan_new_games_ex(YES, NULL, 0); // folders that had games are skipped
 			} else {
 				print_head("Full rescan");
 				Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
