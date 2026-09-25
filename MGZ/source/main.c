@@ -13369,11 +13369,19 @@ void my_dialog(msgButton button, void *userdata)
 	}
 }
 
+static u8 main_loop_started = NO; // the game list screen has been drawn : Draw_scene is safe
+
 void wait_dialog()
 {
 	while(!dialog_action)
 	{
 		sysUtilCheckCallback();
+		if(loading) { usleep(16000); continue; } // the loading screen's thread draws
+		// cleared each frame : only flipping left the dialog's old frames on screen (trails
+		// when its text scrolls), mostly at startup, before anything was drawn
+		if(!main_loop_started) cls(); else
+		if(scene == SCENE_MAIN || scene == SCENE_FILEMANAGER) { cls(); Draw_scene(); }
+		// other screens (Settings...) : their last frame stays behind the dialog, as before
 		tiny3d_Flip();
 	}
 
@@ -24375,14 +24383,24 @@ void webman_save_last_game(char *mgz_path)
 #define WM_CFG_AUTOB			66	// 1 = autoboot_path is used (it wins over the last game)
 #define WM_CFG_AUTOBOOT_PATH	67	// char[256]
 
+static u8 file_size_is(char *path, u64 size)
+{
+	struct stat st;
+	return stat(path, &st) == 0 && (u64) st.st_size == size;
+}
+
 static int webman_config_read(u8 *buf, int size)
 {
 	FILE *fp = fopen(WM_CONFIG_BIN, "rb");
 	if(fp == NULL) return -1;
 	s64 n = (s64) fread(buf, 1, size, fp);
 	fclose(fp);
-	if(n < WM_CFG_AUTOBOOT_PATH + 256 || buf[0] != 0x13 || buf[1] != 0x37) return -1;
-	return (int) n;
+	if(n < WM_CFG_AUTOBOOT_PATH + 256) return -1;
+	// 0x1337 first ; some webMAN MOD builds leave it 0 : then the file must be the whole
+	// 1024 byte WebmanCfg (lastp 65, autob 66, autoboot_path 67 : the same since 1.47.37 at least)
+	if(buf[0] == 0x13 && buf[1] == 0x37) return (int) n;
+	if(buf[0] == 0 && buf[1] == 0 && file_size_is(WM_CONFIG_BIN, 1024)) return (int) n;
+	return -1;
 }
 
 // -1 = no webMAN MOD config, else 0 / 1
@@ -24418,7 +24436,8 @@ u8 webman_set_lastgame(u8 on)
 	// webMAN didn't answer (not running, LITE edition...) : edit its settings file
 	int size = 0;
 	char *mem = LoadFile(WM_CONFIG_BIN, &size);
-	if(mem == NULL || size < WM_CFG_AUTOBOOT_PATH + 256 || (u8) mem[0] != 0x13 || (u8) mem[1] != 0x37) {
+	if(mem == NULL || size < WM_CFG_AUTOBOOT_PATH + 256
+	|| !(((u8) mem[0] == 0x13 && (u8) mem[1] == 0x37) || (mem[0] == 0 && mem[1] == 0 && size == 1024))) {
 		FREE(mem);
 		return FAILED;
 	}
@@ -24464,7 +24483,10 @@ void lastgame_boot_report()
 		SaveFile(dbg_path, dbg, strlen(dbg));
 	}
 
-	if(!rebooted) { free(mem); return; } // same PS3 session : no reboot since
+	// Said whether or not a reboot was detected (the detection stayed silent on the user's PS3) :
+	// a game mounted here that isn't mounted now is always worth a word.
+	// Mounted now, and no reboot : the game is simply still mounted, nothing to say (yet).
+	if(!rebooted && boot_disc_mounted == YES) { free(mem); return; }
 	Delete(exp_path);
 
 	char head[300];
@@ -24474,7 +24496,7 @@ void lastgame_boot_report()
 			"Note : ManaGunZ unmounts the game when it starts. Look for it on the XMB, before opening ManaGunZ.", name);
 		DrawDialogOK(head);
 	} else {
-		snprintf(head, sizeof(head), "The PS3 restarted but the last game wasn't mounted%s :\n%.80s\n\n",
+		snprintf(head, sizeof(head), "The last game you mounted isn't mounted now%s :\n%.80s\n\n",
 			boot_disc_mounted == NO ? "" : " (couldn't check)", name);
 		webman_lastgame_check(head);
 	}
@@ -45077,6 +45099,7 @@ int main(void)
 	start_Load_GAMEPIC();
 	
 	LoopBreak=1;
+	main_loop_started = YES;
 	while(LoopBreak) {
 
 		scene = SCENE_MAIN;
