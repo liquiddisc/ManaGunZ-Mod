@@ -4516,23 +4516,40 @@ u8 Read_GAMEPIC_COVER2D(int game_pos, imgData *DataPic)
 	return FAILED;
 }
 
+// ICON0 / PIC1 read from inside an ISO on a USB drive (NTFS mostly) each time the game is
+// shown : slow. A copy is kept on the internal HDD, by game ID : USRDIR/cache/<kind>/<ID>.<ext>
+// (PIC1 as a 1280x720 JPG). NO when there's no cache for this game (no real ID, or on HDD0).
+static u8 usable_id(char *id);
+u8 pic_cache_path(int pos, char *kind, char *ext, char *out)
+{
+	if(pos < 0 || game_number < pos) return NO;
+	if(!usable_id(list_game_ID[pos])) return NO;
+	if(strncmp(list_game_path[pos], "/dev_hdd0/", 10) == 0) return NO;
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/cache", ManaGunZ_id);
+	mkdir(out, 0777);
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/cache/%s", ManaGunZ_id, kind);
+	mkdir(out, 0777);
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/cache/%s/%s.%s", ManaGunZ_id, kind, list_game_ID[pos], ext);
+	return YES;
+}
+
 u8 Read_GAMEPIC_ICON0(int game_pos, imgData *DataPic)
 {
 	char temp[512];
 	
 	if( !(list_game_havepic[game_pos] & GAMEPIC_ICON0) ) return FAILED;
 	
-	if(list_game_platform[game_pos] == ISO_PS3) {
+	if(list_game_platform[game_pos] == ISO_PS3 || list_game_platform[game_pos] == ISO_PSP) {
+		char cache[192];
+		u8 cached = pic_cache_path(game_pos, "ICON0", "png", cache);
+		if(cached && path_info(cache) == _FILE && imgLoadFromFile(cache, DataPic, NO) == SUCCESS) return SUCCESS;
 		int size;
-		char *mem = LoadFileFromISO(NO, list_game_path[game_pos], "/PS3_GAME/ICON0.PNG", &size);
+		char *mem = LoadFileFromISO(NO, list_game_path[game_pos],
+			list_game_platform[game_pos] == ISO_PS3 ? "/PS3_GAME/ICON0.PNG" : "/PSP_GAME/ICON0.PNG", &size);
 		if(mem==NULL) return FAILED;
+		if(cached) SaveFile(cache, mem, size);
 		if(pngLoadFromBuffer((const void *) mem, size, (pngData *) DataPic) == 0)  {free(mem); return SUCCESS;}
-	} else
-	if(list_game_platform[game_pos] == ISO_PSP) {
-		int size;
-		char *mem = LoadFileFromISO(NO, list_game_path[game_pos], "/PSP_GAME/ICON0.PNG", &size);
-		if(mem==NULL) return FAILED;
-		if(pngLoadFromBuffer((const void *) mem, size, (pngData *) DataPic) == 0) {free(mem); return SUCCESS;}
+		free(mem);
 	} else	
 	if(list_game_platform[game_pos] == JB_PS3 || list_game_platform[game_pos] == BDVD) {
 		sprintf(temp, "%s/PS3_GAME/ICON0.PNG", list_game_path[game_pos]);
@@ -8786,6 +8803,11 @@ void LOAD_PIC1()
 	
 	if( list_game_platform[position_CURPIC] != ISO_PS3 && list_game_platform[position_CURPIC] != ISO_PSP &&
 		list_game_platform[position_CURPIC] != JB_PS3 && list_game_platform[position_CURPIC] != BDVD) return;
+
+	// the copy on the internal HDD
+	char cache[192];
+	u8 cached = (list_game_platform[position_CURPIC] != BDVD) && pic_cache_path(position_CURPIC, "PIC1", "jpg", cache);
+	if(cached && path_info(cache) == _FILE && imgLoadFromFile(cache, &TMP_PIC, NO) == SUCCESS) goto to_texture;
 		
 	if( list_game_platform[position_CURPIC] == ISO_PS3 ) {
 		mem = LoadFileFromISO(YES, list_game_path[position_CURPIC], "/PS3_GAME/PIC1.PNG", &size);
@@ -8803,7 +8825,19 @@ void LOAD_PIC1()
 	if(pngLoadFromBuffer(mem, size, (pngData *) &TMP_PIC) != 0) {free(mem); return;}
 	
 	free(mem);
-	
+
+	// kept for next time, smaller (it's drawn at 848 x 512 anyway)
+	if(cached && TMP_PIC.bmp_out) {
+		imgData small;
+		memset(&small, 0, sizeof(small));
+		if(1280 < TMP_PIC.width && resize_img(&TMP_PIC, &small, 1280, 720) == SUCCESS) {
+			if(make_jpg(cache, small, 85) == FAILED) Delete(cache);
+			FREE(small.bmp_out);
+		} else
+		if(make_jpg(cache, TMP_PIC, 85) == FAILED) Delete(cache);
+	}
+
+to_texture:
 	texture_pointer = texture_mem + TEXTURE_POINTER_TMP;
 	
 	if(TMP_PIC.bmp_out) {
@@ -24227,7 +24261,10 @@ void webman_lastgame_check(char *header);
 // when the PS3 was switched on (seconds, real clock) : changes with each boot
 s64 boot_timestamp()
 {
-	return (s64) time(NULL) - (s64) (sysGetSystemTime() / 1000000ULL);
+	// the PS3's clock through its own syscall (time() may not be wired to it)
+	u64 sec = 0, nsec = 0;
+	sysGetCurrentTime(&sec, &nsec);
+	return (s64) sec - (s64) (sysGetSystemTime() / 1000000ULL);
 }
 
 // the user switched "Mount the last game at startup" off in our Settings : don't turn it on again
@@ -24395,8 +24432,22 @@ void lastgame_boot_report()
 	game = game ? game + 1 : (char *) "";
 	char *name = strrchr(game, '/') ? strrchr(game, '/') + 1 : game;
 
-	s64 diff = boot_timestamp() - boot_then;
-	if(-90 < diff && diff < 90) { free(mem); return; } // same PS3 session : no reboot since
+	s64 boot_now = boot_timestamp();
+	s64 diff = boot_now - boot_then;
+	u8 rebooted = !(-90 < diff && diff < 90);
+
+	// what was seen, even when nothing is said
+	{
+		char dbg[400], dbg_path[128];
+		snprintf(dbg, sizeof(dbg), "game : %.200s\nboot time at the mount : %lld\nboot time now : %lld\n"
+			"restarted since : %s\ndisc image mounted at ManaGunZ's start : %s\n",
+			game, (long long) boot_then, (long long) boot_now, rebooted ? "yes" : "no",
+			boot_disc_mounted == YES ? "yes" : boot_disc_mounted == NO ? "no" : "unknown (no Cobra / Mamba)");
+		sprintf(dbg_path, "/dev_hdd0/game/%s/USRDIR/setting/lastgame_boot.txt", ManaGunZ_id);
+		SaveFile(dbg_path, dbg, strlen(dbg));
+	}
+
+	if(!rebooted) { free(mem); return; } // same PS3 session : no reboot since
 	Delete(exp_path);
 
 	char head[300];
@@ -24405,9 +24456,9 @@ void lastgame_boot_report()
 			"(the last one : %.100s). Mount last game works.\n\n"
 			"Note : ManaGunZ unmounts the game when it starts. Look for it on the XMB, before opening ManaGunZ.", name);
 		DrawDialogOK(head);
-	} else
-	if(boot_disc_mounted == NO) {
-		snprintf(head, sizeof(head), "The PS3 restarted but the last game wasn't mounted :\n%.80s\n\n", name);
+	} else {
+		snprintf(head, sizeof(head), "The PS3 restarted but the last game wasn't mounted%s :\n%.80s\n\n",
+			boot_disc_mounted == NO ? "" : " (couldn't check)", name);
 		webman_lastgame_check(head);
 	}
 	free(mem);
