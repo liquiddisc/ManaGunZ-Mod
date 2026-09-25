@@ -24490,14 +24490,10 @@ void lastgame_boot_report()
 	Delete(exp_path);
 
 	char head[300];
-	if(boot_disc_mounted == YES) {
-		snprintf(head, sizeof(head), "The PS3 restarted and a game was mounted at startup "
-			"(the last one : %.100s). Mount last game works.\n\n"
-			"Note : ManaGunZ unmounts the game when it starts. Look for it on the XMB, before opening ManaGunZ.", name);
-		DrawDialogOK(head);
-	} else {
-		snprintf(head, sizeof(head), "The last game you mounted isn't mounted now%s :\n%.80s\n\n",
-			boot_disc_mounted == NO ? "" : " (couldn't check)", name);
+	// it worked : nothing to say. It didn't : why, and the usual cause first
+	if(boot_disc_mounted != YES) {
+		snprintf(head, sizeof(head), "The last game you mounted wasn't mounted at startup :\n%.80s\n\n"
+			"Make sure \"Load last-played game on startup\" is checked in webMAN Setup.\n\n", name);
 		webman_lastgame_check(head);
 	}
 	free(mem);
