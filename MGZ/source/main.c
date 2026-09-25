@@ -1764,6 +1764,12 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
+#define STR_FLOW3D_WIDTH					"3D box width"
+#define FLOW3D_WIDTH_MIN	60
+#define FLOW3D_WIDTH_STEP	5
+#define FLOW3D_WIDTH_N		17	// 60, 65 ... 140
+int get_flow3d_width();
+void set_flow3d_width(int v);
 #define STR_WM_LASTGAME						"Mount the last game at startup (webMAN)"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
@@ -24637,6 +24643,15 @@ end:
 	return ret;
 }
 
+// the EBOOT.BIN of an installed PSP launcher (PSP Remasters first, then Minis), or NULL
+char *psp_launcher_eboot()
+{
+	static char *eboots[2] = {"/dev_hdd0/game/PSPC66820/USRDIR/EBOOT.BIN", "/dev_hdd0/game/PSPM66820/USRDIR/EBOOT.BIN"};
+	int i;
+	for(i = 0; i < 2; i++) if(path_info(eboots[i]) == _FILE) return eboots[i];
+	return NULL;
+}
+
 u8 MountGame(char *GamePath)
 {
 	u8 platform = get_platform(GamePath);
@@ -32226,6 +32241,9 @@ void Draw_HELP()
 	if(item_is(STR_GAME_PATHS)) {
 		DrawString(x, y, STR_GAME_PATHS_DESC);
 	} else
+	if(item_is(STR_FLOW3D_WIDTH)) {
+		DrawString(x, y, "Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).");
+	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		DrawString(x, y, "Looks for every game's cover files again (after adding or deleting covers yourself).");
 	} else
@@ -39465,6 +39483,18 @@ void init_SETTINGS()
 		
 		add_item_MENU(STR_3D, ITEM_TOGGLE);
 		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = FLOW_3D;
+
+		if(FLOW_3D) {
+			add_item_MENU(STR_FLOW3D_WIDTH, ITEM_TEXTBOX);
+			int k;
+			for(k = 0; k < FLOW3D_WIDTH_N; k++) {
+				char v[16];
+				sprintf(v, "%d %%", FLOW3D_WIDTH_MIN + k * FLOW3D_WIDTH_STEP);
+				add_item_value_MENU(v);
+			}
+			ITEMS_VALUE_POSITION[ITEMS_NUMBER] = (get_flow3d_width() - FLOW3D_WIDTH_MIN) / FLOW3D_WIDTH_STEP;
+			ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
+		}
 	}
 	
 	if((UI_position==FLOW && FLOW_3D == NO)
@@ -39872,6 +39902,9 @@ void update_SETTINGS()
 				//end_loading();
 			}
 		}
+	} else
+	if(item_is(STR_FLOW3D_WIDTH)) {
+		set_flow3d_width(FLOW3D_WIDTH_MIN + ITEMS_VALUE_POSITION[ITEMS_POSITION] * FLOW3D_WIDTH_STEP);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
@@ -43256,6 +43289,42 @@ void materials_cover()
 	tiny3d_SpecularMaterial(0.9f, 0.9f, 0.9f, 1.0f);
 }
 
+// Settings "3D box width" : the 3D flow's horizontal scale, 60..140 % (100 = stock).
+// How wide the boxes look depends on the TV / PS3 video setup (4:3 or 16:9 output,
+// resolution, "Adjust screen"), so it's set by eye. USRDIR/setting/flow3d_width.txt
+static int flow3d_width = -1;	// percent, -1 = not read yet
+
+static void flow3d_width_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/flow3d_width.txt", ManaGunZ_id);
+}
+
+int get_flow3d_width()
+{
+	if(flow3d_width < 0) {
+		char path[128];
+		flow3d_width_path(path);
+		flow3d_width = 100;
+		int size = 0;
+		char *mem = LoadFile(path, &size);
+		if(mem) {
+			int v = atoi(mem);
+			if(FLOW3D_WIDTH_MIN <= v && v <= FLOW3D_WIDTH_MIN + FLOW3D_WIDTH_STEP * (FLOW3D_WIDTH_N - 1)) flow3d_width = v;
+			free(mem);
+		}
+	}
+	return flow3d_width;
+}
+
+void set_flow3d_width(int v)
+{
+	flow3d_width = v;
+	char path[128], txt[16];
+	flow3d_width_path(path);
+	sprintf(txt, "%d", v);
+	SaveFile(path, txt, strlen(txt));
+}
+
 void Draw_FLOW_3D()
 {
 	if(position == -1) return;
@@ -43266,6 +43335,7 @@ void Draw_FLOW_3D()
 	// Video_aspect = 1 -> 4:3 
 	// Video_aspect = 2 -> 16:9
     tmp = MatrixProjPerspective( 90, (float) (Video_aspect == 1) ? 9.0f / 16.0f :  1.0f, 0.00125F, 300.0F);
+    tmp.data[0][0] *= (float) get_flow3d_width() / 100.0f; // Settings "3D box width"
     tiny3d_SetProjectionMatrix(&tmp);
     // calculating modelview
     tmp    = MatrixTranslation(0, 0, 80);
@@ -44004,16 +44074,15 @@ void input_MAIN()
 			else show_msg("FAILED : EXIT !");
 #else
 			if(mounted) {
-				// PSP : started from the PSP launcher on the XMB (told once)
+				// PSP : direct boot of the PSP launcher (Cobra's PSP Remasters / Minis launcher game)
 				u8 plat = get_platform(list_game_path[position]);
+				char *psp_launcher = NULL;
 				if(plat == ISO_PSP) {
-					char flag[128];
-					sprintf(flag, "/dev_hdd0/game/%s/USRDIR/setting/psp_hint_shown", ManaGunZ_id);
-					if(path_info(flag) == _NOT_EXIST) {
-						DrawDialogOK("PSP game mounted.\n\nStart it from the XMB with a PSP launcher game "
-							"(a PSP Remaster or PSP Minis title installed on the PS3), not from the disc icon.");
-						FILE *f = fopen(flag, "wb");
-						if(f) fclose(f);
+					psp_launcher = psp_launcher_eboot();
+					if(psp_launcher == NULL) {
+						DrawDialogOK("PSP game mounted, but no PSP launcher is installed.\n\n"
+							"Install Cobra's PSP Launcher (PSPC66820, PSP Remasters) or PSP Minis Launcher (PSPM66820) "
+							"(webMAN MOD's installer has them), then start the game from it on the XMB.");
 					}
 				}
 				end_Load_GAMEPIC();
@@ -44021,6 +44090,10 @@ void input_MAIN()
 				sysModuleUnload(SYSMODULE_PNGDEC);
 				sysModuleUnload(SYSMODULE_JPGDEC);
 				ioPadEnd();
+				if(psp_launcher) {
+					// doesn't come back if the launcher starts
+					sysProcessExitSpawn2(psp_launcher, NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
+				}
 				exit(0);
 			} else {
 				// say why instead of doing nothing
