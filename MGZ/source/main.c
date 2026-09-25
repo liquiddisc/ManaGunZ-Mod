@@ -24113,11 +24113,14 @@ typedef struct {
 // only looks in PS3ISO or PS3/PS3ISO, one sub-folder deep) : make one ourselves, like
 // prepNTFS does (rawseciso_args, the sectors, their sizes, one track) in wmtmp/mgz.
 // webMAN hands the file's bytes to its raw_iso plugin, the same one ManaGunZ mounts with.
+// why the last mount was (not) saved for webMAN : setting/lastgame_save.txt, line 6 of the check
+static char wm_save_status[256];
+
 static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 {
-	if(get_platform(mgz_path) != ISO_PS3) return FAILED;
+	if(get_platform(mgz_path) != ISO_PS3) { strcpy(wm_save_status, "webMAN can only mount PS3 ISOs (not folders, PS1, PS2 ...) from NTFS / exFAT"); return FAILED; }
 	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
-	if(!ntfs && !exfat) return FAILED;
+	if(!ntfs && !exfat) { strcpy(wm_save_status, "not on NTFS / exFAT, HDD0 or a FAT32 USB drive"); return FAILED; }
 
 	// made before for this ISO and it hasn't changed since : reuse it (mapping every sector of
 	// a big ISO takes a while)
@@ -24137,12 +24140,12 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	u32 *sections = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
 	u32 *sizes = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
 	u8 ret = FAILED;
-	if(args == NULL || sections == NULL || sizes == NULL) goto end;
+	if(args == NULL || sections == NULL || sizes == NULL) { strcpy(wm_save_status, "out of memory"); goto end; }
 	memset(args, 0, 0x10000);
 
 	int parts = ntfs ? ps3ntfs_file_to_sectors(mgz_path, sections, sizes, MAX_SECTIONS, 1)
 	                 : fflib_file_to_sectors(mgz_path, sections, sizes, MAX_SECTIONS, 1);
-	if(parts <= 0) goto end;
+	if(parts <= 0) { sprintf(wm_save_status, "couldn't map the ISO on the drive (%d)", parts); goto end; }
 	if(is_splitted_iso(mgz_path) == YES) { // Game.iso.0, .1, ...
 		char part[512];
 		int o, n;
@@ -24152,12 +24155,12 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 			if(path_info(part) != _FILE) break;
 			n = ntfs ? ps3ntfs_file_to_sectors(part, sections + parts, sizes + parts, MAX_SECTIONS - parts, 1)
 			         : fflib_file_to_sectors(part, sections + parts, sizes + parts, MAX_SECTIONS - parts, 1);
-			if(n <= 0) goto end;
+			if(n <= 0) { strcpy(wm_save_status, "couldn't map a part of the split ISO"); goto end; }
 			parts += n;
 		}
 	}
 	// room for the arrays and one 8 byte track after them
-	if(parts >= MAX_SECTIONS - 1) goto end;
+	if(parts >= MAX_SECTIONS - 1) { sprintf(wm_save_status, "the ISO is too fragmented on the drive (%d pieces, defragment it)", parts); goto end; }
 
 	rawseciso_args *a = (rawseciso_args *) args;
 	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
@@ -24183,7 +24186,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	mkdir(WM_MGZ_DIR, 0777);
 	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS3ISO]", WM_MGZ_DIR, name);
 	FILE *fp = fopen(out, "wb");
-	if(fp == NULL) goto end;
+	if(fp == NULL) { strcpy(wm_save_status, "can't write in /dev_hdd0/tmp/wmtmp/mgz"); goto end; }
 	if((int) fwrite(args, 1, total, fp) == total) ret = SUCCESS;
 	fclose(fp);
 	if(ret == FAILED) Delete(out);
@@ -24282,17 +24285,25 @@ void webman_save_last_game(char *mgz_path)
 		SaveFile(path, exp, strlen(exp));
 	}
 
+	char status_path[128], status[600];
+	sprintf(status_path, "/dev_hdd0/game/%s/USRDIR/setting/lastgame_save.txt", ManaGunZ_id);
+
 	if(path_info(WM_TMP) != _DIRECTORY) {
 		bg_event("webMAN MOD not found : the game won't come back at startup");
 		flow_log("webMAN last game : no %s (webMAN MOD not installed)", WM_TMP);
+		snprintf(status, sizeof(status), "%s\nNOT SAVED : webMAN MOD not found (%s)", mgz_path, WM_TMP);
+		SaveFile(status_path, status, strlen(status));
 		return;
 	}
 
 	char wm_path[WM_MAX_PATH_LEN];
 	memset(wm_path, 0, sizeof(wm_path));
+	strcpy(wm_save_status, "no webMAN entry for this game");
 	if(webman_game_path(mgz_path, wm_path) == FAILED) {
-		bg_event("Not saved as webMAN's last game (this kind of game)");
-		flow_log("webMAN last game : no webMAN path for %s", mgz_path);
+		bg_event("Not saved as webMAN's last game : %s", wm_save_status);
+		flow_log("webMAN last game : no webMAN path for %s : %s", mgz_path, wm_save_status);
+		snprintf(status, sizeof(status), "%s\nNOT SAVED : %s", mgz_path, wm_save_status);
+		SaveFile(status_path, status, strlen(status));
 		return;
 	}
 
@@ -24307,9 +24318,15 @@ void webman_save_last_game(char *mgz_path)
 	if(webman_lastgame_state() == 0) bg_event("webMAN's \"last game at startup\" is off (Settings)");
 
 	FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
-	if(fp == NULL) return;
+	if(fp == NULL) {
+		snprintf(status, sizeof(status), "%s\nNOT SAVED : can't write %s", mgz_path, WM_LAST_GAME_TXT);
+		SaveFile(status_path, status, strlen(status));
+		return;
+	}
 	fwrite(wm_path, 1, strlen(wm_path), fp);
 	fclose(fp);
+	snprintf(status, sizeof(status), "%s\nsaved as %s", mgz_path, wm_path);
+	SaveFile(status_path, status, strlen(status));
 
 	wm_lastgames_t *lg = (wm_lastgames_t *) malloc(sizeof(wm_lastgames_t));
 	if(lg == NULL) return;
@@ -24469,7 +24486,7 @@ void lastgame_boot_report()
 // USRDIR/setting/lastgame_check.txt).
 void webman_lastgame_check(char *header)
 {
-	char msg[512], line[200], path[300];
+	char msg[1200], line[260], path[300];
 	msg[0] = 0;
 	if(header) { strncpy(msg, header, 200); msg[200] = 0; }
 	int problems = 0;
@@ -24499,7 +24516,19 @@ void webman_lastgame_check(char *header)
 	int lastp = webman_lastgame_state();
 	if(lastp == 1) CHK("3. Load last game on startup : on\n");
 	else if(lastp == 0) { CHK("3. Load last game on startup : OFF\n"); problems++; }
-	else { CHK("3. webMAN settings (wm_config.bin) : NOT FOUND\n"); problems++; }
+	else {
+		// why it can't be read : missing, too small, or not webMAN MOD's current format (0x1337 first)
+		struct stat st;
+		if(stat(WM_CONFIG_BIN, &st) != 0) CHK("3. webMAN settings (/dev_hdd0/tmp/wm_config.bin) : FILE NOT FOUND\n");
+		else {
+			u8 h[2] = {0, 0};
+			FILE *fh = fopen(WM_CONFIG_BIN, "rb");
+			if(fh) { fread(h, 1, 2, fh); fclose(fh); }
+			CHK("3. webMAN settings : UNKNOWN FORMAT (%d bytes, starts %02X%02X, expected 1337)\n", (int) st.st_size, h[0], h[1]);
+		}
+		CHK("   Turn on webMAN Setup > \"Load last-played game on startup\" yourself\n");
+		problems++;
+	}
 
 	// 4. autoboot wins over the last game
 	char ab[256];
@@ -24514,11 +24543,32 @@ void webman_lastgame_check(char *header)
 		last[size] = 0;
 		strncpy(path, last, sizeof(path) - 1); path[sizeof(path) - 1] = 0;
 		u8 there = (path_info(path) == _FILE || path_info(path) == _DIRECTORY);
-		CHK("5. Last game : %.110s%s\n", strrchr(path, '/') ? strrchr(path, '/') + 1 : path, there ? "" : " (FILE MISSING)");
+		// the whole path (its end if it's long) : which drive / folder it points to matters
+		int pl = strlen(path);
+		CHK("5. Last game : %s%s%s\n", pl > 110 ? "..." : "", pl > 110 ? path + pl - 110 : path, there ? "" : " (FILE MISSING)");
 		if(!there) problems++;
 		if(strstr(path, "/PS2")) CHK("   (webMAN skips PS2 games after a restart made by webMAN)\n");
 	}
 	FREE(last);
+
+	// 6. the last mount made here
+	{
+		char sp[128];
+		sprintf(sp, "/dev_hdd0/game/%s/USRDIR/setting/lastgame_save.txt", ManaGunZ_id);
+		int ss = 0;
+		char *st = LoadFile(sp, &ss);
+		if(st) {
+			st[ss] = 0;
+			char *nl = strchr(st, '\n');
+			char *res = nl ? nl + 1 : (char *) "";
+			if(nl) *nl = 0;
+			char *gname = strrchr(st, '/') ? strrchr(st, '/') + 1 : st;
+			u8 bad = (strncmp(res, "NOT SAVED", 9) == 0);
+			CHK("6. Last mount here : %.50s : %.110s\n", gname, res);
+			if(bad) problems++;
+			free(st);
+		} else CHK("6. Last mount here : none recorded yet\n");
+	}
 
 	CHK(problems ? "\n%d problem%s above (in capitals)." : "\nAll good : restart the PS3, the game should be on the XMB.", problems, problems > 1 ? "s" : "");
 #undef CHK
@@ -24526,6 +24576,13 @@ void webman_lastgame_check(char *header)
 	char out[128];
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/lastgame_check.txt", ManaGunZ_id);
 	SaveFile(out, msg, strlen(msg));
+	// a system dialog holds 512 characters : the whole text is in the file
+	if(strlen(msg) > 480) {
+		msg[430] = 0;
+		char *nl = strrchr(msg, '\n');
+		if(nl) nl[1] = 0;
+		strcat(msg, "(more in USRDIR/setting/lastgame_check.txt)");
+	}
 	DrawDialogOK(msg);
 }
 
