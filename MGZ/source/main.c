@@ -4752,6 +4752,9 @@ void resume_Load_GAMEPIC()
 	if(GAMEPIC_pause_depth == 0) GAMEPIC_pause = NO;
 }
 
+// the cover check found something new : the main loop saves the game list (with the results)
+static volatile u8 havepic_dirty = NO;
+
 void Load_GAMEPIC()
 {
 	Load_GAMEPIC_busy = YES;
@@ -4787,6 +4790,15 @@ void Load_GAMEPIC()
 
 		slot = VRAM_NewSlot(gamepos);
 		if( slot == -1)  break;
+
+		// not checked yet (new list, new game...) : checked now, the covers on screen don't wait
+		// for the whole list's check
+		if(list_game_havepic[gamepos] & GAMEPIC_UNCHECKED) {
+			u8 hp = Have_GAMEPIC(gamepos);
+			if(hp == GAMEPIC_NONE && path_info(list_game_path[gamepos]) == _NOT_EXIST) hp = GAMEPIC_UNCHECKED;
+			list_game_havepic[gamepos] = hp;
+			if(hp != GAMEPIC_UNCHECKED) havepic_dirty = YES;
+		}
 
 		flow_log("load #%d %s : %s", gamepos, list_game_ID[gamepos], list_game_path[gamepos]);
 		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) goto next;
@@ -4867,8 +4879,6 @@ void init_Load_GAMEPIC()
 
 static sys_ppu_thread_t Load_GAMEPIC_id;
 
-// the cover check found something new : the main loop saves the game list (with the results)
-static volatile u8 havepic_dirty = NO;
 
 // Settings "Check covers again" : every game is looked at again
 void recheck_all_covers()
@@ -4892,6 +4902,8 @@ void Load_GAMEPIC_thread(void *unused)
 			// cleared first : a new request made during the pass starts another pass
 			Load_GAMEPIC_init=NO;
 			flow_log("cover check : %d games, UI %d, 3D %d", (int) game_number+1, (int) UI_position, (int) FLOW_3D);
+			// the covers around the current game first (checked on the spot), then the rest
+			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
 			u64 check_start = sysGetSystemTime();
 			int i, checked = 0;
 			for(i=0; i<=game_number; i++) {
