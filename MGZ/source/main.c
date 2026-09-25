@@ -23493,6 +23493,7 @@ u8 can_be_mounted(u8 platform)
 }
 
 static int psp_umd_ret = 0; // cobra_set_psp_umd2's answer for the last PSP mount
+static char psp_umd_path[512]; // the ISO it was given
 
 void cobra_MountISO(int EMU)
 {
@@ -23598,6 +23599,7 @@ void cobra_MountISO(int EMU)
 			// the old emulator in the launcher's lambda.db, needed by a dozen games only) : black screen.
 			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
 			psp_umd_ret = cobra_set_psp_umd2(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png", 0);
+			strncpy(psp_umd_path, iso_path[0], sizeof(psp_umd_path) - 1);
 			return; // no disc to insert : the PSP launcher reads the umd file set above
 		}
 		
@@ -24649,13 +24651,46 @@ end:
 	return ret;
 }
 
-// the EBOOT.BIN of an installed PSP launcher (PSP Remasters first, then Minis), or NULL
-char *psp_launcher_eboot()
+// PSP launcher (Cobra's PSP Remasters launcher PSPC66820, then Minis PSPM66820).
+// *installed : its folder is there ; returns the EBOOT.BIN to start it with, or NULL.
+// What was found goes in USRDIR/setting/psp_launch.txt.
+char *psp_launcher_eboot(u8 *installed)
 {
-	static char *eboots[2] = {"/dev_hdd0/game/PSPC66820/USRDIR/EBOOT.BIN", "/dev_hdd0/game/PSPM66820/USRDIR/EBOOT.BIN"};
+	static char eboot[128];
+	char *ids[2] = {"PSPC66820", "PSPM66820"};
+	char report[1024], line[256], dir[128];
 	int i;
-	for(i = 0; i < 2; i++) if(path_info(eboots[i]) == _FILE) return eboots[i];
-	return NULL;
+	report[0] = 0;
+	*installed = NO;
+	char *ret = NULL;
+	for(i = 0; i < 2; i++) {
+		sprintf(dir, "/dev_hdd0/game/%s", ids[i]);
+		u8 there = (path_info(dir) == _DIRECTORY);
+		snprintf(line, sizeof(line), "%s : %s\n", dir, there ? "found" : "not found");
+		strcat(report, line);
+		if(!there) continue;
+		*installed = YES;
+		// what its USRDIR has
+		sprintf(line, "%s/USRDIR", dir);
+		DIR *d = opendir(line);
+		if(d) {
+			struct dirent *e;
+			while((e = readdir(d))) {
+				if(e->d_name[0] == '.') continue;
+				snprintf(line, sizeof(line), "   USRDIR/%s\n", e->d_name);
+				if(strlen(report) + strlen(line) < sizeof(report) - 1) strcat(report, line);
+			}
+			closedir(d);
+		}
+		sprintf(eboot, "%s/USRDIR/EBOOT.BIN", dir);
+		if(ret == NULL && path_info(eboot) == _FILE) ret = strcpy_malloc(eboot);
+	}
+	snprintf(line, sizeof(line), "ISO : %.150s (%llu bytes)\nCobra's answer to the PSP mount : %X (0 = OK)\nStarted with : %s\n",
+		psp_umd_path, (unsigned long long) get_size(psp_umd_path), psp_umd_ret, ret ? ret : "(nothing : from the XMB)");
+	if(strlen(report) + strlen(line) < sizeof(report) - 1) strcat(report, line);
+	sprintf(dir, "/dev_hdd0/game/%s/USRDIR/setting/psp_launch.txt", ManaGunZ_id);
+	SaveFile(dir, report, strlen(report));
+	return ret;
 }
 
 u8 MountGame(char *GamePath)
@@ -43373,7 +43408,12 @@ void Draw_FLOW_3D()
     // fix Perspective Projection Matrix 
 	// Video_aspect = 1 -> 4:3 
 	// Video_aspect = 2 -> 16:9
-    tmp = MatrixProjPerspective( 90, (float) (Video_aspect == 1) ? 9.0f / 16.0f :  1.0f, 0.00125F, 300.0F);
+    // The 848 x 512 virtual screen (1.656:1) fills the TV : a virtual unit is (TV aspect / 1.656)
+    // times wider than tall on screen (2D looks squeezed on 4:3, a bit wide on 16:9). The 3D
+    // aspect cancels that, so the boxes keep their real shape. (It was 9/16 on 4:3 : boxes
+    // about 1.4 times too wide on a 4:3 TV, and 1.0 on 16:9 : 7 % too wide.)
+    float tv_aspect = (Video_aspect == 1) ? 4.0f / 3.0f : 16.0f / 9.0f;
+    tmp = MatrixProjPerspective( 90, tv_aspect / (848.0f / 512.0f), 0.00125F, 300.0F);
     tmp.data[0][0] *= (float) get_flow3d_width() / 100.0f; // Settings "3D box width"
     tiny3d_SetProjectionMatrix(&tmp);
     // calculating modelview
@@ -44117,11 +44157,11 @@ void input_MAIN()
 				u8 plat = get_platform(list_game_path[position]);
 				char *psp_launcher = NULL;
 				if(plat == ISO_PSP) {
-					psp_launcher = psp_launcher_eboot();
-					if(psp_launcher == NULL) {
-						DrawDialogOK("PSP game mounted, but no PSP launcher is installed.\n\n"
-							"Install Cobra's PSP Launcher (PSPC66820, PSP Remasters) or PSP Minis Launcher (PSPM66820) "
-							"(webMAN MOD's installer has them), then start the game from it on the XMB.");
+					u8 installed = NO;
+					psp_launcher = psp_launcher_eboot(&installed);
+					if(!installed) {
+						DrawDialogOK("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
+							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
 					}
 				}
 				end_Load_GAMEPIC();
