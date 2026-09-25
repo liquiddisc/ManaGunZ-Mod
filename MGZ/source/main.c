@@ -1760,7 +1760,7 @@ static char *STR_UPD_MGZ_DESC=NULL;
 static char *STR_GAME_PATHS=NULL;
 #define STR_GAME_PATHS_DEFAULT				"Game backup paths"
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
-#define STR_SCAN_NEW_GAMES					"Scan for new games"
+#define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -32270,7 +32270,7 @@ void Draw_HELP()
 		DrawString(x, y, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawString(x, y, "Keeps the game list and adds the games it doesn't have (sub-folders too).");
+		DrawString(x, y, "Asks : add only the new games (fast, keeps the list) or rescan every game.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawString(x, y, "After a scan adds games, their covers are downloaded (O cancels).");
@@ -40251,16 +40251,36 @@ u8 SETTINGS_CROSS()
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		start_loading();
-		print_head("Scan for new games");
-		int added = scan_new_games();
-		if( 0 < added ) Download_covers_new_games();
-		end_loading();
-		if( 0 < added ) init_Load_GAMEPIC();
-		char msg[128];
-		if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
-		else strcpy(msg, "No new games.");
-		show_msg(msg);
+		// new games only (keeps the list) or everything again (asked twice : O answers No)
+		u8 only_new = DrawDialogYesNo("Scan for new games only ?\n\n"
+			"Yes : keep the game list, add the games it doesn't have (fast)\n"
+			"No : full rescan of every game (slow with many games)");
+		u8 full = NO;
+		if( only_new == NO ) {
+			full = DrawDialogYesNo("Scan every game again ?\n\n"
+				"The game list is made again from the drives. It can take a long time with many games.\n\n"
+				"Yes : full rescan\nNo : cancel");
+		}
+		if( only_new == YES || full == YES ) {
+			int added = 0;
+			start_loading();
+			if( only_new == YES ) {
+				print_head("Scan for new games");
+				added = scan_new_games();
+			} else {
+				print_head("Full rescan");
+				Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
+				added = (int) game_number + 1;
+			}
+			if( 0 < added ) Download_covers_new_games();
+			end_loading();
+			init_Load_GAMEPIC();
+			char msg[128];
+			if( only_new == NO ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
+			else if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
+			else strcpy(msg, "No new games.");
+			show_msg(msg);
+		}
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
