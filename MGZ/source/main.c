@@ -280,6 +280,7 @@ char *PictureViewerSupport[] = {
 #define GAMEPIC_COVER2D			2
 #define GAMEPIC_ICON0			1
 #define GAMEPIC_NONE			0
+#define GAMEPIC_UNCHECKED		0x80	// covers not looked for yet (a new game, or "Check covers again")
 
 // GAMEOS ID
 
@@ -543,7 +544,7 @@ static u8 UI_position = XMB;
 static u8 XMB_priority = NO;
 static u8 Show_Help = YES;
 static u8 Use_SideMenu = NO;
-static u8 Show_COVER = NO;
+static u8 Show_COVER = YES; // covers in the flat flow (NO : PS3 games show their wide ICON0)
 static u8 Show_PIC1 = NO;
 static u8 Show_GameCase = NO;
 static int8_t videoscale_x = 0;
@@ -1762,6 +1763,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SCAN_NEW_GAMES					"Scan for new games"
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
+#define STR_RECHECK_COVERS					"Check covers again"
 #define STR_WM_LASTGAME						"Mount the last game at startup (webMAN)"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
@@ -4557,7 +4559,7 @@ u8 Read_GAMEPIC_ICON0(int game_pos, imgData *DataPic)
 u8 Read_GAMEPIC(int game_pos, imgData *DataPic)
 {
 	
-	if(list_game_havepic[game_pos] == GAMEPIC_NONE) return FAILED;
+	if((list_game_havepic[game_pos] & ~GAMEPIC_UNCHECKED) == GAMEPIC_NONE) return FAILED;
 
 	if(UI_position==FLOW) {
 		
@@ -4662,7 +4664,7 @@ void VRAM_init()
 		if(game_number<gamepos) gamepos = gamepos - game_number - 1;
 		if(gamepos<0) gamepos = game_number + gamepos + 1;
 
-		if( list_game_havepic[gamepos] == GAMEPIC_NONE ) goto next;
+		if( (list_game_havepic[gamepos] & ~GAMEPIC_UNCHECKED) == GAMEPIC_NONE ) goto next;
 		
 		texture_number++;
 		
@@ -4837,6 +4839,19 @@ void init_Load_GAMEPIC()
 
 static sys_ppu_thread_t Load_GAMEPIC_id;
 
+// the cover check found something new : the main loop saves the game list (with the results)
+static volatile u8 havepic_dirty = NO;
+
+// Settings "Check covers again" : every game is looked at again
+void recheck_all_covers()
+{
+	pause_Load_GAMEPIC();
+	int i;
+	for(i = 0; i <= game_number; i++) list_game_havepic[i] = GAMEPIC_UNCHECKED;
+	resume_Load_GAMEPIC();
+	init_Load_GAMEPIC();
+}
+
 void Load_GAMEPIC_thread(void *unused)
 {
 	init_Load_GAMEPIC();
@@ -4850,20 +4865,26 @@ void Load_GAMEPIC_thread(void *unused)
 			Load_GAMEPIC_init=NO;
 			flow_log("cover check : %d games, UI %d, 3D %d", (int) game_number+1, (int) UI_position, (int) FLOW_3D);
 			u64 check_start = sysGetSystemTime();
-			int i;
+			int i, checked = 0;
 			for(i=0; i<=game_number; i++) {
+				// the result is kept in the game list file : only games not checked yet are looked at
+				if(!(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
 				// on exit / mount the main thread waits for this thread : don't make it
 				// wait for thousands of games
 				if(Load_GAMEPIC_flag != YES) break;
 				GAMEPIC_safe_point();
 				if(game_number < i) break; // the list got shorter while paused
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
-				if(i % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
+				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
 				list_game_havepic[i] = Have_GAMEPIC(i);
+				checked++;
 			}
-			flow_log("cover check done");
+			flow_log("cover check done : %d checked", checked);
 			bg_activity(NULL);
-			bg_event("Covers checked : %d games in %d s", (int) game_number+1, (int) ((sysGetSystemTime() - check_start) / 1000000));
+			if(checked) {
+				bg_event("Covers checked : %d games in %d s", checked, (int) ((sysGetSystemTime() - check_start) / 1000000));
+				havepic_dirty = YES; // saved by the main loop
+			}
 			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
 			flow_log("covers loaded");
 		} else
@@ -15133,8 +15154,7 @@ void add_GAMELIST(char *path)
 		list_game_ID[game_number] = strcpy_malloc("MGZ_ERROR.404");
 	}
 	
-	//list_game_havepic[game_number] = Have_GAMEPIC(game_number);
-	list_game_havepic[game_number] = GAMEPIC_NONE;
+	list_game_havepic[game_number] = GAMEPIC_UNCHECKED;
 
 	resume_Load_GAMEPIC();
 }
@@ -15631,7 +15651,7 @@ void Load_GAMELIST()
 //*********************************************
 
 #define GAMELIST_CACHE_MAGIC   0x4D475A4C   // "MGZL"
-#define GAMELIST_CACHE_VERSION 2   // 2 : IDs read with the fixed ISO/SYSTEM.CNF parser
+#define GAMELIST_CACHE_VERSION 3   // 2 : IDs read with the fixed ISO/SYSTEM.CNF parser ; 3 : + cover check result
 
 // NOTE : fopen/fread/fwrite are ManaGunZ's own wrappers (mgz_io.c). Unlike the C library
 // they return a number of BYTES (not of items) and a negative value on error.
@@ -15753,6 +15773,7 @@ void Save_GAMELIST_CACHE()
 		ok &= cache_put_str(fp, list_game_path[i]);
 		ok &= cache_put_str(fp, list_game_title[i]);
 		ok &= cache_put_str(fp, list_game_ID[i]);
+		ok &= cache_write(&list_game_havepic[i], sizeof(u8), fp);
 	}
 	fclose(fp);
 
@@ -15812,7 +15833,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 	if(!cache_read(&magic, sizeof(u32), fp)) CACHE_FAIL("file too short");
 	if(magic != GAMELIST_CACHE_MAGIC) CACHE_FAIL("bad file header");
 	if(!cache_read(&version, sizeof(u32), fp)) CACHE_FAIL("file too short");
-	if(version != GAMELIST_CACHE_VERSION) CACHE_FAIL("cache format v%d, expected v%d", (int) version, GAMELIST_CACHE_VERSION);
+	if(version != 2 && version != GAMELIST_CACHE_VERSION) CACHE_FAIL("cache format v%d, expected v%d", (int) version, GAMELIST_CACHE_VERSION);
 	if(incomplete) CACHE_STALE("the last scan didn't finish (the list has the games found until then)");
 
 	// same devices ?
@@ -15864,7 +15885,8 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 		gpath  = cache_get_str(fp);
 		gtitle = cache_get_str(fp);
 		gid    = cache_get_str(fp);
-		if(!gpath || !gtitle || !gid) {
+		u8 havepic = GAMEPIC_UNCHECKED; // v2 : no cover check result
+		if(!gpath || !gtitle || !gid || (version >= 3 && !cache_read(&havepic, sizeof(u8), fp))) {
 			FREE(gpath); FREE(gtitle); FREE(gid);
 			CACHE_FAIL("file truncated (game #%d)", i);
 		}
@@ -15889,7 +15911,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 		list_game_title[game_number]    = gtitle;
 		list_game_ID[game_number]       = gid;
 		list_game_platform[game_number] = plat;
-		list_game_havepic[game_number]  = GAMEPIC_NONE;
+		list_game_havepic[game_number]  = havepic;
 	}
 
 	fclose(fp);
@@ -20411,6 +20433,7 @@ u32 Download_covers_v2(u8 auto_new)
 				source[0] = 0;
 				if(find_cover_2D(i, id, out, tmp_jpg, tmp_png, source) == SUCCESS) {
 					cover_log("New cover : %s  (%s)", list_game_title[i], source);
+				list_game_havepic[i] |= GAMEPIC_UNCHECKED;
 					covers_status_append(key, 2, YES);
 					nb_dl++;
 				} else {
@@ -20431,6 +20454,7 @@ u32 Download_covers_v2(u8 auto_new)
 			snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/3D/%s.jpg", ManaGunZ_id, list_game_ID[i]);
 			if(find_cover_3D(id, out, tmp_jpg) == SUCCESS) {
 				cover_log("New 3D cover : %s", list_game_title[i]);
+				list_game_havepic[i] |= GAMEPIC_UNCHECKED;
 				covers_status_append(key, 3, YES);
 				nb_dl++;
 			} else {
@@ -32202,6 +32226,9 @@ void Draw_HELP()
 	if(item_is(STR_GAME_PATHS)) {
 		DrawString(x, y, STR_GAME_PATHS_DESC);
 	} else
+	if(item_is(STR_RECHECK_COVERS)) {
+		DrawString(x, y, "Looks for every game's cover files again (after adding or deleting covers yourself).");
+	} else
 	if(item_is(STR_WM_CHECK)) {
 		DrawString(x, y, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
@@ -39347,6 +39374,7 @@ void init_SETTINGS()
 
 	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
 	add_item_MENU(STR_RESCAN_FOLDERS, ITEM_TEXTBOX);
+	add_item_MENU(STR_RECHECK_COVERS, ITEM_TEXTBOX);
 	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
 
@@ -40162,6 +40190,10 @@ u8 SETTINGS_CROSS()
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
 	} else 
+	if(item_is(STR_RECHECK_COVERS)) {
+		recheck_all_covers();
+		show_msg("Checking the covers : it runs in the background (top right corner).");
+	} else
 	if(item_is(STR_WM_CHECK)) {
 		webman_lastgame_check();
 		init_SETTINGS();
@@ -44697,6 +44729,12 @@ int main(void)
 		Draw_MAIN_input();
 		Draw_Load_GAMEPIC();
 		Draw_bg_log();
+
+		// the cover check results go in the game list file : no check at the next start
+		if(havepic_dirty && Load_GAMEPIC_busy == NO) {
+			havepic_dirty = NO;
+			Save_GAMELIST_CACHE();
+		}
 
 		Draw_filter();
 		Draw_filter_input();
