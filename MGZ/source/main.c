@@ -23492,6 +23492,8 @@ u8 can_be_mounted(u8 platform)
 	return NO;
 }
 
+static int psp_umd_ret = 0; // cobra_set_psp_umd2's answer for the last PSP mount
+
 void cobra_MountISO(int EMU)
 {
 	int i;
@@ -23592,7 +23594,11 @@ void cobra_MountISO(int EMU)
 			cobra_mount_psx_disc_image(iso_path[0], tracks, 1);
 		} else
 		if(EMU == EMU_PSP) {
-			cobra_set_psp_umd2(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png", 2);
+			// EMU_AUTO (0) : Cobra picks the emulator per game, like webMAN does. It was 2 (EMU_400,
+			// the old emulator in the launcher's lambda.db, needed by a dozen games only) : black screen.
+			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
+			psp_umd_ret = cobra_set_psp_umd2(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png", 0);
+			return; // no disc to insert : the PSP launcher reads the umd file set above
 		}
 		
 		usleep(25000);
@@ -24742,8 +24748,21 @@ u8 MountGame(char *GamePath)
 			CONFIG_check(GamePath);
 		}
 		
+		psp_umd_ret = 0;
 		cobra_MountISO(emul);
 		cobra_MountISO(emul);
+		if(emul == EMU_PSP && psp_umd_ret != 0) {
+			// Cobra's codes (lib/cobra/source/error.h), not the C library's errno values
+			char *why = "Cobra couldn't set the PSP game";
+			if(psp_umd_ret == (int) 0x8001000C) why = "The PSP Launcher (PSPC66820) isn't installed";
+			else if(psp_umd_ret == (int) 0x80010019) why = "The PSP Launcher needs an update (lambda.db missing)";
+			else if(psp_umd_ret == (int) 0x80010013) why = "A file of the PSP Launcher is damaged (lambda.db)";
+			else if(psp_umd_ret == (int) 0x8001000A) why = "Another disc image is mounted";
+			else if(psp_umd_ret == (int) 0x8001002B) why = "The ISO can't be read (damaged, or not a PSP ISO)";
+			else if(psp_umd_ret == (int) 0x80010003) why = "Cobra isn't running (Mamba can't play PSP ISOs)";
+			snprintf(mount_error, sizeof(mount_error), "%s. (error %X)", why, psp_umd_ret);
+			return FAILED;
+		}
 	} else {
 		print_load("Error : 0x11223344");
 		snprintf(mount_error, sizeof(mount_error), "Unknown kind of game.");
