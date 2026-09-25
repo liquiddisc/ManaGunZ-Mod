@@ -416,6 +416,8 @@ static u8 max_mapped=0;
 //****** Thread Loading *************
 
 static s8 loading = NO;
+static volatile u8 scan_running = NO;		// a game scan is on the loading screen
+static volatile u8 scan_add_request = NO;	// START pressed during it : ask for more folders after
 static char loading_log[20][255];
 static char head_title[128];
 int64_t prog_bar1_value=-1;
@@ -10657,6 +10659,10 @@ void Draw_Loading(void *unused)
 		if(NewPad(BUTTON_SELECT)) {
 			show_log=!show_log;
 		}
+		if(scan_running && NewPad(BUTTON_START) && !scan_add_request) {
+			scan_add_request = YES;
+			print_load("START : you'll be asked for more folders when this scan ends");
+		}
 		if(OldPad(BUTTON_SQUARE)) {
 			if(0 < boost && boost <= 30 && speed==9 ) {
 				speed=9;
@@ -15370,6 +15376,8 @@ u8 scan_is_skipped(char *game)
 void scan_guard_begin()
 {
 	if(scan_guard_depth++ > 0) return;
+	scan_running = YES;
+	print_load("(START : add more folders to scan)");
 	scan_added_since_save = 0;
 	scan_skipped_now[0] = 0;
 	scan_stopped_last[0] = 0;
@@ -15444,6 +15452,7 @@ char *scan_guard_end()
 {
 	if(scan_guard_depth == 0) return NULL;
 	if(--scan_guard_depth > 0) return NULL;
+	scan_running = NO;
 	char path[128];
 	scan_setting_path(path, "scan_current.txt");
 	Delete(path);
@@ -17871,7 +17880,25 @@ void write_scan_dir()
 // on every drive; the rest of the game list isn't touched. A folder that isn't in the
 // game backup paths yet is added to them. Call it without the loading screen.
 // Returns the number of folders scanned.
+void getDevices();
+int rescan_folders_OSK_msg(char *prompt);
 int rescan_folders_OSK()
+{
+	return rescan_folders_OSK_msg("Game folders to scan again, e.g. PS2ISO, PSAGAMES");
+}
+
+// START was pressed during a scan : folders to add, scanned now (again if START is pressed again)
+int scan_add_more()
+{
+	int n = 0;
+	while(scan_add_request) {
+		scan_add_request = NO;
+		n += rescan_folders_OSK_msg("More folders to scan (at the root of the drives), e.g. PS2ISO, ROMS");
+	}
+	return n;
+}
+
+int rescan_folders_OSK_msg(char *prompt)
 {
 	char names[256];
 	memset(names, 0, sizeof(names));
@@ -17879,7 +17906,7 @@ int rescan_folders_OSK()
 	// nothing behind the keyboard : at startup the game list isn't on screen yet
 	u8 old_scene = scene;
 	scene = 0xFF;
-	int ret = Get_OSK_String("Game folders to scan again, e.g. PS2ISO, PSAGAMES", names, 255);
+	int ret = Get_OSK_String(prompt, names, 255);
 	scene = old_scene;
 	if(ret != SUCCESS || names[0] == 0) return 0;
 
@@ -17889,6 +17916,7 @@ int rescan_folders_OSK()
 	char *tok = names;
 
 	start_loading();
+	getDevices(); // drives plugged in since ManaGunZ started
 	while(tok != NULL && *tok != 0) {
 		char *comma = strchr(tok, ',');
 		if(comma) *comma = 0;
@@ -24544,11 +24572,15 @@ void lastgame_boot_report()
 		SaveFile(dbg_path, dbg, strlen(dbg));
 	}
 
-	// Said whether or not a reboot was detected (the detection stayed silent on the user's PS3) :
-	// a game mounted here that isn't mounted now is always worth a word.
-	// Mounted now, and no reboot : the game is simply still mounted, nothing to say (yet).
-	if(!rebooted && boot_disc_mounted == YES) { free(mem); return; }
+	// Only after a restart (the boot time comes from the PS3's clock syscall since flowfix20) :
+	// without one, "not mounted" just means the game was quit / unmounted.
+	if(!rebooted) { free(mem); return; }
 	Delete(exp_path);
+
+	// PS2 : quitting the game restarts the system software and webMAN doesn't mount a PS2 game
+	// again after that (by design) : nothing to report
+	u8 gplat = get_platform(game);
+	if(strstr(game, "/PS2ISO/") || gplat == ISO_PS2 || gplat == JB_PS2) { free(mem); return; }
 
 	// a PSP game isn't a disc (only the launcher's UMD is set) : nothing to check
 	char *ext = strrchr(game, '.');
@@ -32830,7 +32862,7 @@ void Draw_HELP()
 		DrawString(x, y, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawString(x, y, "Asks : add only the new games (fast, keeps the list) or rescan every game.");
+		DrawString(x, y, "A new folder, new games only, every game, or specific folders. START during a scan adds folders.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawString(x, y, "After a scan adds games, their covers are downloaded (O cancels).");
@@ -39970,7 +40002,7 @@ void init_SETTINGS()
 	}
 
 	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
-	add_item_MENU(STR_RESCAN_FOLDERS, ITEM_TEXTBOX);
+	// "Rescan game folders" is part of "Scan games" now
 	add_item_MENU(STR_RECHECK_COVERS, ITEM_TEXTBOX);
 	{
 		char prev[128];
@@ -40835,19 +40867,32 @@ u8 SETTINGS_CROSS()
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		// new games only (keeps the list) or everything again (asked twice : O answers No)
-		u8 only_new = DrawDialogYesNo("Scan for new games only ?\n\n"
+		// 1. a folder at the root of the drives  2. new games only  3. everything  4. specific folders
+		// (each "No" goes to the next question ; O answers No)
+		int typed = 0;
+		u8 only_new = NO, full = NO;
+		if( DrawDialogYesNo("Scan a folder at the root of your drives ?\n\n"
+			"Yes : type its name (e.g. PS2ISO, ROMS, PSPISO). A new one is added to the game folders.\n"
+			"No : other choices") == YES ) {
+			typed = rescan_folders_OSK_msg("Folders at the root of the drives to scan, e.g. PS2ISO, ROMS");
+		} else
+		if( (only_new = DrawDialogYesNo("Scan for new games only ?\n\n"
 			"Yes : keep the game list, add the games it doesn't have (fast)\n"
-			"No : full rescan of every game (slow with many games)");
-		u8 full = NO;
-		if( only_new == NO ) {
-			full = DrawDialogYesNo("Scan every game again ?\n\n"
-				"The game list is made again from the drives. It can take a long time with many games.\n\n"
-				"Yes : full rescan\nNo : cancel");
+			"No : other choices")) == NO ) {
+			if( (full = DrawDialogYesNo("Scan every game again ?\n\n"
+				"The game list is made again from the drives (the old one is kept in case). "
+				"It can take a long time with many games.\n\n"
+				"Yes : full rescan\nNo : other choices")) == NO ) {
+				if( DrawDialogYesNo("Scan specific game folders again ?\n\n"
+					"Yes : type their names (e.g. PS2ISO, PSAGAMES)\nNo : cancel") == YES ) {
+					typed = rescan_folders_OSK();
+				}
+			}
 		}
+		int added = 0;
 		if( only_new == YES || full == YES ) {
-			int added = 0;
 			start_loading();
+			getDevices(); // drives plugged in since ManaGunZ started
 			if( only_new == YES ) {
 				print_head("Scan for new games");
 				added = scan_new_games();
@@ -40856,11 +40901,19 @@ u8 SETTINGS_CROSS()
 				Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
 				added = (int) game_number + 1;
 			}
-			if( 0 < added ) Download_covers_new_games();
+			end_loading();
+		}
+		typed += scan_add_more(); // START during the scan
+		if( 0 < added || 0 < typed ) {
+			start_loading();
+			Download_covers_new_games();
 			end_loading();
 			init_Load_GAMEPIC();
+			init_SETTINGS(); // the game backup paths may have a new folder
+		}
+		if( only_new == YES || full == YES ) {
 			char msg[128];
-			if( only_new == NO ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
+			if( full == YES ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
 			else if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
 			else strcpy(msg, "No new games.");
 			show_msg(msg);
@@ -43803,6 +43856,25 @@ void update_3DFLOW()
 	MOVE_animated=YES;
 }
 
+// one letter of the Flow scroll bar, centred on its run of games [xp, xc]
+static void Draw_FLOW_SCROLL_letter(int cp, int cc, float xp, float xc, float y, float z, float *xc1, float *xc2)
+{
+	if(cp == cc) {
+		Draw_Box(xp, y-2, z, 0, xc-xp, 2, COLOR_2, NO);
+		FontColor(COLOR_2);
+	} else {
+		FontColor(COLOR_1);
+	}
+	char str[2]={0};
+	str[0]=cp;
+	float xt = xp + (xc-xp)/2 - WidthFromStr(str)/2;
+	// two rows (above / below the bar) so that close letters don't overlap
+	if( *xc1 < xt ) *xc1 = DrawFormatString(xt, y-4-15, "%c", cp); else
+	if( *xc2 < xt ) *xc2 = DrawFormatString(xt, y+8, "%c", cp); else
+	if( *xc1 < *xc2 ) *xc1 = DrawFormatString(*xc1, y-4-15, "%c", cp);
+	else *xc2 = DrawFormatString(*xc2, y+8, "%c", cp);
+}
+
 void Draw_FLOW_SCROLL(float x, float y, float z, float w)
 {	
 	if(position == -1) return;
@@ -43839,57 +43911,29 @@ void Draw_FLOW_SCROLL(float x, float y, float z, float w)
 	
 	Draw_Box(x, y-1, z, 0, w, 2, COLOR_1, NO);
 	
+	// Positions count the SHOWN games only : with a filter (e.g. only PS1) the game's place in
+	// the whole list ran past the bar (letters after M off screen).
+	int d = -1, pos_d = 0;
 	for(i=0; i<=game_number; i++) {
 		if(Show_it(i) == NO) continue;
+		d++;
+		if(i == position) pos_d = d;
 		
-		x_gpos = i*wg;
-				
-		if(c < upit(list_game_title[i][0]) || i == game_number) {
-		
+		x_gpos = d*wg;
+		int ci = upit(list_game_title[i][0]);
+		if(c < ci) {
 			cp = c;
-			c = upit(list_game_title[i][0]);
-			
+			c = ci;
 			xp = xc;
 			xc = x + x_gpos;
-			
-			if( xp == 0 || cp == 0) continue; // first
-			
-here:
-			if(cp == cc) {
-				Draw_Box(xp, y-2, z, 0, xc-xp, 2, COLOR_2, NO);
-				FontColor(COLOR_2);
-			} else {
-				FontColor(COLOR_1);
-			}
-			
-			char str[2]={0};
-			str[0]=cp;
-			
-			float xt = xp + (xc-xp)/2 - WidthFromStr(str)/2;
-					
-			if( xc1 < xt ) {
-				xc1 = DrawFormatString(xt, y-4-15, "%c", cp);
-			} else
-			if( xc2 < xt ) {
-				xc2 = DrawFormatString(xt, y+8, "%c", cp);
-			} else
-			if(xc1 < xc2) {
-				xc1 = DrawFormatString(xc1, y-4-15, "%c", cp);
-			} else {
-				xc2 = DrawFormatString(xc2, y+8, "%c", cp);
-			}
-			
-			if(i==game_number) {
-				cp=c;
-				xp=xc;
-				xc=x+w;
-				i++;
-				goto here;
-			}
+			if( xp == 0 || cp == 0) continue; // first letter : drawn when the next one starts
+			Draw_FLOW_SCROLL_letter(cp, cc, xp, xc, y, z, &xc1, &xc2);
 		}
 	}
+	// the last letter runs to the end of the bar
+	if(c != 0) Draw_FLOW_SCROLL_letter(c, cc, xc, x + w, y, z, &xc1, &xc2);
 	
-	x_gpos = position*wg;
+	x_gpos = pos_d*wg;
 	
 	Draw_Box(x+x_gpos, y, z, 0, wg, 2, COLOR_3, NO);
 	
@@ -45378,6 +45422,7 @@ int main(void)
 				"No : scan everything again (slow with many games)");
 		}
 		start_loading();
+		if( scan == YES ) getDevices(); // a drive plugged in while the question was on screen
 
 		if( scan == NO || only_new == YES ) {
 			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
@@ -45404,6 +45449,13 @@ int main(void)
 	} else {
 		Load_GAMELIST(); // full scan, sort_GAMELIST() then writes the cache
 		new_games = YES;
+	}
+
+	// START during the scan : more folders
+	if( scan_add_request ) {
+		end_loading();
+		if( 0 < scan_add_more() ) new_games = YES;
+		start_loading();
 	}
 
 	// covers of the games never checked before (Settings : "Covers for new games")
