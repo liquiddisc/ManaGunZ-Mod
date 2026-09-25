@@ -24693,6 +24693,37 @@ static void hdd_copy_status(char *format, ...)
 	va_end(opt);
 }
 
+// PSP : the ISO's ICON0.PNG, or NULL (size in *size)
+static char *psp_icon0(char *iso, int *size)
+{
+	*size = 0;
+	char *mem = LoadFileFromISO(NO, iso, "/PSP_GAME/ICON0.PNG", size);
+	if(mem && *size < 64) { free(mem); mem = NULL; }
+	return mem;
+}
+
+// PSP copy on the HDD : its icon as <game>.PNG next to it (webMAN MOD shows it in its list).
+// Also a health check : the copy's ICON0 must be readable and equal to the original's.
+// YES = the copy looks right.
+static u8 psp_copy_icon(char *src, char *local)
+{
+	int ns = 0, nl = 0;
+	char *ic_local = psp_icon0(local, &nl);
+	char *ic_src = psp_icon0(src, &ns);
+	u8 ok = YES;
+	if(ic_src && (ic_local == NULL || nl != ns || memcmp(ic_src, ic_local, ns) != 0)) ok = NO;
+	if(ok && ic_local) {
+		char png[520];
+		strncpy(png, local, sizeof(png) - 5); png[sizeof(png) - 5] = 0;
+		RemoveExtension(png);
+		strcat(png, ".PNG");
+		if(path_info(png) != _FILE) SaveFile(png, ic_local, nl);
+	}
+	FREE(ic_local);
+	FREE(ic_src);
+	return ok;
+}
+
 // copies src to /dev_hdd0/PS2ISO|PSPISO ; local = the path to mount. SUCCESS / FAILED (mount_error)
 u8 copy_to_hdd0(char *src, u8 platform, char *local)
 {
@@ -24715,10 +24746,14 @@ u8 copy_to_hdd0(char *src, u8 platform, char *local)
 		return FAILED;
 	}
 
-	// already copied ?
+	// already copied ? (a PSP copy is checked : a damaged one is copied again)
 	if(path_info(local) == _FILE && get_size(local) == size) {
-		print_load("Using the copy on the internal HDD : %s", local);
-		return SUCCESS;
+		if(platform != ISO_PSP || psp_copy_icon(src, local)) {
+			print_load("Using the copy on the internal HDD : %s", local);
+			return SUCCESS;
+		}
+		bg_event("The copy on the HDD is damaged : copying it again");
+		Delete(local);
 	}
 
 	// room on the HDD : delete the oldest copies made here if needed (keeps 1 GB free)
@@ -24812,12 +24847,19 @@ u8 copy_to_hdd0(char *src, u8 platform, char *local)
 
 	if(done == size && !werr && !c.error && cancel == NO) {
 		Delete(local);
-		if(rename(part, local) == 0) {
+		if(rename(part, local) != 0) {
+			snprintf(mount_error, sizeof(mount_error), "The copy finished but couldn't be renamed : %s", part);
+		} else
+		if(platform == ISO_PSP && !psp_copy_icon(src, local)) {
+			// read back wrong : don't keep it
+			Delete(local);
+			snprintf(mount_error, sizeof(mount_error), "The copy on the internal HDD doesn't match the original (read / write error on a drive). Try again.");
+		} else {
 			ret = SUCCESS;
 			if(nb < 64) strcpy(copies[nb++], local);
 			hdd_copies_write(copies, nb);
 			bg_event("Copied to the internal HDD : %s", name);
-		} else snprintf(mount_error, sizeof(mount_error), "The copy finished but couldn't be renamed : %s", part);
+		}
 	} else {
 		snprintf(mount_error, sizeof(mount_error), "%s", cancel == YES ? "Copy cancelled." :
 			werr ? "Write error on the internal HDD (full ?)" : "Read error on the USB drive.");
