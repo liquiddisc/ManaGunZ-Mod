@@ -1761,6 +1761,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
 #define STR_SCAN_NEW_GAMES					"Scan for new games"
 #define STR_AUTO_COVERS						"Download covers of new games"
+#define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_WM_LASTGAME						"Mount the last game at startup (webMAN)"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
@@ -24319,6 +24320,70 @@ u8 webman_set_lastgame(u8 on)
 	return (ok && webman_lastgame_state() == (on ? 1 : 0)) ? SUCCESS : FAILED;
 }
 
+// Settings : "Check mount last game (webMAN)". Every step webMAN needs to mount the
+// last game at startup, as found on this console, in one dialog (and in
+// USRDIR/setting/lastgame_check.txt).
+void webman_lastgame_check()
+{
+	char msg[512], line[200], path[300];
+	msg[0] = 0;
+	int problems = 0;
+#define CHK(...) do { snprintf(line, sizeof(line), __VA_ARGS__); if(strlen(msg) + strlen(line) < sizeof(msg)) strcat(msg, line); } while(0)
+
+	// 1. webMAN loaded at startup : a boot plugins list names webftp_server
+	char *lists[5] = {"/dev_hdd0/boot_plugins.txt", "/dev_hdd0/boot_plugins_nocobra.txt",
+		"/dev_hdd0/boot_plugins_nocobra_dex.txt", "/dev_hdd0/mamba_plugins.txt", "/dev_hdd0/boot_plugins_kernel.txt"};
+	int i, found_in = -1;
+	for(i = 0; i < 5 && found_in < 0; i++) {
+		int size = 0;
+		char *mem = LoadFile(lists[i], &size);
+		if(mem == NULL) continue;
+		mem[size] = 0;
+		if(strstr(mem, "webftp_server")) found_in = i;
+		free(mem);
+	}
+	if(found_in >= 0) CHK("1. webMAN loads at startup : yes (%s)\n", strrchr(lists[found_in], '/') + 1);
+	else { CHK("1. webMAN loads at startup : NOT FOUND in boot_plugins.txt\n"); problems++; }
+
+	// 2. running now
+	int code = http_response("http://127.0.0.1/cpursx.ps3");
+	if(code == 200) CHK("2. webMAN running now : yes\n");
+	else { CHK("2. webMAN running now : NO (no answer)\n"); problems++; }
+
+	// 3. its option
+	int lastp = webman_lastgame_state();
+	if(lastp == 1) CHK("3. Load last game on startup : on\n");
+	else if(lastp == 0) { CHK("3. Load last game on startup : OFF\n"); problems++; }
+	else { CHK("3. webMAN settings (wm_config.bin) : NOT FOUND\n"); problems++; }
+
+	// 4. autoboot wins over the last game
+	char ab[256];
+	if(webman_autoboot(ab)) { CHK("4. Autoboot is set (it wins) : %.60s\n", ab); problems++; }
+	else CHK("4. Autoboot : off\n");
+
+	// 5. the game it will mount
+	int size = 0;
+	char *last = LoadFile(WM_LAST_GAME_TXT, &size);
+	if(last == NULL || size <= 0) { CHK("5. last_game.txt : MISSING (mount a game in ManaGunZ)\n"); problems++; }
+	else {
+		last[size] = 0;
+		strncpy(path, last, sizeof(path) - 1); path[sizeof(path) - 1] = 0;
+		u8 there = (path_info(path) == _FILE || path_info(path) == _DIRECTORY);
+		CHK("5. Last game : %.110s%s\n", strrchr(path, '/') ? strrchr(path, '/') + 1 : path, there ? "" : " (FILE MISSING)");
+		if(!there) problems++;
+		if(strstr(path, "/PS2")) CHK("   (webMAN skips PS2 games after a restart made by webMAN)\n");
+	}
+	FREE(last);
+
+	CHK(problems ? "\n%d problem%s above (in capitals)." : "\nAll good : restart the PS3, the game should be on the XMB.", problems, problems > 1 ? "s" : "");
+#undef CHK
+
+	char out[128];
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/lastgame_check.txt", ManaGunZ_id);
+	SaveFile(out, msg, strlen(msg));
+	DrawDialogOK(msg);
+}
+
 //*******************************************************
 // PS2 / PSP ISO on NTFS or exFAT -> internal HDD
 //*******************************************************
@@ -32137,6 +32202,9 @@ void Draw_HELP()
 	if(item_is(STR_GAME_PATHS)) {
 		DrawString(x, y, STR_GAME_PATHS_DESC);
 	} else
+	if(item_is(STR_WM_CHECK)) {
+		DrawString(x, y, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
+	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
 		DrawString(x, y, "Keeps the game list and adds the games it doesn't have (sub-folders too).");
 	} else
@@ -39287,6 +39355,7 @@ void init_SETTINGS()
 		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
 		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
 	}
+	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -40093,6 +40162,10 @@ u8 SETTINGS_CROSS()
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
 	} else 
+	if(item_is(STR_WM_CHECK)) {
+		webman_lastgame_check();
+		init_SETTINGS();
+	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
 		start_loading();
 		print_head("Scan for new games");
@@ -44546,32 +44619,37 @@ int main(void)
 	if( cache_ret == GAMELIST_STALE ) {
 		// Something changed since the last scan : ask instead of rescanning thousands
 		// of games on our own. (a system dialog holds 512 characters at most)
+		// First : scan at all ? No = the saved list, nothing read on the drives.
 		char diag_msg[512];
 		snprintf(diag_msg, sizeof(diag_msg),
-			"The saved game list doesn't match any more :\n%.140s\n\n"
-			"Keep it and add only the new games ?\n\n"
-			"Yes : keep the previous list, add the games it doesn't have (fast)\n"
-			"No : other choices\n\n"
-			"Note : the previous list only works if every USB drive is in the same USB port "
+			"The saved game list doesn't match the drives any more :\n%.140s\n\n"
+			"Scan for games ?\n\n"
+			"Yes : choose how to scan\n"
+			"No : use the saved list as it is (no scan)\n\n"
+			"Note : the saved list only works if every USB drive is in the same USB port "
 			"as when it was scanned.",
 			cache_reason);
 		end_loading();
-		u8 keep = DrawDialogYesNo(diag_msg);
-		u8 rescan = YES;
-		if( keep == NO ) {
-			rescan = DrawDialogYesNo("Scan all the games again ?\n\n"
-				"Yes : scan everything again (slow with many games)\n"
-				"No : use the previous list as it is");
+		u8 scan = DrawDialogYesNo(diag_msg);
+		u8 only_new = NO;
+		if( scan == YES ) {
+			only_new = DrawDialogYesNo("Add only the new games ?\n\n"
+				"Yes : keep the saved list, add the games it doesn't have (fast)\n"
+				"No : scan everything again (slow with many games)");
 		}
 		start_loading();
 
-		if( keep == YES || rescan == NO ) {
+		if( scan == NO || only_new == YES ) {
 			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
 				cache_ret = SUCCESS;
-				if( keep == YES ) {
+				if( only_new == YES ) {
 					if( 0 < scan_new_games() ) new_games = YES; // sorts and saves the list
 				} else {
-					Save_GAMELIST_CACHE(); // saved with today's drives / folders : no question next time
+					// used as it is : no question next time (Settings > Scan for new games adds games later)
+					char flag[128];
+					sprintf(flag, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_incomplete", ManaGunZ_id);
+					Delete(flag);
+					Save_GAMELIST_CACHE(); // saved with today's drives / folders
 				}
 			}
 		}
