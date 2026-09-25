@@ -1744,10 +1744,8 @@ int cobra_set_psp_umd2(char *path, char *umd_root, char *icon_save_path, uint64_
 		return EABORT;
 	}
 	
-	if (sysFsStat(PSPL_LAMBDA, &stat) != 0)
-	{
-		return ESYSVER;
-	}
+	// lambda.db (the old 4.00 emulator) is only needed by the few EMU_400 games : checked there.
+	// (webMAN MOD's PSP Launcher has no lambda.db ; it made every PSP game fail with ESYSVER)
 	
 	uint64_t pos, nread;
 	int fd;
@@ -1934,6 +1932,8 @@ int cobra_set_psp_umd2(char *path, char *umd_root, char *icon_save_path, uint64_
 	{
 		if (emu == EMU_400)
 		{
+			if (sysFsStat(PSPL_LAMBDA, &stat) != 0)
+				return ESYSVER;
 			if (check_lambda() < 0)
 				return ECANCELED;
 			
