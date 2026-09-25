@@ -24215,12 +24215,36 @@ static u8 webman_game_path(char *mgz_path, char *out)
 int webman_lastgame_state();
 u8 webman_set_lastgame(u8 on);
 
+static u8 boot_disc_mounted = 0xFF; // a disc image was mounted when ManaGunZ started (0xFF : unknown)
+
+// a game mounted here, for the check at the next start (lastgame_boot_report)
+static void lastgame_expect_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/lastgame_expect.txt", ManaGunZ_id);
+}
+void webman_lastgame_check(char *header);
+
+// when the PS3 was switched on (seconds, real clock) : changes with each boot
+s64 boot_timestamp()
+{
+	return (s64) time(NULL) - (s64) (sysGetSystemTime() / 1000000ULL);
+}
+
 // the user switched "Mount the last game at startup" off in our Settings : don't turn it on again
 #define WM_LASTGAME_OFF_FLAG	"/dev_hdd0/tmp/wmtmp/mgz/lastgame_off"
 
 // write the game in webMAN's last_game.txt and last_games.bin (same rules as webMAN)
 void webman_save_last_game(char *mgz_path)
 {
+	// for the check at the next start after a reboot (with or without webMAN) :
+	// when this PS3 session started, and the game
+	{
+		char exp[700], path[128];
+		lastgame_expect_path(path);
+		snprintf(exp, sizeof(exp), "%lld\n%s", (long long) boot_timestamp(), mgz_path);
+		SaveFile(path, exp, strlen(exp));
+	}
+
 	if(path_info(WM_TMP) != _DIRECTORY) {
 		bg_event("webMAN MOD not found : the game won't come back at startup");
 		flow_log("webMAN last game : no %s (webMAN MOD not installed)", WM_TMP);
@@ -24356,13 +24380,47 @@ u8 webman_set_lastgame(u8 on)
 	return (ok && webman_lastgame_state() == (on ? 1 : 0)) ? SUCCESS : FAILED;
 }
 
+// First start after a reboot, when a game was mounted here before it : was it mounted again at
+// startup (by webMAN) ? Said once, then forgotten until the next mount.
+void lastgame_boot_report()
+{
+	int size = 0;
+	char exp_path[128];
+	lastgame_expect_path(exp_path);
+	char *mem = LoadFile(exp_path, &size);
+	if(mem == NULL) return;
+	mem[size] = 0;
+	s64 boot_then = atoll(mem);
+	char *game = strchr(mem, '\n');
+	game = game ? game + 1 : (char *) "";
+	char *name = strrchr(game, '/') ? strrchr(game, '/') + 1 : game;
+
+	s64 diff = boot_timestamp() - boot_then;
+	if(-90 < diff && diff < 90) { free(mem); return; } // same PS3 session : no reboot since
+	Delete(exp_path);
+
+	char head[300];
+	if(boot_disc_mounted == YES) {
+		snprintf(head, sizeof(head), "The PS3 restarted and a game was mounted at startup "
+			"(the last one : %.100s). Mount last game works.\n\n"
+			"Note : ManaGunZ unmounts the game when it starts. Look for it on the XMB, before opening ManaGunZ.", name);
+		DrawDialogOK(head);
+	} else
+	if(boot_disc_mounted == NO) {
+		snprintf(head, sizeof(head), "The PS3 restarted but the last game wasn't mounted :\n%.80s\n\n", name);
+		webman_lastgame_check(head);
+	}
+	free(mem);
+}
+
 // Settings : "Check mount last game (webMAN)". Every step webMAN needs to mount the
 // last game at startup, as found on this console, in one dialog (and in
 // USRDIR/setting/lastgame_check.txt).
-void webman_lastgame_check()
+void webman_lastgame_check(char *header)
 {
 	char msg[512], line[200], path[300];
 	msg[0] = 0;
+	if(header) { strncpy(msg, header, 200); msg[200] = 0; }
 	int problems = 0;
 #define CHK(...) do { snprintf(line, sizeof(line), __VA_ARGS__); if(strlen(msg) + strlen(line) < sizeof(msg)) strcat(msg, line); } while(0)
 
@@ -26790,6 +26848,14 @@ int init_ManaGunZ()
 	}
 	
 	
+	// what's mounted now, before it's unmounted below (did webMAN mount the last game at startup ?)
+	if(cobra || mamba) {
+		unsigned int r_dt = 0, e_dt = 0, i_dt = 0;
+		cobra_lib_init();
+		cobra_get_disc_type(&r_dt, &e_dt, &i_dt);
+		boot_disc_mounted = (i_dt != DISC_TYPE_NONE) ? YES : NO;
+	}
+
 	if(cobra) {
 		print_debug("cobra functions");
 		cobra_lib_init();
@@ -40309,7 +40375,7 @@ u8 SETTINGS_CROSS()
 		show_msg("Checking the covers : it runs in the background (top right corner).");
 	} else
 	if(item_is(STR_WM_CHECK)) {
-		webman_lastgame_check();
+		webman_lastgame_check(NULL);
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
@@ -44897,6 +44963,8 @@ int main(void)
 	}
 	
 	end_loading();
+	
+	lastgame_boot_report();
 	
 	start_Load_GAMEPIC();
 	
