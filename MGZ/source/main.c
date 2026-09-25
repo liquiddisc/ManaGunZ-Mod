@@ -23540,6 +23540,20 @@ u8 can_be_mounted(u8 platform)
 }
 
 static int psp_umd_ret = 0; // cobra_set_psp_umd2's answer for the last PSP mount
+
+// ManaGunZ's Cobra lib refuses every PSP game (ESYSVER) when the launcher has no
+// USRDIR/CONTENT/lambda.db, which webMAN MOD's PSP Launcher doesn't have. It's only opened
+// for the old 4.00 emulator (a dozen games) : an empty one lets the others through.
+// (Rebuilding the lib from its source instead broke PS3 mounts : that source isn't what the
+// shipped libcobra.a was built from.)
+static void psp_lambda_placeholder()
+{
+	char *lambda = "/dev_hdd0/game/PSPC66820/USRDIR/CONTENT/lambda.db";
+	if(path_info("/dev_hdd0/game/PSPC66820/USRDIR/CONTENT") != _DIRECTORY) return;
+	if(path_info(lambda) == _FILE) return;
+	FILE *f = fopen(lambda, "wb");
+	if(f) fclose(f);
+}
 static char psp_umd_path[512]; // the ISO it was given
 
 void cobra_MountISO(int EMU)
@@ -23645,6 +23659,7 @@ void cobra_MountISO(int EMU)
 			// EMU_AUTO (0) : Cobra picks the emulator per game, like webMAN does. It was 2 (EMU_400,
 			// the old emulator in the launcher's lambda.db, needed by a dozen games only) : black screen.
 			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
+			psp_lambda_placeholder();
 			psp_umd_ret = cobra_set_psp_umd2(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png", 0);
 			strncpy(psp_umd_path, iso_path[0], sizeof(psp_umd_path) - 1);
 			return; // no disc to insert : the PSP launcher reads the umd file set above
@@ -24494,6 +24509,13 @@ void lastgame_boot_report()
 	if(!rebooted && boot_disc_mounted == YES) { free(mem); return; }
 	Delete(exp_path);
 
+	// a PSP game isn't a disc (only the launcher's UMD is set) : nothing to check
+	char *ext = strrchr(game, '.');
+	if(strstr(game, "/PSPISO/") || strstr(game, "/ISO/") || (ext && strcasecmp(ext, ".iso") == 0 && get_platform(game) == ISO_PSP)) {
+		free(mem);
+		return;
+	}
+
 	char head[300];
 	// it worked : nothing to say. It didn't : why, and the usual cause first
 	if(boot_disc_mounted != YES) {
@@ -25058,6 +25080,7 @@ u8 mount_psp_from_usb(char *iso)
 		(void) dir;
 	}
 
+	psp_lambda_placeholder();
 	psp_umd_ret = cobra_set_psp_umd2(disc_file, PSP_UMD_ROOT, (char *) "/dev_hdd0/tmp/psp_icon.png", 0);
 	strncpy(psp_umd_path, disc_file, sizeof(psp_umd_path) - 1);
 	if(psp_umd_ret != 0) { snprintf(mount_error, sizeof(mount_error), "Cobra couldn't set the PSP game from the fake disc (error %X)", psp_umd_ret); goto end; }
@@ -27215,7 +27238,10 @@ int init_ManaGunZ()
 		unsigned int r_dt = 0, e_dt = 0, i_dt = 0;
 		cobra_lib_init();
 		cobra_get_disc_type(&r_dt, &e_dt, &i_dt);
-		boot_disc_mounted = (i_dt != DISC_TYPE_NONE) ? YES : NO;
+		// any disc Cobra presents : a disc image, or one served by the raw sector plugin (PS3 ISO
+		// on NTFS : iso_disctype stays NONE, that gave "wasn't mounted" for a mounted game)
+		boot_disc_mounted = (i_dt != DISC_TYPE_NONE || e_dt != DISC_TYPE_NONE
+		                  || path_info("/dev_bdvd") != _NOT_EXIST) ? YES : NO;
 	}
 
 	if(cobra) {
