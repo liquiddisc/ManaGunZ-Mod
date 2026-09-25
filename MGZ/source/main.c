@@ -13401,6 +13401,62 @@ void wait_dialog()
 	usleep(100000);
 }
 
+// A list to pick from, instead of chains of Yes / No : up / down moves, X chooses (returns the
+// index), O cancels (-1). helps[i] explains the highlighted choice ; subtitle can be NULL.
+int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int n, int def)
+{
+	int sel = (0 <= def && def < n) ? def : 0;
+	ps3pad_read();
+	while(1) {
+		cls();
+		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) Draw_scene();
+
+		float lh = 30, w = 640;
+		float h = 60 + (subtitle ? 24 : 0) + n * lh + 30 + 45;
+		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
+		Draw_Box(x, y, 3, 0, w, h, 0x101820F0, NO);
+		Draw_Box(x, y, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y + h - 2, 3, 0, w, 2, 0xFFFFFFFF, NO);
+
+		SetFontZ(0);
+		float yy = y + 15;
+		FontSize(20); FontColor(0xFFFFFFFF);
+		DrawString(x + 20, yy, title);
+		yy += 32;
+		if(subtitle) {
+			char sub[96];
+			snprintf(sub, sizeof(sub), "%s", subtitle);
+			FontSize(15); FontColor(0xB0B0B0FF);
+			DrawString(x + 20, yy, sub);
+			yy += 24;
+		}
+		int i;
+		FontSize(18);
+		for(i = 0; i < n; i++) {
+			float yi = yy + i * lh;
+			if(i == sel) Draw_Box(x + 12, yi - 4, 2, 0, w - 24, lh - 2, 0x3060C0FF, NO);
+			FontColor(0xFFFFFFFF);
+			DrawString(x + 30, yi, items[i]);
+		}
+		yy += n * lh + 4;
+		if(helps && helps[sel]) {
+			FontSize(15); FontColor(0xD0D0D0FF);
+			DrawString(x + 20, yy, helps[sel]);
+		}
+		FontSize(17); FontColor(0xFFFFFFFF);
+		float bx = x + 20, by = y + h - 32;
+		bx = DrawButton(bx, by, "Choose", BUTTON_CROSS);
+		DrawButton(bx + 10, by, "Cancel", BUTTON_CIRCLE);
+
+		tiny3d_Flip();
+		ps3pad_read();
+		if(NewPad(BUTTON_UP))   sel = (sel + n - 1) % n;
+		if(NewPad(BUTTON_DOWN)) sel = (sel + 1) % n;
+		if(NewPad(BUTTON_CROSS))  return sel;
+		if(NewPad(BUTTON_CIRCLE)) return -1;
+	}
+}
+
 u8 DrawDialogYesNo(char * str)
 {
 	dialog_action = 0;
@@ -40867,28 +40923,19 @@ u8 SETTINGS_CROSS()
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		// 1. a folder at the root of the drives  2. new games only  3. everything  4. specific folders
-		// (each "No" goes to the next question ; O answers No)
+		char *items[4] = {"Add the new games", "Add a new folder", "Rescan some folders", "Rescan everything"};
+		char *helps[4] = {
+			"Keeps your list and adds the games it doesn't have. Fast.",
+			"Type a folder at the root of the drives (e.g. PS2ISO, ROMS) to add it.",
+			"Type folders from your list (e.g. PS2ISO) : only those are scanned.",
+			"Makes the whole list again. Slow with many games (old list kept)."};
+		int choice = ChooseFromList("Scan games", "START during a scan : add more folders when it ends", items, helps, 4, 0);
 		int typed = 0;
-		u8 only_new = NO, full = NO;
-		if( DrawDialogYesNo("Scan a folder at the root of your drives ?\n\n"
-			"Yes : type its name (e.g. PS2ISO, ROMS, PSPISO). A new one is added to the game folders.\n"
-			"No : other choices") == YES ) {
-			typed = rescan_folders_OSK_msg("Folders at the root of the drives to scan, e.g. PS2ISO, ROMS");
-		} else
-		if( (only_new = DrawDialogYesNo("Scan for new games only ?\n\n"
-			"Yes : keep the game list, add the games it doesn't have (fast)\n"
-			"No : other choices")) == NO ) {
-			if( (full = DrawDialogYesNo("Scan every game again ?\n\n"
-				"The game list is made again from the drives (the old one is kept in case). "
-				"It can take a long time with many games.\n\n"
-				"Yes : full rescan\nNo : other choices")) == NO ) {
-				if( DrawDialogYesNo("Scan specific game folders again ?\n\n"
-					"Yes : type their names (e.g. PS2ISO, PSAGAMES)\nNo : cancel") == YES ) {
-					typed = rescan_folders_OSK();
-				}
-			}
-		}
+		u8 only_new = (choice == 0) ? YES : NO, full = NO;
+		if(choice == 1) typed = rescan_folders_OSK_msg("Folders at the root of the drives to scan, e.g. PS2ISO, ROMS");
+		if(choice == 2) typed = rescan_folders_OSK();
+		if(choice == 3) full = DrawDialogYesNo("Rescan every game ?\n\nIt can take a long time with many games. "
+			"Your current list is kept as a backup (Settings : Restore the previous game list).");
 		int added = 0;
 		if( only_new == YES || full == YES ) {
 			start_loading();
@@ -45403,24 +45450,18 @@ int main(void)
 	if( cache_ret == GAMELIST_STALE ) {
 		// Something changed since the last scan : ask instead of rescanning thousands
 		// of games on our own. (a system dialog holds 512 characters at most)
-		// First : scan at all ? No = the saved list, nothing read on the drives.
-		char diag_msg[512];
-		snprintf(diag_msg, sizeof(diag_msg),
-			"The saved game list doesn't match the drives any more :\n%.140s\n\n"
-			"Scan for games ?\n\n"
-			"Yes : choose how to scan\n"
-			"No : use the saved list as it is (no scan)\n\n"
-			"Note : the saved list only works if every USB drive is in the same USB port "
-			"as when it was scanned.",
-			cache_reason);
+		// One list : use it as it is / add the new games / everything again
+		char sub[160];
+		snprintf(sub, sizeof(sub), "Why : %.120s", cache_reason);
+		char *items[3] = {"Use the saved list", "Add the new games", "Rescan everything"};
+		char *helps[3] = {
+			"No scan : start right away (keep USB drives in the same ports as before).",
+			"Keeps the saved list and adds the games it doesn't have. Fast.",
+			"Makes the whole list again from the drives. Slow with many games."};
 		end_loading();
-		u8 scan = DrawDialogYesNo(diag_msg);
-		u8 only_new = NO;
-		if( scan == YES ) {
-			only_new = DrawDialogYesNo("Add only the new games ?\n\n"
-				"Yes : keep the saved list, add the games it doesn't have (fast)\n"
-				"No : scan everything again (slow with many games)");
-		}
+		int choice = ChooseFromList("The saved game list doesn't match the drives", sub, items, helps, 3, 0);
+		u8 scan = (choice == 1 || choice == 2) ? YES : NO;   // O : the saved list
+		u8 only_new = (choice == 1) ? YES : NO;
 		start_loading();
 		if( scan == YES ) getDevices(); // a drive plugged in while the question was on screen
 
