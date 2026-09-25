@@ -1766,6 +1766,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
 #define STR_FLOW3D_WIDTH					"3D box width"
+#define STR_RESTORE_GAMELIST				"Restore the previous game list"
 #define FLOW3D_WIDTH_MIN	60
 #define FLOW3D_WIDTH_STEP	5
 #define FLOW3D_WIDTH_N		17	// 60, 65 ... 140
@@ -15721,6 +15722,25 @@ static int cache_write(void *p, u32 n, FILE *fp)
 	return ((s64) fwrite(p, 1, n, fp)) == (s64) n;
 }
 
+// a game's drive is connected : /ntfs0:/..., /dev_usb000/..., /dev_hdd0/... among list_device
+static u8 game_drive_present(char *gpath)
+{
+	int i;
+	for(i = 0; i <= device_number; i++) {
+		int l = strlen(list_device[i]);
+		if(gpath[0] == '/' && strncmp(gpath + 1, list_device[i], l) == 0 && gpath[1 + l] == '/') return YES;
+	}
+	return NO;
+}
+
+// games in the saved list (-1 : unknown) : a save that loses a lot of them keeps the old file
+static s64 gamelist_known_count = -1;
+
+static void GAMELIST_prev_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_prev.bin", ManaGunZ_id);
+}
+
 static void GAMELIST_cache_path(char *out)
 {
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/gamelist.bin", ManaGunZ_id);
@@ -15782,6 +15802,19 @@ void Save_GAMELIST_CACHE()
 	char path[256], msg[64];
 	GAMELIST_cache_path(path);
 
+	// the new list has far fewer games than the saved one : keep the saved one (Settings :
+	// "Restore the previous game list")
+	{
+		s64 now_count = game_number + 1;
+		if(gamelist_known_count > 20 && now_count < gamelist_known_count * 8 / 10) {
+			char prev[128];
+			GAMELIST_prev_path(prev);
+			Delete(prev);
+			if(rename(path, prev) == 0)
+				bg_event("Game list : %d games before, %d now ; the previous list is kept (Settings)", (int) gamelist_known_count, (int) now_count);
+		}
+	}
+
 	FILE *fp = fopen(path, "wb");
 	if(fp == NULL) {
 		cache_log(1, "save : can't create gamelist.bin");
@@ -15838,6 +15871,7 @@ void Save_GAMELIST_CACHE()
 		return;
 	}
 	bg_activity(NULL);
+	gamelist_known_count = count;
 	bg_event("Game list saved : %d games", (int) count);
 	sprintf(msg, "save : %d games", (int) count);
 	cache_log(1, msg);
@@ -15878,7 +15912,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 
 	u32 magic = 0, version = 0;
 	s32 n = 0, count = 0, cached_devices = 0, cached_dirs = 0;
-	int i, j, dropped = 0;
+	int i, j, dropped = 0, kept_missing = 0;
 
 	free_GAMELIST();
 	game_number = -1;
@@ -15947,10 +15981,15 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 		// cheap sanity check : a game that vanished invalidates the cache
 		if(path_info(gpath) == _NOT_EXIST) {
 			snprintf(msg, sizeof(msg), "game not found any more : %s", gpath);
-			FREE(gpath); FREE(gtitle); FREE(gid);
-			if(!force) goto stale;
-			dropped++;
-			continue;
+			if(!force) { FREE(gpath); FREE(gtitle); FREE(gid); goto stale; }
+			// its drive isn't there (not ready yet, unplugged) : kept, not "gone". Dropping them
+			// lost every game of a drive that was slow to show up at startup.
+			if(game_drive_present(gpath)) {
+				FREE(gpath); FREE(gtitle); FREE(gid);
+				dropped++;
+				continue;
+			}
+			kept_missing++;
 		}
 
 		game_number++;
@@ -15968,7 +16007,9 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 	}
 
 	fclose(fp);
-	if(force) sprintf(msg, "loaded %d games from the previous list (%d gone)", (int) (game_number + 1), dropped);
+	gamelist_known_count = game_number + 1;
+	if(kept_missing) bg_event("%d games kept : their drive isn't connected / ready", kept_missing);
+	if(force) sprintf(msg, "loaded %d games from the previous list (%d gone, %d on a missing drive)", (int) (game_number + 1), dropped, kept_missing);
 	else sprintf(msg, "loaded %d games from the cache", (int) (game_number + 1));
 	cache_log(0, msg);
 	return SUCCESS;
@@ -32779,6 +32820,9 @@ void Draw_HELP()
 	if(item_is(STR_FLOW3D_WIDTH)) {
 		DrawString(x, y, "Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).");
 	} else
+	if(item_is(STR_RESTORE_GAMELIST)) {
+		DrawString(x, y, "Puts back the game list saved before it lost many games (e.g. a drive wasn't ready).");
+	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		DrawString(x, y, "Looks for every game's cover files again (after adding or deleting covers yourself).");
 	} else
@@ -39928,6 +39972,11 @@ void init_SETTINGS()
 	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
 	add_item_MENU(STR_RESCAN_FOLDERS, ITEM_TEXTBOX);
 	add_item_MENU(STR_RECHECK_COVERS, ITEM_TEXTBOX);
+	{
+		char prev[128];
+		GAMELIST_prev_path(prev);
+		if(path_info(prev) == _FILE) add_item_MENU(STR_RESTORE_GAMELIST, ITEM_TEXTBOX);
+	}
 	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
 
@@ -40758,6 +40807,25 @@ u8 SETTINGS_CROSS()
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
 	} else 
+	if(item_is(STR_RESTORE_GAMELIST)) {
+		if(DrawDialogYesNo("Put back the previous game list ?\n\nThe current one is replaced.") == YES) {
+			char prev[128], cur[256], reason[400];
+			GAMELIST_prev_path(prev);
+			GAMELIST_cache_path(cur);
+			start_loading();
+			print_head("Restoring the previous game list");
+			Delete(cur);
+			u8 ok = (rename(prev, cur) == 0 && Load_GAMELIST_CACHE(YES, reason) == SUCCESS);
+			if(ok) { sort_GAMELIST(); } // saved with today's drives
+			end_loading();
+			init_Load_GAMEPIC();
+			init_SETTINGS();
+			char msg[128];
+			if(ok) snprintf(msg, sizeof(msg), "Previous game list restored : %d games.", (int) game_number + 1);
+			else strcpy(msg, "Couldn't restore the previous game list.");
+			show_msg(msg);
+		}
+	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		recheck_all_covers();
 		show_msg("Checking the covers : it runs in the background (top right corner).");
