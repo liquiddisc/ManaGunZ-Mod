@@ -15185,6 +15185,216 @@ void remove_GAMELIST(s64 pos)
 	resume_Load_GAMEPIC();
 }
 
+//*********************************************
+// Scan guard : a game that stops the scan
+//*********************************************
+// A read on a USB / NTFS drive can stall for good, and nothing can interrupt it.
+// So a stall costs as little as possible :
+// - setting/scan_current.txt holds the file being read. Found at the start of the next
+//   scan = that file stopped the last one (ManaGunZ was quit on it) : +1 in scan_skip.txt.
+//   The 2nd time, it is skipped from then on (the 1st time may be a drive hiccup).
+// - The list is saved every SCAN_SAVE_EVERY games with setting/gamelist_incomplete :
+//   the next start offers to keep it and add only the games it doesn't have yet.
+
+#define SCAN_SKIP_AFTER		2
+#define SCAN_SAVE_EVERY		100
+
+typedef struct { char *path; int count; } scan_skip_t;
+static scan_skip_t *SK = NULL;
+static int SK_n = 0;
+static int scan_guard_depth = 0;
+static int scan_added_since_save = 0;
+static char scan_skipped_now[400];	// shown at the end of the scan
+static char scan_stopped_last[300];	// the file that stopped the last scan
+
+static void scan_setting_path(char *out, char *name)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/%s", ManaGunZ_id, name);
+}
+
+static int sk_cmp(const void *a, const void *b)
+{
+	return strcmp(((const scan_skip_t *) a)->path, ((const scan_skip_t *) b)->path);
+}
+
+static void scan_skip_free()
+{
+	int i;
+	for(i = 0; i < SK_n; i++) FREE(SK[i].path);
+	FREE(SK);
+	SK_n = 0;
+}
+
+// lines "count<TAB>path"
+static void scan_skip_load()
+{
+	scan_skip_free();
+	char path[128], *mem;
+	int size = 0;
+	scan_setting_path(path, "scan_skip.txt");
+	mem = LoadFile(path, &size);
+	if(mem == NULL) return;
+	mem[size] = 0;
+	int lines = 1, i;
+	for(i = 0; i < size; i++) if(mem[i] == '\n') lines++;
+	SK = (scan_skip_t *) malloc(lines * sizeof(scan_skip_t));
+	if(SK == NULL) { free(mem); return; }
+	char *p = mem;
+	while(*p) {
+		char *e = strchr(p, '\n');
+		if(e) *e = 0;
+		char *t = strchr(p, '\t');
+		if(t && SK_n < lines) {
+			*t = 0;
+			char *r = strchr(t + 1, '\r'); if(r) *r = 0;
+			SK[SK_n].count = atoi(p);
+			SK[SK_n].path = strcpy_malloc(t + 1);
+			if(SK[SK_n].path) SK_n++;
+		}
+		if(!e) break;
+		p = e + 1;
+	}
+	free(mem);
+	qsort(SK, SK_n, sizeof(scan_skip_t), sk_cmp);
+}
+
+static void scan_skip_save()
+{
+	char path[128];
+	scan_setting_path(path, "scan_skip.txt");
+	FILE *fp = fopen(path, "wb");
+	if(fp == NULL) return;
+	int i;
+	char line[600];
+	for(i = 0; i < SK_n; i++) {
+		snprintf(line, sizeof(line), "%d\t%s\n", SK[i].count, SK[i].path);
+		fwrite(line, 1, strlen(line), fp);
+	}
+	fclose(fp);
+}
+
+static scan_skip_t *scan_skip_find(char *game)
+{
+	if(SK_n == 0) return NULL;
+	scan_skip_t k; k.path = game;
+	return (scan_skip_t *) bsearch(&k, SK, SK_n, sizeof(scan_skip_t), sk_cmp);
+}
+
+// YES : this file stopped the scan SCAN_SKIP_AFTER times, don't read it
+u8 scan_is_skipped(char *game)
+{
+	scan_skip_t *k = scan_skip_find(game);
+	if(k == NULL || k->count < SCAN_SKIP_AFTER) return NO;
+	if(strlen(scan_skipped_now) + strlen(game) + 2 < sizeof(scan_skipped_now)) {
+		if(scan_skipped_now[0]) strcat(scan_skipped_now, "\n");
+		strcat(scan_skipped_now, strrchr(game, '/') ? strrchr(game, '/') + 1 : game);
+	}
+	return YES;
+}
+
+void scan_guard_begin()
+{
+	if(scan_guard_depth++ > 0) return;
+	scan_added_since_save = 0;
+	scan_skipped_now[0] = 0;
+	scan_stopped_last[0] = 0;
+	scan_skip_load();
+
+	char cur[128], *mem;
+	int size = 0;
+	scan_setting_path(cur, "scan_current.txt");
+	mem = LoadFile(cur, &size);
+	if(mem) {
+		mem[size] = 0;
+		if(mem[0] == '/') {
+			scan_skip_t *k = scan_skip_find(mem);
+			if(k) k->count++;
+			else {
+				scan_skip_t *p = (scan_skip_t *) realloc(SK, (SK_n + 1) * sizeof(scan_skip_t));
+				if(p) {
+					SK = p;
+					SK[SK_n].path = strcpy_malloc(mem);
+					SK[SK_n].count = 1;
+					if(SK[SK_n].path) SK_n++;
+					qsort(SK, SK_n, sizeof(scan_skip_t), sk_cmp);
+				}
+			}
+			k = scan_skip_find(mem);
+			strncpy(scan_stopped_last, mem, sizeof(scan_stopped_last) - 1);
+			scan_stopped_last[sizeof(scan_stopped_last) - 1] = 0;
+			flow_log("scan : %s stopped the last scan (%d time%s)", mem, k ? k->count : 1, (k && k->count > 1) ? "s" : "");
+			scan_skip_save();
+		}
+		free(mem);
+		Delete(cur);
+	}
+}
+
+// before reading a game file : if ManaGunZ is quit now, the next scan knows which one
+void scan_guard_file(char *game)
+{
+	if(scan_guard_depth == 0) return;
+	char cur[128];
+	scan_setting_path(cur, "scan_current.txt");
+	FILE *fp = fopen(cur, "wb");
+	if(fp == NULL) return;
+	fwrite(game, 1, strlen(game), fp);
+	fclose(fp);
+}
+
+// a game was added : save the list now and then, flagged as not finished
+void scan_guard_added()
+{
+	if(scan_guard_depth == 0) return;
+	if(++scan_added_since_save < SCAN_SAVE_EVERY) return;
+	scan_added_since_save = 0;
+	char flag[128];
+	scan_setting_path(flag, "gamelist_incomplete");
+	FILE *fp = fopen(flag, "wb");
+	if(fp) fclose(fp);
+	Save_GAMELIST_CACHE();
+}
+
+// a dialog, above the loading screen if it's on
+void scan_guard_show(char *msg)
+{
+	u8 was_loading = (loading == YES);
+	if(was_loading) end_loading();
+	DrawDialogOK(msg);
+	if(was_loading) start_loading();
+}
+
+// the scan finished : the list saved after this is complete. Returns the message to show, or NULL
+char *scan_guard_end()
+{
+	if(scan_guard_depth == 0) return NULL;
+	if(--scan_guard_depth > 0) return NULL;
+	char path[128];
+	scan_setting_path(path, "scan_current.txt");
+	Delete(path);
+	scan_setting_path(path, "gamelist_incomplete");
+	Delete(path);
+
+	static char msg[512];
+	msg[0] = 0;
+	if(scan_stopped_last[0]) {
+		scan_skip_t *k = scan_skip_find(scan_stopped_last);
+		char *name = strrchr(scan_stopped_last, '/') ? strrchr(scan_stopped_last, '/') + 1 : scan_stopped_last;
+		if(k && k->count >= SCAN_SKIP_AFTER)
+			snprintf(msg, sizeof(msg), "The last scan stopped on this game again :\n%.150s\n\nIt's skipped from now on "
+				"(it's listed in USRDIR/setting/scan_skip.txt : delete its line to scan it again).", name);
+		else
+			snprintf(msg, sizeof(msg), "The last scan stopped on this game :\n%.150s\n\nIt was read again this time. "
+				"If it stops a scan once more, it will be skipped.", name);
+	}
+	if(scan_skipped_now[0] && strlen(msg) < 200) {
+		int l = strlen(msg);
+		snprintf(msg + l, sizeof(msg) - l, "%sSkipped (they stopped earlier scans) :\n%.250s", l ? "\n\n" : "", scan_skipped_now);
+	}
+	scan_skip_free();
+	return msg[0] ? msg : NULL;
+}
+
 void get_GAMELIST(char *scan_path)
 {
 	print_load("Scanning : %s", scan_path);
@@ -15206,14 +15416,21 @@ void get_GAMELIST(char *scan_path)
 		}
 		
 		char temp[512];
-		sprintf(temp, "%s/%s" , scan_path, dir->d_name);
-		
+		snprintf(temp, sizeof(temp), "%s/%s" , scan_path, dir->d_name);
+
+		if(is_iso(dir->d_name)) {
+			if(scan_is_skipped(temp)) continue;
+			scan_guard_file(temp);
+		}
+
 		char *ext = get_ext(temp);
 		
 		if( strcmp(ext, _SDIR) == 0) {
 			get_GAMELIST(temp);
 		} else {
+			s64 before = game_number;
 			add_GAMELIST(temp);
+			if(game_number > before) scan_guard_added();
 		}
 	}
 	closedir(d);
@@ -15249,16 +15466,23 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 			continue;
 		}
 
+		// the name first : if the drive stalls on this file, that's the one on screen
+		print_head("New games : %d  -  reading %s", *added, dir->d_name);
+		if(is_iso(dir->d_name)) {
+			if(scan_is_skipped(temp)) continue;
+			scan_guard_file(temp);
+		}
+
 		char *ext = get_ext(temp);
 		if( strcmp(ext, _SDIR) == 0) {
 			get_GAMELIST_new(temp, known, nk, added, seen);
 		} else {
 			s64 before = game_number;
-			print_head("New games : %d  -  %s", *added, dir->d_name);
 			add_GAMELIST(temp);
 			if(game_number > before) {
 				(*added)++;
 				print_load("New : %s", list_game_title[game_number]);
+				scan_guard_added();
 			}
 		}
 	}
@@ -15282,6 +15506,7 @@ int scan_new_games()
 		qsort(known, nk, sizeof(char *), cmp_str_ptr);
 	}
 
+	scan_guard_begin();
 	int i, j;
 	for(i=0; i<=device_number; i++) {
 		for(j=0; j<=scan_dir_number; j++) {
@@ -15297,11 +15522,14 @@ int scan_new_games()
 	FREE(known);
 
 	print_load("%d new games (%d already in the list)", added, seen);
-	if(0 < added) sort_GAMELIST(); // saves the list too
-	else Save_GAMELIST_CACHE();    // today's drives / folder dates : no startup question next time
+	char *guard_msg = scan_guard_end();
+	// sorted and saved (today's drives / folder dates : no startup question next time).
+	// Always sorted : a list saved in the middle of a scan isn't.
+	sort_GAMELIST();
 	bg_event("Scan : %d new games", added);
 
 	resume_Load_GAMEPIC();
+	if(guard_msg) scan_guard_show(guard_msg);
 	return added;
 }
 
@@ -15333,6 +15561,7 @@ void remove_SCANDIR(char *scan_path)
 void add_SCANDIR(char *scan_path)
 {
 	pause_Load_GAMEPIC();
+	scan_guard_begin();
 
 	char temp[128];
 	int i;
@@ -15344,9 +15573,11 @@ void add_SCANDIR(char *scan_path)
 		get_GAMELIST(temp);
 	}
 
+	char *guard_msg = scan_guard_end();
 	sort_GAMELIST();
 
 	resume_Load_GAMEPIC();
+	if(guard_msg) scan_guard_show(guard_msg);
 }
 
 int GetPosition_GAMELIST(char *path)
@@ -15367,6 +15598,7 @@ void Load_GAMELIST()
 
 	free_GAMELIST();
 	game_number=-1;
+	scan_guard_begin();
 	
 	if( path_info("/dev_bdvd") != _NOT_EXIST ) add_GAMELIST("/dev_bdvd");
 	
@@ -15385,7 +15617,9 @@ void Load_GAMELIST()
 		}
 	}
 
+	char *guard_msg = scan_guard_end();
 	sort_GAMELIST();
+	if(guard_msg) scan_guard_show(guard_msg);
 
 	resume_Load_GAMEPIC();
 }
@@ -15554,6 +15788,11 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 	GAMELIST_cache_path(path);
 	reason[0] = 0;
 
+	// a scan that didn't finish saved this list : it's missing games
+	char flag[128];
+	sprintf(flag, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_incomplete", ManaGunZ_id);
+	u8 incomplete = (path_info(flag) == _FILE);
+
 	FILE *fp = fopen(path, "rb");
 	if(fp == NULL) {
 		print_load("Game list cache : none yet");
@@ -15573,6 +15812,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 	if(magic != GAMELIST_CACHE_MAGIC) CACHE_FAIL("bad file header");
 	if(!cache_read(&version, sizeof(u32), fp)) CACHE_FAIL("file too short");
 	if(version != GAMELIST_CACHE_VERSION) CACHE_FAIL("cache format v%d, expected v%d", (int) version, GAMELIST_CACHE_VERSION);
+	if(incomplete) CACHE_STALE("the last scan didn't finish (the list has the games found until then)");
 
 	// same devices ?
 	if(!cache_read(&n, sizeof(s32), fp)) CACHE_FAIL("file truncated (devices)");
