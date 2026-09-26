@@ -13520,6 +13520,66 @@ int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *che
 	}
 }
 
+// The scan choices, the same at startup and in Settings (startup adds "Use the saved list")
+#define SCAN_USE_SAVED	0
+#define SCAN_NEW		1
+#define SCAN_FOLDERS	2
+#define SCAN_ALL		3
+
+int scan_games_menu(u8 at_startup, char *title, char *subtitle)
+{
+	char *items[4], *helps[4];
+	int n = 0;
+	if(at_startup) {
+		items[n] = "Use the saved list";
+		helps[n++] = "No scan : start right away (keep USB drives in the same ports as before).";
+	}
+	items[n] = "Scan for new games";
+	helps[n++] = "Looks only in folders that had no games at the last scan. Fast.";
+	items[n] = "Scan specific folders";
+	helps[n++] = "Pick folders (PS2ISO, PSPISO...) : every new game in them is added.";
+	items[n] = "Rescan everything";
+	helps[n++] = "Makes the whole list again. Slow with many games (old list kept).";
+	int c = ChooseFromList(title, subtitle, items, helps, n, 0);
+	if(c < 0) return at_startup ? SCAN_USE_SAVED : -1;
+	return at_startup ? c : c + 1;
+}
+
+// the folder tick-list : the usual folders, then the other game folders set. Ticked names go in
+// chosen[] (a folder not in the game folders yet is added to them). Returns how many.
+void write_scan_dir();
+int pick_scan_folders(char **chosen)
+{
+	static char *base[7] = {"ROMS", "GAMES", "GAMEZ", "PSXISO", "PSXGAMES", "PS2ISO", "PSPISO"};
+	char *names[MAX_SCANDIR + 8];
+	u8 ticked[MAX_SCANDIR + 8];
+	int nn = 0, k, m;
+	for(k = 0; k < 7; k++) names[nn++] = base[k];
+	for(k = 0; k <= scan_dir_number; k++) {
+		u8 dup = NO;
+		for(m = 0; m < nn; m++) if(strcasecmp(names[m], scan_dir[k]) == 0) dup = YES;
+		if(!dup && nn < MAX_SCANDIR + 8) names[nn++] = scan_dir[k];
+	}
+	memset(ticked, 0, sizeof(ticked));
+	int c = ChooseManyFromList("Scan specific folders", "Tick the folders at the root of the drives to scan",
+		names, nn, ticked, "Scan them");
+	if(c <= 0) return 0;
+	int nc = 0;
+	for(k = 0; k < nn; k++) {
+		if(!ticked[k]) continue;
+		chosen[nc++] = names[k];
+		// kept in the game folders, so its games stay in the list next time
+		u8 known = NO;
+		for(m = 0; m <= scan_dir_number; m++) if(strcasecmp(scan_dir[m], names[k]) == 0) known = YES;
+		if(!known && scan_dir_number + 1 < MAX_SCANDIR) {
+			scan_dir_number++;
+			strcpy(scan_dir[scan_dir_number], names[k]);
+			write_scan_dir();
+		}
+	}
+	return nc;
+}
+
 u8 DrawDialogYesNo(char * str)
 {
 	dialog_action = 0;
@@ -15604,6 +15664,29 @@ char *scan_guard_end()
 	return msg[0] ? msg : NULL;
 }
 
+// A file that can be a game, by its name only (no look at the drive) : disc images, split ones
+// (.iso.0 / .66600). Everything else (pictures, .txt, .SFO...) is skipped by the scans : each
+// file cost one or two lookups on the USB drive, and a folder of covers made them hang.
+static u8 maybe_game_file(char *name)
+{
+	int l = strlen(name);
+	char *exts[6] = {".iso", ".bin", ".mdf", ".img", ".iso.0", ".66600"};
+	int k;
+	for(k = 0; k < 6; k++) {
+		int e = strlen(exts[k]);
+		if(l > e && strcasecmp(name + l - e, exts[k]) == 0) return YES;
+	}
+	return NO;
+}
+
+// the entry is a folder : from readdir's type, a drive lookup only when it doesn't say
+static u8 dirent_is_dir(struct dirent *e, char *full)
+{
+	if(e->d_type == DT_DIR) return YES;
+	if(e->d_type != DT_UNKNOWN) return NO;
+	return path_info(full) == _DIRECTORY;
+}
+
 void get_GAMELIST(char *scan_path)
 {
 	print_load("Scanning : %s", scan_path);
@@ -15627,6 +15710,8 @@ void get_GAMELIST(char *scan_path)
 		
 		char temp[512];
 		snprintf(temp, sizeof(temp), "%s/%s" , scan_path, dir->d_name);
+
+		if(!dirent_is_dir(dir, temp) && !maybe_game_file(dir->d_name)) continue;
 
 		if(is_iso(dir->d_name)) {
 			if(scan_is_skipped(temp)) continue;
@@ -15699,10 +15784,14 @@ static void known_dirs_make()
 	known_dirs_n = j;
 }
 
+// what the new-games scan went through : shown on the loading screen
+static int scan_files_seen = 0, scan_dirs_seen = 0;
+
 static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, int *seen)
 {
 	DIR *d = opendir(scan_path);
 	if(d==NULL) return;
+	scan_dirs_seen++;
 	// this folder had games at the last scan : only its sub-folders are looked at
 	u8 folders_only = skip_known_dirs && is_known_dir(scan_path);
 
@@ -15717,6 +15806,8 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 
 		char temp[512];
 		snprintf(temp, sizeof(temp), "%s/%s", scan_path, dir->d_name);
+		scan_files_seen++;
+		print_head("%d new  -  %d looked at in %d folders  -  %s", *added, scan_files_seen, scan_dirs_seen, dir->d_name);
 
 		// a known game : no need to open it
 		char *k = temp;
@@ -15725,13 +15816,12 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 			continue;
 		}
 
-		if(folders_only) {
-			u8 isdir = (dir->d_type == DT_DIR) || (dir->d_type == DT_UNKNOWN && path_info(temp) == _DIRECTORY);
-			if(!isdir) continue;
-		}
+		u8 isdir = dirent_is_dir(dir, temp);
+		if(folders_only && !isdir) continue;
+		if(!isdir && !maybe_game_file(dir->d_name)) continue; // a picture, a .txt... : not opened
 
 		// the name first : if the drive stalls on this file, that's the one on screen
-		print_head("New games : %d  -  reading %s", *added, dir->d_name);
+		print_head("%d new  -  %d looked at in %d folders  -  reading %s", *added, scan_files_seen, scan_dirs_seen, dir->d_name);
 		if(is_iso(dir->d_name)) {
 			if(scan_is_skipped(temp)) continue;
 			scan_guard_file(temp);
@@ -15768,6 +15858,7 @@ int scan_new_games()
 int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 {
 	pause_Load_GAMEPIC();
+	scan_files_seen = scan_dirs_seen = 0;
 	skip_known_dirs = skip_known;
 	if(skip_known) known_dirs_make();
 
@@ -41296,44 +41387,13 @@ u8 SETTINGS_CROSS()
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		char *items[2] = {"Scan for new games", "Scan specific folders"};
-		char *helps[2] = {
-			"Looks only in folders that had no games at the last scan. Fast.",
-			"Pick folders (PS2ISO, PSPISO...) : every new game in them is added."};
-		int choice = ChooseFromList("Scan games", "START during a scan : add more folders when it ends", items, helps, 2, 0);
+		int act = scan_games_menu(NO, "Scan games", "START during a scan : add more folders when it ends");
 		int typed = 0;
-		u8 only_new = NO, full = NO;
-		if(choice == 0) only_new = YES;
-		if(choice == 1) {
-			// the usual folders, then the other game folders already set
-			char *names[MAX_SCANDIR + 8];
-			u8 ticked[MAX_SCANDIR + 8];
-			char *base[7] = {"ROMS", "GAMES", "GAMEZ", "PSXISO", "PSXGAMES", "PS2ISO", "PSPISO"};
-			int nn = 0, k, m;
-			for(k = 0; k < 7; k++) names[nn++] = base[k];
-			for(k = 0; k <= scan_dir_number; k++) {
-				u8 dup = NO;
-				for(m = 0; m < nn; m++) if(strcasecmp(names[m], scan_dir[k]) == 0) dup = YES;
-				if(!dup && nn < MAX_SCANDIR + 8) names[nn++] = scan_dir[k];
-			}
-			memset(ticked, 0, sizeof(ticked));
-			int c = ChooseManyFromList("Scan specific folders", "Tick the folders at the root of the drives to scan",
-				names, nn, ticked, "Scan them");
-			if(c > 0) {
-				char *chosen[MAX_SCANDIR + 8];
-				int nc = 0;
-				for(k = 0; k < nn; k++) {
-					if(!ticked[k]) continue;
-					chosen[nc++] = names[k];
-					// kept in the game folders, so its games stay in the list next time
-					u8 known = NO;
-					for(m = 0; m <= scan_dir_number; m++) if(strcasecmp(scan_dir[m], names[k]) == 0) known = YES;
-					if(!known && scan_dir_number + 1 < MAX_SCANDIR) {
-						scan_dir_number++;
-						strcpy(scan_dir[scan_dir_number], names[k]);
-						write_scan_dir();
-					}
-				}
+		u8 only_new = (act == SCAN_NEW) ? YES : NO, full = NO;
+		if(act == SCAN_FOLDERS) {
+			char *chosen[MAX_SCANDIR + 8];
+			int nc = pick_scan_folders(chosen);
+			if(nc > 0) {
 				start_loading();
 				refresh_devices_if_changed();
 				print_head("Scanning the chosen folders");
@@ -41344,6 +41404,8 @@ u8 SETTINGS_CROSS()
 				show_msg(msg);
 			}
 		}
+		if(act == SCAN_ALL) full = DrawDialogYesNo("Rescan every game ?\n\nIt can take a long time with many games. "
+			"Your current list is kept as a backup (Settings : Restore the previous game list).");
 		int added = 0;
 		if( only_new == YES || full == YES ) {
 			start_loading();
@@ -45901,28 +45963,30 @@ int main(void)
 	if( cache_ret == GAMELIST_STALE ) {
 		// Something changed since the last scan : ask instead of rescanning thousands
 		// of games on our own. (a system dialog holds 512 characters at most)
-		// One list : use it as it is / add the new games / everything again
+		// the same choices as Settings > Scan games, plus "Use the saved list"
 		char sub[160];
 		snprintf(sub, sizeof(sub), "Why : %.120s", cache_reason);
-		char *items[3] = {"Use the saved list", "Add the new games", "Rescan everything"};
-		char *helps[3] = {
-			"No scan : start right away (keep USB drives in the same ports as before).",
-			"Keeps the saved list and adds the games it doesn't have. Fast.",
-			"Makes the whole list again from the drives. Slow with many games."};
 		end_loading();
-		int choice = ChooseFromList("The saved game list doesn't match the drives", sub, items, helps, 3, 0);
-		u8 scan = (choice == 1 || choice == 2) ? YES : NO;   // O : the saved list
-		u8 only_new = (choice == 1) ? YES : NO;
+		int act = scan_games_menu(YES, "The saved game list doesn't match the drives", sub);
+		char *chosen[MAX_SCANDIR + 8];
+		int nch = 0;
+		if(act == SCAN_FOLDERS) {
+			nch = pick_scan_folders(chosen);
+			if(nch <= 0) act = SCAN_USE_SAVED;
+		}
 		start_loading();
-		if( scan == YES ) refresh_devices_if_changed(); // a drive plugged in while the question was on screen
+		if( act != SCAN_USE_SAVED ) refresh_devices_if_changed(); // a drive plugged in while the question was on screen
 
-		if( scan == NO || only_new == YES ) {
+		if( act != SCAN_ALL ) {
 			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
 				cache_ret = SUCCESS;
-				if( only_new == YES ) {
-					if( 0 < scan_new_games() ) new_games = YES; // sorts and saves the list
+				if( act == SCAN_NEW ) {
+					if( 0 < scan_new_games_ex(YES, NULL, 0) ) new_games = YES; // sorts and saves the list
+				} else
+				if( act == SCAN_FOLDERS ) {
+					if( 0 < scan_new_games_ex(NO, chosen, nch) ) new_games = YES;
 				} else {
-					// used as it is : no question next time (Settings > Scan for new games adds games later)
+					// used as it is : no question next time (Settings > Scan games adds games later)
 					char flag[128];
 					sprintf(flag, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_incomplete", ManaGunZ_id);
 					Delete(flag);
