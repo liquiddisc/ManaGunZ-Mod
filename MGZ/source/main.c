@@ -24972,12 +24972,16 @@ void lastgame_boot_report()
 
 	// PS2 : quitting the game restarts the system software and webMAN doesn't mount a PS2 game
 	// again after that (by design) : nothing to report
-	u8 gplat = get_platform(game);
+	// the console from the game list (opening the ISO waited on the drive, black screen)
+	u8 gplat = UNK;
+	{
+		int gi;
+		for(gi = 0; gi <= game_number; gi++) if(strcmp(list_game_path[gi], game) == 0) { gplat = list_game_platform[gi]; break; }
+	}
 	if(strstr(game, "/PS2ISO/") || gplat == ISO_PS2 || gplat == JB_PS2) { free(mem); return; }
 
 	// a PSP game isn't a disc (only the launcher's UMD is set) : nothing to check
-	char *ext = strrchr(game, '.');
-	if(strstr(game, "/PSPISO/") || strstr(game, "/ISO/") || (ext && strcasecmp(ext, ".iso") == 0 && get_platform(game) == ISO_PSP)) {
+	if(strstr(game, "/PSPISO/") || strstr(game, "/ISO/") || gplat == ISO_PSP || gplat == JB_PSP) {
 		free(mem);
 		return;
 	}
@@ -45900,10 +45904,13 @@ int main(void)
 		if(Show_it(i)==YES) {position=i; break;}
 	}
 	
-	end_loading();
-	
+	// still on the loading screen : these can wait on a drive / webMAN, and nothing else is drawn
+	// before the main loop (a black screen)
+	print_load("Last game / PSP launcher checks");
 	lastgame_boot_report();
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
+	
+	end_loading();
 	
 	start_Load_GAMEPIC();
 	
