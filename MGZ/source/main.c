@@ -20734,20 +20734,27 @@ u32 Download_covers_v2(u8 auto_new)
 			RemoveExtension(gp);
 			snprintf(out, sizeof(out), "%s.COVER.jpg", gp);
 		}
-		int n2 = 0;
+		// what the cover check found (saved with the game list) : no look at the drives for a
+		// checked game (up to 12 places each, some next to the game on USB : it stalled there)
+		u8 hp = list_game_havepic[i];
+		u8 checked = !(hp & GAMEPIC_UNCHECKED);
 		u8 have2 = NO;
-		while(1) {
-			char *p = GetPath_GAMEPIC_COVER2D(i, n2);
-			if(p == NULL) break;
-			if(path_info(p) == _FILE) have2 = YES;
-			FREE(p);
-			if(have2) break;
-			n2++;
+		if(checked) have2 = (hp & GAMEPIC_COVER2D) ? YES : NO;
+		else {
+			int n2 = 0;
+			while(1) {
+				char *p = GetPath_GAMEPIC_COVER2D(i, n2);
+				if(p == NULL) break;
+				if(path_info(p) == _FILE) have2 = YES;
+				FREE(p);
+				if(have2) break;
+				n2++;
+			}
 		}
 		if(have2) {
 			nb_have++;
 			// remembered, so the next automatic run doesn't look at the drive for it
-			if(st2 == -1) covers_status_append(key, 2, YES);
+			if(st2 == -1 && !checked) covers_status_append(key, 2, YES);
 		}
 		else {
 			int st = st2;
@@ -20774,7 +20781,7 @@ u32 Download_covers_v2(u8 auto_new)
 		}
 
 		// ----- 3D (PS3) -----
-		if(is_ps3(plat) && idok && !Have_COVER3D_file(i)) {
+		if(is_ps3(plat) && idok && !(checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i))) {
 			int st = covers_status_get(key, 3);
 			if(st == 0 && !retry) continue;
 			if(auto_new && st != -1) continue;
