@@ -16172,6 +16172,8 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 			CACHE_FAIL("file truncated (game #%d)", i);
 		}
 
+		if(force && (i % 250) == 0) print_head("Loading the saved game list : %d / %d", i, (int) count);
+
 		// cheap sanity check : a game that vanished invalidates the cache
 		if(path_info(gpath) == _NOT_EXIST) {
 			snprintf(msg, sizeof(msg), "game not found any more : %s", gpath);
@@ -18066,6 +18068,7 @@ void write_scan_dir()
 // game backup paths yet is added to them. Call it without the loading screen.
 // Returns the number of folders scanned.
 void getDevices();
+void refresh_devices_if_changed();
 int rescan_folders_OSK_msg(char *prompt);
 int rescan_folders_OSK()
 {
@@ -18101,7 +18104,7 @@ int rescan_folders_OSK_msg(char *prompt)
 	char *tok = names;
 
 	start_loading();
-	getDevices(); // drives plugged in since ManaGunZ started
+	refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 	while(tok != NULL && *tok != 0) {
 		char *comma = strchr(tok, ',');
 		if(comma) *comma = 0;
@@ -18308,8 +18311,40 @@ void end_MemMonitor()
 // DEVICE
 //*******************************************************
 
+// which USB storage ports have a device (bit i : USB_MASS_STORAGE(i)), read without touching
+// the drives (sys_storage_get_device_info only)
+static void usb_ports_mask(u8 *mask)
+{
+	memset(mask, 0, 16);
+	int i;
+	device_info_t info;
+	for(i = 0; i < 128; i++) {
+		memset(&info, 0, sizeof(info));
+		if(sys_storage_get_device_info(USB_MASS_STORAGE(i), &info) >= 0) mask[i >> 3] |= 1 << (i & 7);
+	}
+}
+
+static u8 devices_mask[16];
+static u8 devices_mask_set = NO;
+
+void getDevices();
+
+// before a scan : the drive list again only when a USB drive was plugged / unplugged since the
+// last time. getDevices() unmounts and remounts every NTFS / exFAT drive : slow with drives on a
+// hub, and it sat on "Get devices" before each scan.
+void refresh_devices_if_changed()
+{
+	u8 now[16];
+	usb_ports_mask(now);
+	if(devices_mask_set && memcmp(now, devices_mask, 16) == 0) return;
+	print_load("A USB drive was plugged in or removed : looking at the drives again");
+	getDevices();
+}
+
 void getDevices()
 {
+	usb_ports_mask(devices_mask);
+	devices_mask_set = YES;
 	print_debug("mount_USB_all");
 	mount_USB_all();
 	
@@ -41295,7 +41330,7 @@ u8 SETTINGS_CROSS()
 					}
 				}
 				start_loading();
-				getDevices();
+				refresh_devices_if_changed();
 				print_head("Scanning the chosen folders");
 				typed = scan_new_games_ex(NO, chosen, nc);
 				end_loading();
@@ -41307,7 +41342,7 @@ u8 SETTINGS_CROSS()
 		int added = 0;
 		if( only_new == YES || full == YES ) {
 			start_loading();
-			getDevices(); // drives plugged in since ManaGunZ started
+			refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 			if( only_new == YES ) {
 				print_head("Scan for new games");
 				added = scan_new_games_ex(YES, NULL, 0); // folders that had games are skipped
@@ -45831,7 +45866,7 @@ int main(void)
 		u8 scan = (choice == 1 || choice == 2) ? YES : NO;   // O : the saved list
 		u8 only_new = (choice == 1) ? YES : NO;
 		start_loading();
-		if( scan == YES ) getDevices(); // a drive plugged in while the question was on screen
+		if( scan == YES ) refresh_devices_if_changed(); // a drive plugged in while the question was on screen
 
 		if( scan == NO || only_new == YES ) {
 			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
