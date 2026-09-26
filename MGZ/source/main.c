@@ -15916,17 +15916,6 @@ static int cache_write(void *p, u32 n, FILE *fp)
 	return ((s64) fwrite(p, 1, n, fp)) == (s64) n;
 }
 
-// a game's drive is connected : /ntfs0:/..., /dev_usb000/..., /dev_hdd0/... among list_device
-static u8 game_drive_present(char *gpath)
-{
-	int i;
-	for(i = 0; i <= device_number; i++) {
-		int l = strlen(list_device[i]);
-		if(gpath[0] == '/' && strncmp(gpath + 1, list_device[i], l) == 0 && gpath[1 + l] == '/') return YES;
-	}
-	return NO;
-}
-
 // games in the saved list (-1 : unknown) : a save that loses a lot of them keeps the old file
 static s64 gamelist_known_count = -1;
 
@@ -16106,7 +16095,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 
 	u32 magic = 0, version = 0;
 	s32 n = 0, count = 0, cached_devices = 0, cached_dirs = 0;
-	int i, j, dropped = 0, kept_missing = 0;
+	int i, j;
 
 	free_GAMELIST();
 	game_number = -1;
@@ -16172,28 +16161,26 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 			CACHE_FAIL("file truncated (game #%d)", i);
 		}
 
-		if(force && (i % 250) == 0) print_head("Loading the saved game list : %d / %d", i, (int) count);
+		if((i % 500) == 0) print_head("Loading the saved game list : %d / %d", i, (int) count);
 
-		// cheap sanity check : a game that vanished invalidates the cache
-		if(path_info(gpath) == _NOT_EXIST) {
-			snprintf(msg, sizeof(msg), "game not found any more : %s", gpath);
-			if(!force) { FREE(gpath); FREE(gtitle); FREE(gid); goto stale; }
-			// its drive isn't there (not ready yet, unplugged) : kept, not "gone". Dropping them
-			// lost every game of a drive that was slow to show up at startup.
-			if(game_drive_present(gpath)) {
+		// No check that each game's file is still there : one file lookup per game on the USB
+		// drives (9000+ games through a hub) took many minutes. A game deleted since stays in the
+		// list until a scan (mounting it says it can't be read) ; the game folders' dates are
+		// still checked above.
+
+		// arrays sized once for the whole list (growing them game by game copied them each time)
+		if(game_number < 0) {
+			list_game_path     = (char **) malloc(count * sizeof(char *));
+			list_game_title    = (char **) malloc(count * sizeof(char *));
+			list_game_ID       = (char **) malloc(count * sizeof(char *));
+			list_game_platform = (u8 *)    malloc(count * sizeof(u8));
+			list_game_havepic  = (u8 *)    malloc(count * sizeof(u8));
+			if(!list_game_path || !list_game_title || !list_game_ID || !list_game_platform || !list_game_havepic) {
 				FREE(gpath); FREE(gtitle); FREE(gid);
-				dropped++;
-				continue;
+				CACHE_FAIL("out of memory (%d games)", (int) count);
 			}
-			kept_missing++;
 		}
-
 		game_number++;
-		list_game_path     = (char **) realloc(list_game_path,     (game_number+1) * sizeof(char *));
-		list_game_title    = (char **) realloc(list_game_title,    (game_number+1) * sizeof(char *));
-		list_game_ID       = (char **) realloc(list_game_ID,       (game_number+1) * sizeof(char *));
-		list_game_platform = (u8 *)     realloc(list_game_platform, (game_number+1) * sizeof(u8));
-		list_game_havepic  = (u8 *)     realloc(list_game_havepic,  (game_number+1) * sizeof(u8));
 
 		list_game_path[game_number]     = gpath;    // takes ownership
 		list_game_title[game_number]    = gtitle;
@@ -16204,8 +16191,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 
 	fclose(fp);
 	gamelist_known_count = game_number + 1;
-	if(kept_missing) bg_event("%d games kept : their drive isn't connected / ready", kept_missing);
-	if(force) sprintf(msg, "loaded %d games from the previous list (%d gone, %d on a missing drive)", (int) (game_number + 1), dropped, kept_missing);
+	if(force) sprintf(msg, "loaded %d games from the previous list", (int) (game_number + 1));
 	else sprintf(msg, "loaded %d games from the cache", (int) (game_number + 1));
 	cache_log(0, msg);
 	return SUCCESS;
