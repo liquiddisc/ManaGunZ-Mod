@@ -10663,8 +10663,9 @@ void Draw_Loading(void *unused)
 		if(NewPad(BUTTON_DOWN)) {
 			bullet_move = 4;
 		}
-		if(NewPad(BUTTON_CIRCLE) && (prog_bar1_value >= 0 || task_ProgressBar1_max)) {
+		if(NewPad(BUTTON_CIRCLE) && (prog_bar1_value >= 0 || task_ProgressBar1_max || scan_running)) {
 			cancel=YES;
+			if(scan_running) print_load("O : stopping the scan (the games found so far are kept)");
 		}
 		if((NewPad(BUTTON_TRIANGLE) || OldPad(BUTTON_TRIANGLE)) && AutoM) {
 			gui_called=YES;
@@ -15575,7 +15576,13 @@ char *scan_guard_end()
 	scan_setting_path(path, "scan_current.txt");
 	Delete(path);
 	scan_setting_path(path, "gamelist_incomplete");
-	Delete(path);
+	if(cancel == YES) {
+		// stopped with O : the list keeps what was found and is marked unfinished (the next
+		// start offers to add the rest)
+		FILE *fi = fopen(path, "wb");
+		if(fi) fclose(fi);
+		bg_event("Scan stopped : the games found so far are kept");
+	} else Delete(path);
 
 	static char msg[512];
 	msg[0] = 0;
@@ -15609,6 +15616,7 @@ void get_GAMELIST(char *scan_path)
 	
 	while ((dir = readdir(d))) {
 		if(!strcmp(dir->d_name, ".") || !strcmp(dir->d_name, "..")) continue;
+		if(cancel == YES) break;
 
 		print_head("[%03d] %s", game_number+1, dir->d_name);
 				
@@ -15876,8 +15884,8 @@ void Load_GAMELIST()
 	int i, j;
 	char scan_path[128];
 	//get game list
-	for(j=0; j<=scan_dir_number; j++) {
-		for(i=0; i<=device_number; i++) {
+	for(j=0; j<=scan_dir_number && cancel == NO; j++) {
+		for(i=0; i<=device_number && cancel == NO; i++) {
 		
 			memset(scan_path,0, sizeof(scan_path));
 			sprintf(scan_path, "/%s/%s", list_device[i], scan_dir[j]);
