@@ -45681,13 +45681,49 @@ u8 Show_it(int pos)
 	return YES;
 }
 
+// How far the last launch got : USRDIR/setting/startup_stage.txt holds the step it's at, and
+// "running" once the game list is on screen. Found at the next launch with another step in it :
+// that launch stopped there (a black screen...) and it's said.
+static char last_start_stopped[64] = {0};
+
+static void startup_stage_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/startup_stage.txt", ManaGunZ_id[0] ? ManaGunZ_id : "MANAGUNZ0");
+}
+
+static void startup_stage(char *stage)
+{
+	char path[128];
+	startup_stage_path(path);
+	SaveFile(path, stage, strlen(stage));
+}
+
+static void startup_stage_read_last()
+{
+	char path[128];
+	int size = 0;
+	startup_stage_path(path);
+	char *mem = LoadFile(path, &size);
+	if(mem == NULL) return;
+	mem[size] = 0;
+	if(size > 0 && strcmp(mem, "running") != 0) {
+		strncpy(last_start_stopped, mem, sizeof(last_start_stopped) - 1);
+	}
+	free(mem);
+}
+
 int main(void)
 {
 	u8 LoopBreak=1;
 	
 	AutoM = is_AutoMount(); // ManaGunZ_id
 	
-	exFAT_init();
+	startup_stage_read_last();
+	startup_stage("graphics");
+	
+	// exFAT_init opens every USB storage device : a drive (on a hub...) that doesn't answer made
+	// it hang here, before the screen was set up (a black screen). It's done under the loading
+	// screen now (and on demand before : fso == NULL).
 	
 	sysModuleLoad(SYSMODULE_PNGDEC);
 	sysModuleLoad(SYSMODULE_JPGDEC);
@@ -45725,6 +45761,11 @@ int main(void)
 	load_lang();
 
 	start_loading(); // it needs font and lang
+	
+	startup_stage("USB drives (exFAT)");
+	print_load("USB drives");
+	exFAT_init();
+	startup_stage("firmware");
 	
 	u64 test_peek = lv2peek(0x8000000000003000ULL);
 	if( test_peek == 0xFFFFFFFF80010003ULL || test_peek == 0 || test_peek == 0x80010003ULL) // rpcs3 return 80010003
@@ -45773,6 +45814,7 @@ int main(void)
 #endif // FILEMANAGER
 	
 #ifndef RPCS3
+	startup_stage("init (Cobra / drives)");
 	if(init_ManaGunZ() == FAILED) {
 		end_loading();
 		LoopBreak=1;
@@ -45851,6 +45893,7 @@ int main(void)
 	}
 	
 	char cache_reason[400];
+	startup_stage("game list");
 	int cache_ret = Load_GAMELIST_CACHE(NO, cache_reason);
 
 	u8 new_games = NO; // the list got games it didn't have : their covers are downloaded
@@ -45922,6 +45965,13 @@ int main(void)
 	// still on the loading screen : these can wait on a drive / webMAN, and nothing else is drawn
 	// before the main loop (a black screen)
 	print_load("Last game / PSP launcher checks");
+	startup_stage("last game / PSP launcher checks");
+	if(last_start_stopped[0]) {
+		char m[200];
+		snprintf(m, sizeof(m), "ManaGunZ didn't finish starting last time : it stopped at \"%s\".\n\n"
+			"(A USB drive or hub that doesn't answer is the usual cause.)", last_start_stopped);
+		DrawDialogOK(m);
+	}
 	lastgame_boot_report();
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	
@@ -45931,6 +45981,7 @@ int main(void)
 	
 	LoopBreak=1;
 	main_loop_started = YES;
+	startup_stage("running");
 	while(LoopBreak) {
 
 		scene = SCENE_MAIN;
