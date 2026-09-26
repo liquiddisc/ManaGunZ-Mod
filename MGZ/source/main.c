@@ -20779,14 +20779,22 @@ u32 Download_covers_v2(u8 auto_new)
 	// covers not found last time : look again ?
 	int misses = 0;
 	for(i = 0; i < CS_n; i++) if(!CS[i].found) misses++;
-	u8 retry = NO;
-	if(misses && !auto_new) {
-		char msg[300];
-		snprintf(msg, sizeof(msg), "%d cover%s weren't found last time.\n\nLook for them again ?\n\n"
-			"Yes : look again (slower)\nNo : only look for the games not checked yet", misses, misses > 1 ? "s" : "");
+	// Only new covers : the saved results (cover check, covers not found before) are trusted.
+	// Scan all : every game's covers looked at again, and the ones not found searched again.
+	u8 retry = NO, scan_all = NO;
+	if(!auto_new) {
+		char sub[120];
+		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time", misses, misses > 1 ? "s" : "");
+		else strcpy(sub, "O : cancel");
+		char *items[2] = {"Only new covers", "Scan all"};
+		char *helps[2] = {
+			"Games without a cover, not searched before. Uses the saved results : fast.",
+			"Every game's covers looked at again, and searched again if missing. Slow."};
 		end_loading();
-		retry = DrawDialogYesNo(msg);
+		int c = ChooseFromList("Download covers", sub, items, helps, 2, 0);
 		start_loading();
+		if(c < 0) { FREE(CS); CS_n = CS_max = 0; return 0; }
+		if(c == 1) retry = scan_all = YES;
 	}
 
 	print_head(auto_new ? "Downloading the covers of the new games" : "Downloading covers");
@@ -20836,7 +20844,7 @@ u32 Download_covers_v2(u8 auto_new)
 		// what the cover check found (saved with the game list) : no look at the drives for a
 		// checked game (up to 12 places each, some next to the game on USB : it stalled there)
 		u8 hp = list_game_havepic[i];
-		u8 checked = !(hp & GAMEPIC_UNCHECKED);
+		u8 checked = !(hp & GAMEPIC_UNCHECKED) && !scan_all;
 		u8 have2 = NO;
 		if(checked) have2 = (hp & GAMEPIC_COVER2D) ? YES : NO;
 		else {
