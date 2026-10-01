@@ -2157,6 +2157,7 @@ void read_fav();
 void Save_GAMELIST_CACHE();
 #define GAMELIST_STALE 2
 int Load_GAMELIST_CACHE(u8 force, char *reason);
+int load_saved_list(u8 force, char *reason);
 int Draw_Progress_Bar(float x, float y, u8 size, float value, u32 color);
 u32 Get_PS2CRC();
 u32 Get_Original_PS2CRC();
@@ -16137,6 +16138,13 @@ void Save_GAMELIST_CACHE()
 		}
 	}
 
+	// written to gamelist.tmp, then swapped in : a freeze / power-off during the save left a
+	// gamelist.bin cut short, and "Use the saved list" then found it unreadable and rescanned
+	char final_path[256], old_path[256];
+	strcpy(final_path, path);
+	sprintf(old_path, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_old.bin", ManaGunZ_id);
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/gamelist.tmp", ManaGunZ_id);
+
 	FILE *fp = fopen(path, "wb");
 	if(fp == NULL) {
 		cache_log(1, "save : can't create gamelist.bin");
@@ -16186,12 +16194,23 @@ void Save_GAMELIST_CACHE()
 	fclose(fp);
 
 	if(!ok) {
-		unlink(path);
+		unlink(path); // the .tmp : gamelist.bin is untouched
 		cache_log(1, "save : write error, cache removed");
 		bg_activity(NULL);
 		bg_event("Game list : write error");
 		return;
 	}
+	// swap : the complete new file in, the last one kept as gamelist_old.bin until then
+	Delete(old_path);
+	if(path_info(final_path) == _FILE) rename(final_path, old_path);
+	if(rename(path, final_path) != 0) {
+		rename(old_path, final_path);
+		cache_log(1, "save : can't rename gamelist.tmp");
+		bg_activity(NULL);
+		bg_event("Game list : can't save it");
+		return;
+	}
+	Delete(old_path);
 	bg_activity(NULL);
 	gamelist_known_count = count;
 	bg_event("Game list saved : %d games", (int) count);
@@ -16213,11 +16232,49 @@ static int cache_scan_dir_number = -1;
 //  FAILED         : no cache, or it can't be read (why : reason)
 // force=YES loads the list whatever changed, without the games that are gone.
 // On anything but SUCCESS the list is left empty (game_number == -1).
+static u8 gamelist_none = NO; // no saved list at all (first launch)
+
+static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason);
+
 int Load_GAMELIST_CACHE(u8 force, char *reason)
 {
-	char path[256], msg[400], buf[256];
+	char path[256];
 	GAMELIST_cache_path(path);
+	return Load_GAMELIST_CACHE_file(path, force, reason);
+}
+
+// the saved list, else the copies : gamelist_old.bin (a save cut short), gamelist_prev.bin
+// (kept when a list shrank). The reason of the first file is kept when none can be read.
+int load_saved_list(u8 force, char *reason)
+{
+	char path[256], why[400];
+	int r = Load_GAMELIST_CACHE(force, reason);
+	if(r != FAILED) return r;
+	u8 none = gamelist_none;
+	char *copies[2] = {"gamelist_old.bin", "gamelist_prev.bin"};
+	int k;
+	for(k = 0; k < 2; k++) {
+		sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/%s", ManaGunZ_id, copies[k]);
+		if(path_info(path) != _FILE) continue;
+		r = Load_GAMELIST_CACHE_file(path, force, why);
+		if(r != FAILED) {
+			print_load("The saved game list couldn't be read : %s used", copies[k]);
+			bg_event("Game list : %s used (the saved one couldn't be read)", copies[k]);
+			strcpy(reason, why);
+			gamelist_none = NO;
+			return r;
+		}
+	}
+	gamelist_none = none;
+	return FAILED;
+}
+
+static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
+{
+	char path[256], msg[400], buf[256];
+	strncpy(path, file, sizeof(path) - 1); path[sizeof(path) - 1] = 0;
 	reason[0] = 0;
+	gamelist_none = NO;
 
 	// a scan that didn't finish saved this list : it's missing games
 	char flag[128];
@@ -16227,6 +16284,7 @@ int Load_GAMELIST_CACHE(u8 force, char *reason)
 	FILE *fp = fopen(path, "rb");
 	if(fp == NULL) {
 		print_load("Game list cache : none yet");
+		gamelist_none = YES;
 		cache_log(0, "no cache file yet (normal on the first launch)");
 		strcpy(reason, "no saved game list yet");
 		return FAILED;
@@ -46094,7 +46152,8 @@ int main(void)
 	
 	char cache_reason[400];
 	startup_stage("game list");
-	int cache_ret = Load_GAMELIST_CACHE(NO, cache_reason);
+	int cache_ret = load_saved_list(NO, cache_reason);
+	u8 chose_rescan = NO; // "Rescan everything" picked at the question below
 
 	u8 new_games = NO; // the list got games it didn't have : their covers are downloaded
 
@@ -46114,9 +46173,10 @@ int main(void)
 		}
 		start_loading();
 		if( act != SCAN_USE_SAVED ) refresh_devices_if_changed(); // a drive plugged in while the question was on screen
+		if( act == SCAN_ALL ) chose_rescan = YES;
 
 		if( act != SCAN_ALL ) {
-			if( Load_GAMELIST_CACHE(YES, cache_reason) == SUCCESS ) {
+			if( load_saved_list(YES, cache_reason) == SUCCESS ) {
 				cache_ret = SUCCESS;
 				if( act == SCAN_NEW ) {
 					if( 0 < scan_new_games_ex(YES, NULL, 0) ) new_games = YES; // sorts and saves the list
@@ -46141,8 +46201,30 @@ int main(void)
 			sort_GAMELIST();
 		}
 	} else {
-		Load_GAMELIST(); // full scan, sort_GAMELIST() then writes the cache
-		new_games = YES;
+		// a full scan without asking only when there's no saved list at all (first launch) or
+		// "Rescan everything" was picked. A saved list that can't be read (none of its copies
+		// either) : the reason, and the choice (it rescanned on its own, even after "Use the saved list")
+		u8 scan_all = YES;
+		if( !gamelist_none && !chose_rescan ) {
+			char sub[160];
+			snprintf(sub, sizeof(sub), "Why : %.120s", cache_reason);
+			char *items[2] = {"Rescan everything", "Start with an empty list"};
+			char *helps[2] = {
+				"Makes the whole list again from the drives. Slow with many games.",
+				"No scan now : Settings > Scan games when you want."};
+			end_loading();
+			int c = ChooseFromList("The saved game list can't be read", sub, items, helps, 2, 0);
+			start_loading();
+			if(c == 1) scan_all = NO;
+		}
+		if( scan_all ) {
+			Load_GAMELIST(); // full scan, sort_GAMELIST() then writes the cache
+			new_games = YES;
+		} else {
+			free_GAMELIST();
+			game_number = -1;
+			print_load("Starting with an empty list");
+		}
 	}
 
 	// START during the scan : more folders
