@@ -25765,7 +25765,7 @@ typedef struct {
 	u64 size;
 	u8 *buf[2];
 	volatile s64 len[2];	// bytes waiting in buf[k] to be written, -1 = free
-	volatile u8 error, stop;
+	volatile u8 error, stop, finished;
 } hdd_copy_t;
 
 // reads the source while the main thread writes the other buffer to the HDD
@@ -25785,6 +25785,7 @@ static void hdd_copy_reader(void *arg)
 		c->len[k] = n;
 		k ^= 1;
 	}
+	c->finished = YES;
 	sysThreadExit(0);
 }
 
@@ -25992,18 +25993,38 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	hdd_space_line(space, sizeof(space));
 	print_load("%s  -  the game : %.1f GB", space, (double) size / 1073741824.0);
 	print_load(" ");
+	hdd_copy_status("0 / %.0f MB  -  starting  (O : cancel)", (double) size / 1048576.0);
 	cancel = NO;
 	prog_bar1_value = 0;
 
+	// 128 KB of stack : NTFS / exFAT reads go deep (16 KB wasn't enough : the copy never moved)
 	sys_ppu_thread_t reader;
-	sysThreadCreate(&reader, hdd_copy_reader, &c, 1000, 0x4000, THREAD_JOINABLE, "hdd_copy");
+	if(sysThreadCreate(&reader, hdd_copy_reader, &c, 1000, 0x20000, THREAD_JOINABLE, "hdd_copy") != 0) {
+		snprintf(mount_error, sizeof(mount_error), "Can't start the copy to the internal HDD (thread)");
+		prog_bar1_value = -1;
+		bg_activity(NULL);
+		resume_Load_GAMEPIC();
+		goto end;
+	}
+	flow_log("HDD copy started : %s (%llu bytes)", name, (unsigned long long) size);
 
-	u64 done = 0, t0 = sysGetSystemTime(), last = 0, last_space = t0;
-	u8 werr = NO;
+	u64 done = 0, t0 = sysGetSystemTime(), last = 0, last_space = t0, last_data = t0;
+	u8 werr = NO, stalled = NO;
 	int b = 0;
 	while(done < size) {
-		while(c.len[b] < 0 && !c.error && cancel == NO) usleep(200);
-		if(c.len[b] < 0) break; // read error or cancelled
+		// waiting for the USB drive : said on screen, and given up after 60 s without data
+		while(c.len[b] < 0 && !c.error && !c.finished && cancel == NO) {
+			usleep(1000);
+			u64 now = sysGetSystemTime();
+			if(now - last_data > 60000000ULL) { stalled = YES; break; }
+			if(now - last > 1000000 && now - last_data > 2000000) {
+				last = now;
+				hdd_copy_status("%.0f / %.0f MB  -  waiting for the USB drive... %d s  (O : cancel)",
+					(double) done / 1048576.0, (double) size / 1048576.0, (int) ((now - last_data) / 1000000));
+			}
+		}
+		if(stalled || c.len[b] < 0) break; // read error, no data or cancelled
+		last_data = sysGetSystemTime();
 		s64 n = c.len[b];
 		if((s64) fwrite(c.buf[b], 1, n, out) != n) { werr = YES; break; }
 		done += n;
@@ -26030,7 +26051,12 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 
 	c.stop = YES;
 	u64 tret;
-	sysThreadJoin(reader, &tret);
+	if(stalled) {
+		flow_log("HDD copy : no data from the USB drive for 60 s at %llu bytes", (unsigned long long) done);
+		// a reader stuck in the drive can't be joined : it's left, the source stays open
+		c.in = NULL; c.buf[0] = c.buf[1] = NULL;
+	} else sysThreadJoin(reader, &tret);
+	flow_log("HDD copy ended : %llu / %llu bytes", (unsigned long long) done, (unsigned long long) size);
 	fclose(out); out = NULL;
 	prog_bar1_value = -1;
 	bg_activity(NULL);
@@ -26053,7 +26079,8 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 		}
 	} else {
 		snprintf(mount_error, sizeof(mount_error), "%s", cancel == YES ? "Copy cancelled." :
-			werr ? "Write error on the internal HDD (full ?)" : "Read error on the USB drive.");
+			werr ? "Write error on the internal HDD (full ?)" :
+			stalled ? "The USB drive stopped answering (no data for 60 s). Restart the PS3 and try again." : "Read error on the USB drive.");
 	}
 	if(ret == FAILED) Delete(part);
 	cancel = NO;
