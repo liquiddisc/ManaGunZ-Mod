@@ -4818,6 +4818,22 @@ void Load_GAMEPIC()
 			// that (a bad download, a wrongly-sized cover, ...) must not be copied in : it
 			// would spill into the next slot and corrupt an unrelated game's cover.
 			size_t front_need = (size_t) GAMEPIC[slot].pitch * (size_t) GAMEPIC[slot].height;
+			// too big : shrunk to fit (same shape) instead of left out. Covers from webMAN /
+			// multiMAN packs (BLES80608, /dev_hdd0/tmp/covers) or next to the games are often
+			// 512x720 and more : they counted as "there" but never showed in the 2D flow.
+			if(front_need > TEXTURE_GAMEPIC_SIZE_MAX && GAMEPIC[slot].width && GAMEPIC[slot].height) {
+				double f = sqrt((double) TEXTURE_GAMEPIC_SIZE_MAX / (double) front_need) * 0.97;
+				u32 nw = (u32) (GAMEPIC[slot].width * f), nh = (u32) (GAMEPIC[slot].height * f);
+				if(nw < 1) nw = 1;
+				if(nh < 1) nh = 1;
+				imgData small;
+				if(resize_img(&GAMEPIC[slot], &small, nw, nh) == SUCCESS) {
+					flow_log("  %dx%d shrunk to %dx%d for the slot", (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height, (int) nw, (int) nh);
+					FREE(GAMEPIC[slot].bmp_out);
+					GAMEPIC[slot] = small;
+					front_need = (size_t) GAMEPIC[slot].pitch * (size_t) GAMEPIC[slot].height;
+				}
+			}
 			if(front_need == 0 || front_need > TEXTURE_GAMEPIC_SIZE_MAX) {
 				flow_log("  %dx%d is too big for the slot, skipped", (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height);
 				FREE(GAMEPIC[slot].bmp_out);
