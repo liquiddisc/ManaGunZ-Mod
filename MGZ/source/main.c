@@ -20705,6 +20705,15 @@ static void cover_size_2D(u8 plat, u32 *w, u32 *h)
 }
 
 // big picture (xlenore / libretro) -> cover at ManaGunZ's size
+// the top line of the covers screen : the game and what is done for it right now, so a stop
+// shows where it waits ("1234/5000 Game : gamecovers", "... : resizing"...)
+static int cv_i = 0, cv_n = 0;
+static char *cv_title = "";
+static void cover_step(char *step)
+{
+	snprintf(head_title, sizeof(head_title), "%d/%d %.70s : %s", cv_i, cv_n, cv_title, step);
+}
+
 static u8 get_resized(char *url, char *tmp, char *out, u32 w, u32 h, char *used)
 {
 	char link[256] = {0};
@@ -20724,6 +20733,7 @@ static u8 get_resized(char *url, char *tmp, char *out, u32 w, u32 h, char *used)
 		r = http_get(url2, tmp, NULL);
 	}
 	if(r != HTTP_GET_OK) return FAILED;
+	cover_step("resizing");
 	u8 ok = Resize_to_JPG(tmp, out, w, h);
 	Delete(tmp);
 	if(ok == SUCCESS && used) strcpy(used, url);
@@ -20740,6 +20750,7 @@ static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png
 	if(usable_id(id)) {
 		// all : gamecovers.free.fr, pictures already at ManaGunZ's sizes
 		sprintf(link, "http://gamecovers.free.fr/download.php?file=%s.jpg", id);
+		cover_step("gamecovers");
 		if(http_get(link, out, NULL) == HTTP_GET_OK) { strcpy(source, "gamecovers"); return SUCCESS; }
 
 		if(is_ps3(plat)) {
@@ -20748,6 +20759,7 @@ static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png
 			if(id[2] == 'J') { reg[0] = "JA"; reg[1] = "US"; reg[2] = "EN"; reg[3] = "FR"; }
 			int k;
 			for(k = 0; k < 4; k++) {
+				cover_step("GameTDB");
 				sprintf(link, "http://art.gametdb.com/ps3/cover/%s/%s.jpg", reg[k], id);
 				if(get_resized(link, tmp_jpg, out, w, h, NULL) == SUCCESS) { sprintf(source, "GameTDB %s", reg[k]); return SUCCESS; }
 			}
@@ -20762,6 +20774,7 @@ static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png
 				if(isalnum((u8)id[k])) serial[n++] = toupper((u8)id[k]);
 			}
 			serial[n] = 0;
+			cover_step("xlenore");
 			sprintf(link, "https://raw.githubusercontent.com/xlenore/%s/main/covers/default/%s.jpg", is_ps2(plat) ? "ps2-covers" : "psx-covers", serial);
 			if(get_resized(link, tmp_jpg, out, w, h, NULL) == SUCCESS) { strcpy(source, "xlenore"); return SUCCESS; }
 		}
@@ -20785,6 +20798,7 @@ static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png
 		int k;
 		for(k = 0; k < nr; k++) {
 			snprintf(full, sizeof(full), "%s%s", name, regions[k]);
+			cover_step("libretro");
 			libretro_name_url(base, full, link, sizeof(link));
 			if(get_resized(link, tmp_png, out, w, h, NULL) == SUCCESS) { snprintf(source, 128, "libretro \"%s\"", full); return SUCCESS; }
 			if(!HS.https_ok) break;
@@ -20796,6 +20810,7 @@ static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png
 
 static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 {
+	cover_step("3D GameTDB");
 	char link[256];
 	char *reg[3] = {"US", "EN", "JA"};
 	if(id[2] == 'E') { reg[0] = "EN"; reg[1] = "FR"; reg[2] = "DE"; }
@@ -20863,10 +20878,15 @@ u32 Download_covers_v2(u8 auto_new)
 	u32 nb_dl = 0, nb_have = 0, nb_skip = 0, nb_fail = 0;
 	u64 t0 = sysGetSystemTime();
 
+	// the cover thread waits meanwhile : it read the same USB drives and used the same picture
+	// decoders at the same time (and img_no_magick is shared)
+	pause_Load_GAMEPIC();
+
 	for(i = 0; i <= game_number; i++) {
 		if(cancel == YES) break;
 		prog_bar1_value = game_number > 0 ? (i * 100) / game_number : 0;
 		sprintf(head_title, "Covers %d / %d  -  %u new, %u already there, %u not found", i+1, (int) game_number+1, nb_dl, nb_have, nb_fail);
+		cv_i = i + 1; cv_n = (int) game_number + 1; cv_title = list_game_title[i];
 
 		u8 plat = list_game_platform[i];
 		memset(id, 0, sizeof(id));
@@ -20900,6 +20920,7 @@ u32 Download_covers_v2(u8 auto_new)
 		u8 have2 = NO;
 		if(checked) have2 = (hp & GAMEPIC_COVER2D) ? YES : NO;
 		else {
+			cover_step("drive check");
 			int n2 = 0;
 			while(1) {
 				char *p = GetPath_GAMEPIC_COVER2D(i, n2);
@@ -20959,6 +20980,7 @@ u32 Download_covers_v2(u8 auto_new)
 	}
 
 	http_session_close();
+	resume_Load_GAMEPIC();
 	prog_bar1_value = -1;
 
 	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
