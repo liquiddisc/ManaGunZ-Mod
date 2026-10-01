@@ -24479,14 +24479,22 @@ static int wmpsp_read(char *path, void *buf, int size, u64 offset)
 // path : the ISO (FAT32 / HDD). umd_root : NULL (the ISO is mounted as a DVD to read its
 // files, as webMAN does) or a folder holding the game's PSP_GAME files (ICON0.PNG, PIC1.PNG,
 // SYSDIR/EBOOT.BIN...), for the NTFS / exFAT fake disc. 0 when it's set.
-static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
+void mount_time(char *step);
+static char * volatile wmpsp_step = "";
+// each step on the loading screen and in mount_times.txt : a freeze shows where it waits
+#define WMSTEP(s) do { wmpsp_step = s; print_load("%s", s); mount_time(s); } while(0)
+
+static int wm_set_psp_umd_run(char *path, char *umd_root, char *icon_save_path)
 {
+	WMSTEP("PSP : launchers");
 	u8 pspl1 = (path_info(WMPSP_PATH1) == _DIRECTORY);
 	u8 pspl2 = (path_info(WMPSP_PATH2) == _DIRECTORY);
 	if(!pspl1 && !pspl2) return 0x80010001; // no PSP launcher installed
 
+	WMSTEP("PSP : clear the last game");
 	wmpsp_set_umdfile(NULL, NULL, 0);
 
+	WMSTEP("PSP : read the ISO");
 	char vol[8];
 	if(wmpsp_read(path, vol, 6, 0x8000) != 6 || vol[0] != 1 || memcmp(vol + 1, "CD001", 5) != 0) return 0x80010005; // EIO
 	char title_id[11];
@@ -24501,12 +24509,15 @@ static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
 		if(iso_dt != DISC_TYPE_NONE) return 0x8001000A; // EBUSY
 		if(eff_dt != DISC_TYPE_NONE) cobra_send_fake_disc_eject_event();
 		char *files[1] = {path};
+		WMSTEP("PSP : mount the ISO as a DVD");
 		int r = wmpsp_mount_dvd_discfile(1, files);
 		if(r) {
 			if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
 			return r;
 		}
+		WMSTEP("PSP : insert the disc");
 		cobra_send_fake_disc_insert_event();
+		WMSTEP("PSP : wait for /dev_bdvd");
 		int t;
 		for(t = 0; t < 30 && path_info("/dev_bdvd/PSP_GAME") != _DIRECTORY; t++) usleep(100000); // 3 s
 		if(path_info("/dev_bdvd/PSP_GAME") != _DIRECTORY) {
@@ -24522,6 +24533,7 @@ static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
 	}
 
 	int ret = 0x80010005;
+	WMSTEP("PSP : icon");
 	snprintf(f, sizeof(f), "%s/ICON0.PNG", root);
 	Delete(icon_save_path);
 	if(path_info(f) == _FILE && CopyFile(f, icon_save_path) == SUCCESS) {
@@ -24534,7 +24546,9 @@ static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
 		else snprintf(umd_file, sizeof(umd_file), "%s/SYSDIR/EBOOT.BIN", root);
 
 		u32 header[0xD4/4];
+		WMSTEP("PSP : EBOOT header");
 		if(wmpsp_read(umd_file, header, sizeof(header), 0) == sizeof(header)) {
+			WMSTEP("PSP : pictures to the launcher");
 			// the XMB pictures / sound of the game, in the launchers
 			char *media[4] = {"PIC1.PNG", "PIC0.PNG", "SND0.AT3", "ICON1.PAM"};
 			int k;
@@ -24567,14 +24581,18 @@ static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
 			}
 
 			if(do_eject) {
+				WMSTEP("PSP : eject the DVD");
 				cobra_send_fake_disc_eject_event();
 				wmpsp_umount_discfile();
 				if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
 				do_eject = 0;
 			}
 
+			WMSTEP("PSP : set the game");
 			wmpsp_set_umdfile(path, title_id, prometheus);
+			WMSTEP("PSP : decryption keys");
 			wmpsp_set_decrypt_options(decrypt_patch, tag, keys, code, 0, NULL, 0);
+			WMSTEP("PSP : done");
 			ret = 0;
 		}
 	}
@@ -24583,6 +24601,44 @@ static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
 		wmpsp_umount_discfile();
 		if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
 	}
+	return ret;
+}
+
+// run in a thread : a Cobra call that never comes back left ManaGunZ frozen on the loading
+// screen ; after 20 s the mount gives up and says at which step
+#define WMPSP_TIMEOUT	0x8001FFFF
+typedef struct { char *path, *root, *icon; volatile int ret; volatile u8 done; } wmpsp_job_t;
+
+static void wmpsp_thread(void *a)
+{
+	wmpsp_job_t *j = (wmpsp_job_t *) a;
+	j->ret = wm_set_psp_umd_run(j->path, j->root, j->icon);
+	j->done = YES;
+	sysThreadExit(0);
+}
+
+static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
+{
+	wmpsp_job_t *j = (wmpsp_job_t *) malloc(sizeof(wmpsp_job_t)); // kept on a time-out : the thread may still use it
+	if(j == NULL) return wm_set_psp_umd_run(path, umd_root, icon_save_path);
+	static char p[512], r[256], ic[128];
+	strncpy(p, path, sizeof(p) - 1); p[sizeof(p) - 1] = 0;
+	if(umd_root) { strncpy(r, umd_root, sizeof(r) - 1); r[sizeof(r) - 1] = 0; }
+	strncpy(ic, icon_save_path, sizeof(ic) - 1); ic[sizeof(ic) - 1] = 0;
+	j->path = p; j->root = umd_root ? r : NULL; j->icon = ic; j->ret = 0; j->done = NO;
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, wmpsp_thread, j, 1000, 0x10000, 0, "psp_mount") != 0) {
+		free(j);
+		return wm_set_psp_umd_run(path, umd_root, icon_save_path);
+	}
+	u64 t0 = sysGetSystemTime();
+	while(!j->done && sysGetSystemTime() - t0 < 20000000ULL) usleep(20000);
+	if(!j->done) {
+		flow_log("PSP mount : no answer at \"%s\"", wmpsp_step);
+		return WMPSP_TIMEOUT;
+	}
+	int ret = j->ret;
+	free(j);
 	return ret;
 }
 
@@ -26329,11 +26385,16 @@ u8 MountGame(char *GamePath)
 		
 		psp_umd_ret = 0;
 		cobra_MountISO(emul);
-		cobra_MountISO(emul);
+		if(emul != EMU_PSP) cobra_MountISO(emul); // (PSP : once is enough, it can wait on Cobra)
 		mount_time("mount (Cobra)");
 		if(emul == EMU_PSP && psp_umd_ret != 0) {
 			// Cobra's codes (lib/cobra/source/error.h), not the C library's errno values
 			char *why = "Cobra couldn't set the PSP game";
+			char why_step[160];
+			if(psp_umd_ret == (int) WMPSP_TIMEOUT) {
+				snprintf(why_step, sizeof(why_step), "Cobra didn't answer at the step \"%s\" (20 s) : restart the PS3 before trying again", wmpsp_step);
+				why = why_step;
+			} else
 			if(psp_umd_ret == (int) 0x8001000C) why = "The PSP Launcher (PSPC66820) isn't installed";
 			else if(psp_umd_ret == (int) 0x80010019) why = "The PSP Launcher needs an update (lambda.db missing)";
 			else if(psp_umd_ret == (int) 0x80010013) why = "A file of the PSP Launcher is damaged (lambda.db)";
