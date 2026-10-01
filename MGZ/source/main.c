@@ -25867,8 +25867,29 @@ static u8 psp_copy_icon(char *src, char *local)
 	return ok;
 }
 
+// "Internal HDD : 123.4 GB free of 465.6 GB"
+static void hdd_space_line(char *out, int len)
+{
+	DeviceInfo_t info;
+	GetDeviceInfo("/dev_hdd0", &info);
+	snprintf(out, len, "Internal HDD : %.1f GB free of %.1f GB", (double) info.FreeSpace / 1073741824.0, (double) info.TotalSpace / 1073741824.0);
+}
+
+static u8 copy_to_hdd0_run(char *src, u8 platform, char *local);
+
 // copies src to /dev_hdd0/PS2ISO|PSPISO ; local = the path to mount. SUCCESS / FAILED (mount_error)
+// Its own loading screen when there's none (the file manager's mount had none : the copy ran
+// with nothing on screen).
 u8 copy_to_hdd0(char *src, u8 platform, char *local)
+{
+	u8 own = NO;
+	if(loading == NO) { start_loading(); own = YES; }
+	u8 ret = copy_to_hdd0_run(src, platform, local);
+	if(own) end_loading();
+	return ret;
+}
+
+static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 {
 	char *name = strrchr(src, '/');
 	if(name == NULL) return FAILED;
@@ -25948,6 +25969,9 @@ u8 copy_to_hdd0(char *src, u8 platform, char *local)
 
 	print_head("Copying to the internal HDD");
 	print_load("%s", name);
+	char space[128];
+	hdd_space_line(space, sizeof(space));
+	print_load("%s  -  the game : %.1f GB", space, (double) size / 1073741824.0);
 	print_load(" ");
 	cancel = NO;
 	prog_bar1_value = 0;
@@ -25955,7 +25979,7 @@ u8 copy_to_hdd0(char *src, u8 platform, char *local)
 	sys_ppu_thread_t reader;
 	sysThreadCreate(&reader, hdd_copy_reader, &c, 1000, 0x4000, THREAD_JOINABLE, "hdd_copy");
 
-	u64 done = 0, t0 = sysGetSystemTime(), last = 0;
+	u64 done = 0, t0 = sysGetSystemTime(), last = 0, last_space = t0;
 	u8 werr = NO;
 	int b = 0;
 	while(done < size) {
@@ -25974,8 +25998,13 @@ u8 copy_to_hdd0(char *src, u8 platform, char *local)
 			double speed = sec > 0 ? (double) done / sec : 0;
 			int left = speed > 0 ? (int) ((double) (size - done) / speed) : 0;
 			prog_bar1_value = (int) ((done * 100) / size);
-			hdd_copy_status("%.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)",
+			hdd_copy_status("%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)", (int) prog_bar1_value,
 				(double) done / 1048576.0, (double) size / 1048576.0, speed / 1048576.0, left / 60, left % 60);
+			if(now - last_space > 2000000 || done == size) { // the HDD line, under it
+				last_space = now;
+				hdd_space_line(space, sizeof(space));
+				snprintf(loading_log[1], sizeof(loading_log[1]), "%s  -  the game : %.1f GB", space, (double) size / 1073741824.0);
+			}
 		}
 		if(cancel == YES) break;
 	}
