@@ -24387,6 +24387,205 @@ static void psp_lambda_placeholder()
 }
 static char psp_umd_path[512]; // the ISO it was given
 
+//*******************************************************
+// PSP : webMAN MOD's way (its cobra/cobra.c cobra_set_psp_umd and cobra/psp.h)
+//*******************************************************
+// On this console the same PSP ISO launches from webMAN and showed a black screen (and no
+// background) from ManaGunZ : ManaGunZ's shipped libcobra (cobra_set_psp_umd2) isn't what
+// today's Cobra expects. This is webMAN's code, with Cobra's syscall 8 called directly.
+
+#define WMPSP_OP_MOUNT_DVD_DISCFILE			0x7025
+#define WMPSP_OP_UMOUNT_DISCFILE			0x702C
+#define WMPSP_OP_SET_PSP_UMDFILE			0x9003
+#define WMPSP_OP_SET_PSP_DECRYPT_OPTIONS	0x9002
+
+#define WMPSP_PATH1		"/dev_hdd0/game/PSPM66820"
+#define WMPSP_ICON1		WMPSP_PATH1 "/ICON0.PNG"
+#define WMPSP_PATH2		"/dev_hdd0/game/PSPC66820"
+#define WMPSP_ICON2		WMPSP_PATH2 "/ICON0.PNG"
+
+typedef struct { u32 tag; u8 *keys; } wmpsp_key_t;
+
+// tags directly in little endian (as webMAN : compared with the raw header word)
+static u32 wmpsp_tags355[] = {0x00000008, 0x7C16CBC0, 0x03FD0480, 0xF00516D9, 0xF00616D9, 0xF00A16D9, 0xF00B16D9};
+
+static u8 wk_08[] = {0x5C,0x77,0x0C,0xBB,0xB4,0xC2,0x4F,0xA2,0x7E,0x3B,0x4E,0xB4,0xB4,0xC8,0x70,0xAF};
+static u8 wk_09[] = {0xD0,0x36,0x12,0x75,0x80,0x56,0x20,0x43,0xC4,0x30,0x94,0x3E,0x1C,0x75,0xD1,0xBF};
+static u8 wk_11[] = {0x61,0xB0,0xC0,0x58,0x71,0x57,0xD9,0xFA,0x74,0x67,0x0E,0x5C,0x7E,0x6E,0x95,0xB9};
+static u8 wk_12[] = {0x9E,0x20,0xE1,0xCD,0xD7,0x88,0xDE,0xC0,0x31,0x9B,0x10,0xAF,0xC5,0xB8,0x73,0x23};
+static u8 wk_13[] = {0xEB,0xFF,0x40,0xD8,0xB4,0x1A,0xE1,0x66,0x91,0x3B,0x8F,0x64,0xB6,0xFC,0xB7,0x12};
+static u8 wk_14[] = {0xFD,0xF7,0xB7,0x3C,0x9F,0xD1,0x33,0x95,0x11,0xB8,0xB5,0xBB,0x54,0x23,0x73,0x85};
+static u8 wk_15[] = {0xC8,0x03,0xE3,0x44,0x50,0xF1,0xE7,0x2A,0x6A,0x0D,0xC3,0x61,0xB6,0x8E,0x5F,0x51};
+static u8 wk_16[] = {0x53,0x03,0xB8,0x6A,0x10,0x19,0x98,0x49,0x1C,0xAF,0x30,0xE4,0x25,0x1B,0x6B,0x28};
+static u8 wk_17[] = {0x02,0xFA,0x48,0x73,0x75,0xAF,0xAE,0x0A,0x67,0x89,0x2B,0x95,0x4B,0x09,0x87,0xA3};
+static u8 wk_18[] = {0x96,0x96,0x7C,0xC3,0xF7,0x12,0xDA,0x62,0x1B,0xF6,0x9A,0x9A,0x44,0x44,0xBC,0x48};
+static u8 wk_19[] = {0xE0,0x32,0xA7,0x08,0x6B,0x2B,0x29,0x2C,0xD1,0x4D,0x5B,0xEE,0xA8,0xC8,0xB4,0xE9};
+static u8 wk_1A[] = {0x27,0xE5,0xA7,0x49,0x52,0xE1,0x94,0x67,0x35,0x66,0x91,0x0C,0xE8,0x9A,0x25,0x24};
+static u8 wk_20[] = {0x52,0x1C,0xB4,0x5F,0x40,0x3B,0x9A,0xDD,0xAC,0xFC,0xEA,0x92,0xFD,0xDD,0xF5,0x90};
+static u8 wk_21[] = {0xD1,0x91,0x2E,0xA6,0x21,0x14,0x29,0x62,0xF6,0xED,0xAE,0xCB,0xDD,0xA3,0xBA,0xFE};
+static u8 wk_22[] = {0x59,0x5D,0x78,0x4D,0x21,0xB2,0x01,0x17,0x6C,0x9A,0xB5,0x1B,0xDA,0xB7,0xF9,0xE6};
+static u8 wk_23[] = {0xAA,0x45,0xEB,0x4F,0x62,0xFB,0xD1,0x0D,0x71,0xD5,0x62,0xD2,0xF5,0xBF,0xA5,0x2F};
+static u8 wk_24[] = {0x61,0xB7,0x26,0xAF,0x8B,0xF1,0x41,0x58,0x83,0x6A,0xC4,0x92,0x12,0xCB,0xB1,0xE9};
+static u8 wk_28[] = {0x49,0xA4,0xFC,0x66,0xDC,0xE7,0x62,0x21,0xDB,0x18,0xA7,0x50,0xD6,0xA8,0xC1,0xB6};
+static u8 wk_80[] = {0x2C,0x22,0x9B,0x12,0x36,0x74,0x11,0x67,0x49,0xD1,0xD1,0x88,0x92,0xF6,0xA1,0xD8};
+static u8 wk_81[] = {0x52,0xB6,0x36,0x6C,0x8C,0x46,0x7F,0x7A,0xCC,0x11,0x62,0x99,0xC1,0x99,0xBE,0x98};
+static u8 wk_10[] = {0x89,0x07,0x73,0xB4,0x09,0x08,0x3F,0x54,0x31,0x87,0x00,0xF3,0x35,0x14,0x55,0xCC};
+static u8 wk_1E[] = {0x5B,0x4A,0xD2,0xF6,0x49,0xD4,0xEB,0x0D,0xC0,0x0F,0xCB,0xA8,0x15,0x2F,0x55,0x08};
+static u8 wk_90[] = {0x42,0x61,0xE2,0x57,0x94,0x49,0x42,0xB5,0xAA,0x6D,0x0D,0x08,0x3D,0x24,0xF7,0x4B};
+
+static const wmpsp_key_t wmpsp_extra_keys[] = {
+	{0xF00816D9, wk_08}, {0xF00916D9, wk_09}, {0xF01116D9, wk_11}, {0xF01216D9, wk_12},
+	{0xF01316D9, wk_13}, {0xF01416D9, wk_14}, {0xF01516D9, wk_15}, {0xF01616D9, wk_16},
+	{0xF01716D9, wk_17}, {0xF01816D9, wk_18}, {0xF01916D9, wk_19}, {0xF01A16D9, wk_1A},
+	{0xF02016D9, wk_20}, {0xF02116D9, wk_21}, {0xF02216D9, wk_22}, {0xF02316D9, wk_23},
+	{0xF02416D9, wk_24}, {0xF02816D9, wk_28}, {0xF08016D9, wk_80}, {0xF08116D9, wk_81},
+	{0xF01016D9, wk_10}, {0xF01E16D9, wk_1E}, {0xF09016D9, wk_90},
+};
+
+static int wmpsp_set_umdfile(char *file, char *id, int prometheus)
+{
+	lv2syscall4(8, WMPSP_OP_SET_PSP_UMDFILE, (u64) file, (u64) id, (u64) prometheus);
+	return_to_user_prog(int);
+}
+
+static int wmpsp_set_decrypt_options(int decrypt_patch, u32 tag, u8 *keys, u8 code, u32 tag2, u8 *keys2, u8 code2)
+{
+	lv2syscall8(8, WMPSP_OP_SET_PSP_DECRYPT_OPTIONS, (u64) decrypt_patch, (u64) tag, (u64) keys, (u64) code, (u64) tag2, (u64) keys2, (u64) code2);
+	return_to_user_prog(int);
+}
+
+static int wmpsp_mount_dvd_discfile(unsigned int count, char *files[])
+{
+	lv2syscall3(8, WMPSP_OP_MOUNT_DVD_DISCFILE, (u64) count, (u64) files);
+	return_to_user_prog(int);
+}
+
+static int wmpsp_umount_discfile()
+{
+	lv2syscall1(8, WMPSP_OP_UMOUNT_DISCFILE);
+	return_to_user_prog(int);
+}
+
+static int wmpsp_read(char *path, void *buf, int size, u64 offset)
+{
+	FILE *f = fopen(path, "rb");
+	if(f == NULL) return 0;
+	fseek(f, offset, SEEK_SET);
+	int n = (int) fread(buf, 1, size, f);
+	fclose(f);
+	return n;
+}
+
+// path : the ISO (FAT32 / HDD). umd_root : NULL (the ISO is mounted as a DVD to read its
+// files, as webMAN does) or a folder holding the game's PSP_GAME files (ICON0.PNG, PIC1.PNG,
+// SYSDIR/EBOOT.BIN...), for the NTFS / exFAT fake disc. 0 when it's set.
+static int wm_set_psp_umd(char *path, char *umd_root, char *icon_save_path)
+{
+	u8 pspl1 = (path_info(WMPSP_PATH1) == _DIRECTORY);
+	u8 pspl2 = (path_info(WMPSP_PATH2) == _DIRECTORY);
+	if(!pspl1 && !pspl2) return 0x80010001; // no PSP launcher installed
+
+	wmpsp_set_umdfile(NULL, NULL, 0);
+
+	char vol[8];
+	if(wmpsp_read(path, vol, 6, 0x8000) != 6 || vol[0] != 1 || memcmp(vol + 1, "CD001", 5) != 0) return 0x80010005; // EIO
+	char title_id[11];
+	memset(title_id, 0, sizeof(title_id));
+	wmpsp_read(path, title_id, 10, 0x8373);
+
+	unsigned int real_dt = 0, eff_dt = 0, iso_dt = 0;
+	u8 do_eject = 0, prometheus = 0;
+	char root[256], f[300];
+	if(umd_root == NULL) {
+		cobra_get_disc_type(&real_dt, &eff_dt, &iso_dt);
+		if(iso_dt != DISC_TYPE_NONE) return 0x8001000A; // EBUSY
+		if(eff_dt != DISC_TYPE_NONE) cobra_send_fake_disc_eject_event();
+		char *files[1] = {path};
+		int r = wmpsp_mount_dvd_discfile(1, files);
+		if(r) {
+			if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
+			return r;
+		}
+		cobra_send_fake_disc_insert_event();
+		int t;
+		for(t = 0; t < 30 && path_info("/dev_bdvd/PSP_GAME") != _DIRECTORY; t++) usleep(100000); // 3 s
+		if(path_info("/dev_bdvd/PSP_GAME") != _DIRECTORY) {
+			cobra_send_fake_disc_eject_event();
+			wmpsp_umount_discfile();
+			if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
+			return 0x80010005;
+		}
+		strcpy(root, "/dev_bdvd/PSP_GAME");
+		do_eject = 1;
+	} else {
+		snprintf(root, sizeof(root), "%s", umd_root);
+	}
+
+	int ret = 0x80010005;
+	snprintf(f, sizeof(f), "%s/ICON0.PNG", root);
+	Delete(icon_save_path);
+	if(path_info(f) == _FILE && CopyFile(f, icon_save_path) == SUCCESS) {
+		if(pspl1) sys_map_path(WMPSP_ICON1, icon_save_path);
+		if(pspl2) sys_map_path(WMPSP_ICON2, icon_save_path);
+
+		char umd_file[300];
+		snprintf(umd_file, sizeof(umd_file), "%s/SYSDIR/EBOOT.OLD", root);
+		if(path_info(umd_file) == _FILE) prometheus = 1;
+		else snprintf(umd_file, sizeof(umd_file), "%s/SYSDIR/EBOOT.BIN", root);
+
+		u32 header[0xD4/4];
+		if(wmpsp_read(umd_file, header, sizeof(header), 0) == sizeof(header)) {
+			// the XMB pictures / sound of the game, in the launchers
+			char *media[4] = {"PIC1.PNG", "PIC0.PNG", "SND0.AT3", "ICON1.PAM"};
+			int k;
+			for(k = 0; k < 4; k++) {
+				char src[300], dst[128];
+				snprintf(src, sizeof(src), "%s/%s", root, media[k]);
+				if(path_info(src) != _FILE) continue;
+				if(pspl1) { snprintf(dst, sizeof(dst), "%s/%s", WMPSP_PATH1, media[k]); Delete(dst); CopyFile(src, dst); }
+				if(pspl2) { snprintf(dst, sizeof(dst), "%s/%s", WMPSP_PATH2, media[k]); Delete(dst); CopyFile(src, dst); }
+			}
+
+			u8 decrypt_patch = 1, code = 0;
+			u32 tag = 0;
+			u8 *keys = NULL;
+			if(header[0] == 0x7E505350) { // "~PSP"
+				unsigned int i, n = sizeof(wmpsp_tags355) / sizeof(u32);
+				decrypt_patch = 0;
+				for(i = 0; i < n; i++) if(wmpsp_tags355[i] == header[0xD0/4]) break;
+				if(i == n) {
+					unsigned int m = sizeof(wmpsp_extra_keys) / sizeof(wmpsp_key_t);
+					for(i = 0; i < m; i++) {
+						if(wmpsp_extra_keys[i].tag == header[0xD0/4]) {
+							tag = wmpsp_extra_keys[i].tag;
+							code = 0x5D;
+							keys = wmpsp_extra_keys[i].keys;
+							break;
+						}
+					}
+				}
+			}
+
+			if(do_eject) {
+				cobra_send_fake_disc_eject_event();
+				wmpsp_umount_discfile();
+				if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
+				do_eject = 0;
+			}
+
+			wmpsp_set_umdfile(path, title_id, prometheus);
+			wmpsp_set_decrypt_options(decrypt_patch, tag, keys, code, 0, NULL, 0);
+			ret = 0;
+		}
+	}
+	if(do_eject) {
+		cobra_send_fake_disc_eject_event();
+		wmpsp_umount_discfile();
+		if(real_dt != DISC_TYPE_NONE) cobra_send_fake_disc_insert_event();
+	}
+	return ret;
+}
+
 // Cobra copies the game's PIC0 / PIC1 / SND0 / ICON1 into the launcher's folder when it sets a PSP
 // game, and leaves the old file when the new game hasn't one (or it isn't found) : the XMB showed
 // the new game's icon on the last game's background. They go first ; ICON0, PARAM.SFO and USRDIR
@@ -24510,7 +24709,7 @@ void cobra_MountISO(int EMU)
 			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
 			psp_launcher_clear_media();
 			psp_lambda_placeholder();
-			psp_umd_ret = cobra_set_psp_umd2(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png", 0);
+			psp_umd_ret = wm_set_psp_umd(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png"); // webMAN's way
 			strncpy(psp_umd_path, iso_path[0], sizeof(psp_umd_path) - 1);
 			return; // no disc to insert : the PSP launcher reads the umd file set above
 		}
@@ -25957,7 +26156,7 @@ u8 mount_psp_from_usb(char *iso)
 	}
 
 	psp_lambda_placeholder();
-	psp_umd_ret = cobra_set_psp_umd2(disc_file, PSP_UMD_ROOT, (char *) "/dev_hdd0/tmp/psp_icon.png", 0);
+	psp_umd_ret = wm_set_psp_umd(disc_file, PSP_UMD_ROOT "/PSP_GAME", (char *) "/dev_hdd0/tmp/psp_icon.png"); // webMAN's way
 	strncpy(psp_umd_path, disc_file, sizeof(psp_umd_path) - 1);
 	if(psp_umd_ret != 0) { snprintf(mount_error, sizeof(mount_error), "Cobra couldn't set the PSP game from the fake disc (error %X)", psp_umd_ret); goto end; }
 	ret = SUCCESS;
