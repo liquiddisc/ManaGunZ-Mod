@@ -24371,6 +24371,7 @@ u8 can_be_mounted(u8 platform)
 }
 
 static int psp_umd_ret = 0; // cobra_set_psp_umd2's answer for the last PSP mount
+void psp_fill_umd_root(char *iso);
 
 // ManaGunZ's Cobra lib refuses every PSP game (ESYSVER) when the launcher has no
 // USRDIR/CONTENT/lambda.db, which webMAN MOD's PSP Launcher doesn't have. It's only opened
@@ -24765,7 +24766,9 @@ void cobra_MountISO(int EMU)
 			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
 			psp_launcher_clear_media();
 			psp_lambda_placeholder();
-			psp_umd_ret = wm_set_psp_umd(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png"); // webMAN's way
+			// the game's files read from the ISO (no DVD mount : it froze the PS3 from ManaGunZ)
+			psp_fill_umd_root(iso_path[0]);
+			psp_umd_ret = wm_set_psp_umd(iso_path[0], "/dev_hdd0/tmp/mgz_psp_root/PSP_GAME", (char*)"/dev_hdd0/tmp/psp_icon.png");
 			strncpy(psp_umd_path, iso_path[0], sizeof(psp_umd_path) - 1);
 			return; // no disc to insert : the PSP launcher reads the umd file set above
 		}
@@ -26104,6 +26107,37 @@ static char *iso_file_head(char *iso, char *path, int n, int *got)
 
 #define PSP_FAKE_HEADER	"/dev_hdd0/tmp/mgz_psp.iso"		// the fake disc's header (see psp_fakeiso.h)
 #define PSP_UMD_ROOT	"/dev_hdd0/tmp/mgz_psp_root"	// ICON0 / PARAM.SFO / EBOOT head for Cobra
+
+// The game's PSP_GAME files Cobra / the launcher need, read straight from the ISO into
+// PSP_UMD_ROOT/PSP_GAME (emptied first) : ICON0, PIC0, PIC1, SND0, ICON1, PARAM.SFO and the head
+// of SYSDIR/EBOOT.BIN / EBOOT.OLD. Mounting the ISO as a DVD to read them (webMAN's way) froze
+// the PS3 when ManaGunZ did it (it's fine from webMAN, a VSH plugin).
+void psp_fill_umd_root(char *iso)
+{
+	Delete(PSP_UMD_ROOT);
+	mkdir(PSP_UMD_ROOT, 0777);
+	mkdir(PSP_UMD_ROOT "/PSP_GAME", 0777);
+	mkdir(PSP_UMD_ROOT "/PSP_GAME/SYSDIR", 0777);
+	int n = 0;
+	char *m = psp_icon0(iso, &n);
+	if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/ICON0.PNG", m, n); free(m); }
+	char *files[5] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3", "ICON1.PAM", "PARAM.SFO"};
+	char in_iso[64], out[128];
+	int k;
+	for(k = 0; k < 5; k++) {
+		snprintf(in_iso, sizeof(in_iso), "/PSP_GAME/%s", files[k]);
+		m = LoadFileFromISO(NO, iso, in_iso, &n);
+		if(m) {
+			snprintf(out, sizeof(out), "%s/PSP_GAME/%s", PSP_UMD_ROOT, files[k]);
+			SaveFile(out, m, n);
+			free(m);
+		}
+	}
+	m = iso_file_head(iso, "/PSP_GAME/SYSDIR/EBOOT.OLD", 0x1000, &n); // prometheus
+	if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/SYSDIR/EBOOT.OLD", m, n); free(m); }
+	m = iso_file_head(iso, "/PSP_GAME/SYSDIR/EBOOT.BIN", 0x1000, &n);
+	if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/SYSDIR/EBOOT.BIN", m, n); free(m); }
+}
 
 // PSP ISO on NTFS / exFAT, played from there (no copy to the internal HDD) : like webMAN MOD's
 // .ntfs[PSPISO] (made by prepISO), a fake disc holding the ISO is mounted by sprx_iso as
