@@ -10756,9 +10756,10 @@ void print_load(char *format, ...)
 	ERR = FALSE;
 	WAR = FALSE;
 
-// TTY (the text isn't a format : a name with '%' in it crashed here)
-	fputs(loading_log[0], stdout);
-	fputs("\n", stdout);
+// No copy to stdout (the TTY) any more : on a DEX console the TTY goes to the debug output and
+// sys_tty_write can block when nothing reads it : ManaGunZ froze after a number of lines,
+// anywhere (startup, "Searching lv2 offsets", a scan on a different game each time). The lines
+// are in mgz.log when LOG is on.
 	
 	if( LOG ) {
 		
@@ -10793,8 +10794,7 @@ void print_head(char *format2, ...)
 	// head_title holds 127 characters : a long name ("[123] <file name>"...) ran past it
 	snprintf(head_title, sizeof(head_title), "%s", str2);
 
-	fputs(head_title, stdout); // not a format : a '%' in a name crashed here
-	fputs("\n", stdout);
+	// no copy to stdout : the TTY can block on a DEX console (see print_load)
 	
 	if( LOG ) {	
 		if( mgz_log == NULL ) {
