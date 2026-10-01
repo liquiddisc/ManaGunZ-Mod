@@ -10731,31 +10731,34 @@ void print_load(char *format, ...)
 	va_list	opt;
 	
 	va_start(opt, format);
-	vsprintf( (void *) buff, format, opt);
+	vsnprintf( (void *) buff, sizeof(buff), format, opt);
 	va_end(opt);
-	
+
+	// Each line holds 254 characters : a long game name (paths, "Not found : <title>"...) used
+	// to run past it, into the next lines and past the last one into the variables after
+	// (head_title, cancel...) : random hangs / crashes depending on the names on the drives.
 	int i;
 	for(i=19; i>0; i--){
-		strcpy(loading_log[i], loading_log[i-1]);
+		memcpy(loading_log[i], loading_log[i-1], sizeof(loading_log[i]));
 	}
-	
+
 	if( ERR == TRUE ) {
-		sprintf(loading_log[0], "Error : %s", str);
-	} else 
+		snprintf(loading_log[0], sizeof(loading_log[0]), "Error : %s", str);
+	} else
 	if( WAR == TRUE ) {
-		sprintf(loading_log[0], "Warning : %s", str);
-	} else strcpy(loading_log[0], str);
-	
+		snprintf(loading_log[0], sizeof(loading_log[0]), "Warning : %s", str);
+	} else snprintf(loading_log[0], sizeof(loading_log[0]), "%s", str);
+
 	time_not=1;
 	if(strstr(loading_log[0], "Warning ")) sleep(1);
 	if(strstr(loading_log[0], "Error ")) sleep(2);
-	
+
 	ERR = FALSE;
 	WAR = FALSE;
-	
-// TTY
-	fprintf(stdout, loading_log[0]);
-	fprintf(stdout, "\n");
+
+// TTY (the text isn't a format : a name with '%' in it crashed here)
+	fputs(loading_log[0], stdout);
+	fputs("\n", stdout);
 	
 	if( LOG ) {
 		
@@ -10784,13 +10787,14 @@ void print_head(char *format2, ...)
 	va_list	opt2;
 	
 	va_start(opt2, format2);
-	vsprintf( (void *) buff2, format2, opt2);
+	vsnprintf( (void *) buff2, sizeof(buff2), format2, opt2);
 	va_end(opt2);
-	
-	strcpy(head_title, str2);
-	
-	fprintf(stdout, head_title);
-	fprintf(stdout, "\n");
+
+	// head_title holds 127 characters : a long name ("[123] <file name>"...) ran past it
+	snprintf(head_title, sizeof(head_title), "%s", str2);
+
+	fputs(head_title, stdout); // not a format : a '%' in a name crashed here
+	fputs("\n", stdout);
 	
 	if( LOG ) {	
 		if( mgz_log == NULL ) {
@@ -10860,7 +10864,7 @@ static sys_ppu_thread_t gathering_id;
 void Draw_Gathering(void *unused)
 {
 	int i;
-	for(i=0; i<=20; i++) strcpy(loading_log[i], "\0");
+	for(i=0; i<20; i++) strcpy(loading_log[i], "\0");
 	
 	while(gathering) {
 				
@@ -10917,7 +10921,7 @@ void Draw_Gathering(void *unused)
 		}
 	}
 	
-	for(i=0; i<=20; i++) strcpy(loading_log[i], "\0");
+	for(i=0; i<20; i++) strcpy(loading_log[i], "\0");
 	
 	
 	gathering=-1;
