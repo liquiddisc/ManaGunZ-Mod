@@ -4940,6 +4940,13 @@ void Load_GAMEPIC_thread(void *unused)
 				if(Load_GAMEPIC_flag != YES) break;
 				GAMEPIC_safe_point();
 				if(game_number < i) break; // the list got shorter while paused
+				// moved in the list : the covers there first (checked on the spot), then on with
+				// the pass. Before, nothing new showed until all 5000 games were checked.
+				if(0 <= position && GAMEPIC_MAX < game_number && GAMEPIC_POSITION != position) {
+					Load_GAMEPIC();
+					Load_GAMEPIC_busy = YES;
+					if(game_number < i) break;
+				}
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
 				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
 				u8 hp = Have_GAMEPIC(i);
