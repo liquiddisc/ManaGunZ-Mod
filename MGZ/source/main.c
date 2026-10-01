@@ -45884,15 +45884,20 @@ void input_MAIN()
 			else show_msg("FAILED : EXIT !");
 #else
 			if(mounted) {
-				// PSP : direct boot of the PSP launcher (Cobra's PSP Remasters / Minis launcher game)
+				// PSP : back to the XMB, the game starts from the PSP launcher there (webMAN's way).
+				// Starting the launcher's EBOOT from ManaGunZ (exitspawn) left a black screen : the
+				// emulator came up (PS button worked) but the game never ran.
 				u8 plat = get_platform(list_game_path[position]);
 				char *psp_launcher = NULL;
 				if(plat == ISO_PSP) {
 					u8 installed = NO;
-					psp_launcher = psp_launcher_eboot(&installed);
+					psp_launcher_eboot(&installed); // (writes psp_launch.txt)
 					if(!installed) {
 						DrawDialogOK("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
 							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
+					} else {
+						DrawDialogOK("PSP game mounted.\n\nManaGunZ goes back to the XMB : start the game from "
+							"Game > PSP Remasters (PSP Launcher).");
 					}
 				}
 				resume_Load_GAMEPIC(); // so that it can stop
