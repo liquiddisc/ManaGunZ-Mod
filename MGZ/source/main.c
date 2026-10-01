@@ -20441,6 +20441,11 @@ static void host_answered(char *url)
 	if(i >= 0) host_fails[i] = 0;
 }
 
+// YES when a request failed without an answer from the site (no connection, time-out, a host
+// given up for this run) : "not found" isn't remembered then, the game is tried again next time
+// (a network hiccup marked thousands of games "not found" for good)
+static u8 cover_net_unsure = NO;
+
 #define HTTP_GET_OK		1
 #define HTTP_GET_NONE	0	// not there (404...) or not a picture
 #define HTTP_GET_LINK	2	// a small text file naming the real file (libretro symlink)
@@ -20466,13 +20471,14 @@ static int http_get(char *url, char *dst, char *link)
 	if(uri_pool == NULL) return HTTP_GET_NONE;
 	if(httpUtilParseUri(&uri, url, uri_pool, size, 0) < 0) goto end;
 
-	if(host_is_dead(url)) goto end;
-	if(httpCreateTransaction(&trans, HS.client, HTTP_METHOD_GET, &uri) < 0) { trans = 0; goto end; }
+	if(host_is_dead(url)) { cover_net_unsure = YES; goto end; }
+	if(httpCreateTransaction(&trans, HS.client, HTTP_METHOD_GET, &uri) < 0) { trans = 0; cover_net_unsure = YES; goto end; }
 	wd_fired = NO;
 	wd_start = sysGetSystemTime();
 	wd_trans = trans;
 	s32 r = httpSendRequest(trans, NULL, 0, NULL);
 	if(r < 0) {
+		if(!is_https || wd_fired) cover_net_unsure = YES; // (https the PS3 can't do : an answer)
 		if(wd_fired && cancel == NO) host_timeout(url);
 		else
 		if(is_https) {
@@ -20481,7 +20487,7 @@ static int http_get(char *url, char *dst, char *link)
 		}
 		goto end;
 	}
-	if(httpResponseGetStatusCode(trans, &httpCode) < 0) goto end;
+	if(httpResponseGetStatusCode(trans, &httpCode) < 0) { cover_net_unsure = YES; goto end; }
 	host_answered(url);
 	if(httpCode != HTTP_STATUS_CODE_OK) goto end;
 
@@ -20497,6 +20503,7 @@ static int http_get(char *url, char *dst, char *link)
 	}
 	fclose(fp); fp = NULL;
 	if(wd_fired) {
+		cover_net_unsure = YES;
 		// cut by the watchdog : not a whole picture
 		if(cancel == NO) host_timeout(url);
 		Delete(dst);
@@ -20896,6 +20903,10 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 
 // auto_new = YES : after a scan added games. No questions, no network = nothing said,
 // and only the games never checked before (covers_status.txt) are looked at.
+static char covers_last_summary[400] = {0}; // shown after a Settings "Download covers"
+static void fput_fmt(FILE *f, const char *format, ...);
+void recheck_all_covers();
+
 u32 Download_covers_v2(u8 auto_new)
 {
 	char dir[128], out[256], tmp_jpg[160], tmp_png[160], key[64], id[20], source[128];
@@ -20913,20 +20924,45 @@ u32 Download_covers_v2(u8 auto_new)
 	for(i = 0; i < CS_n; i++) if(!CS[i].found) misses++;
 	// Only new covers : the saved results (cover check, covers not found before) are trusted.
 	// Scan all : every game's covers looked at again, and the ones not found searched again.
-	u8 retry = NO, scan_all = NO;
+	u8 retry = NO, scan_all = NO, use_list = NO, want2 = YES, want3 = YES;
 	if(!auto_new) {
+		// 1. which games, and how their covers are checked
 		char sub[120];
-		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time", misses, misses > 1 ? "s" : "");
+		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time  -  O : cancel", misses, misses > 1 ? "s" : "");
 		else strcpy(sub, "O : cancel");
-		char *items[2] = {"Only new covers", "Scan all"};
-		char *helps[2] = {
-			"Games without a cover, not searched before. Uses the saved results : fast.",
-			"Every game's covers looked at again, and searched again if missing. Slow."};
+		char *items[3] = {"Update (new covers only)", "Scan all covers", "Use the scanned list"};
+		char *helps[3] = {
+			"Games not checked yet are looked at on the drives ; covers not found before are skipped. Fast.",
+			"Every game's cover files looked at again, and every missing cover searched again. Slow.",
+			"No look at the drives : the saved cover check is trusted. Fastest."};
 		end_loading();
-		int c = ChooseFromList("Download covers", sub, items, helps, 2, 0);
-		start_loading();
-		if(c < 0) { FREE(CS); CS_n = CS_max = 0; return 0; }
+		int c = ChooseFromList("Download covers", sub, items, helps, 3, 0);
+		if(c < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
 		if(c == 1) retry = scan_all = YES;
+		if(c == 2) use_list = YES;
+
+		// 2. which covers
+		char *items2[4] = {"2D and 3D covers", "Only 2D covers", "Only 3D covers", "None (just check)"};
+		char *helps2[4] = {
+			"Fronts for every console, 3D boxes for PS3 games.",
+			"Fronts only (the cover on the game's box).",
+			"3D boxes only (back + spine + front, PS3 games).",
+			"Nothing downloaded : the covers already there are checked again (for \"Scan all covers\")."};
+		int c2 = ChooseFromList("Download covers", "Which covers ?", items2, helps2, 4, 0);
+		start_loading();
+		if(c2 < 0) { FREE(CS); CS_n = CS_max = 0; return 0; }
+		want2 = (c2 == 0 || c2 == 1);
+		want3 = (c2 == 0 || c2 == 2);
+
+		if(!want2 && !want3) {
+			// only the check : the cover thread does it, in the background (top right corner)
+			FREE(CS); CS_n = CS_max = 0;
+			if(scan_all) recheck_all_covers(); else
+			if(!use_list) init_Load_GAMEPIC();
+			show_msg(use_list ? "Nothing to do : the scanned list is used as it is."
+				: "Checking the covers : it runs in the background (top right corner).");
+			return 0;
+		}
 	}
 
 	print_head(auto_new ? "Downloading the covers of the new games" : "Downloading covers");
@@ -20940,8 +20976,12 @@ u32 Download_covers_v2(u8 auto_new)
 	}
 	cover_log("https : %s", HS.https ? "available" : "not available (http sources only)");
 
-	u32 nb_dl = 0, nb_have = 0, nb_skip = 0, nb_fail = 0;
+	u32 nb_dl = 0, nb_have = 0, nb_skip = 0, nb_fail = 0, nb_dl3 = 0, nb_unreach = 0;
 	u64 t0 = sysGetSystemTime();
+	// covers_report.txt : each cover downloaded / not found this run (USRDIR/setting)
+	char rep_path[128];
+	sprintf(rep_path, "/dev_hdd0/game/%s/USRDIR/setting/covers_report.txt", ManaGunZ_id);
+	FILE *rep = fopen(rep_path, "wb");
 
 	// the cover thread waits meanwhile : it read the same USB drives and used the same picture
 	// decoders at the same time (and img_no_magick is shared)
@@ -20981,7 +21021,7 @@ u32 Download_covers_v2(u8 auto_new)
 		// what the cover check found (saved with the game list) : no look at the drives for a
 		// checked game (up to 12 places each, some next to the game on USB : it stalled there)
 		u8 hp = list_game_havepic[i];
-		u8 checked = !(hp & GAMEPIC_UNCHECKED) && !scan_all;
+		u8 checked = (!(hp & GAMEPIC_UNCHECKED) && !scan_all) || use_list;
 		u8 have2 = NO;
 		if(checked) have2 = (hp & GAMEPIC_COVER2D) ? YES : NO;
 		else {
@@ -20996,6 +21036,9 @@ u32 Download_covers_v2(u8 auto_new)
 				n2++;
 			}
 		}
+		if(!want2) {
+			// 2D not asked for this run
+		} else
 		if(have2) {
 			nb_have++;
 			// remembered, so the next automatic run doesn't look at the drive for it
@@ -21011,35 +21054,52 @@ u32 Download_covers_v2(u8 auto_new)
 				nb_fail++;
 			} else {
 				source[0] = 0;
+				cover_net_unsure = NO;
 				if(find_cover_2D(i, id, out, tmp_jpg, tmp_png, source) == SUCCESS) {
 					cover_log("New cover : %s  (%s)", list_game_title[i], source);
+					if(rep) fput_fmt(rep, "NEW 2D\t%s\t%s\t%s\n", idok ? id : "-", list_game_title[i], source);
 				list_game_havepic[i] |= GAMEPIC_UNCHECKED;
 					covers_status_append(key, 2, YES);
 					nb_dl++;
 				} else {
 					if(cancel == YES) break;
-					cover_log("Not found : %s  [%s]", list_game_title[i], idok ? id : "no ID");
-					covers_status_append(key, 2, NO);
-					nb_fail++;
+					if(cover_net_unsure) {
+						// no answer from a site : not remembered, tried again next time
+						cover_log("Not reachable now : %s  (tried again next time)", list_game_title[i]);
+						if(rep) fput_fmt(rep, "NOT REACHABLE 2D\t%s\t%s\n", idok ? id : "-", list_game_title[i]);
+						nb_unreach++;
+					} else {
+						cover_log("Not found : %s  [%s]", list_game_title[i], idok ? id : "no ID");
+						if(rep) fput_fmt(rep, "NOT FOUND 2D\t%s\t%s\n", idok ? id : "-", list_game_title[i]);
+						covers_status_append(key, 2, NO);
+						nb_fail++;
+					}
 				}
 			}
 		}
 
 		// ----- 3D (PS3) -----
-		if(is_ps3(plat) && idok && !(checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i))) {
+		if(want3 && is_ps3(plat) && idok && !(checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i))) {
 			int st = covers_status_get(key, 3);
 			if(st == 0 && !retry) continue;
 			if(auto_new && st != -1) continue;
 			// same name as GetPath_GAMEPIC_COVER3D(i, 0)
 			snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/3D/%s.jpg", ManaGunZ_id, list_game_ID[i]);
+			cover_net_unsure = NO;
 			if(find_cover_3D(id, out, tmp_jpg) == SUCCESS) {
 				cover_log("New 3D cover : %s", list_game_title[i]);
+				if(rep) fput_fmt(rep, "NEW 3D\t%s\t%s\n", id, list_game_title[i]);
+				nb_dl3++;
 				list_game_havepic[i] |= GAMEPIC_UNCHECKED;
 				covers_status_append(key, 3, YES);
 				nb_dl++;
 			} else {
 				if(cancel == YES) break;
-				covers_status_append(key, 3, NO);
+				if(cover_net_unsure) nb_unreach++;
+				else {
+					covers_status_append(key, 3, NO);
+					if(rep) fput_fmt(rep, "NOT FOUND 3D\t%s\t%s\n", id, list_game_title[i]);
+				}
 			}
 		}
 	}
@@ -21047,11 +21107,22 @@ u32 Download_covers_v2(u8 auto_new)
 	http_session_close();
 	resume_Load_GAMEPIC();
 	prog_bar1_value = -1;
+	if(rep) fclose(rep);
+	// "Scan all covers" looked at the files : the saved cover check is made again too
+	if(scan_all) recheck_all_covers();
 
 	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
 	cover_log("Done in %d:%02d : %u new, %u already there, %u not found%s", sec / 60, sec % 60, nb_dl, nb_have, nb_fail,
 		nb_skip ? (auto_new ? " (+ skipped : checked before)" : " (+ skipped : not found last time)") : "");
 	if(cancel == YES) cover_log("Cancelled");
+	if(!auto_new) {
+		snprintf(covers_last_summary, sizeof(covers_last_summary),
+			"Covers%s : %u downloaded (%u 3D), %u already there, %u not found%s%s.\n\n"
+			"The list of what was downloaded / not found : USRDIR/setting/covers_report.txt",
+			cancel == YES ? " (cancelled)" : "", nb_dl, nb_dl3, nb_have, nb_fail,
+			nb_skip ? ", skipped (not found before)" : "",
+			nb_unreach ? " ; some sites didn't answer : those games are tried again next time" : "");
+	}
 	bg_event("Covers : %u new, %u not found", nb_dl, auto_new ? nb_fail : nb_fail + nb_skip);
 
 	FREE(CS); CS_n = CS_max = 0;
@@ -40656,7 +40727,7 @@ void init_SETTINGS()
 
 	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
 	// "Rescan game folders" is part of "Scan games" now
-	add_item_MENU(STR_RECHECK_COVERS, ITEM_TEXTBOX);
+	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
 	add_item_MENU(STR_COVERS_LIST, ITEM_TEXTBOX);
 	{
 		char prev[128];
@@ -41489,9 +41560,11 @@ u8 SETTINGS_CROSS()
 		Draw_AdjustScreen();
 	} else 
 	if(item_is(STR_DL_COVER)) {
+		covers_last_summary[0] = 0;
 		start_loading();
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
+		if(covers_last_summary[0]) DrawDialogOK(covers_last_summary);
 	} else 
 	if(item_is(STR_COVERS_LIST)) {
 		char *items[2] = {"Games missing a cover", "All games"};
