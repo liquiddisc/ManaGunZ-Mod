@@ -13366,12 +13366,15 @@ void NTFS_mount_all()
 
 // Unmount + mount again every NTFS and exFAT drive, with the cover thread paused :
 // unmounting a drive it's reading froze ManaGunZ (e.g. the root display preview).
+// the exFAT set-up gave no answer at startup : exFAT drives are left out until the next launch
+static u8 exfat_disabled = NO;
+
 void mount_USB_all()
 {
 	bg_activity("Mounting USB drives");
 	pause_Load_GAMEPIC();
 	NTFS_mount_all();
-	exFAT_mount_all();
+	if(!exfat_disabled) exFAT_mount_all();
 	resume_Load_GAMEPIC();
 	bg_activity(NULL);
 }
@@ -45772,6 +45775,49 @@ static void startup_stage(char *stage)
 	SaveFile(path, stage, strlen(stage));
 }
 
+// A startup step that can wait forever on hardware (USB devices, the kernel) runs in a thread :
+// after `ms` the launch goes on without it (the thread is left : nothing can stop it) and the
+// step's line on the loading screen says it gave no answer.
+typedef struct {
+	void (*fn)(void *);
+	void *arg;
+	volatile u8 done;
+} startup_step_t;
+
+static void startup_step_thread(void *p)
+{
+	startup_step_t *s = (startup_step_t *) p;
+	s->fn(s->arg);
+	s->done = YES;
+	sysThreadExit(0);
+}
+
+static u8 startup_step(char *name, void (*fn)(void *), void *arg, int ms)
+{
+	u64 t0 = sysGetSystemTime();
+	print_load("%s...", name);
+	// kept on a time-out : the thread may still use it
+	startup_step_t *s = (startup_step_t *) malloc(sizeof(startup_step_t));
+	if(s == NULL) { fn(arg); return YES; }
+	s->fn = fn; s->arg = arg; s->done = NO;
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, startup_step_thread, s, 1000, 0x10000, 0, "startup_step") != 0) {
+		fn(arg); free(s); return YES;
+	}
+	while(!s->done && sysGetSystemTime() - t0 < (u64) ms * 1000) usleep(10000);
+	double sec = (double) (sysGetSystemTime() - t0) / 1000000.0;
+	if(s->done) {
+		print_load("%s : ok (%.1f s)", name, sec);
+		return YES;
+	}
+	print_load("%s : NO ANSWER after %.0f s : going on without it", name, sec);
+	return NO;
+}
+
+static void step_exfat_init(void *unused) { exFAT_init(); }
+
+static void step_peek_test(void *out) { *(volatile u64 *) out = lv2peek(0x8000000000003000ULL); }
+
 static void startup_stage_read_last()
 {
 	char path[128];
@@ -45837,11 +45883,17 @@ int main(void)
 	start_loading(); // it needs font and lang
 	
 	startup_stage("USB drives (exFAT)");
-	print_load("USB drives");
-	exFAT_init();
+	if( startup_step("USB drives (exFAT)", step_exfat_init, NULL, 5000) == NO ) {
+		exfat_disabled = YES; // exFAT drives are left out this time
+		print_load("exFAT drives are skipped this time (a USB device didn't answer)");
+	}
 	startup_stage("firmware");
-	
-	u64 test_peek = lv2peek(0x8000000000003000ULL);
+
+	static volatile u64 test_peek = 0;
+	if( startup_step("Kernel access test", step_peek_test, (void *) &test_peek, 3000) == NO ) {
+		test_peek = 0; // no answer : no peek / poke
+		print_load("Going on without peek / poke");
+	}
 	if( test_peek == 0xFFFFFFFF80010003ULL || test_peek == 0 || test_peek == 0x80010003ULL) // rpcs3 return 80010003
 		PEEKnPOKE = NO;
 	else
