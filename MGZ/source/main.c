@@ -24387,6 +24387,24 @@ static void psp_lambda_placeholder()
 }
 static char psp_umd_path[512]; // the ISO it was given
 
+// Cobra copies the game's PIC0 / PIC1 / SND0 / ICON1 into the launcher's folder when it sets a PSP
+// game, and leaves the old file when the new game hasn't one (or it isn't found) : the XMB showed
+// the new game's icon on the last game's background. They go first ; ICON0, PARAM.SFO and USRDIR
+// (the launcher itself) aren't touched.
+static void psp_launcher_clear_media()
+{
+	char *ids[2] = {"PSPC66820", "PSPM66820"};
+	char *media[4] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3", "ICON1.PAM"};
+	char f[128];
+	int i, k;
+	for(i = 0; i < 2; i++) {
+		for(k = 0; k < 4; k++) {
+			snprintf(f, sizeof(f), "/dev_hdd0/game/%s/%s", ids[i], media[k]);
+			if(path_info(f) == _FILE) unlink(f);
+		}
+	}
+}
+
 void cobra_MountISO(int EMU)
 {
 	int i;
@@ -24490,6 +24508,7 @@ void cobra_MountISO(int EMU)
 			// EMU_AUTO (0) : Cobra picks the emulator per game, like webMAN does. It was 2 (EMU_400,
 			// the old emulator in the launcher's lambda.db, needed by a dozen games only) : black screen.
 			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
+			psp_launcher_clear_media();
 			psp_lambda_placeholder();
 			psp_umd_ret = cobra_set_psp_umd2(iso_path[0], NULL, (char*)"/dev_hdd0/tmp/psp_icon.png", 0);
 			strncpy(psp_umd_path, iso_path[0], sizeof(psp_umd_path) - 1);
@@ -25903,10 +25922,28 @@ u8 mount_psp_from_usb(char *iso)
 	{
 		int n = 0;
 		char dir[160];
+		// emptied first : nothing of the last game may be read for this one
+		Delete(PSP_UMD_ROOT);
 		mkdir(PSP_UMD_ROOT, 0777);
 		mkdir(PSP_UMD_ROOT "/PSP_GAME", 0777);
 		mkdir(PSP_UMD_ROOT "/PSP_GAME/SYSDIR", 0777);
-		Delete(PSP_UMD_ROOT "/PSP_GAME/SYSDIR/EBOOT.OLD");
+		psp_launcher_clear_media();
+		{
+			// what Cobra copies to the launcher for the XMB (background, sound...)
+			char *media[4] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3", "ICON1.PAM"};
+			char in_iso[64], out[128];
+			int k;
+			for(k = 0; k < 4; k++) {
+				int mn = 0;
+				snprintf(in_iso, sizeof(in_iso), "/PSP_GAME/%s", media[k]);
+				char *mm = LoadFileFromISO(NO, iso, in_iso, &mn);
+				if(mm) {
+					snprintf(out, sizeof(out), "%s/PSP_GAME/%s", PSP_UMD_ROOT, media[k]);
+					SaveFile(out, mm, mn);
+					free(mm);
+				}
+			}
+		}
 		char *m = psp_icon0(iso, &n);
 		if(m) { SaveFile(PSP_UMD_ROOT "/PSP_GAME/ICON0.PNG", m, n); free(m); }
 		else Delete(PSP_UMD_ROOT "/PSP_GAME/ICON0.PNG");
