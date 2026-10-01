@@ -20904,6 +20904,31 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 // auto_new = YES : after a scan added games. No questions, no network = nothing said,
 // and only the games never checked before (covers_status.txt) are looked at.
 static char covers_last_summary[400] = {0}; // shown after a Settings "Download covers"
+
+// "Refresh" : ManaGunZ's own covers (USRDIR/covers and covers/3D) and the saved results are
+// deleted. Cover packs (webMAN / multiMAN) and pictures next to the games aren't touched.
+static int delete_mgz_covers()
+{
+	char dir[128], f[400];
+	int n = 0, k;
+	for(k = 0; k < 2; k++) {
+		sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers%s", ManaGunZ_id, k ? "/3D" : "");
+		DIR *d = opendir(dir);
+		if(d == NULL) continue;
+		struct dirent *e;
+		while((e = readdir(d))) {
+			char *x = strrchr(e->d_name, '.');
+			if(x == NULL) continue;
+			if(strcasecmp(x, ".jpg") && strcasecmp(x, ".png")) continue;
+			snprintf(f, sizeof(f), "%s/%s", dir, e->d_name);
+			if(unlink(f) == 0) n++;
+		}
+		closedir(d);
+	}
+	sprintf(f, "/dev_hdd0/game/%s/USRDIR/covers/covers_status.txt", ManaGunZ_id);
+	unlink(f);
+	return n;
+}
 static void fput_fmt(FILE *f, const char *format, ...);
 void recheck_all_covers();
 
@@ -20924,22 +20949,30 @@ u32 Download_covers_v2(u8 auto_new)
 	for(i = 0; i < CS_n; i++) if(!CS[i].found) misses++;
 	// Only new covers : the saved results (cover check, covers not found before) are trusted.
 	// Scan all : every game's covers looked at again, and the ones not found searched again.
-	u8 retry = NO, scan_all = NO, use_list = NO, want2 = YES, want3 = YES;
+	u8 retry = NO, scan_all = NO, use_list = NO, refresh = NO, want2 = YES, want3 = YES;
 	if(!auto_new) {
 		// 1. which games, and how their covers are checked
 		char sub[120];
 		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time  -  O : cancel", misses, misses > 1 ? "s" : "");
 		else strcpy(sub, "O : cancel");
-		char *items[3] = {"Update (new covers only)", "Scan all covers", "Use the scanned list"};
-		char *helps[3] = {
+		char *items[4] = {"Update (new covers only)", "Scan all covers", "Use the scanned list", "Refresh (delete all covers)"};
+		char *helps[4] = {
 			"Games not checked yet are looked at on the drives ; covers not found before are skipped. Fast.",
 			"Every game's cover files looked at again, and every missing cover searched again. Slow.",
-			"No look at the drives : the saved cover check is trusted. Fastest."};
+			"No look at the drives : the saved cover check is trusted. Fastest.",
+			"ManaGunZ's covers are deleted and every cover is downloaded again. Slowest."};
 		end_loading();
-		int c = ChooseFromList("Download covers", sub, items, helps, 3, 0);
+		int c = ChooseFromList("Download covers", sub, items, helps, 4, 0);
 		if(c < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
 		if(c == 1) retry = scan_all = YES;
 		if(c == 2) use_list = YES;
+		if(c == 3) {
+			if(DrawDialogYesNo("Delete all of ManaGunZ's covers (USRDIR/covers, 2D and 3D) and download them again ?\n\n"
+				"Cover packs (webMAN / multiMAN) and pictures next to your games are kept.") != YES) {
+				start_loading(); FREE(CS); CS_n = CS_max = 0; return 0;
+			}
+			refresh = retry = scan_all = YES;
+		}
 
 		// 2. which covers
 		char *items2[4] = {"2D and 3D covers", "Only 2D covers", "Only 3D covers", "None (just check)"};
@@ -20953,6 +20986,17 @@ u32 Download_covers_v2(u8 auto_new)
 		if(c2 < 0) { FREE(CS); CS_n = CS_max = 0; return 0; }
 		want2 = (c2 == 0 || c2 == 1);
 		want3 = (c2 == 0 || c2 == 2);
+
+		if(refresh) {
+			print_head("Deleting ManaGunZ's covers");
+			int del = delete_mgz_covers();
+			cover_log("%d covers deleted", del);
+			FREE(CS); CS_n = CS_max = 0; // the saved results went with them
+			pause_Load_GAMEPIC();
+			for(i = 0; i <= game_number; i++) list_game_havepic[i] = GAMEPIC_UNCHECKED;
+			resume_Load_GAMEPIC();
+			havepic_dirty = YES;
+		}
 
 		if(!want2 && !want3) {
 			// only the check : the cover thread does it, in the background (top right corner)
@@ -21023,6 +21067,7 @@ u32 Download_covers_v2(u8 auto_new)
 		u8 hp = list_game_havepic[i];
 		u8 checked = (!(hp & GAMEPIC_UNCHECKED) && !scan_all) || use_list;
 		u8 have2 = NO;
+		if(refresh) have2 = NO; else
 		if(checked) have2 = (hp & GAMEPIC_COVER2D) ? YES : NO;
 		else {
 			cover_step("drive check");
@@ -21079,7 +21124,7 @@ u32 Download_covers_v2(u8 auto_new)
 		}
 
 		// ----- 3D (PS3) -----
-		if(want3 && is_ps3(plat) && idok && !(checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i))) {
+		if(want3 && is_ps3(plat) && idok && (refresh || !(checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i)))) {
 			int st = covers_status_get(key, 3);
 			if(st == 0 && !retry) continue;
 			if(auto_new && st != -1) continue;
@@ -41564,7 +41609,27 @@ u8 SETTINGS_CROSS()
 		start_loading();
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
 		end_loading();
-		if(covers_last_summary[0]) DrawDialogOK(covers_last_summary);
+		if(covers_last_summary[0]) {
+			DrawDialogOK(covers_last_summary);
+			// the list for the PC tool (mgz_covers_pkg) : it downloads the covers there and makes a
+			// pkg that puts them in ManaGunZ
+			char *items[3] = {"Games missing a cover", "All games", "No"};
+			char *helps[3] = {
+				"ManaGunZ_covers_list.txt at the root of the USB drives, for mgz_covers_pkg on a PC.",
+				"Every game (to make a pkg with all the covers).",
+				"Nothing saved."};
+			int e = ChooseFromList("Save the covers list for the PC ?", "mgz_covers_pkg (Windows / Linux) makes a covers pkg from it", items, helps, 3, 0);
+			if(e == 0 || e == 1) {
+				char report[480];
+				start_loading();
+				print_head("Covers list for the PC");
+				make_covers_list(e == 0 ? YES : NO, report, sizeof(report));
+				end_loading();
+				char msg[512];
+				snprintf(msg, sizeof(msg), "%.330s\n\nOn the PC : mgz_covers_pkg ManaGunZ_covers_list.txt\nthen install the pkg it makes.", report);
+				DrawDialogOK(msg);
+			}
+		}
 	} else 
 	if(item_is(STR_COVERS_LIST)) {
 		char *items[2] = {"Games missing a cover", "All games"};
