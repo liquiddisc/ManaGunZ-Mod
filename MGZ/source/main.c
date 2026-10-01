@@ -25910,13 +25910,32 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 		return FAILED;
 	}
 
-	// already copied ? (a PSP copy is checked : a damaged one is copied again)
-	if(path_info(local) == _FILE && get_size(local) == size) {
-		if(platform != ISO_PSP || psp_copy_icon(src, local)) {
-			print_load("Using the copy on the internal HDD : %s", local);
-			return SUCCESS;
+	// already copied ? both sizes shown : a smaller copy is an unfinished one. Same size :
+	// used (a PSP copy is checked, a damaged one is copied again) ; else copied again.
+	if(path_info(local) == _FILE) {
+		u64 lsize = get_size(local);
+		char space[128];
+		hdd_space_line(space, sizeof(space));
+		print_head("The game is already on the internal HDD");
+		print_load("%s", name);
+		print_load("To mount (USB drive) : %.2f GB  (%llu bytes)", (double) size / 1073741824.0, (unsigned long long) size);
+		print_load("On the internal HDD  : %.2f GB  (%llu bytes)  -  %s", (double) lsize / 1073741824.0, (unsigned long long) lsize,
+			lsize == size ? "same size" : lsize < size ? "SMALLER : incomplete copy" : "BIGGER : not the same file");
+		print_load("%s", space);
+		flow_log("HDD copy %s : USB %llu bytes, HDD %llu bytes", name, (unsigned long long) size, (unsigned long long) lsize);
+		if(lsize == size) {
+			if(platform != ISO_PSP || psp_copy_icon(src, local)) {
+				print_load("Same size : using the copy on the internal HDD");
+				sleep(3);
+				return SUCCESS;
+			}
+			print_load("The copy on the HDD is damaged : copying it again");
+			bg_event("The copy on the HDD is damaged : copying it again");
+		} else {
+			print_load("Not the same size : copying it again");
+			bg_event("The copy on the HDD isn't the same size : copying it again");
 		}
-		bg_event("The copy on the HDD is damaged : copying it again");
+		sleep(4);
 		Delete(local);
 	}
 
