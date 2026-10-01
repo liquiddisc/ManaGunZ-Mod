@@ -3329,6 +3329,10 @@ error:
 	return -1;
 }
 
+// YES : no ImageMagick fallback when the PS3's decoders refuse a picture (downloaded covers :
+// ImageMagick is very slow on a big picture, it looked like a freeze)
+static u8 img_no_magick = NO;
+
 u8 imgLoadFromFile(char *imgPath, imgData *out, u8 gray)
 {
 	//memset(picture_viewer_info, 0, sizeof(picture_viewer_info));
@@ -3371,18 +3375,24 @@ u8 imgLoadFromFile(char *imgPath, imgData *out, u8 gray)
 		ret = tiffLoadFromFile(imgPath, (imgData *) &tp);
 	}
 	
-	if( ret != 0 ) {
+	if( ret != 0 && !img_no_magick ) {
 		ret = MagickLoadFromBuffer((const void *) buff, file_size, (imgData *) &tp);
 	}
-	
+
 	FREE(buff);
-	
+
 	if( ret != 0 ) return FAILED;
-	
+
 	out->height = tp.height;
 	out->width = tp.width;
 	out->pitch = tp.pitch;
 	out->bmp_out = (u8 *) malloc(tp.pitch*tp.height+1);
+	if( out->bmp_out == NULL ) {
+		// a big picture with little memory left : the copy below wrote to address 0 (a freeze,
+		// "Download covers" stopping half way)
+		free(tp.bmp_out);
+		return FAILED;
+	}
 	
 	if( gray ) {
 					
@@ -20048,11 +20058,30 @@ u8 Have_COVER3D_file(int game_pos)
 	return NO;
 }
 
+// a downloaded picture bigger than this once decoded is skipped (it's held twice while loading,
+// with the game list and the covers already in memory)
+#define RESIZE_MAX_DECODED	(24*1024*1024)
+
 u8 Resize_to_JPG(char *src, char *dst, u32 width, u32 height)
 {
 	imgData in, out;
 
-	if(imgLoadFromFile(src, &in, NO) == FAILED) return FAILED;
+	// its size from the file's header, before decoding it
+	u32 w = 0, h = 0;
+	char *ext = get_ext(src);
+	u8 info = FAILED;
+	if(!strcasecmp(ext, ".png")) info = GetInfo_PNG(src, &w, &h); else
+	if(!strcasecmp(ext, ".jpg") || !strcasecmp(ext, ".jpeg")) info = GetInfo_JPG(src, &w, &h);
+	if(info == FAILED || w == 0 || h == 0) return FAILED;
+	if((u64) w * (u64) h * 4ULL > RESIZE_MAX_DECODED) {
+		print_debug("picture too big to resize : %ux%u", w, h);
+		return FAILED;
+	}
+
+	img_no_magick = YES;
+	u8 loaded = imgLoadFromFile(src, &in, NO);
+	img_no_magick = NO;
+	if(loaded == FAILED) return FAILED;
 
 	u8 ret = FAILED;
 	if(in.width == width && in.height == height) {
