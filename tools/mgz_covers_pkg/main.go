@@ -1,0 +1,710 @@
+// mgz_covers_pkg : makes a PS3 .pkg with the covers of the games in ManaGunZ's list.
+//
+// ManaGunZ (Settings > Download covers, then "Save the covers list for the PC") writes
+// ManaGunZ_covers_list.txt at the root of the USB drives. This tool reads it, downloads the
+// covers on the PC (gamecovers.free.fr, GameTDB, xlenore, libretro-thumbnails), makes them the
+// size ManaGunZ uses, and packs them into ManaGunZ_covers.pkg : installed on the PS3 (Package
+// Manager), the covers go into /dev_hdd0/game/MANAGUNZ0/USRDIR/covers (ManaGunZ isn't changed).
+//
+//	mgz_covers_pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg] [-all] [-no2d] [-no3d] [-j 8]
+//
+// With no list given it looks next to itself and in the current folder (double-click on Windows).
+package main
+
+import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/binary"
+	"flag"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	_ "image/png"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+// ---------------------------------------------------------------- the list
+
+type game struct {
+	title, system, id string
+	has2D, has3D     string // yes / no / ?
+}
+
+func readList(path string) ([]game, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var games []game
+	for i, line := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+		if i == 0 || strings.TrimSpace(line) == "" {
+			continue // header : title system id has_2D has_3D links
+		}
+		f := strings.Split(line, "\t")
+		if len(f) < 5 {
+			continue
+		}
+		games = append(games, game{title: f[0], system: f[1], id: f[2], has2D: f[3], has3D: f[4]})
+	}
+	return games, nil
+}
+
+// a real disc ID : BLUS30443, ULUS10041, SLUS_200.62 (4 letters, 5 digits)
+func usableID(id string) bool {
+	letters, digits := 0, 0
+	for _, c := range id {
+		if unicode.IsLetter(c) {
+			letters++
+		} else if unicode.IsDigit(c) {
+			digits++
+		}
+	}
+	return letters == 4 && digits == 5 && !strings.Contains(id, "MGZ_ERROR")
+}
+
+// SLUS_200.62 -> SLUS-20062
+func dashSerial(id string) string {
+	var b strings.Builder
+	for i, c := range strings.ToUpper(id) {
+		if i == 4 && c != '-' {
+			b.WriteByte('-')
+		}
+		if unicode.IsLetter(c) || unicode.IsDigit(c) {
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// ---------------------------------------------------------------- names (ManaGunZ's clean_title)
+
+func isVersionWord(w string) bool {
+	l := strings.ToLower(w)
+	for _, p := range []string{"version", "ver", "rev", "v"} {
+		if strings.HasPrefix(l, p) {
+			r := strings.TrimPrefix(strings.TrimPrefix(l, p), ".")
+			if r == "" || r[0] < '0' || r[0] > '9' {
+				return false
+			}
+			for _, c := range r {
+				if (c < '0' || c > '9') && c != '.' {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// "SLUS_217.38.Game v1.02 [SLUS-21738] (Ver. 1.4)" -> "Game"
+func cleanTitle(t string) string {
+	// leading serial
+	if len(t) > 9 {
+		p := t
+		ok := true
+		for i := 0; i < 4; i++ {
+			if !unicode.IsLetter(rune(p[i])) {
+				ok = false
+			}
+		}
+		if ok {
+			q := 4
+			if p[q] == '_' || p[q] == '-' {
+				q++
+			}
+			d := 0
+			for q < len(p) && (unicode.IsDigit(rune(p[q])) || p[q] == '.') {
+				if unicode.IsDigit(rune(p[q])) {
+					d++
+				}
+				q++
+			}
+			if d == 5 {
+				for q < len(p) && strings.ContainsRune(" ._-", rune(p[q])) {
+					q++
+				}
+				t = p[q:]
+			}
+		}
+	}
+	var out []string
+	words := strings.FieldsFunc(t, func(r rune) bool { return r == ' ' || r == '_' })
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		if strings.HasPrefix(w, "[") {
+			for i < len(words) && !strings.HasSuffix(words[i], "]") {
+				i++
+			}
+			continue
+		}
+		if isVersionWord(w) {
+			continue
+		}
+		lw := strings.ToLower(w)
+		if lw == "ver." || lw == "ver" || lw == "version" {
+			if i+1 < len(words) && len(words[i+1]) > 0 && unicode.IsDigit(rune(words[i+1][0])) {
+				i++
+			}
+			continue
+		}
+		if len(w) > 2 && w[0] == '(' && w[len(w)-1] == ')' && isVersionWord(w[1:len(w)-1]) {
+			continue
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, " ")
+}
+
+func nameRegions(id string) []string {
+	r := byte(0)
+	if len(id) > 2 {
+		r = strings.ToUpper(id)[2]
+	}
+	switch r {
+	case 'U':
+		return []string{" (USA)", ""}
+	case 'E':
+		return []string{" (Europe)", " (Europe, Australia)", ""}
+	case 'J', 'P':
+		return []string{" (Japan)", ""}
+	}
+	return []string{" (USA)", " (Europe)", ""}
+}
+
+func libretroURL(system, name string) string {
+	sys := map[string]string{"PS2": "Sony_-_PlayStation_2", "PS1": "Sony_-_PlayStation", "PSP": "Sony_-_PlayStation_Portable"}[system]
+	n := strings.Map(func(r rune) rune {
+		if strings.ContainsRune("&*/:`<>?\\|", r) {
+			return '_'
+		}
+		return r
+	}, name)
+	return "https://raw.githubusercontent.com/libretro-thumbnails/" + sys + "/master/Named_Boxarts/" + url.PathEscape(n) + ".png"
+}
+
+// ---------------------------------------------------------------- downloads
+
+var client = &http.Client{Timeout: 30 * time.Second}
+
+// a JPG / PNG picture, or nil. A libretro symlink (a few bytes naming the real file) is followed.
+func fetch(u string) image.Image {
+	for hop := 0; hop < 2; hop++ {
+		req, _ := http.NewRequest("GET", u, nil)
+		req.Header.Set("User-Agent", "mgz_covers_pkg (ManaGunZ covers)")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 40<<20))
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 {
+			return nil
+		}
+		s := strings.TrimSpace(string(body))
+		if len(body) < 256 && strings.HasSuffix(strings.ToLower(s), ".png") && !strings.Contains(s, "/") {
+			u = u[:strings.LastIndex(u, "/")+1] + url.PathEscape(s)
+			continue
+		}
+		img, _, err := image.Decode(bytes.NewReader(body))
+		if err != nil {
+			return nil
+		}
+		return img
+	}
+	return nil
+}
+
+var size2D = map[string][2]int{"PS3": {260, 300}, "PS2": {250, 350}, "PS1": {250, 250}, "PSP": {200, 340}}
+
+func gametdbRegions(id string) []string {
+	switch strings.ToUpper(id)[2] {
+	case 'E':
+		return []string{"EN", "FR", "DE", "US"}
+	case 'J':
+		return []string{"JA", "US", "EN", "FR"}
+	}
+	return []string{"US", "EN", "JA", "FR"}
+}
+
+// the 2D front : where it came from, or "" when there's none
+func find2D(g game) (image.Image, string) {
+	id := strings.ToUpper(g.id)
+	if img := fetch("http://gamecovers.free.fr/download.php?file=" + url.QueryEscape(id) + ".jpg"); img != nil {
+		return img, "gamecovers"
+	}
+	switch g.system {
+	case "PS3":
+		for _, r := range gametdbRegions(id) {
+			if img := fetch("https://art.gametdb.com/ps3/cover/" + r + "/" + id + ".jpg"); img != nil {
+				return img, "GameTDB " + r
+			}
+		}
+	case "PS1", "PS2":
+		repo := map[string]string{"PS2": "ps2-covers", "PS1": "psx-covers"}[g.system]
+		if img := fetch("https://raw.githubusercontent.com/xlenore/" + repo + "/main/covers/default/" + dashSerial(id) + ".jpg"); img != nil {
+			return img, "xlenore"
+		}
+	}
+	if g.system == "PS1" || g.system == "PS2" || g.system == "PSP" {
+		name := cleanTitle(g.title)
+		if name != "" {
+			regions := nameRegions(id)
+			if strings.Contains(name, "(") {
+				regions = []string{""}
+			}
+			for _, r := range regions {
+				if img := fetch(libretroURL(g.system, name+r)); img != nil {
+					return img, "libretro \"" + name + r + "\""
+				}
+			}
+		}
+	}
+	return nil, ""
+}
+
+// the PS3 3D box (back + spine + front)
+func find3D(id string) (image.Image, string) {
+	id = strings.ToUpper(id)
+	for _, q := range []string{"coverfullHQ", "coverfull"} {
+		for _, r := range gametdbRegions(id)[:3] {
+			if img := fetch("https://art.gametdb.com/ps3/" + q + "/" + r + "/" + id + ".jpg"); img != nil {
+				return img, "GameTDB " + q + " " + r
+			}
+		}
+	}
+	return nil, ""
+}
+
+// ---------------------------------------------------------------- pictures
+
+// area average (ManaGunZ's resize_img), on white for transparent pictures
+func resize(src image.Image, w, h int) *image.RGBA {
+	b := src.Bounds()
+	rgba := image.NewRGBA(b)
+	draw.Draw(rgba, b, &image.Uniform{color.White}, image.Point{}, draw.Src)
+	draw.Draw(rgba, b, src, b.Min, draw.Over)
+	sw, sh := b.Dx(), b.Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		y0, y1 := y*sh/h, (y+1)*sh/h
+		if y1 <= y0 {
+			y1 = y0 + 1
+		}
+		for x := 0; x < w; x++ {
+			x0, x1 := x*sw/w, (x+1)*sw/w
+			if x1 <= x0 {
+				x1 = x0 + 1
+			}
+			var r, g, bl, n uint32
+			for sy := y0; sy < y1; sy++ {
+				o := sy*rgba.Stride + x0*4
+				for sx := x0; sx < x1; sx++ {
+					r += uint32(rgba.Pix[o])
+					g += uint32(rgba.Pix[o+1])
+					bl += uint32(rgba.Pix[o+2])
+					o += 4
+					n++
+				}
+			}
+			d := y*dst.Stride + x*4
+			dst.Pix[d], dst.Pix[d+1], dst.Pix[d+2], dst.Pix[d+3] = uint8(r/n), uint8(g/n), uint8(bl/n), 255
+		}
+	}
+	return dst
+}
+
+func saveJPEG(img image.Image, path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return jpeg.Encode(f, img, &jpeg.Options{Quality: 90})
+}
+
+// ---------------------------------------------------------------- pkg (PSL1GHT pkg.py's debug package)
+
+const contentID = "EP0001-MANAGUNZ0_00-0000000000000000"
+
+var paramSFO, _ = base64.StdEncoding.DecodeString(
+	"AFBTRgEBAADkAAAAbAEAAA0AAAAAAAQCBgAAAAgAAAAAAAAACAAEBAQAAAAEAAAACAAAABIABAQEAAAABAAAAAwAAAAbAAQCAwAA" +
+		"AAQAAAAQAAAAJAAEBAQAAAAEAAAAFAAAADIABAITAQAAAAIAABgAAAA6AAQEBAAAAAQAAAAYAgAASQAEAggAAAAIAAAAHAIAAFgA" +
+		"BAQEAAAABAAAACQCAABjAAQEBAAAAAQAAAAoAgAAcAAEAg8AAACAAAAALAIAAHYABAIKAAAAEAAAAKwCAAB/AAQCBgAAAAgAAAC8" +
+		"AgAAQVBQX1ZFUgBBVFRSSUJVVEUAQk9PVEFCTEUAQ0FURUdPUlkASVRFTV9QUklPUklUWQBMSUNFTlNFAFBBUkVOVEFMX0xFVkVM" +
+		"AFBTM19TWVNURU1fVkVSAFJFU09MVVRJT04AU09VTkRfRk9STUFUAFRJVExFAFRJVExFX0lEAFZFUlNJT04AADAxLjAwAAAAhQAA" +
+		"AAEAAABIRwAAAAAAAFRoaXMgYXBwbGljYXRpb24gd2FzIGNyZWF0ZWQgd2l0aCB0aGUgb2ZmaWNpYWwgbm9uLW9mZmljaWFsIFNE" +
+		"SyBjYWxsZWQgcHNsMWdodCwgZm9yIG1vcmUgaW5mb3JtYXRpb24gdmlzaXQgaHR0cDovL3d3dy5wc2wxZ2h0LmNvbS8gLiBUaGlz" +
+		"IGlzIGluIG5vIHdheSBhc3NvY2lhdGVkIHdpdGggU29ueSBDb21wdXRlciBFbnRlcnRhaW5tZW50IEluYy4sIHBsZWFzZSBkbyBu" +
+		"b3QgY29udGFjdCB0aGVtIGZvciBoZWxwLCB0aGV5IHdpbGwgbm90IGJlIGFibGUgdG8gcHJvdmlkZSBpdC4AAAAAAAAAAAAAAAAA" +
+		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+		"AAAAADAxLjgwMDAAPwAAABcBAABNYW5hR3VuWiB2MS40MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE1B" +
+		"TkFHVU5aMAAAAAAAAAAwMS4wMAAAAA==")
+
+type pkgItem struct {
+	rel   string // path inside the package
+	src   string // file on the PC ("" for a folder)
+	data  []byte // or the data itself
+	size  uint64
+	flags uint32
+}
+
+const pkgOverwrite, pkgRaw, pkgDir = 0x80000000, 0x3, 0x4
+
+func keystream(key []byte, counter uint64, n int) []byte {
+	base := make([]byte, 0, 64)
+	base = append(base, key[0:8]...)
+	base = append(base, key[0:8]...)
+	base = append(base, key[8:16]...)
+	base = append(base, key[8:16]...)
+	base = append(base, make([]byte, 24)...)
+	out := make([]byte, 0, (n+15)/16*16)
+	ctr := make([]byte, 8)
+	for i := 0; i < (n+15)/16; i++ {
+		binary.BigEndian.PutUint64(ctr, counter+uint64(i))
+		h := sha1.Sum(append(append([]byte{}, base...), ctr...))
+		out = append(out, h[:16]...)
+	}
+	return out[:n]
+}
+
+func crypt(key []byte, counter uint64, data []byte) []byte {
+	ks := keystream(key, counter, len(data))
+	out := make([]byte, len(data))
+	for i := range data {
+		out[i] = data[i] ^ ks[i]
+	}
+	return out
+}
+
+func pad16(n uint64) uint64 { return (n + 15) &^ 15 }
+
+func itemData(it pkgItem) ([]byte, error) {
+	if it.src == "" {
+		return it.data, nil
+	}
+	return os.ReadFile(it.src)
+}
+
+// the items of a covers folder, as pkg.py packs a staged folder : files of a folder first, then
+// each sub-folder followed by its contents
+func coverItems(coversDir string) ([]pkgItem, error) {
+	items := []pkgItem{{rel: "PARAM.SFO", data: paramSFO, size: uint64(len(paramSFO)), flags: pkgOverwrite | pkgRaw},
+		{rel: "USRDIR", flags: pkgOverwrite | pkgDir}, {rel: "USRDIR/covers", flags: pkgOverwrite | pkgDir}}
+	var walk func(dir, rel string) error
+	walk = func(dir, rel string) error {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		sort.Slice(ents, func(i, j int) bool { return ents[i].Name() < ents[j].Name() })
+		for _, e := range ents {
+			if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			ext := strings.ToLower(filepath.Ext(e.Name()))
+			if ext != ".jpg" && ext != ".png" {
+				continue
+			}
+			fi, _ := e.Info()
+			items = append(items, pkgItem{rel: rel + "/" + e.Name(), src: filepath.Join(dir, e.Name()), size: uint64(fi.Size()), flags: pkgOverwrite | pkgRaw})
+		}
+		for _, e := range ents {
+			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+				items = append(items, pkgItem{rel: rel + "/" + e.Name(), flags: pkgOverwrite | pkgDir})
+				if err := walk(filepath.Join(dir, e.Name()), rel+"/"+e.Name()); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	return items, walk(coversDir, "USRDIR/covers")
+}
+
+func writePkg(items []pkgItem, out string) (uint64, error) {
+	n := len(items)
+	off := uint64(0x20 * n)
+	nameOffs := make([]uint64, n)
+	for i, it := range items {
+		nameOffs[i] = off
+		off += pad16(uint64(len(it.rel)))
+	}
+	var desc, names bytes.Buffer
+	for i, it := range items {
+		binary.Write(&desc, binary.BigEndian, struct {
+			NameOff, NameLen uint32
+			DataOff, Size    uint64
+			Flags, Pad       uint32
+		}{uint32(nameOffs[i]), uint32(len(it.rel)), off, it.size, it.flags, 0})
+		off += pad16(it.size)
+	}
+	for _, it := range items {
+		names.WriteString(it.rel)
+		names.Write(make([]byte, pad16(uint64(len(it.rel)))-uint64(len(it.rel))))
+	}
+	table := append(desc.Bytes(), names.Bytes()...)
+	dataSize := uint64(len(table))
+	for _, it := range items {
+		if it.flags&0xFF == pkgRaw {
+			dataSize += pad16(it.size)
+		}
+	}
+	header := func(cid, qa, kl []byte) []byte {
+		var h bytes.Buffer
+		binary.Write(&h, binary.BigEndian, []uint32{0x7F504B47, 1, 0xC0, 5, 0x80, uint32(n)})
+		binary.Write(&h, binary.BigEndian, []uint64{dataSize + 0x1A0, 0x140, dataSize})
+		h.Write(cid)
+		h.Write(qa)
+		h.Write(kl)
+		return h.Bytes()
+	}
+	// QA digest : the files, the header (IDs zero), the table
+	qa := sha1.New()
+	for _, it := range items {
+		if it.flags&0xFF != pkgRaw {
+			continue
+		}
+		d, err := itemData(it)
+		if err != nil {
+			return 0, err
+		}
+		qa.Write(d)
+	}
+	qa.Write(header(make([]byte, 0x30), make([]byte, 16), make([]byte, 16)))
+	qa.Write(table)
+	qaDigest := qa.Sum(nil)[:16]
+	cid := make([]byte, 0x30)
+	copy(cid, contentID)
+	klicensee := crypt(qaDigest, 0xFFFFFFFFFFFFFFFF, make([]byte, 16))
+	head := header(cid, qaDigest, klicensee)
+	hs := sha1.Sum(head)
+	headSHA := hs[3:19]
+	var meta bytes.Buffer
+	binary.Write(&meta, binary.BigEndian, []uint32{1, 4, 3, 2, 4, 5, 3, 4, 0xE, 4, 8})
+	binary.Write(&meta, binary.BigEndian, []uint16{0, 0})
+	binary.Write(&meta, binary.BigEndian, []uint32{uint32(dataSize), 5, 4})
+	binary.Write(&meta, binary.BigEndian, []uint16{0x1061, 0})
+	ms := sha1.Sum(meta.Bytes())
+	metaSHA := ms[3:19]
+	padEnc := crypt(metaSHA, 0, make([]byte, 0x30))
+	padEnc2 := crypt(headSHA, 0, padEnc)
+
+	f, err := os.Create(out)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	for _, b := range [][]byte{head, headSHA, padEnc2, meta.Bytes(), metaSHA, padEnc} {
+		f.Write(b)
+	}
+	f.Write(crypt(qaDigest, 0, table))
+	ctr := uint64(len(table) / 16)
+	for _, it := range items {
+		if it.flags&0xFF != pkgRaw {
+			continue
+		}
+		d, err := itemData(it)
+		if err != nil {
+			return 0, err
+		}
+		d = append(d, make([]byte, pad16(uint64(len(d)))-uint64(len(d)))...)
+		f.Write(crypt(qaDigest, ctr, d))
+		ctr += uint64(len(d) / 16)
+	}
+	f.Write(make([]byte, 0x60))
+	return dataSize + 0x1A0, nil
+}
+
+// ---------------------------------------------------------------- main
+
+func findList() string {
+	exe, _ := os.Executable()
+	for _, p := range []string{filepath.Join(filepath.Dir(exe), "ManaGunZ_covers_list.txt"), "ManaGunZ_covers_list.txt"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+func pauseOnWindows(double bool) {
+	if runtime.GOOS == "windows" && double {
+		fmt.Print("\nPress Enter to close.")
+		fmt.Scanln()
+	}
+}
+
+func main() {
+	out := flag.String("o", "ManaGunZ_covers.pkg", "the package to make")
+	all := flag.Bool("all", false, "every game (also the ones ManaGunZ says have a cover)")
+	no2d := flag.Bool("no2d", false, "no 2D covers")
+	no3d := flag.Bool("no3d", false, "no 3D covers (PS3)")
+	jobs := flag.Int("j", 8, "downloads at the same time")
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "mgz_covers_pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg] [-all] [-no2d] [-no3d] [-j 8]\n\n"+
+			"Downloads the covers of the games in ManaGunZ's list and packs them in a .pkg for the PS3.\n\n")
+		flag.PrintDefaults()
+	}
+	// options before or after the list's name (Go's flag package stops at the first non-option)
+	var opts, pos []string
+	args := os.Args[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			opts = append(opts, a)
+			if (a == "-o" || a == "--o" || a == "-j" || a == "--j") && i+1 < len(args) {
+				opts = append(opts, args[i+1])
+				i++
+			}
+		} else {
+			pos = append(pos, a)
+		}
+	}
+	flag.CommandLine.Parse(append(opts, pos...))
+	listPath := flag.Arg(0)
+	double := listPath == ""
+	if listPath == "" {
+		listPath = findList()
+	}
+	if listPath == "" {
+		fmt.Println("ManaGunZ_covers_list.txt not found.\n\nOn the PS3 : ManaGunZ > Settings > Download covers, then \"Save the covers list for the PC\".\n" +
+			"It's at the root of the USB drive : put it next to this program, or give its path.")
+		pauseOnWindows(double)
+		os.Exit(1)
+	}
+	games, err := readList(listPath)
+	if err != nil {
+		fmt.Println("Can't read", listPath, ":", err)
+		pauseOnWindows(double)
+		os.Exit(1)
+	}
+	outDir := strings.TrimSuffix(*out, filepath.Ext(*out))
+	coversDir := filepath.Join(outDir, "covers")
+	fmt.Printf("%d games in %s\nCovers folder : %s\n\n", len(games), listPath, coversDir)
+
+	type job struct {
+		g    game
+		kind int // 2 or 3
+	}
+	var work []job
+	noID := 0
+	for _, g := range games {
+		if !usableID(g.id) {
+			noID++
+			continue
+		}
+		if _, ok := size2D[g.system]; !ok {
+			continue
+		}
+		if !*no2d && (*all || g.has2D != "yes") {
+			work = append(work, job{g, 2})
+		}
+		if !*no3d && g.system == "PS3" && (*all || g.has3D != "yes") {
+			work = append(work, job{g, 3})
+		}
+	}
+
+	var mu sync.Mutex
+	got2, got3, notFound, done := 0, 0, 0, 0
+	var missing []string
+	ch := make(chan job)
+	var wg sync.WaitGroup
+	for w := 0; w < *jobs; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range ch {
+				var img image.Image
+				var src, path string
+				if j.kind == 2 {
+					img, src = find2D(j.g)
+					path = filepath.Join(coversDir, j.g.id+".JPG") // ManaGunZ : covers/<ID>.JPG
+					if img != nil {
+						sz := size2D[j.g.system]
+						img = resize(img, sz[0], sz[1])
+					}
+				} else {
+					img, src = find3D(j.g.id)
+					path = filepath.Join(coversDir, "3D", j.g.id+".jpg") // covers/3D/<ID>.jpg
+					if img != nil {
+						img = resize(img, 950, 520)
+					}
+				}
+				mu.Lock()
+				done++
+				if img != nil && saveJPEG(img, path) == nil {
+					if j.kind == 2 {
+						got2++
+					} else {
+						got3++
+					}
+					fmt.Printf("[%d/%d] %dD  %s  (%s)\n", done, len(work), j.kind, j.g.title, src)
+				} else {
+					notFound++
+					missing = append(missing, fmt.Sprintf("%dD\t%s\t%s", j.kind, j.g.id, j.g.title))
+					fmt.Printf("[%d/%d] %dD  not found : %s [%s]\n", done, len(work), j.kind, j.g.title, j.g.id)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, j := range work {
+		ch <- j
+	}
+	close(ch)
+	wg.Wait()
+
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		os.MkdirAll(outDir, 0755)
+		os.WriteFile(filepath.Join(outDir, "not_found.txt"), []byte(strings.Join(missing, "\n")+"\n"), 0644)
+	}
+	fmt.Printf("\n%d 2D and %d 3D covers downloaded, %d not found, %d games without a disc ID skipped.\n", got2, got3, notFound, noID)
+
+	if _, err := os.Stat(coversDir); err != nil {
+		fmt.Println("No covers : no package made.")
+		pauseOnWindows(double)
+		return
+	}
+	items, err := coverItems(coversDir)
+	if err == nil {
+		var size uint64
+		size, err = writePkg(items, *out)
+		if err == nil {
+			pics := 0
+			for _, it := range items {
+				if it.src != "" {
+					pics++
+				}
+			}
+			fmt.Printf("\n%s : %d covers, %.1f MB\n", *out, pics, float64(size)/1048576)
+			fmt.Println("\nOn the PS3 : copy it to a USB drive, then Package Manager > Install Package Files.\n" +
+				"The covers go into /dev_hdd0/game/MANAGUNZ0/USRDIR/covers (ManaGunZ itself isn't changed).\n" +
+				"Then in ManaGunZ : Settings > Download covers > Scan all covers > None (just check).")
+		}
+	}
+	if err != nil {
+		fmt.Println("Package not made :", err)
+	}
+	pauseOnWindows(double)
+}
