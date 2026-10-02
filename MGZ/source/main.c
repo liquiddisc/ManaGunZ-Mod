@@ -28359,8 +28359,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		if(icon[i]) { xml_escape(icon[i], e, sizeof(e)); snprintf(ic, sizeof(ic), "<P key=\"icon\"><>%s</></P>", e); }
 		else strcpy(ic, "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount%cps3%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, xmb_console(i) == 3 ? '_' : '.', mount[i]);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount_ps3%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, mount[i]);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
