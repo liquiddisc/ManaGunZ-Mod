@@ -25399,6 +25399,7 @@ typedef struct {
 static char wm_save_status[256];
 
 static u8 wm_path_no_make;
+static u8 wm_known_platform = 0; // the game list's platform : the ISO isn't read for it
 static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 {
 	if(wm_path_no_make) {
@@ -25414,9 +25415,13 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 		if(path_info(out) == _FILE) return SUCCESS;
 		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PSXISO]", WM_MGZ_DIR, name0);
 		if(path_info(out) == _FILE) return SUCCESS;
+		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS2ISO]", WM_MGZ_DIR, name0);
+		if(path_info(out) == _FILE) return SUCCESS;
+		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PSPISO]", WM_MGZ_DIR, name0);
+		if(path_info(out) == _FILE) return SUCCESS;
 		return FAILED;
 	}
-	u8 plat = get_platform(mgz_path);
+	u8 plat = wm_known_platform ? wm_known_platform : get_platform(mgz_path);
 	if(plat != ISO_PS3 && plat != ISO_PS1) { strcpy(wm_save_status, "webMAN can only mount PS3 and PS1 ISOs (not folders, PS2, PSP) from NTFS / exFAT"); return FAILED; }
 	char *wm_folder = (plat == ISO_PS1) ? "PSXISO" : "PS3ISO";
 	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
@@ -25505,6 +25510,69 @@ end:
 	FREE(args);
 	FREE(sections);
 	FREE(sizes);
+	return ret;
+}
+
+// PS2 / PSP ISO on NTFS / exFAT : what prepISO makes for webMAN. A small fake disc header
+// (ISO9660, the game's ISO as its only file) on the HDD, and the .ntfs[PS2ISO] / .ntfs[PSPISO]
+// file : rawseciso_args (EMU_BD | 0x800 : the 1st section is a file), the header's path (0x200),
+// the sections (header first, then the ISO's on the drive) and their sizes. webMAN mounts it as a
+// disc, then copies the PS2 ISO to the HDD / sets the PSP game up from /dev_bdvd.
+static u8 webman_make_fake_ntfs(char *mgz_path, u8 plat, char *out)
+{
+	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
+	if(!ntfs && !exfat) return FAILED;
+	if(is_splitted_iso(mgz_path)) return FAILED;
+	char *tag = (plat == ISO_PSP) ? "PSPISO" : "PS2ISO";
+	char *file = strrchr(mgz_path, '/');
+	if(file == NULL) return FAILED;
+	file++;
+	char name0[256], hdr_path[400];
+	strncpy(name0, file, sizeof(name0) - 1); name0[sizeof(name0) - 1] = 0;
+	char *dot = strrchr(name0, '.');
+	if(dot) *dot = 0;
+	mkdir(WM_MGZ_DIR, 0777);
+	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, tag);
+	snprintf(hdr_path, sizeof(hdr_path), "%s/%s.%s.hdr.iso", WM_MGZ_DIR, name0, tag);
+	if(path_info(out) == _FILE && path_info(hdr_path) == _FILE) return SUCCESS;
+
+	u64 size = get_size(mgz_path);
+	if(size == 0) return FAILED;
+	char shown[128];
+	u8 *hdr = fk_make_header(file, size, shown);
+	if(hdr == NULL) return FAILED;
+	u8 ok = (SaveFile(hdr_path, (char *) hdr, fk_iso_size) == SUCCESS);
+	free(hdr);
+	if(!ok) return FAILED;
+
+	u8 *args = (u8 *) malloc(0x10000);
+	u32 max = (0x10000 - sizeof(rawseciso_args) - 0x200) / 8 - 1;
+	u32 *sec = (u32 *) malloc(max * sizeof(u32));
+	u32 *sz = (u32 *) malloc(max * sizeof(u32));
+	u8 ret = FAILED;
+	if(args == NULL || sec == NULL || sz == NULL) goto end;
+	memset(args, 0, 0x10000);
+	int parts = ntfs ? ps3ntfs_file_to_sectors(mgz_path, sec, sz, max, 1) : fflib_file_to_sectors(mgz_path, sec, sz, max, 1);
+	if(parts <= 0 || (u32) parts >= max) goto end;
+	rawseciso_args *a = (rawseciso_args *) args;
+	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
+	a->emu_mode = EMU_BD | 0x800;
+	a->num_sections = parts + 1;
+	a->num_tracks = 0;
+	strncpy((char *) (args + sizeof(rawseciso_args)), hdr_path, 0x1FF);
+	u32 *s_sec = (u32 *) (args + sizeof(rawseciso_args) + 0x200);
+	u32 *s_sz = s_sec + parts + 1;
+	s_sec[0] = 0;
+	s_sz[0] = fk_iso_size / 2048;
+	memcpy(s_sec + 1, sec, parts * sizeof(u32));
+	memcpy(s_sz + 1, sz, parts * sizeof(u32));
+	int total = sizeof(rawseciso_args) + 0x200 + 2 * (parts + 1) * sizeof(u32);
+	if(SaveFile(out, (char *) args, total) == SUCCESS) ret = SUCCESS;
+end:
+	FREE(args);
+	FREE(sec);
+	FREE(sz);
+	if(ret == FAILED) { Delete(out); Delete(hdr_path); }
 	return ret;
 }
 
@@ -28372,11 +28440,26 @@ static void make_webman_xml(char *report, int rlen)
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
 	wm_path_no_make = YES;
+	int made = 0;
 	for(i = 0; i < n && cancel == NO; i++) {
-		if(i % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("%d / %d games", i, n); }
-		if(xmb_console(i) < 0) continue;
+		if(i % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("%d / %d games  -  %d NTFS / exFAT games prepared for webMAN", i, n, made); }
+		int cn = xmb_console(i);
+		if(cn < 0) continue;
 		char wm[WM_MAX_PATH_LEN];
-		if(webman_game_path(list_game_path[i], wm) == FAILED) { skip++; continue; }
+		if(webman_game_path(list_game_path[i], wm) == FAILED) {
+			// on NTFS / exFAT without webMAN's file yet : made now (the first time only), like
+			// webMAN's prepNTFS / prepISO (PS3 / PS1 : the ISO's sectors ; PS2 / PSP : a fake disc)
+			char *gp = list_game_path[i];
+			if(!(is_ntfs(gp) || is_exFAT(gp)) || !is_iso(gp)) { skip++; continue; }
+			if(made % 10 == 0) hdd_copy_status("%d / %d games  -  preparing NTFS / exFAT games for webMAN : %.60s", i, n, list_game_title[i]);
+			wm_path_no_make = NO;
+			wm_known_platform = list_game_platform[i];
+			u8 r = (cn == 1 || cn == 3) ? webman_make_fake_ntfs(gp, list_game_platform[i], wm) : webman_make_ntfs_file(gp, wm);
+			wm_known_platform = 0;
+			wm_path_no_make = YES;
+			if(r == FAILED) { skip++; flow_log("webMAN folders : no file for %s (%s)", gp, wm_save_status); continue; }
+			made++;
+		}
 		char enc[1024];
 		url_encode_path(wm, enc, sizeof(enc));
 		mount[i] = strcpy_malloc(enc);
@@ -28443,12 +28526,12 @@ static void make_webman_xml(char *report, int rlen)
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_games\"><A>");
 		for(c = 0; c < 4; c++) if(count[c])
-			xput(f, "<T key=\"mgz_%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%d games</></P></T>", cons[c], names[c], count[c]);
+			xput(f, "<T key=\"mgz_%d%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P>"
+				"<P key=\"info\"><>%d games</></P></T>", c + 1, cons[c], names[c], count[c]);
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
-			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%s\" attr=\"mgz_%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
-				cons[c], cons[c], MGZ_XML_DIR, cons[c]);
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%d%s\" attr=\"mgz_%d%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
+				c + 1, cons[c], c + 1, cons[c], MGZ_XML_DIR, cons[c]);
 		xput(f, "</I></V></X>\r\n");
 		fclose(f);
 	}
@@ -28460,9 +28543,9 @@ static void make_webman_xml(char *report, int rlen)
 		static char q[8192];
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_sc\"><A>");
 		for(c = 0; c < 4; c++)
-			xput(f, "<T key=\"sc_%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P></T>", cons[c], names[c]);
+			xput(f, "<T key=\"sc_%d%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P></T>", c + 1, cons[c], names[c]);
 		xput(f, "</A><I>");
-		for(c = 0; c < 4; c++) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_%s\" attr=\"sc_%s\" src=\"#seg_mgz_sc_%s\"/>", cons[c], cons[c], cons[c]);
+		for(c = 0; c < 4; c++) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_%d%s\" attr=\"sc_%d%s\" src=\"#seg_mgz_sc_%s\"/>", c + 1, cons[c], c + 1, cons[c], cons[c]);
 		xput(f, "</I></V>");
 		for(c = 0; c < 4; c++) {
 			int ql = snprintf(q, sizeof(q), "xcb://0/query?cond=AGL+Game:Game.titleId");
@@ -28496,7 +28579,7 @@ static void make_webman_xml(char *report, int rlen)
 		"On the XMB : Game > webMAN's My Games > XML > Games / Shortcuts.\n",
 		ok_n, count[0], count[1], count[2], count[3], sc_count[0] + sc_count[1] + sc_count[2] + sc_count[3],
 		(int) ((sysGetSystemTime() - t0) / 1000000),
-		skip ? "\nLeft out : games webMAN can't mount from NTFS / exFAT (shortcut pkgs work for those)." : "");
+		skip ? "\nLeft out : folders (not ISOs) on NTFS / exFAT, split ISOs, or ISOs that couldn't be mapped (see flow.log)." : "");
 	flow_log("webMAN folders : %d games, %d skipped, %d s", ok_n, skip, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
