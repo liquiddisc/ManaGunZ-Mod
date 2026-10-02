@@ -28,7 +28,21 @@ int main()
 	launcher_id[9]=0;
 	
 	sprintf(self_path, "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", launcher_id);
-	
+
+	// an XMB shortcut made by ManaGunZ : no ManaGunZ.self of its own, mgz_home.txt names
+	// the ManaGunZ to start (it mounts the game in the shortcut's AutoMount)
+	if((fp = fopen(self_path, "rb")) != NULL) fclose(fp);
+	else {
+		char home_path[64], home[10] = {0};
+		sprintf(home_path, "/dev_hdd0/game/%s/USRDIR/mgz_home.txt", launcher_id);
+		if((fp = fopen(home_path, "r")) != NULL) {
+			fread(home, 9, 1, fp);
+			fclose(fp);
+			home[9] = 0;
+			sprintf(self_path, "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", home);
+		}
+	}
+
 	sysProcessExitSpawn2(self_path, NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
 	
 	return 0;

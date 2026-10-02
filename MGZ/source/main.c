@@ -658,6 +658,8 @@ static u8 Only_FAV = NO;
 //*************** AutoMount *******************
 
 static u8 AutoM = NO;
+// started from an XMB shortcut made by ManaGunZ : its title ID (its AutoMount is there)
+static char shortcut_id[10] = {0};
 static u8 gui_called = NO;
 
 //************** PICTURE ******************************
@@ -1770,6 +1772,8 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_FLOW3D_WIDTH					"3D box width"
 #define STR_RESTORE_GAMELIST				"Restore the previous game list"
 #define STR_COVERS_LIST						"Make a covers download list"
+#define STR_XMB_SHORTCUTS					"XMB shortcuts (webMAN folders / pkgs)"
+void XMB_shortcuts();
 #define FLOW3D_WIDTH_MIN	60
 #define FLOW3D_WIDTH_STEP	5
 #define FLOW3D_WIDTH_N		17	// 60, 65 ... 140
@@ -25258,7 +25262,9 @@ static char wm_save_status[256];
 
 static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 {
-	if(get_platform(mgz_path) != ISO_PS3) { strcpy(wm_save_status, "webMAN can only mount PS3 ISOs (not folders, PS1, PS2 ...) from NTFS / exFAT"); return FAILED; }
+	u8 plat = get_platform(mgz_path);
+	if(plat != ISO_PS3 && plat != ISO_PS1) { strcpy(wm_save_status, "webMAN can only mount PS3 and PS1 ISOs (not folders, PS2, PSP) from NTFS / exFAT"); return FAILED; }
+	char *wm_folder = (plat == ISO_PS1) ? "PSXISO" : "PS3ISO";
 	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
 	if(!ntfs && !exfat) { strcpy(wm_save_status, "not on NTFS / exFAT, HDD0 or a FAT32 USB drive"); return FAILED; }
 
@@ -25271,7 +25277,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 		char *dot0 = strrchr(name0, '.');
 		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
 		if(dot0) *dot0 = 0;
-		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS3ISO]", WM_MGZ_DIR, name0);
+		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, wm_folder);
 		struct stat so, si;
 		if(stat(out, &so) == 0 && stat(mgz_path, &si) == 0 && so.st_mtime >= si.st_mtime) return SUCCESS;
 	}
@@ -25304,9 +25310,19 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 
 	rawseciso_args *a = (rawseciso_args *) args;
 	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
-	a->emu_mode = EMU_PS3;
+	a->emu_mode = (plat == ISO_PS1) ? EMU_PSX : EMU_PS3;
 	a->num_sections = parts;
 	a->num_tracks = 1;
+	if(plat == ISO_PS1) {
+		// webMAN's prepNTFS : the CD sector size goes with the track count (2352 : nothing)
+		char cd[8];
+		FILE *fi = fopen(mgz_path, "rb");
+		if(fi) {
+			if(fseek(fi, 0x8001, SEEK_SET) == 0 && fread(cd, 1, 5, fi) == 5 && memcmp(cd, "CD001", 5) == 0)
+				a->num_tracks |= (2048 << 4);
+			fclose(fi);
+		}
+	}
 	u32 len = parts * sizeof(u32);
 	memcpy(args + sizeof(rawseciso_args), sections, len);
 	memcpy(args + sizeof(rawseciso_args) + len, sizes, len);
@@ -25324,7 +25340,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	if(dot) *dot = 0;
 
 	mkdir(WM_MGZ_DIR, 0777);
-	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS3ISO]", WM_MGZ_DIR, name);
+	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name, wm_folder);
 	FILE *fp = fopen(out, "wb");
 	if(fp == NULL) { strcpy(wm_save_status, "can't write in /dev_hdd0/tmp/wmtmp/mgz"); goto end; }
 	if((int) fwrite(args, 1, total, fp) == total) ret = SUCCESS;
@@ -27505,6 +27521,12 @@ void pkg_unpack (const char *filename, const char *destination)
 //Make launcher package
 //*******************************************************
 
+// the AutoMount file : in the shortcut's folder when started from one
+static void AutoMount_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/AutoMount", shortcut_id[0] ? shortcut_id : ManaGunZ_id);
+}
+
 u8 write_AutoMount_setting(char *path, u8 launcher)
 {
 	char Mount_path[128];
@@ -27514,7 +27536,7 @@ u8 write_AutoMount_setting(char *path, u8 launcher)
 	if( launcher ) {
 		sprintf(Mount_path, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/AutoMount", ManaGunZ_id);
 	} else {
-		sprintf(Mount_path, "/dev_hdd0/game/%s/USRDIR/AutoMount", ManaGunZ_id);
+		AutoMount_path(Mount_path);
 	}
 	
 	fp = fopen(Mount_path, "wb");
@@ -27545,7 +27567,7 @@ u8 read_AutoMount_setting()
 	FILE* fp;
 	u16 path_size;
 	
-	sprintf(Mount_path, "/dev_hdd0/game/%s/USRDIR/AutoMount", ManaGunZ_id);
+	AutoMount_path(Mount_path);
 	
 	fp=fopen(Mount_path, "rb");
 	
@@ -27798,6 +27820,514 @@ print_load("Delete launcher directory...");
 	Delete(lch);
 	
 	return SUCCESS;
+}
+
+//*******************************************************
+// XMB shortcuts : webMAN XMB folders and light shortcut pkgs
+//*******************************************************
+// webMAN XMB folders : /dev_hdd0/wm_custom.xml (webMAN shows it as a folder in its "My Games",
+// it never rewrites it) with a folder per console, the consoles' lists in
+// /dev_hdd0/xmlhost/game_plugin/mgz_<console>.xml (by first letter when they're long). A game
+// is mounted by webMAN ("0/mount_ps3<path>", as in its own list) : nothing is installed.
+// Shortcut pkgs : one small pkg per game in /dev_hdd0/packages (ManaGunZ's 50 KB loader signed
+// for the shortcut's ID, PARAM.SFO, ICON0, AutoMount, mgz_home.txt). Started from the XMB, the
+// loader starts the main ManaGunZ, which mounts the game (any drive, any console).
+
+#define MGZ_XML_DIR		"/dev_hdd0/xmlhost/game_plugin"
+#define WM_CUSTOM_XML	"/dev_hdd0/wm_custom.xml"
+
+// "MZ" + 7 letters / digits from the game's path : the same game always gets the same ID
+static void shortcut_title_id(char *path, char *out)
+{
+	u64 h = 1469598103934665603ULL;
+	char *c;
+	for(c = path; *c; c++) { h ^= (u8) *c; h *= 1099511628211ULL; }
+	const char *b36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	out[0] = 'M'; out[1] = 'Z';
+	int k;
+	for(k = 2; k < 9; k++) { out[k] = b36[h % 36]; h /= 36; }
+	out[9] = 0;
+}
+
+// a picture fitted (aspect kept) in a transparent 320x176 PNG
+static u8 make_icon0_from(imgData *img, char *dst)
+{
+	u32 W = 320, H = 176;
+	if(img->width == 0 || img->height == 0) return FAILED;
+	u32 w = W, h = (u64) img->height * W / img->width;
+	if(h > H) { h = H; w = (u64) img->width * H / img->height; }
+	if(w == 0 || h == 0) return FAILED;
+	imgData small;
+	if(resize_img(img, &small, w, h) == FAILED) return FAILED;
+	imgData out;
+	out.width = W; out.height = H; out.pitch = W * 4;
+	out.bmp_out = calloc(W * H, 4);
+	if(out.bmp_out == NULL) { free(small.bmp_out); return FAILED; }
+	u32 x, y, ox = (W - w) / 2, oy = (H - h) / 2;
+	for(y = 0; y < h; y++) {
+		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + ox * 4;
+		memcpy(d, (u8 *) small.bmp_out + y * small.pitch, w * 4);
+		for(x = 0; x < w; x++) d[4*x] = 0xFF; // opaque
+	}
+	u8 ret = make_png(dst, out);
+	free(small.bmp_out);
+	free(out.bmp_out);
+	return ret;
+}
+
+// the shortcut's ICON0.PNG : the game's own icon (PS3, PSP), else its 2D cover, else ManaGunZ's
+static void shortcut_icon(int i, char *dst)
+{
+	char *path = list_game_path[i];
+	u8 plat = list_game_platform[i];
+	Delete(dst);
+	if(plat == ISO_PS3) {
+		if(ExtractFromISO(path, "/PS3_GAME/ICON0.PNG", dst) == SUCCESS && path_info(dst) == _FILE) return;
+	} else
+	if(plat == JB_PS3) {
+		char src[600];
+		snprintf(src, sizeof(src), "%s/PS3_GAME/ICON0.PNG", path);
+		if(CopyFile(src, dst) == SUCCESS) return;
+	} else
+	if(plat == ISO_PSP) {
+		int n = 0;
+		char *m = psp_icon0(path, &n);
+		if(m) { SaveFile(dst, m, n); free(m); return; }
+	}
+	int k;
+	for(k = 0; ; k++) {
+		char *pic = GetPath_GAMEPIC_COVER2D(i, k);
+		if(pic == NULL) break;
+		u8 ok = NO;
+		if(path_info(pic) == _FILE) {
+			imgData img;
+			memset(&img, 0, sizeof(img));
+			if(imgLoadFromFile(pic, &img, NO) == SUCCESS) {
+				ok = make_icon0_from(&img, dst);
+				FREE(img.bmp_out);
+			}
+		}
+		FREE(pic);
+		if(ok) return;
+	}
+	char src[128];
+	sprintf(src, "/dev_hdd0/game/%s/ICON0.PNG", ManaGunZ_id);
+	CopyFile(src, dst);
+}
+
+// one shortcut pkg in /dev_hdd0/packages (pkg_out : its path)
+static u8 make_shortcut_pkg(int i, char *loader_elf, char *pkg_out)
+{
+	char id[10], content_id[40], lch[128], dst[256], src[128], title[128];
+	shortcut_title_id(list_game_path[i], id);
+	sprintf(lch, "/dev_hdd0/game/%s/USRDIR/launcher", ManaGunZ_id);
+	Delete(lch);
+	mkdir(lch, 0777);
+	sprintf(dst, "%s/USRDIR", lch);
+	mkdir(dst, 0777);
+
+	// PARAM.SFO : ManaGunZ's, with the shortcut's ID and the game's title
+	sprintf(src, "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
+	sprintf(dst, "%s/PARAM.SFO", lch);
+	if(CopyFile(src, dst) == FAILED) goto fail;
+	if(SetParamSFO("TITLE_ID", id, dst) == FAILED) goto fail;
+	snprintf(title, sizeof(title), "%s", list_game_title[i]);
+	if(SetParamSFO("TITLE", title, dst) == FAILED) goto fail;
+
+	sprintf(dst, "%s/ICON0.PNG", lch);
+	shortcut_icon(i, dst);
+
+	// which ManaGunZ to start, and the game
+	sprintf(dst, "%s/USRDIR/mgz_home.txt", lch);
+	if(SaveFile(dst, ManaGunZ_id, 9) == FAILED) goto fail;
+	if(write_AutoMount_setting(list_game_path[i], YES) == FAILED) goto fail;
+
+	// ManaGunZ's loader, signed for this ID
+	sprintf(dst, "%s/USRDIR/EBOOT.BIN", lch);
+	sprintf(content_id, "EP0001-%s_00-0000000000000000", id);
+	if(make_EBOOT_NPDRM(loader_elf, dst, content_id) == FAILED) goto fail;
+
+	char ascii_name[64] = {0};
+	int k = 0, c;
+	for(c = 0; title[c] && k < 40; c++) {
+		char ch = title[c];
+		if(ch == ' ' || ('0' <= ch && ch <= '9') || ('A' <= ch && ch <= 'Z') || ('a' <= ch && ch <= 'z')) ascii_name[k++] = ch;
+	}
+	mkdir("/dev_hdd0/packages", 0777);
+	sprintf(pkg_out, "/dev_hdd0/packages/%s [%s].pkg", ascii_name, id);
+	Delete(pkg_out);
+	sprintf(src, "/dev_hdd0/game/%s/USRDIR", ManaGunZ_id);
+	if(pkg_pack(pkg_out, content_id, src, "launcher") == FAILED) goto fail;
+	Delete(lch);
+	return SUCCESS;
+fail:
+	Delete(lch);
+	return FAILED;
+}
+
+// %XX for what can't be in webMAN's mount URL
+static void url_encode_path(char *in, char *out, int len)
+{
+	const char *hex = "0123456789ABCDEF";
+	int o = 0;
+	u8 *c;
+	for(c = (u8 *) in; *c && o < len - 4; c++) {
+		if(*c <= ' ' || *c >= 0x7F || strchr("%&#?+\"'<>", *c)) {
+			out[o++] = '%'; out[o++] = hex[*c >> 4]; out[o++] = hex[*c & 15];
+		} else out[o++] = *c;
+	}
+	out[o] = 0;
+}
+
+static void xml_escape(char *in, char *out, int len)
+{
+	int o = 0;
+	char *c;
+	for(c = in; *c && o < len - 7; c++) {
+		if(*c == '&') { strcpy(out + o, "&amp;"); o += 5; } else
+		if(*c == '<') { strcpy(out + o, "&lt;"); o += 4; } else
+		if(*c == '>') { strcpy(out + o, "&gt;"); o += 4; } else
+		if(*c == '"') { strcpy(out + o, "&quot;"); o += 6; } else
+		out[o++] = *c;
+	}
+	out[o] = 0;
+}
+
+// a picture of the game the XMB can open (not on NTFS / exFAT), or NULL ; free it
+static char *xmb_game_icon(int i)
+{
+	u8 hp = list_game_havepic[i];
+	if(!(hp & GAMEPIC_UNCHECKED) && !(hp & GAMEPIC_COVER2D)) return NULL;
+	int k;
+	for(k = 0; ; k++) {
+		char *pic = GetPath_GAMEPIC_COVER2D(i, k);
+		if(pic == NULL) return NULL;
+		if(strncmp(pic, "/dev_", 5) == 0 && path_info(pic) == _FILE) return pic;
+		FREE(pic);
+	}
+}
+
+static int xmb_letter(char *title)
+{
+	char *c;
+	for(c = title; *c; c++) {
+		char u = upit(*c);
+		if('A' <= u && u <= 'Z') return u - 'A' + 1;
+		if('0' <= u && u <= '9') return 0;
+	}
+	return 0;
+}
+
+// the items of a view : the include for webMAN's mount links, the games, the item list
+static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
+{
+	char t[600], line[1600];
+	fprintf(f, "<V id=\"%s\"><A><T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>", view);
+	int k;
+	for(k = 0; k < n; k++) {
+		int i = games[k];
+		xml_escape(list_game_title[i], t, sizeof(t));
+		char ic[600];
+		if(icon[i]) { char e[560]; xml_escape(icon[i], e, sizeof(e)); snprintf(ic, sizeof(ic), "<P key=\"icon\"><>%s</></P>", e); }
+		else strcpy(ic, "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
+		snprintf(line, sizeof(line), "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>0/mount_ps3%s</></P></T>",
+			i, ic, t, list_game_ID[i], mount[i]);
+		fputs(line, f);
+	}
+	fputs("</A><I>", f);
+	for(k = 0; k < n; k++) fprintf(f, "<I class=\"type:x-xmb/module-action\" key=\"g%05d\" attr=\"g%05d\"/>", games[k], games[k]);
+	fputs("</I></V>", f);
+}
+
+// webMAN XMB folders for the games ticked in sel[] ; a line for the report
+static void make_webman_xml(u8 *sel, char *report, int rlen)
+{
+	int n = game_number + 1, i;
+	char **mount = (char **) calloc(n, sizeof(char *));
+	char **icon = (char **) calloc(n, sizeof(char *));
+	int *games = (int *) malloc(n * sizeof(int));
+	if(mount == NULL || icon == NULL || games == NULL) { snprintf(report, rlen, "webMAN folders : out of memory.\n"); goto end; }
+
+	// existing wm_custom.xml that isn't ours : kept unless replacing it is OK
+	if(path_info(WM_CUSTOM_XML) == _FILE) {
+		int sz = 0;
+		char *old = LoadFile(WM_CUSTOM_XML, &sz);
+		u8 ours = (old && strstr(old, "mgz_ps") != NULL);
+		FREE(old);
+		if(!ours) {
+			end_loading();
+			u8 ok = DrawDialogYesNo("/dev_hdd0/wm_custom.xml already exists (made by you or another program).\n\n"
+				"Replace it with ManaGunZ's game folders ?");
+			start_loading();
+			if(ok != YES) { snprintf(report, rlen, "webMAN folders : not made (wm_custom.xml kept).\n"); goto end; }
+		}
+	}
+
+	// the path webMAN mounts, and a picture
+	print_head("webMAN XMB folders : the games");
+	int ok_n = 0, skip = 0, done = 0, total = 0;
+	for(i = 0; i < n; i++) if(sel[i]) total++;
+	for(i = 0; i < n && cancel == NO; i++) {
+		if(!sel[i]) continue;
+		done++;
+		prog_bar1_value = done * 100 / total;
+		hdd_copy_status("%d / %d  -  %s", done, total, list_game_title[i]);
+		char wm[WM_MAX_PATH_LEN];
+		if(webman_game_path(list_game_path[i], wm) == FAILED) { skip++; continue; }
+		char enc[1024];
+		url_encode_path(wm, enc, sizeof(enc));
+		mount[i] = strcpy_malloc(enc);
+		icon[i] = xmb_game_icon(i);
+		ok_n++;
+	}
+	prog_bar1_value = -1;
+	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled.\n"); goto end; }
+
+	// one file per console
+	char *cons[4] = {"ps3", "ps2", "ps1", "psp"};
+	char *names[4] = {"PS3 games", "PS2 games", "PS1 games", "PSP games"};
+	int count[4] = {0, 0, 0, 0}, c;
+	mkdir("/dev_hdd0/xmlhost", 0777);
+	mkdir(MGZ_XML_DIR, 0777);
+	for(c = 0; c < 4; c++) {
+		int g = 0;
+		for(i = 0; i < n; i++) {
+			if(mount[i] == NULL) continue;
+			u8 pl = list_game_platform[i];
+			if((c == 0 && is_ps3(pl)) || (c == 1 && is_ps2(pl)) || (c == 2 && is_ps1(pl)) || (c == 3 && is_psp(pl))) games[g++] = i;
+		}
+		count[c] = g;
+		char path[128];
+		sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
+		if(g == 0) { Delete(path); continue; }
+		// by title
+		int a, b;
+		for(a = 1; a < g; a++) {
+			int v = games[a];
+			for(b = a - 1; b >= 0 && strcasecmp(list_game_title[games[b]], list_game_title[v]) > 0; b--) games[b+1] = games[b];
+			games[b+1] = v;
+		}
+		FILE *f = fopen(path, "wb");
+		if(f == NULL) continue;
+		fputs("<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">", f);
+		if(g <= 300) {
+			xmb_write_games(f, "seg_mgz_root", games, g, mount, icon);
+		} else {
+			// a folder per first letter (# = digits / others)
+			int start[28], len[28], L;
+			memset(len, 0, sizeof(len));
+			for(a = 0; a < g; a++) len[xmb_letter(list_game_title[games[a]])]++;
+			// games grouped by letter (sorted by title already : stable regroup)
+			int *grp = (int *) malloc(g * sizeof(int));
+			if(grp == NULL) { fclose(f); continue; }
+			int pos = 0;
+			for(L = 0; L < 27; L++) { start[L] = pos; pos += len[L]; }
+			int fill[27];
+			memcpy(fill, start, sizeof(fill));
+			for(a = 0; a < g; a++) { L = xmb_letter(list_game_title[games[a]]); grp[fill[L]++] = games[a]; }
+			fputs("<V id=\"seg_mgz_root\"><A>", f);
+			for(L = 0; L < 27; L++) {
+				if(!len[L]) continue;
+				fprintf(f, "<T key=\"l%02d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%c</></P>"
+					"<P key=\"info\"><>%d games</></P></T>", L, L ? 'A' + L - 1 : '#', len[L]);
+			}
+			fputs("</A><I>", f);
+			for(L = 0; L < 27; L++) {
+				if(!len[L]) continue;
+				fprintf(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"l%02d\" attr=\"l%02d\" src=\"#seg_mgz_l%02d\"/>", L, L, L);
+			}
+			fputs("</I></V>", f);
+			for(L = 0; L < 27; L++) {
+				if(!len[L]) continue;
+				char view[32];
+				sprintf(view, "seg_mgz_l%02d", L);
+				xmb_write_games(f, view, grp + start[L], len[L], mount, icon);
+			}
+			free(grp);
+		}
+		fputs("</X>\r\n", f);
+		fclose(f);
+	}
+
+	// webMAN's entry point
+	FILE *f = fopen(WM_CUSTOM_XML, "wb");
+	if(f == NULL) { snprintf(report, rlen, "webMAN folders : can't write %s.\n", WM_CUSTOM_XML); goto end; }
+	fputs("<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"wm_root\"><A>", f);
+	for(c = 0; c < 4; c++) {
+		if(!count[c]) continue;
+		fprintf(f, "<T key=\"mgz_%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s (ManaGunZ)</></P>"
+			"<P key=\"info\"><>%d games</></P></T>", cons[c], names[c], count[c]);
+	}
+	fputs("</A><I>", f);
+	for(c = 0; c < 4; c++) {
+		if(!count[c]) continue;
+		fprintf(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%s\" attr=\"mgz_%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
+			cons[c], cons[c], MGZ_XML_DIR, cons[c]);
+	}
+	fputs("</I></V></X>\r\n", f);
+	fclose(f);
+
+	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d).%s\n"
+		"On the XMB : Game > webMAN's My Games > XML (refresh webMAN's list once : its Refresh XML).\n",
+		ok_n, count[0], count[1], count[2], count[3],
+		skip ? "\nNot added (webMAN can't mount them : PS2 / PSP / folders on NTFS or exFAT) : use shortcut pkgs for those." : "");
+	flow_log("webMAN folders : %d games, %d skipped", ok_n, skip);
+
+end:
+	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
+	if(icon) for(i = 0; i < n; i++) FREE(icon[i]);
+	FREE(mount);
+	FREE(icon);
+	FREE(games);
+}
+
+// shortcut pkgs for the games ticked in sel[] ; a line for the report
+static void make_shortcut_pkgs(u8 *sel, char *report, int rlen)
+{
+	char loader[128], elf[128], pkg[512];
+	sprintf(loader, "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
+	sprintf(elf, "/dev_hdd0/game/%s/USRDIR/sys/shortcut_loader.elf", ManaGunZ_id);
+	print_head("Shortcut pkgs");
+	if(Extract_SELF(loader, elf) == FAILED) { snprintf(report, rlen, "Shortcut pkgs : can't read ManaGunZ's EBOOT.BIN.\n"); return; }
+	int i, total = 0, done = 0, ok = 0, fail = 0;
+	for(i = 0; i <= game_number; i++) if(sel[i]) total++;
+	for(i = 0; i <= game_number && cancel == NO; i++) {
+		if(!sel[i]) continue;
+		done++;
+		prog_bar1_value = done * 100 / total;
+		hdd_copy_status("%d / %d  -  %s", done, total, list_game_title[i]);
+		if(make_shortcut_pkg(i, elf, pkg) == SUCCESS) ok++;
+		else { fail++; flow_log("shortcut pkg failed : %s", list_game_path[i]); }
+	}
+	prog_bar1_value = -1;
+	Delete(elf);
+	snprintf(report, rlen, "Shortcut pkgs : %d made in /dev_hdd0/packages%s%s.\n"
+		"Install them : Package Manager > Install Package Files > Standard (or webMAN's install all).\n",
+		ok, fail ? ", failed : " : "", fail ? "see flow.log" : "");
+	if(cancel == YES) strncat(report, "Cancelled.\n", rlen - strlen(report) - 1);
+}
+
+// Game picker : L1 / R1 console, up / down, left / right a page, X ticks, square ticks the whole
+// console (again : unticks), START goes on, O cancels. Returns the number ticked, -1 : cancelled.
+static int game_picker(u8 *sel)
+{
+	char *tabs[5] = {"All", "PS3", "PS2", "PS1", "PSP"};
+	int n = game_number + 1;
+	int *idx = (int *) malloc(n * sizeof(int));
+	if(idx == NULL) return -1;
+	int tab = 0, cur = 0, top = 0, m = 0, i, rows = 14;
+	u8 rebuild = YES;
+	ps3pad_read();
+	while(1) {
+		if(rebuild) {
+			m = 0;
+			for(i = 0; i < n; i++) {
+				u8 pl = list_game_platform[i];
+				if(tab == 0 || (tab == 1 && is_ps3(pl)) || (tab == 2 && is_ps2(pl)) || (tab == 3 && is_ps1(pl)) || (tab == 4 && is_psp(pl))) idx[m++] = i;
+			}
+			cur = top = 0;
+			rebuild = NO;
+		}
+		int ticked = 0, ticked_tab = 0;
+		for(i = 0; i < n; i++) if(sel[i]) ticked++;
+		for(i = 0; i < m; i++) if(sel[idx[i]]) ticked_tab++;
+
+		cls();
+		float w = 760, h = 470;
+		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
+		Draw_Box(x, y, 3, 0, w, h, 0x101820F0, NO);
+		Draw_Box(x, y, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y + h - 2, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		SetFontZ(0);
+		FontSize(20); FontColor(0xFFFFFFFF);
+		DrawFormatString(x + 20, y + 12, "Games for the XMB  -  %d ticked", ticked);
+		// tabs
+		float tx = x + 20;
+		FontSize(17);
+		for(i = 0; i < 5; i++) {
+			char t[32];
+			sprintf(t, " %s ", tabs[i]);
+			float tw = WidthFromStr(t);
+			if(i == tab) Draw_Box(tx - 2, y + 42, 2, 0, tw + 4, 22, 0x3060C0FF, NO);
+			FontColor(0xFFFFFFFF);
+			DrawString(tx, y + 44, t);
+			tx += tw + 12;
+		}
+		FontSize(15); FontColor(0xB0B0B0FF);
+		DrawFormatString(tx + 10, y + 46, "%d games, %d ticked", m, ticked_tab);
+		// list
+		if(cur < top) top = cur;
+		if(cur >= top + rows) top = cur - rows + 1;
+		FontSize(16);
+		float ly = y + 76;
+		for(i = top; i < m && i < top + rows; i++) {
+			int g = idx[i];
+			if(i == cur) Draw_Box(x + 12, ly - 3, 2, 0, w - 24, 23, 0x3060C0FF, NO);
+			FontColor(0xFFFFFFFF);
+			char line[128];
+			snprintf(line, sizeof(line), "[%s]  %.70s", sel[g] ? "X" : "  ", list_game_title[g]);
+			DrawString(x + 24, ly, line);
+			ly += 25;
+		}
+		if(m == 0) { FontColor(0xB0B0B0FF); DrawString(x + 24, ly, "No game for this console."); }
+		FontSize(15); FontColor(0xFFFFFFFF);
+		float bx = x + 20, by = y + h - 30;
+		bx = DrawButton(bx, by, "Tick", BUTTON_CROSS);
+		bx = DrawButton(bx + 8, by, ticked_tab == m && m ? "Untick all" : "Tick all", BUTTON_SQUARE);
+		bx = DrawButton(bx + 8, by, "Console", BUTTON_L1);
+		bx = DrawButton(bx + 8, by, "Go on", BUTTON_START);
+		DrawButton(bx + 8, by, "Cancel", BUTTON_CIRCLE);
+		tiny3d_Flip();
+
+		ps3pad_read();
+		if(NewPad(BUTTON_UP) && m) cur = (cur + m - 1) % m;
+		if(NewPad(BUTTON_DOWN) && m) cur = (cur + 1) % m;
+		if(NewPad(BUTTON_LEFT)) { cur -= rows; if(cur < 0) cur = 0; }
+		if(NewPad(BUTTON_RIGHT) && m) { cur += rows; if(cur >= m) cur = m - 1; }
+		if(NewPad(BUTTON_L1)) { tab = (tab + 4) % 5; rebuild = YES; }
+		if(NewPad(BUTTON_R1)) { tab = (tab + 1) % 5; rebuild = YES; }
+		if(NewPad(BUTTON_CROSS) && m) sel[idx[cur]] = !sel[idx[cur]];
+		if(NewPad(BUTTON_SQUARE) && m) {
+			u8 v = (ticked_tab == m) ? NO : YES;
+			for(i = 0; i < m; i++) sel[idx[i]] = v;
+		}
+		if(NewPad(BUTTON_START)) { free(idx); return ticked; }
+		if(NewPad(BUTTON_CIRCLE)) { free(idx); return -1; }
+	}
+}
+
+void XMB_shortcuts()
+{
+	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	char *items[3] = {"webMAN XMB folders", "Shortcut pkgs (one per game)", "Both"};
+	char *helps[3] = {
+		"A folder per console in webMAN's My Games. Nothing installed, any number.",
+		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ.",
+		"webMAN folders, and a pkg for each ticked game."};
+	int how = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, 3, 0);
+	if(how < 0) return;
+	u8 *sel = (u8 *) calloc(game_number + 1, 1);
+	if(sel == NULL) return;
+	int n = game_picker(sel);
+	if(n <= 0) { FREE(sel); if(n == 0) DrawDialogOK("No game ticked."); return; }
+	if((how == 1 || how == 2) && n > 300) {
+		char q[256];
+		snprintf(q, sizeof(q), "%d shortcut pkgs (about 100 KB each) : that's a lot of XMB icons, and each pkg is installed "
+			"one by one. Go on ?", n);
+		if(DrawDialogYesNo(q) != YES) { FREE(sel); return; }
+	}
+	char r1[512] = {0}, r2[512] = {0};
+	start_loading();
+	pause_Load_GAMEPIC(); // it reads the same drives
+	if(how == 0 || how == 2) make_webman_xml(sel, r1, sizeof(r1));
+	if((how == 1 || how == 2) && cancel == NO) make_shortcut_pkgs(sel, r2, sizeof(r2));
+	resume_Load_GAMEPIC();
+	end_loading();
+	char msg[1100];
+	snprintf(msg, sizeof(msg), "%s%s%s", r1, r1[0] && r2[0] ? "\n" : "", r2);
+	DrawDialogOK(msg);
+	FREE(sel);
 }
 
 //*******************************************************
@@ -34050,6 +34580,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_COVERS_LIST)) {
 		DrawString(x, y, "Writes a list of your games with links to their covers, to open on a PC.");
+	} else
+	if(item_is(STR_XMB_SHORTCUTS)) {
+		DrawString(x, y, "Puts games on the XMB : webMAN folders per console and / or a shortcut pkg per game.");
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
 		DrawString(x, y, "Puts back the game list saved before it lost many games (e.g. a drive wasn't ready).");
@@ -41204,6 +41737,7 @@ void init_SETTINGS()
 	// "Rescan game folders" is part of "Scan games" now
 	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
 	add_item_MENU(STR_COVERS_LIST, ITEM_TEXTBOX);
+	add_item_MENU(STR_XMB_SHORTCUTS, ITEM_TEXTBOX);
 	{
 		char prev[128];
 		GAMELIST_prev_path(prev);
@@ -42067,6 +42601,9 @@ u8 SETTINGS_CROSS()
 			}
 		}
 	} else 
+	if(item_is(STR_XMB_SHORTCUTS)) {
+		XMB_shortcuts();
+	} else
 	if(item_is(STR_COVERS_LIST)) {
 		char *items[2] = {"Games missing a cover", "All games"};
 		char *helps[2] = {"Only the games without a 2D or a 3D cover.", "Every game in your list."};
@@ -42634,8 +43171,23 @@ u8 is_AutoMount()
 	fclose(fp);
 	ManaGunZ_id[9]=0;
 	
+	// an XMB shortcut made by ManaGunZ (USRDIR/mgz_home.txt) : ManaGunZ's own folder is the
+	// one named there, the game to mount is in the shortcut's AutoMount
+	{
+		char home_path[128];
+		sprintf(home_path, "/dev_hdd0/game/%s/USRDIR/mgz_home.txt", ManaGunZ_id);
+		FILE *fh = fopen(home_path, "rb");
+		if(fh) {
+			char home[10] = {0};
+			if(fread(home, 1, 9, fh) == 9) {
+				strcpy(shortcut_id, ManaGunZ_id);
+				strcpy(ManaGunZ_id, home);
+			}
+			fclose(fh);
+		}
+	}
 	char M_path[128];
-	sprintf(M_path, "/dev_hdd0/game/%s/USRDIR/AutoMount", ManaGunZ_id);
+	AutoMount_path(M_path);
 	
 	if(path_info(M_path) == _NOT_EXIST) return NO;
 	
