@@ -10619,7 +10619,7 @@ void Draw_Loading(void *unused)
 				else if(strstr(loading_log[i], "Warning")) FontColor(ORANGE);
 				else FontColor(COLOR_1);
 				
-				DrawFormatString(x , y, loading_log[i]);
+				DrawString(x , y, loading_log[i]); // (not a format : a "%" in a line padded it off the screen)
 				y+=20;
 				if(y>450) break;
 			}
@@ -10932,7 +10932,7 @@ void Draw_Gathering(void *unused)
 			else if(strstr(loading_log[i], "Warning")) FontColor(ORANGE);
 			else FontColor(COLOR_1);
 			
-			DrawFormatString(x , y, loading_log[i]);
+			DrawString(x , y, loading_log[i]); // (not a format : a "%" in a line padded it off the screen)
 			y+=20;
 			if(y>450) break;
 		}
@@ -14257,7 +14257,7 @@ void Draw_Copy_screen(void *unused)
 					else if(strstr(loading_log[i], "Warning")) FontColor(ORANGE);
 					else FontColor(COLOR_1);
 					
-					DrawFormatString(x , y, loading_log[i]);
+					DrawString(x , y, loading_log[i]); // (not a format : a "%" in a line padded it off the screen)
 					y+=20;
 					if(y>450) break;
 				}
