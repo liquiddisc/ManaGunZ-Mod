@@ -28604,7 +28604,9 @@ static void make_webman_xml(char *report, int rlen)
 			sprintf(bat, "%s/g%05d.bat", bat_dir, i);
 			int len;
 			if(xmb_console(i) == 3)
-				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index 0\n", mount[i]);
+				// the PSP list's first item is the launchers' folder : opened, its first launcher focused
+				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index 0\n/xmb.ps3$exec_push\n"
+					"wait 1\n/xmb.ps3$focus_index 0\n", mount[i]);
 			else
 				len = snprintf(body, sizeof(body), "/mount.ps3%s\nlwait /dev_bdvd\n/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category game\n/xmb.ps3$focus_index 0\n", mount[i]);
