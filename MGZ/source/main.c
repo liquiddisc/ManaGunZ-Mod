@@ -43,6 +43,7 @@
 #include <zip.h>
 
 #include <net/net.h>
+#include <net/netctl.h>
 #include <http/http.h>
 #include <http/https.h>
 #include <ssl/ssl.h>
@@ -417,6 +418,7 @@ static u8 max_mapped=0;
 
 static s8 loading = NO;
 static volatile u8 scan_running = NO;		// a game scan is on the loading screen
+static volatile u8 ftpd_on;						// ManaGunZ's FTP server is up (the network stays on)
 static volatile u8 scan_add_request = NO;	// "Other folder" picked with START : typed after the scan
 static char scan_queue[512] = {0};			// folders ticked with START during a scan : scanned after it
 void scan_pick_more_now();
@@ -20407,11 +20409,11 @@ static void http_session_close()
 	if(HS.https) httpsEnd();
 	if(HS.ssl) sslEnd();
 	if(HS.http) httpEnd();
-	if(HS.net) netDeinitialize();
+	if(HS.net && !ftpd_on) netDeinitialize(); // (the FTP server uses the network)
 	if(HS.http_mod) sysModuleUnload(SYSMODULE_HTTP);
 	if(HS.https_mod) sysModuleUnload(SYSMODULE_HTTPS);
 	if(HS.ssl_mod) sysModuleUnload(SYSMODULE_SSL);
-	if(HS.net_mod) sysModuleUnload(SYSMODULE_NET);
+	if(HS.net_mod && !ftpd_on) sysModuleUnload(SYSMODULE_NET);
 	FREE(HS.caList);
 	FREE(HS.http_pool);
 	FREE(HS.ssl_pool);
@@ -26590,54 +26592,7 @@ u8 psp_launcher_guard()
 
 static u8 mount_platform_hint = 0; // the game list's platform for the next MountGame (0 : unknown)
 
-// PSP : webMAN MOD mounts it. The same ISO plays when webMAN mounts it and stayed on a black
-// screen with ManaGunZ's own set-up (webMAN's code, ported) : webMAN is asked to do it, as its
-// web page does (GET /mount.ps3<path> on 127.0.0.1:80). SUCCESS when webMAN answered 200 ;
-// webMAN not running (nothing on port 80) : FAILED at once, ManaGunZ's own set-up then.
 static void url_encode_path(char *in, char *out, int len);
-static char wm_http_status[160];
-static u8 webman_http_mount(char *path)
-{
-	char enc[1100], req[1300];
-	url_encode_path(path, enc, sizeof(enc));
-	snprintf(req, sizeof(req), "GET /mount.ps3%s HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: ManaGunZ\r\n\r\n", enc);
-	strcpy(wm_http_status, "no answer");
-
-	u8 mod = (sysModuleLoad(SYSMODULE_NET) >= 0);
-	u8 inited = (netInitialize() >= 0);
-	u8 ret = FAILED;
-	int sk = socket(AF_INET, SOCK_STREAM, 0);
-	if(sk < 0) { strcpy(wm_http_status, "no socket"); goto end; }
-	struct timeval tv;
-	tv.tv_sec = 40; tv.tv_usec = 0; // webMAN answers when the mount is done
-	setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-	tv.tv_sec = 5;
-	setsockopt(sk, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-	struct sockaddr_in a;
-	memset(&a, 0, sizeof(a));
-	a.sin_family = AF_INET;
-	a.sin_port = htons(80);
-	a.sin_addr.s_addr = inet_addr("127.0.0.1");
-	if(connect(sk, (struct sockaddr *) &a, sizeof(a)) < 0) { strcpy(wm_http_status, "webMAN isn't running (port 80)"); goto close; }
-	if(send(sk, req, strlen(req), 0) < 0) { strcpy(wm_http_status, "couldn't send"); goto close; }
-	char buf[512];
-	int n = recv(sk, buf, sizeof(buf) - 1, 0);
-	if(n <= 0) { strcpy(wm_http_status, "webMAN didn't answer in 40 s"); goto close; }
-	buf[n] = 0;
-	char *eol = strchr(buf, '\r'); if(eol) *eol = 0;
-	snprintf(wm_http_status, sizeof(wm_http_status), "webMAN : %.120s", buf);
-	if(strstr(buf, " 200")) ret = SUCCESS;
-	// the rest of the page
-	while(recv(sk, buf, sizeof(buf), 0) > 0);
-close:
-	shutdown(sk, 2);
-	close(sk);
-end:
-	if(inited) netDeinitialize();
-	if(mod) sysModuleUnload(SYSMODULE_NET);
-	flow_log("PSP mount by webMAN : %s (%s)", ret == SUCCESS ? "done" : "failed", wm_http_status);
-	return ret;
-}
 
 u8 MountGame(char *GamePath)
 {
@@ -26677,17 +26632,19 @@ u8 MountGame(char *GamePath)
 		mount_error[0] = 0;
 	}
 
-	// PSP on a FAT32 drive or the internal HDD : webMAN mounts it (see webman_http_mount)
+	// PSP on a FAT32 drive or the internal HDD : webMAN mounts it again once on the XMB. Asked
+	// while ManaGunZ ran (http), webMAN answered but didn't mount it (an app was running) : the
+	// request goes in /dev_hdd0/tmp/wm_request, which webMAN reads every few seconds on the XMB
+	// (its setup : "Poll wm_request" ticked). ManaGunZ's own set-up is done too, below.
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra) {
-		mount_step("PSP : webMAN mounts the game");
-		psp_umd_ret = 0;
-		if(webman_http_mount(GamePath) == SUCCESS) {
-			strncpy(psp_umd_path, GamePath, sizeof(psp_umd_path) - 1);
-			webman_save_last_game(GamePath);
-			mount_time("mount PSP by webMAN");
-			return SUCCESS;
+		char enc[1100], req[1200];
+		url_encode_path(GamePath, enc, sizeof(enc));
+		snprintf(req, sizeof(req), "GET /mount.ps3%s", enc);
+		Delete("/dev_hdd0/tmp/wm_request");
+		if(SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req)) == SUCCESS) {
+			mount_step("PSP : webMAN mounts it again on the XMB (wm_request)");
+			flow_log("PSP : wm_request = %s", req);
 		}
-		mount_step("%s : ManaGunZ sets the game up itself", wm_http_status);
 	}
 
 	// PS2 / PSP on NTFS or exFAT : copied to the internal HDD first, then mounted from there
@@ -28437,8 +28394,10 @@ static void make_shortcut_pkgs(u8 *sel, char *report, int rlen)
 		done++;
 		prog_bar1_value = done * 100 / total;
 		hdd_copy_status("%d / %d  -  %s", done, total, list_game_title[i]);
+		u64 t0 = sysGetSystemTime();
 		if(make_shortcut_pkg(i, elf, pkg) == SUCCESS) ok++;
 		else { fail++; flow_log("shortcut pkg failed : %s", list_game_path[i]); }
+		flow_log("shortcut pkg %d/%d in %d ms : %s", done, total, (int) ((sysGetSystemTime() - t0) / 1000), list_game_title[i]);
 	}
 	prog_bar1_value = -1;
 	Delete(elf);
@@ -46849,8 +46808,9 @@ void input_MAIN()
 						DrawDialogOK("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
 							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
 					} else {
-						DrawDialogOK("PSP game mounted.\n\nManaGunZ goes back to the XMB : start the game from "
-							"Game > PSP Remasters (PSP Launcher).");
+					DrawDialogOK("PSP game mounted.\n\nManaGunZ goes back to the XMB. Wait about 5 seconds "
+							"(webMAN mounts it again), then start it from Game > PSP Remasters (PSP Launcher).\n\n"
+							"(webMAN setup : \"Poll wm_request\" must be ticked.)");
 					}
 				}
 				resume_Load_GAMEPIC(); // so that it can stop
@@ -47391,6 +47351,395 @@ static void startup_stage_read_last()
 	free(mem);
 }
 
+//*******************************************************
+// FTP server : on while ManaGunZ is open
+//*******************************************************
+// webMAN's FTP doesn't answer while ManaGunZ is open : ManaGunZ has its own. Port 21 (2121 when
+// it's taken), any user / password, passive (PASV / EPSV) and active (PORT) modes. "/" lists
+// the drives ManaGunZ sees (dev_hdd0, dev_usb00x, ntfs0:, exFAT0:) : their files go through
+// ManaGunZ's file functions, NTFS and exFAT too.
+
+#define FTPD_MAX_CLIENTS	4
+#define FTPD_BUF			(64*1024)
+
+// ftpd_on (declared at the top) : the server is up, the network isn't shut down meanwhile
+static int ftpd_port = 0;
+static char ftpd_ip[20] = "";
+static volatile int ftpd_clients = 0;
+
+typedef struct {
+	int ctrl;			// control connection
+	int pasv;			// passive mode listening socket (-1)
+	int data_port;		// PORT mode : client's address
+	u32 data_ip;
+	char cwd[512];
+	char rnfr[512];
+	u64 rest;
+	char line[1100];
+	int line_len;
+	char rbuf[1024];
+	int rlen, rpos;
+} ftpd_client_t;
+
+static void ftpd_send(int s, char *format, ...)
+{
+	char b[1200];
+	va_list opt;
+	va_start(opt, format);
+	vsnprintf(b, sizeof(b) - 3, format, opt);
+	va_end(opt);
+	strcat(b, "\r\n");
+	send(s, b, strlen(b), 0);
+}
+
+// one command line (without CRLF), NO when the connection closed
+static u8 ftpd_readline(ftpd_client_t *c)
+{
+	c->line_len = 0;
+	while(1) {
+		if(c->rpos >= c->rlen) {
+			c->rlen = recv(c->ctrl, c->rbuf, sizeof(c->rbuf), 0);
+			c->rpos = 0;
+			if(c->rlen <= 0) return NO;
+		}
+		char ch = c->rbuf[c->rpos++];
+		if(ch == '\n') break;
+		if(ch == '\r') continue;
+		if(c->line_len < (int) sizeof(c->line) - 1) c->line[c->line_len++] = ch;
+	}
+	c->line[c->line_len] = 0;
+	return YES;
+}
+
+// FTP path (absolute or relative to cwd) -> ManaGunZ path, "." and ".." resolved. "/" = the drives.
+static void ftpd_path(ftpd_client_t *c, char *arg, char *out, int len)
+{
+	char tmp[1100];
+	if(arg == NULL || arg[0] == 0) snprintf(tmp, sizeof(tmp), "%s", c->cwd);
+	else if(arg[0] == '/') snprintf(tmp, sizeof(tmp), "%s", arg);
+	else snprintf(tmp, sizeof(tmp), "%s/%s", strcmp(c->cwd, "/") ? c->cwd : "", arg);
+	// split on '/', resolve . and ..
+	char *parts[64];
+	int n = 0;
+	char *tok = strtok(tmp, "/");
+	while(tok && n < 64) {
+		if(strcmp(tok, ".") == 0) ;
+		else if(strcmp(tok, "..") == 0) { if(n) n--; }
+		else parts[n++] = tok;
+		tok = strtok(NULL, "/");
+	}
+	int o = 0, k;
+	out[0] = 0;
+	for(k = 0; k < n && o < len - 2; k++) o += snprintf(out + o, len - o, "/%s", parts[k]);
+	if(o == 0) strcpy(out, "/");
+}
+
+static u8 ftpd_is_root(char *p) { return strcmp(p, "/") == 0; }
+
+static int ftpd_listen_on(int port)
+{
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	if(s < 0) return -1;
+	struct sockaddr_in a;
+	memset(&a, 0, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_port = htons(port);
+	a.sin_addr.s_addr = htonl(INADDR_ANY);
+	int one = 1;
+	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	if(bind(s, (struct sockaddr *) &a, sizeof(a)) < 0 || listen(s, 4) < 0) { close(s); return -1; }
+	return s;
+}
+
+// the data connection : accepted (PASV) or connected (PORT)
+static int ftpd_data_open(ftpd_client_t *c)
+{
+	if(c->pasv >= 0) {
+		struct timeval tv = {15, 0};
+		setsockopt(c->pasv, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+		int d = accept(c->pasv, NULL, NULL);
+		close(c->pasv);
+		c->pasv = -1;
+		return d;
+	}
+	if(c->data_port) {
+		int d = socket(AF_INET, SOCK_STREAM, 0);
+		if(d < 0) return -1;
+		struct sockaddr_in a;
+		memset(&a, 0, sizeof(a));
+		a.sin_family = AF_INET;
+		a.sin_port = htons(c->data_port);
+		a.sin_addr.s_addr = c->data_ip;
+		c->data_port = 0;
+		if(connect(d, (struct sockaddr *) &a, sizeof(a)) < 0) { close(d); return -1; }
+		return d;
+	}
+	return -1;
+}
+
+static void ftpd_data_close(int d)
+{
+	shutdown(d, 2);
+	close(d);
+}
+
+static int ftpd_send_all(int d, char *b, int n)
+{
+	int done = 0;
+	while(done < n) {
+		int r = send(d, b + done, n - done, 0);
+		if(r <= 0) return -1;
+		done += r;
+	}
+	return done;
+}
+
+static void ftpd_list_line(char *out, int len, char *name, u8 dir, u64 size, time_t mtime, u8 names_only)
+{
+	if(names_only) { snprintf(out, len, "%s\r\n", name); return; }
+	static const char *mon[12] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+	struct tm *t = gmtime(&mtime);
+	int m = t ? t->tm_mon : 0, d = t ? t->tm_mday : 1, y = t ? t->tm_year + 1900 : 2000;
+	snprintf(out, len, "%s 1 root root %llu %s %2d %5d %s\r\n", dir ? "drwxrwxrwx" : "-rwxrwxrwx",
+		(unsigned long long) size, mon[m % 12], d, y, name);
+}
+
+static void ftpd_list(ftpd_client_t *c, char *arg, u8 names_only)
+{
+	// "LIST -la" : options ignored
+	while(arg && arg[0] == '-') { arg = strchr(arg, ' '); if(arg) while(*arg == ' ') arg++; }
+	char path[1100];
+	ftpd_path(c, arg, path, sizeof(path));
+	ftpd_send(c->ctrl, "150 Listing");
+	int d = ftpd_data_open(c);
+	if(d < 0) { ftpd_send(c->ctrl, "425 No data connection"); return; }
+	char line[700];
+	int i;
+	if(ftpd_is_root(path)) {
+		for(i = 0; i <= device_number; i++) {
+			ftpd_list_line(line, sizeof(line), list_device[i], YES, 0, 0, names_only);
+			ftpd_send_all(d, line, strlen(line));
+		}
+	} else {
+		DIR *dir = opendir(path);
+		if(dir) {
+			struct dirent *e;
+			while((e = readdir(dir))) {
+				if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+				char full[1400];
+				snprintf(full, sizeof(full), "%s/%s", path, e->d_name);
+				struct stat st;
+				u8 isdir = NO;
+				u64 size = 0;
+				time_t mt = 0;
+				if(stat(full, &st) == 0) { isdir = S_ISDIR(st.st_mode) ? YES : NO; size = st.st_size; mt = st.st_mtime; }
+				ftpd_list_line(line, sizeof(line), e->d_name, isdir, size, mt, names_only);
+				if(ftpd_send_all(d, line, strlen(line)) < 0) break;
+			}
+			closedir(dir);
+		}
+	}
+	ftpd_data_close(d);
+	ftpd_send(c->ctrl, "226 Done");
+}
+
+static void ftpd_retr(ftpd_client_t *c, char *arg)
+{
+	char path[1100];
+	ftpd_path(c, arg, path, sizeof(path));
+	FILE *f = fopen(path, "rb");
+	if(f == NULL) { ftpd_send(c->ctrl, "550 Can't open %s", path); c->rest = 0; return; }
+	if(c->rest) fseek(f, c->rest, SEEK_SET);
+	c->rest = 0;
+	ftpd_send(c->ctrl, "150 Sending");
+	int d = ftpd_data_open(c);
+	if(d < 0) { fclose(f); ftpd_send(c->ctrl, "425 No data connection"); return; }
+	char *buf = (char *) malloc(FTPD_BUF);
+	u8 ok = (buf != NULL);
+	while(ok) {
+		int n = fread(buf, 1, FTPD_BUF, f);
+		if(n <= 0) break;
+		if(ftpd_send_all(d, buf, n) < 0) ok = NO;
+	}
+	FREE(buf);
+	fclose(f);
+	ftpd_data_close(d);
+	ftpd_send(c->ctrl, ok ? "226 Done" : "426 Transfer aborted");
+}
+
+static void ftpd_stor(ftpd_client_t *c, char *arg, u8 append)
+{
+	char path[1100];
+	ftpd_path(c, arg, path, sizeof(path));
+	if(ftpd_is_root(path)) { ftpd_send(c->ctrl, "550 Not here"); return; }
+	FILE *f = NULL;
+	if(c->rest || append) {
+		f = fopen(path, "r+b");
+		if(f == NULL) f = fopen(path, "wb");
+		if(f) { if(append) fseek(f, 0, SEEK_END); else fseek(f, c->rest, SEEK_SET); }
+	} else f = fopen(path, "wb");
+	c->rest = 0;
+	if(f == NULL) { ftpd_send(c->ctrl, "550 Can't write %s", path); return; }
+	ftpd_send(c->ctrl, "150 Receiving");
+	int d = ftpd_data_open(c);
+	if(d < 0) { fclose(f); ftpd_send(c->ctrl, "425 No data connection"); return; }
+	char *buf = (char *) malloc(FTPD_BUF);
+	u8 ok = (buf != NULL);
+	while(ok) {
+		int n = recv(d, buf, FTPD_BUF, 0);
+		if(n <= 0) break;
+		if((int) fwrite(buf, 1, n, f) != n) ok = NO;
+	}
+	FREE(buf);
+	fclose(f);
+	ftpd_data_close(d);
+	ftpd_send(c->ctrl, ok ? "226 Done" : "451 Write error");
+}
+
+static void ftpd_client_thread(void *arg)
+{
+	ftpd_client_t *c = (ftpd_client_t *) arg;
+	char path[1100];
+	ftpd_send(c->ctrl, "220 ManaGunZ FTP");
+	while(ftpd_readline(c)) {
+		char *cmd = c->line, *a = strchr(c->line, ' ');
+		if(a) { *a++ = 0; while(*a == ' ') a++; }
+		int k;
+		for(k = 0; cmd[k]; k++) cmd[k] = toupper((u8) cmd[k]);
+
+		if(!strcmp(cmd, "USER")) ftpd_send(c->ctrl, "331 Any password");
+		else if(!strcmp(cmd, "PASS")) ftpd_send(c->ctrl, "230 Logged in");
+		else if(!strcmp(cmd, "SYST")) ftpd_send(c->ctrl, "215 UNIX Type: L8");
+		else if(!strcmp(cmd, "FEAT")) { char *f = "211-Features:\r\n SIZE\r\n MDTM\r\n REST STREAM\r\n UTF8\r\n EPSV\r\n211 End\r\n"; send(c->ctrl, f, strlen(f), 0); }
+		else if(!strcmp(cmd, "OPTS") || !strcmp(cmd, "TYPE") || !strcmp(cmd, "MODE") || !strcmp(cmd, "STRU") || !strcmp(cmd, "NOOP") || !strcmp(cmd, "ALLO"))
+			ftpd_send(c->ctrl, "200 OK");
+		else if(!strcmp(cmd, "PWD") || !strcmp(cmd, "XPWD")) ftpd_send(c->ctrl, "257 \"%s\"", c->cwd);
+		else if(!strcmp(cmd, "CWD") || !strcmp(cmd, "XCWD") || !strcmp(cmd, "CDUP")) {
+			ftpd_path(c, !strcmp(cmd, "CDUP") ? ".." : a, path, sizeof(path));
+			if(ftpd_is_root(path) || path_info(path) == _DIRECTORY) { strcpy(c->cwd, path); ftpd_send(c->ctrl, "250 OK"); }
+			else ftpd_send(c->ctrl, "550 No such folder");
+		}
+		else if(!strcmp(cmd, "PASV") || !strcmp(cmd, "EPSV")) {
+			if(c->pasv >= 0) { close(c->pasv); c->pasv = -1; }
+			int port, tries;
+			for(tries = 0; tries < 20 && c->pasv < 0; tries++) {
+				port = 40000 + ((sysGetSystemTime() / 1000 + tries * 37) % 2000);
+				c->pasv = ftpd_listen_on(port);
+			}
+			if(c->pasv < 0) { ftpd_send(c->ctrl, "425 Can't open a data port"); continue; }
+			if(!strcmp(cmd, "EPSV")) ftpd_send(c->ctrl, "229 Entering Extended Passive Mode (|||%d|)", port);
+			else {
+				struct sockaddr_in me;
+				socklen_t ml = sizeof(me);
+				u32 ip = 0;
+				if(getsockname(c->ctrl, (struct sockaddr *) &me, &ml) == 0) ip = ntohl(me.sin_addr.s_addr);
+				ftpd_send(c->ctrl, "227 Entering Passive Mode (%d,%d,%d,%d,%d,%d)", (ip >> 24) & 255, (ip >> 16) & 255,
+					(ip >> 8) & 255, ip & 255, port >> 8, port & 255);
+			}
+		}
+		else if(!strcmp(cmd, "PORT") && a) {
+			int h1, h2, h3, h4, p1, p2;
+			if(sscanf(a, "%d,%d,%d,%d,%d,%d", &h1, &h2, &h3, &h4, &p1, &p2) == 6) {
+				c->data_ip = htonl((h1 << 24) | (h2 << 16) | (h3 << 8) | h4);
+				c->data_port = (p1 << 8) | p2;
+				if(c->pasv >= 0) { close(c->pasv); c->pasv = -1; }
+				ftpd_send(c->ctrl, "200 OK");
+			} else ftpd_send(c->ctrl, "501 Bad PORT");
+		}
+		else if(!strcmp(cmd, "LIST") || !strcmp(cmd, "MLSD")) ftpd_list(c, a, NO);
+		else if(!strcmp(cmd, "NLST")) ftpd_list(c, a, YES);
+		else if(!strcmp(cmd, "REST") && a) { c->rest = strtoull(a, NULL, 10); ftpd_send(c->ctrl, "350 Restarting at %llu", (unsigned long long) c->rest); }
+		else if(!strcmp(cmd, "RETR")) ftpd_retr(c, a);
+		else if(!strcmp(cmd, "STOR")) ftpd_stor(c, a, NO);
+		else if(!strcmp(cmd, "APPE")) ftpd_stor(c, a, YES);
+		else if(!strcmp(cmd, "SIZE") || !strcmp(cmd, "MDTM")) {
+			ftpd_path(c, a, path, sizeof(path));
+			struct stat st;
+			if(!ftpd_is_root(path) && stat(path, &st) == 0) {
+				if(cmd[0] == 'S') ftpd_send(c->ctrl, "213 %llu", (unsigned long long) st.st_size);
+				else {
+					time_t mt = st.st_mtime;
+					struct tm *t = gmtime(&mt);
+					if(t) ftpd_send(c->ctrl, "213 %04d%02d%02d%02d%02d%02d", t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
+					else ftpd_send(c->ctrl, "550 No date");
+				}
+			} else ftpd_send(c->ctrl, "550 Not found");
+		}
+		else if(!strcmp(cmd, "DELE") || !strcmp(cmd, "RMD") || !strcmp(cmd, "XRMD")) {
+			ftpd_path(c, a, path, sizeof(path));
+			if(!ftpd_is_root(path) && unlink(path) == 0) ftpd_send(c->ctrl, "250 Deleted");
+			else ftpd_send(c->ctrl, "550 Can't delete");
+		}
+		else if(!strcmp(cmd, "MKD") || !strcmp(cmd, "XMKD")) {
+			ftpd_path(c, a, path, sizeof(path));
+			if(!ftpd_is_root(path) && (mkdir(path, 0777) == 0 || path_info(path) == _DIRECTORY)) ftpd_send(c->ctrl, "257 \"%s\" created", path);
+			else ftpd_send(c->ctrl, "550 Can't create");
+		}
+		else if(!strcmp(cmd, "RNFR")) {
+			ftpd_path(c, a, c->rnfr, sizeof(c->rnfr));
+			if(path_info(c->rnfr) != _NOT_EXIST) ftpd_send(c->ctrl, "350 Ready");
+			else { c->rnfr[0] = 0; ftpd_send(c->ctrl, "550 Not found"); }
+		}
+		else if(!strcmp(cmd, "RNTO")) {
+			ftpd_path(c, a, path, sizeof(path));
+			if(c->rnfr[0] && rename(c->rnfr, path) == 0) ftpd_send(c->ctrl, "250 Renamed");
+			else ftpd_send(c->ctrl, "550 Can't rename");
+			c->rnfr[0] = 0;
+		}
+		else if(!strcmp(cmd, "ABOR")) ftpd_send(c->ctrl, "226 OK");
+		else if(!strcmp(cmd, "QUIT")) { ftpd_send(c->ctrl, "221 Bye"); break; }
+		else ftpd_send(c->ctrl, "502 Not supported");
+	}
+	if(c->pasv >= 0) close(c->pasv);
+	shutdown(c->ctrl, 2);
+	close(c->ctrl);
+	free(c);
+	ftpd_clients--;
+	sysThreadExit(0);
+}
+
+static void ftpd_thread(void *unused)
+{
+	int s = ftpd_listen_on(21);
+	ftpd_port = 21;
+	if(s < 0) { s = ftpd_listen_on(2121); ftpd_port = 2121; }
+	if(s < 0) { flow_log("FTP : no port (21 / 2121)"); ftpd_on = NO; sysThreadExit(0); }
+
+	// the address to type in the FTP program
+	union net_ctl_info info;
+	if(sysModuleLoad(SYSMODULE_NETCTL) >= 0 && netCtlInit() >= 0) {
+		if(netCtlGetInfo(NET_CTL_INFO_IP_ADDRESS, &info) == 0) snprintf(ftpd_ip, sizeof(ftpd_ip), "%s", info.ip_address);
+	}
+	flow_log("FTP : ftp://%s:%d", ftpd_ip[0] ? ftpd_ip : "(PS3's address)", ftpd_port);
+	bg_event("FTP : ftp://%s:%d", ftpd_ip[0] ? ftpd_ip : "(PS3's address)", ftpd_port);
+
+	while(1) {
+		int cl = accept(s, NULL, NULL);
+		if(cl < 0) { usleep(100000); continue; }
+		if(ftpd_clients >= FTPD_MAX_CLIENTS) { send(cl, "421 Too many connections\r\n", 26, 0); close(cl); continue; }
+		ftpd_client_t *c = (ftpd_client_t *) calloc(1, sizeof(ftpd_client_t));
+		if(c == NULL) { close(cl); continue; }
+		c->ctrl = cl;
+		c->pasv = -1;
+		strcpy(c->cwd, "/");
+		ftpd_clients++;
+		sys_ppu_thread_t t;
+		if(sysThreadCreate(&t, ftpd_client_thread, c, 1500, 0x10000, 0, "ftpd_client") != 0) {
+			close(cl); free(c); ftpd_clients--;
+		}
+	}
+}
+
+void start_ftpd()
+{
+	if(ftpd_on) return;
+	if(sysModuleLoad(SYSMODULE_NET) < 0) return;
+	netInitialize();
+	ftpd_on = YES;
+	sys_ppu_thread_t t;
+	if(sysThreadCreate(&t, ftpd_thread, NULL, 1500, 0x8000, 0, "ftpd") != 0) ftpd_on = NO;
+}
+
 // flow.log : the game list screen's frames are counted ; a thread writes a line every 30 s
 // while it runs, when the selected game changes, and where the main loop is when no frame
 // came for 5 s (a freeze : the last lines say what it was doing). A dialog stops the frames
@@ -47740,6 +48089,7 @@ int main(void)
 	LoopBreak=1;
 	main_loop_started = YES;
 	startup_stage("running");
+	start_ftpd(); // FTP server while ManaGunZ is open
 	{
 		sys_ppu_thread_t wd;
 		sysThreadCreate(&wd, main_watchdog, NULL, 2000, 0x4000, 0, "main_watchdog");

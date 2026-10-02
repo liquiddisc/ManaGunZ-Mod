@@ -60,7 +60,7 @@ LIBS	:=  -lxml2 ../lib/libiconv.a ../lib/libntfs_ext.a ../lib/libcobra.a ../lib/
 			../lib/libfatfs.a ../lib/libgif.a ../lib/libtarga.a ../lib/libwebp.a \
 			../lib/libunrar.a ../lib/libun7zip.a ../lib/libuntar.a \
 			-ltiny3d -lsysmodule -lgcm_sys -lrsx -lsysutil -lio -lm -lfreetype -lz -lhttputil \
-			-lhttp -lssl -lnet -ltiff -lpng -ljpeg -lpngdec -ljpgdec -lsysfs -lzip 
+			-lhttp -lssl -lnet -lnetctl -ltiff -lpng -ljpeg -lpngdec -ljpgdec -lsysfs -lzip 
 			
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
