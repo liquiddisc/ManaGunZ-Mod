@@ -25984,8 +25984,8 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 		hdd_space_line(space, sizeof(space));
 		print_head("The game is already on the internal HDD");
 		print_load("%s", name);
-		print_load("To mount (USB drive) : %.2f GB  (%llu bytes)", (double) size / 1073741824.0, (unsigned long long) size);
-		print_load("On the internal HDD  : %.2f GB  (%llu bytes)  -  %s", (double) lsize / 1073741824.0, (unsigned long long) lsize,
+		print_load("To mount (USB drive) : %.0f MB  (%llu bytes)", (double) size / 1048576.0, (unsigned long long) size);
+		print_load("On the internal HDD  : %.0f MB  (%llu bytes)  -  %s", (double) lsize / 1048576.0, (unsigned long long) lsize,
 			lsize == size ? "same size" : lsize < size ? "SMALLER : incomplete copy" : "BIGGER : not the same file");
 		print_load("%s", space);
 		flow_log("HDD copy %s : USB %llu bytes, HDD %llu bytes", name, (unsigned long long) size, (unsigned long long) lsize);
@@ -26062,7 +26062,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	print_load("%s", name);
 	char space[128];
 	hdd_space_line(space, sizeof(space));
-	print_load("%s  -  the game : %.1f GB", space, (double) size / 1073741824.0);
+	print_load("%s  -  the game : %.0f MB (%.2f GB)", space, (double) size / 1048576.0, (double) size / 1073741824.0);
 	print_load(" ");
 	hdd_copy_status("0 / %.0f MB  -  starting  (O : cancel)", (double) size / 1048576.0);
 	cancel = NO;
@@ -26114,7 +26114,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 			if(now - last_space > 2000000 || done == size) { // the HDD line, under it
 				last_space = now;
 				hdd_space_line(space, sizeof(space));
-				snprintf(loading_log[1], sizeof(loading_log[1]), "%s  -  the game : %.1f GB", space, (double) size / 1073741824.0);
+				snprintf(loading_log[1], sizeof(loading_log[1]), "%s  -  the game : %.0f MB (%.2f GB)", space, (double) size / 1048576.0, (double) size / 1073741824.0);
 			}
 		}
 		if(cancel == YES) break;
