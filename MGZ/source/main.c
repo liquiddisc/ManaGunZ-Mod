@@ -28611,10 +28611,18 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// "open_list nocheck" did nothing ; the URL with %20 opened the folder)
 				// (the launchers' icon : webMAN copies the game's to wm_icons/psp_icon.png but its map
 				// of the launchers' ICON0.PNG wasn't there : the script maps them itself)
+				// the whole way from the Game column, by the items' keys : the XMB may have been left
+				// (O pressed) meanwhile. webMAN's My Games (xmb_app3) > its XML (wm_custom) > Games >
+				// PSP > the launchers' folder, opened, its first launcher focused.
 				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 1\n"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-					"wait 2\n/xmb.ps3$focus_index%%200\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\n"
+					"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 2\n/xmb.ps3$focus_index%%20wm_custom\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 2\n/xmb.ps3$focus_index%%20mgz_games\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 2\n/xmb.ps3$focus_index%%20mgz_4psp\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 2\n/xmb.ps3$focus_index%%20cobra_psp_launcher\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
 					"wait 1\n/xmb.ps3$focus_index%%200\n", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
@@ -28693,6 +28701,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				"<P key=\"info\"><>%d games</></P></T>", L, L ? 'A' + L - 1 : '#', len[L]);
 		}
 		xput(f, "</A><I>");
+		// PSP : the launchers' folder first here too (the scripts open it from this list)
+		if(c == 3)
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
+				"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
 		for(L = 0; L < 27; L++) {
 			if(!len[L]) continue;
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"l%02d\" attr=\"l%02d\" src=\"xmb://localhost%s/mgz_%s_%02d.xml#seg_mgz_l\"/>",
