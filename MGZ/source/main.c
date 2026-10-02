@@ -417,7 +417,9 @@ static u8 max_mapped=0;
 
 static s8 loading = NO;
 static volatile u8 scan_running = NO;		// a game scan is on the loading screen
-static volatile u8 scan_add_request = NO;	// START pressed during it : ask for more folders after
+static volatile u8 scan_add_request = NO;	// "Other folder" picked with START : typed after the scan
+static char scan_queue[512] = {0};			// folders ticked with START during a scan : scanned after it
+void scan_pick_more_now();
 static char loading_log[20][255];
 static char head_title[128];
 int64_t prog_bar1_value=-1;
@@ -10712,9 +10714,8 @@ void Draw_Loading(void *unused)
 		if(NewPad(BUTTON_SELECT)) {
 			show_log=!show_log;
 		}
-		if(scan_running && NewPad(BUTTON_START) && !scan_add_request) {
-			scan_add_request = YES;
-			print_load("START : you'll be asked for more folders when this scan ends");
+		if(scan_running && NewPad(BUTTON_START)) {
+			scan_pick_more_now(); // the folders to add, now ; scanned when this scan ends
 		}
 		if(OldPad(BUTTON_SQUARE)) {
 			if(0 < boost && boost <= 30 && speed==9 ) {
@@ -13624,6 +13625,55 @@ int pick_scan_folders(char **chosen)
 		}
 	}
 	return nc;
+}
+
+// START during a scan (the loading screen's thread draws it, the scan goes on) : the folders
+// ticked are queued, scanned right after this scan without another question
+void scan_pick_more_now()
+{
+	static char *base[7] = {"ROMS", "GAMES", "GAMEZ", "PSXISO", "PSXGAMES", "PS2ISO", "PSPISO"};
+	char *names[MAX_SCANDIR + 9];
+	u8 ticked[MAX_SCANDIR + 9];
+	int nn = 0, k, m;
+	for(k = 0; k < 7; k++) names[nn++] = base[k];
+	for(k = 0; k <= scan_dir_number; k++) {
+		u8 dup = NO;
+		for(m = 0; m < nn; m++) if(strcasecmp(names[m], scan_dir[k]) == 0) dup = YES;
+		if(!dup && nn < MAX_SCANDIR + 8) names[nn++] = scan_dir[k];
+	}
+	int other = nn;
+	names[nn++] = "Other folder (type its name when the scan ends)";
+	memset(ticked, 0, sizeof(ticked));
+
+	// nothing drawn behind it : the scan is changing the game list
+	u8 old_scene = scene;
+	scene = 0xFF;
+	int c = ChooseManyFromList("Add folders to scan", "Ticked folders are scanned right after this scan",
+		names, nn, ticked, "Add them");
+	scene = old_scene;
+	if(c <= 0) return;
+
+	char added[256] = {0};
+	for(k = 0; k < nn; k++) {
+		if(!ticked[k]) continue;
+		if(k == other) { scan_add_request = YES; continue; }
+		// already queued ?
+		char key[140];
+		snprintf(key, sizeof(key), ",%s,", names[k]);
+		char q[520];
+		snprintf(q, sizeof(q), ",%s,", scan_queue);
+		for(m = 0; q[m]; m++) if(q[m] == ' ') { memmove(&q[m], &q[m+1], strlen(&q[m+1]) + 1); m--; }
+		if(strstr(q, key)) continue;
+		if(strlen(scan_queue) + strlen(names[k]) + 3 >= sizeof(scan_queue)) break;
+		if(scan_queue[0]) strcat(scan_queue, ", ");
+		strcat(scan_queue, names[k]);
+		if(strlen(added) + strlen(names[k]) + 3 < sizeof(added)) {
+			if(added[0]) strcat(added, ", ");
+			strcat(added, names[k]);
+		}
+	}
+	if(added[0]) print_load("Queued : %s (scanned after this scan)", added);
+	if(scan_add_request) print_load("You'll type the other folder when the scan ends");
 }
 
 u8 DrawDialogYesNo(char * str)
@@ -18263,11 +18313,20 @@ int rescan_folders_OSK()
 	return rescan_folders_OSK_msg("Game folders to scan again, e.g. PS2ISO, PSAGAMES");
 }
 
-// START was pressed during a scan : folders to add, scanned now (again if START is pressed again)
+// START was pressed during a scan : the folders queued then, scanned now (START during these
+// scans queues more), and an "Other folder" typed on the keyboard
+int rescan_folder_names(char *names);
 int scan_add_more()
 {
 	int n = 0;
-	while(scan_add_request) {
+	while(scan_queue[0] || scan_add_request) {
+		if(scan_queue[0]) {
+			char q[512];
+			strcpy(q, scan_queue);
+			scan_queue[0] = 0;
+			n += rescan_folder_names(q);
+			continue;
+		}
 		scan_add_request = NO;
 		n += rescan_folders_OSK_msg("More folders to scan (at the root of the drives), e.g. PS2ISO, ROMS");
 	}
@@ -18285,7 +18344,12 @@ int rescan_folders_OSK_msg(char *prompt)
 	int ret = Get_OSK_String(prompt, names, 255);
 	scene = old_scene;
 	if(ret != SUCCESS || names[0] == 0) return 0;
+	return rescan_folder_names(names);
+}
 
+// scans the folders in names ("PS2ISO, ROMS", changed) on every drive ; see rescan_folders_OSK
+int rescan_folder_names(char *names)
+{
 	int done = 0;
 	char report[480] = {0};
 	char line[160];
@@ -47193,6 +47257,46 @@ static void startup_stage_read_last()
 	free(mem);
 }
 
+// flow.log : the game list screen's frames are counted ; a thread writes a line every 30 s
+// while it runs, when the selected game changes, and where the main loop is when no frame
+// came for 5 s (a freeze : the last lines say what it was doing). A dialog stops the frames
+// too : its line says so ("input" step).
+static volatile u32 main_frames = 0;
+static char * volatile main_step = "";
+#define MAIN_STEP(s) main_step = (char *) (s)
+
+static void main_watchdog(void *unused)
+{
+	u32 last = main_frames;
+	u64 t_frame = sysGetSystemTime(), t_alive = t_frame, t_pos = 0, t_stuck = 0;
+	int last_pos = -2;
+	while(1) {
+		usleep(500000);
+		u64 now = sysGetSystemTime();
+		if(main_frames != last) {
+			if(t_stuck) flow_log("main : frames again after %d s", (int) ((now - t_frame) / 1000000));
+			last = main_frames;
+			t_frame = now;
+			t_stuck = 0;
+			int pos = position;
+			if(pos != last_pos && now - t_pos > 2000000) {
+				t_pos = now;
+				last_pos = pos;
+				if(0 <= pos && pos <= game_number) flow_log("main : game %d/%d \"%.80s\"", pos, (int) game_number, list_game_title[pos]);
+			}
+			if(now - t_alive > 30000000) {
+				t_alive = now;
+				flow_log("main : alive, game %d, UI %d, menu %d", position, UI_position, MENU);
+			}
+		} else
+		if(now - t_frame > 5000000 && (t_stuck == 0 || now - t_stuck > 30000000)) {
+			t_stuck = now;
+			flow_log("main : no frame for %d s, at \"%s\" (game %d) ; covers : %.100s",
+				(int) ((now - t_frame) / 1000000), main_step, position, GAMEPIC_LOG);
+		}
+	}
+}
+
 int main(void)
 {
 	u8 LoopBreak=1;
@@ -47464,7 +47568,7 @@ int main(void)
 	}
 
 	// START during the scan : more folders
-	if( scan_add_request ) {
+	if( scan_add_request || scan_queue[0] ) {
 		end_loading();
 		if( 0 < scan_add_more() ) new_games = YES;
 		start_loading();
@@ -47502,27 +47606,40 @@ int main(void)
 	LoopBreak=1;
 	main_loop_started = YES;
 	startup_stage("running");
+	{
+		sys_ppu_thread_t wd;
+		sysThreadCreate(&wd, main_watchdog, NULL, 2000, 0x4000, 0, "main_watchdog");
+	}
 	while(LoopBreak) {
+		main_frames++;
 
 		scene = SCENE_MAIN;
 		
+		MAIN_STEP("cls");
 		cls();
 		
+		MAIN_STEP("Draw_BG");
 		Draw_BG();
 		Draw_MemMonitor();
 		
+		MAIN_STEP("Draw_CURPIC");
 		Draw_CURPIC();
+		MAIN_STEP("Draw_MAIN");
 		Draw_MAIN();
+		MAIN_STEP("Draw_MAIN_input");
 		Draw_MAIN_input();
+		MAIN_STEP("Draw_Load_GAMEPIC");
 		Draw_Load_GAMEPIC();
 		Draw_bg_log();
 
 		// the cover check results go in the game list file : no check at the next start
 		if(havepic_dirty && Load_GAMEPIC_busy == NO) {
 			havepic_dirty = NO;
+			MAIN_STEP("Save_GAMELIST_CACHE");
 			Save_GAMELIST_CACHE();
 		}
 
+		MAIN_STEP("Draw_filter / MENU / viewers");
 		Draw_filter();
 		Draw_filter_input();
 		
@@ -47537,13 +47654,18 @@ int main(void)
 		
 		Draw_Notification();
 		
+		MAIN_STEP("AutoRefresh_GAMELIST");
 		AutoRefresh_GAMELIST();
 		
+		MAIN_STEP("tiny3d_Flip");
 		tiny3d_Flip();
 		ScreenShot();
+		MAIN_STEP("ps3pad_read");
 		ps3pad_read();
 		
+		MAIN_STEP("input_MAIN (a dialog may be open)");
 		input_MAIN();
+		MAIN_STEP("input_filter / MENU / viewer");
 		input_filter();
 		input_MENU();
 		txt_viewer_input();
