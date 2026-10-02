@@ -14019,9 +14019,9 @@ int Delete_Game(char *path, int position)
 
 	
 	print_load("Removing game from list");
-	char setPath[128];
-	if(iso) sprintf(setPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_title[position]);
-	else	sprintf(setPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin" , ManaGunZ_id, list_game_title[position]);
+	char setPath[640];
+	if(iso) snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_title[position]);
+	else	snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin" , ManaGunZ_id, list_game_title[position]);
 	Delete(setPath);
 	
 	remove_GAMELIST(position);
@@ -25786,6 +25786,9 @@ typedef struct {
 	u8 *buf[2];
 	volatile s64 len[2];	// bytes waiting in buf[k] to be written, -1 = free
 	volatile u8 error, stop, finished;
+	u8 split;		// Game.iso.0, .1 ... : base = "Game.iso." ; part = the open one
+	int part;
+	char base[512];
 } hdd_copy_t;
 
 // reads the source while the main thread writes the other buffer to the HDD
@@ -25800,6 +25803,17 @@ static void hdd_copy_reader(void *arg)
 		u64 want = c->size - done;
 		if(want > HDD_COPY_BUF) want = HDD_COPY_BUF;
 		s64 n = (s64) fread(c->buf[k], 1, want, c->in);
+		if(n <= 0 && c->split && c->part < 31) { // end of this part : the next one
+			char next[520];
+			snprintf(next, sizeof(next), "%s%d", c->base, c->part + 1);
+			FILE *f = fopen(next, "rb");
+			if(f) {
+				fclose(c->in);
+				c->in = f;
+				c->part++;
+				continue;
+			}
+		}
 		if(n <= 0) { c->error = YES; break; }
 		done += n;
 		c->len[k] = n;
@@ -25929,9 +25943,15 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	if(name == NULL) return FAILED;
 	name++;
 
-	if(is_splitted_iso(src)) {
-		snprintf(mount_error, sizeof(mount_error), "Split ISOs (.iso.0, .iso.1...) on NTFS / exFAT aren't supported : join them first.");
-		return FAILED;
+	// a split ISO (FAT32 : Game.iso.0, .1 ...) : joined into Game.iso on the HDD
+	u8 split = is_splitted_iso(src);
+	static char split_base[512], joined[256];
+	if(split) {
+		snprintf(split_base, sizeof(split_base), "%s", src);
+		split_base[strlen(split_base) - 1] = 0; // "Game.iso."
+		snprintf(joined, sizeof(joined), "%s", name);
+		joined[strlen(joined) - 2] = 0; // "Game.iso"
+		name = joined;
 	}
 
 	char *dir = (platform == ISO_PS2) ? "/dev_hdd0/PS2ISO" : "/dev_hdd0/PSPISO";
@@ -25939,7 +25959,17 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	snprintf(local, 512, "%s/%s", dir, name);
 
 	mount_step("Reading the size of the ISO on the USB drive");
-	u64 size = get_size(src);
+	u64 size = 0;
+	if(split) {
+		int k;
+		char part_path[520];
+		for(k = 0; k < 32; k++) {
+			snprintf(part_path, sizeof(part_path), "%s%d", split_base, k);
+			if(path_info(part_path) != _FILE) break;
+			size += get_size(part_path);
+		}
+		mount_step("Split ISO : %d parts, joined on the HDD", k);
+	} else size = get_size(src);
 	if(size == 0) {
 		snprintf(mount_error, sizeof(mount_error), "Can't read %s", src);
 		return FAILED;
@@ -26008,6 +26038,9 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	memset(&c, 0, sizeof(c));
 	c.size = size;
 	c.len[0] = c.len[1] = -1;
+	c.split = split;
+	c.part = 0;
+	if(split) snprintf(c.base, sizeof(c.base), "%s", split_base);
 	c.buf[0] = (u8 *) malloc(HDD_COPY_BUF);
 	c.buf[1] = (u8 *) malloc(HDD_COPY_BUF);
 	mount_step("Opening the ISO on the USB drive");
@@ -26421,10 +26454,17 @@ u8 psp_launcher_guard()
 	return all_ok;
 }
 
+static u8 mount_platform_hint = 0; // the game list's platform for the next MountGame (0 : unknown)
+
 u8 MountGame(char *GamePath)
 {
-	mount_step("Reading the game type");
-	u8 platform = get_platform(GamePath);
+	u8 platform = mount_platform_hint;
+	mount_platform_hint = 0;
+	if(platform) mount_step("Game type (from the game list) : %d", platform);
+	else {
+		mount_step("Reading the game type");
+		platform = get_platform(GamePath);
+	}
 	if(platform == ISO_PSP || platform == JB_PSP) psp_launcher_guard();
 	mount_time("read the game type");
 	
@@ -26456,8 +26496,9 @@ u8 MountGame(char *GamePath)
 
 	// PS2 / PSP on NTFS or exFAT : copied to the internal HDD first, then mounted from there
 	static char hdd_path[512];
-	if((platform == ISO_PS2 || platform == ISO_PSP) && (is_ntfs(GamePath) || is_exFAT(GamePath))) {
-		mount_step("On an NTFS / exFAT drive : the game is copied to the internal HDD");
+	if((platform == ISO_PS2 && strncmp(GamePath, "/dev_hdd0/", 10) != 0)
+	|| (platform == ISO_PSP && (is_ntfs(GamePath) || is_exFAT(GamePath)))) {
+		mount_step("Not on the internal HDD : the game is copied there first");
 		if(copy_to_hdd0(GamePath, platform, hdd_path) == FAILED) return FAILED;
 		GamePath = hdd_path;
 		mount_time("copy to the internal HDD");
@@ -26528,11 +26569,14 @@ u8 MountGame(char *GamePath)
 		}
 		
 		if(emul == EMU_PS2_DVD) {
+			mount_step("PS2 : emulator patch");
 			patch_PS2();
+			mount_step("PS2 : CONFIG");
 			CONFIG_check(GamePath);
 		}
 		
 		psp_umd_ret = 0;
+		mount_step("Mounting with Cobra");
 		cobra_MountISO(emul);
 		if(emul != EMU_PSP) cobra_MountISO(emul); // (PSP : once is enough, it can wait on Cobra)
 		mount_time("mount (Cobra)");
@@ -28798,14 +28842,14 @@ void read_game_setting(int pos)
 	FILE* fp=NULL;
 	
 	if(0<=pos) {
-		char oldPath[128];	
-		char setPath[128];
+		char oldPath[640];
+		char setPath[640];
 		
-		if(iso) sprintf(oldPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_title[pos]);
-		else	sprintf(oldPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin", ManaGunZ_id, list_game_title[pos]);
+		if(iso) snprintf(oldPath, sizeof(oldPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_title[pos]);
+		else	snprintf(oldPath, sizeof(oldPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin", ManaGunZ_id, list_game_title[pos]);
 		
-		if(iso) sprintf(setPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_ID[pos]);
-		else	sprintf(setPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin", ManaGunZ_id, list_game_ID[pos]);
+		if(iso) snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_ID[pos]);
+		else	snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin", ManaGunZ_id, list_game_ID[pos]);
 		
 		if(path_info(setPath) == _FILE) Delete(oldPath); 
 		else rename(oldPath, setPath);
@@ -28856,9 +28900,9 @@ void write_game_setting(int pos)
 	FILE* fp=NULL;
 	
 	if(0<=pos) {		
-		char setPath[128];
-		if(iso) sprintf(setPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_ID[pos]);
-		else	sprintf(setPath, "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin", ManaGunZ_id, list_game_ID[pos]);
+		char setPath[640];
+		if(iso) snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_ID[pos]);
+		else	snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin", ManaGunZ_id, list_game_ID[pos]);
 		fp = fopen(setPath, "wb");
 	}
 	
@@ -46532,8 +46576,9 @@ void input_MAIN()
 			pause_Load_GAMEPIC();
 			mount_time("pause the cover loading");
 			mount_step("Reading the game's settings");
-			
 			read_game_setting(position);
+			mount_step("Settings read");
+			mount_platform_hint = list_game_platform[position];
 			
 			u8 mounted = MountGame(list_game_path[position]);
 			if(!mounted) resume_Load_GAMEPIC();
