@@ -20907,7 +20907,7 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 
 // auto_new = YES : after a scan added games. No questions, no network = nothing said,
 // and only the games never checked before (covers_status.txt) are looked at.
-static char covers_last_summary[400] = {0}; // shown after a Settings "Download covers"
+static char covers_last_summary[800] = {0}; // shown after a Settings "Download covers"
 static u32 covers_last_missing = 0; // covers still missing after it (not found / no answer)
 
 // "Refresh" : ManaGunZ's own covers (USRDIR/covers and covers/3D) and the saved results are
@@ -21027,6 +21027,8 @@ u32 Download_covers_v2(u8 auto_new)
 	cover_log("https : %s", HS.https ? "available" : "not available (http sources only)");
 
 	u32 nb_dl = 0, nb_have = 0, nb_skip = 0, nb_fail = 0, nb_dl3 = 0, nb_unreach = 0;
+	// 3D : counted apart (only PS3 disc games have one : GameTDB's full PS3 box)
+	u32 nb_have3 = 0, nb_fail3 = 0, nb_skip3 = 0, nb_no3 = 0;
 	u64 t0 = sysGetSystemTime();
 	// covers_report.txt : each cover downloaded / not found this run (USRDIR/setting)
 	char rep_path[128];
@@ -21048,7 +21050,7 @@ u32 Download_covers_v2(u8 auto_new)
 		strncpy(id, list_game_ID[i], sizeof(id)-1);
 		for(j = 0; id[j]; j++) id[j] = upit(id[j]);
 
-		if(is_ps3(plat) && strncmp(id, "NP", 2) == 0) continue; // PSN : ICON0 is used
+		if(is_ps3(plat) && strncmp(id, "NP", 2) == 0) { if(want3) nb_no3++; continue; } // PSN : ICON0 is used
 
 		u8 idok = usable_id(id);
 		if(idok) strcpy(key, id);
@@ -21130,9 +21132,12 @@ u32 Download_covers_v2(u8 auto_new)
 		}
 
 		// ----- 3D (PS3) -----
-		if(want3 && is_ps3(plat) && idok && (refresh || !(checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i)))) {
+		if(!want3) continue;
+		if(!is_ps3(plat) || !idok) { nb_no3++; continue; }
+		if(!refresh && (checked ? (hp & GAMEPIC_COVER3D) : Have_COVER3D_file(i))) { nb_have3++; continue; }
+		{
 			int st = covers_status_get(key, 3);
-			if(st == 0 && !retry) continue;
+			if(st == 0 && !retry) { nb_skip3++; continue; }
 			if(auto_new && st != -1) continue;
 			// same name as GetPath_GAMEPIC_COVER3D(i, 0)
 			snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/3D/%s.jpg", ManaGunZ_id, list_game_ID[i]);
@@ -21148,6 +21153,7 @@ u32 Download_covers_v2(u8 auto_new)
 				if(cancel == YES) break;
 				if(cover_net_unsure) nb_unreach++;
 				else {
+					nb_fail3++;
 					covers_status_append(key, 3, NO);
 					if(rep) fput_fmt(rep, "NOT FOUND 3D\t%s\t%s\n", id, list_game_title[i]);
 				}
@@ -21167,14 +21173,20 @@ u32 Download_covers_v2(u8 auto_new)
 		nb_skip ? (auto_new ? " (+ skipped : checked before)" : " (+ skipped : not found last time)") : "");
 	if(cancel == YES) cover_log("Cancelled");
 	if(!auto_new) {
-		covers_last_missing = nb_fail + nb_unreach;
+		covers_last_missing = nb_fail + nb_fail3 + nb_unreach;
+		char l2[200] = "", l3[360] = "";
+		if(want2) snprintf(l2, sizeof(l2), "2D covers : %u downloaded, %u already there, %u not found%s.\n",
+			nb_dl - nb_dl3, nb_have, nb_fail, nb_skip ? ", some skipped (not found before)" : "");
+		if(want3) snprintf(l3, sizeof(l3), "3D covers (PS3 disc games only) : %u downloaded, %u already there, %u not found%s.\n"
+			"%u games can't have one (PS1 / PS2 / PSP / PSN : no 3D box online for them).\n",
+			nb_dl3, nb_have3, nb_fail3, nb_skip3 ? "" : "", nb_no3);
+		char l3s[120] = "";
+		if(want3 && nb_skip3) snprintf(l3s, sizeof(l3s), "%u skipped : not found last time (\"Scan all\" tries them again).\n", nb_skip3);
 		snprintf(covers_last_summary, sizeof(covers_last_summary),
-			"The PS3 downloaded the covers itself, straight into ManaGunZ.\n\n"
-			"Covers%s : %u downloaded (%u 3D), %u already there, %u not found%s%s.\n\n"
+			"The PS3 downloaded the covers itself, straight into ManaGunZ%s.\n\n%s%s%s%s\n"
 			"The list of what was downloaded / not found : USRDIR/setting/covers_report.txt",
-			cancel == YES ? " (cancelled)" : "", nb_dl, nb_dl3, nb_have, nb_fail,
-			nb_skip ? ", skipped (not found before)" : "",
-			nb_unreach ? " ; some sites didn't answer : those games are tried again next time" : "");
+			cancel == YES ? " (cancelled)" : "", l2, l3, l3s,
+			nb_unreach ? "Some sites didn't answer : those games are tried again next time.\n" : "");
 	}
 	bg_event("Covers : %u new, %u not found", nb_dl, auto_new ? nb_fail : nb_fail + nb_skip);
 
