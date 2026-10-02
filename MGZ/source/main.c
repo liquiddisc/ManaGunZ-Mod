@@ -28469,7 +28469,7 @@ static void webman_xml_label(char *label)
 // webMAN XMB folders, for every game (made from the game list : seconds) ; a line for the report.
 // webMAN's My Games > XML > Games > PS3 / PS2 / PS1 / PSP (A..Z past 300 games), and
 // > Shortcuts > PS3 / PS2 / PS1 / PSP : the shortcut pkgs made by ManaGunZ, once installed.
-static void make_webman_xml(char *report, int rlen)
+static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u64 t0 = sysGetSystemTime();
 	int n = game_number + 1, i, c;
@@ -28583,8 +28583,10 @@ static void make_webman_xml(char *report, int rlen)
 	// item (the PSP launcher). webMAN's /mount_ps3 jumped before the mount and started the game
 	// (X, the button that picks it, counted as "hold X to play").
 	{
+		// named after the game's path (the shortcut ID) : a script made before is the same game's.
+		// new_scripts : all made again (after an update of ManaGunZ) ; else only the missing ones.
 		char *bat_dir = "/dev_hdd0/tmp/mgz_bat";
-		DIR *d = opendir(bat_dir);
+		DIR *d = new_scripts ? opendir(bat_dir) : NULL;
 		if(d) {
 			struct dirent *e;
 			char old[200];
@@ -28600,8 +28602,15 @@ static void make_webman_xml(char *report, int rlen)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
-			char bat[64], body[1400];
-			sprintf(bat, "%s/g%05d.bat", bat_dir, i);
+			char bat[64], body[1400], sid[10];
+			shortcut_title_id(list_game_path[i], sid);
+			sprintf(bat, "%s/%s.bat", bat_dir, sid);
+			if(!new_scripts && path_info(bat) == _FILE) {
+				FREE(mount[i]);
+				mount[i] = strcpy_malloc(bat);
+				nb++;
+				continue;
+			}
 			int len;
 			if(xmb_console(i) == 3)
 				// the PSP list's first item is the launchers' folder : opened, its first launcher focused
@@ -28975,9 +28984,15 @@ void XMB_shortcuts()
 		int sc = ChooseFromList("webMAN XMB folders", "O : cancel", it2, he2, 2, 0);
 		if(sc < 0) return;
 		if(sc == 1) settings_scan_games();
+		char *it3[2] = {"Keep the scripts made before", "Make all new scripts"};
+		char *he3[2] = {
+			"Faster : only games without a script get one.",
+			"Every game's script made again (once after ManaGunZ is updated)."};
+		int ns = ChooseFromList("webMAN XMB folders : the mount scripts", "O : cancel", it3, he3, 2, 0);
+		if(ns < 0) return;
 		char r[600] = {0};
 		start_loading();
-		make_webman_xml(r, sizeof(r));
+		make_webman_xml(r, sizeof(r), ns == 1 ? YES : NO);
 		end_loading();
 		DrawDialogOK(r);
 		return;
@@ -29006,7 +29021,7 @@ void XMB_shortcuts()
 	pause_Load_GAMEPIC(); // it reads the same drives
 	if((how == 1 || how == 2) && cancel == NO) make_shortcut_pkgs(sel, r2, sizeof(r2));
 	// the webMAN folders' Shortcuts list the new pkgs (once installed)
-	if(cancel == NO && have_webman_xml()) make_webman_xml(r1, sizeof(r1));
+	if(cancel == NO && have_webman_xml()) make_webman_xml(r1, sizeof(r1), NO);
 	resume_Load_GAMEPIC();
 	end_loading();
 	char msg[1100];
