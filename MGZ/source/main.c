@@ -13498,9 +13498,9 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 		float lh = 30, w = 640;
 		float h = 60 + (subtitle ? 24 : 0) + n * lh + 30 + 45;
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
-		Draw_Box(x, y, 3, 0, w, h, 0x101820F0, NO);
-		Draw_Box(x, y, 3, 0, w, 2, 0xFFFFFFFF, NO);
-		Draw_Box(x, y + h - 2, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
+		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y + h - 2, 0, 0, w, 2, 0xFFFFFFFF, NO);
 
 		SetFontZ(0);
 		float yy = y + 15;
@@ -13518,7 +13518,7 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 		FontSize(18);
 		for(i = 0; i < n; i++) {
 			float yi = yy + i * lh;
-			if(i == sel) Draw_Box(x + 12, yi - 4, 2, 0, w - 24, lh - 2, 0x3060C0FF, NO);
+			if(i == sel) Draw_Box(x + 12, yi - 4, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
 			FontColor(0xFFFFFFFF);
 			DrawString(x + 30, yi, items[i]);
 		}
@@ -13554,9 +13554,9 @@ int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *che
 		float lh = 26, w = 520;
 		float h = 60 + (subtitle ? 24 : 0) + rows * lh + 50;
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
-		Draw_Box(x, y, 3, 0, w, h, 0x101820F0, NO);
-		Draw_Box(x, y, 3, 0, w, 2, 0xFFFFFFFF, NO);
-		Draw_Box(x, y + h - 2, 3, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
+		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y + h - 2, 0, 0, w, 2, 0xFFFFFFFF, NO);
 		SetFontZ(0);
 		float yy = y + 15;
 		FontSize(20); FontColor(0xFFFFFFFF);
@@ -13566,7 +13566,7 @@ int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *che
 		FontSize(17);
 		for(i = 0; i < rows; i++) {
 			float yi = yy + i * lh;
-			if(i == sel) Draw_Box(x + 12, yi - 3, 2, 0, w - 24, lh - 2, 0x3060C0FF, NO);
+			if(i == sel) Draw_Box(x + 12, yi - 3, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
 			FontColor(0xFFFFFFFF);
 			if(i < n) DrawFormatString(x + 30, yi, "[%s]  %s", checked[i] ? "X" : "  ", items[i]);
 			else DrawFormatString(x + 30, yi, "> %s", go_label);
@@ -26675,15 +26675,24 @@ u8 MountGame(char *GamePath)
 	// PSP on a FAT32 drive or the internal HDD : webMAN mounts it again once on the XMB. Asked
 	// while ManaGunZ ran (http), webMAN answered but didn't mount it (an app was running) : the
 	// request goes in /dev_hdd0/tmp/wm_request, which webMAN reads every few seconds on the XMB
-	// (its setup : "Poll wm_request" ticked). ManaGunZ's own set-up is done too, below.
+	// (its setup : "Poll wm_request" ticked). ManaGunZ's own set-up isn't done : its game
+	// black-screened, and left there it stayed when webMAN didn't mount it again. The last PSP
+	// game is cleared instead : the launcher's icon only shows the game once webMAN mounted it.
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra) {
 		char enc[1100], req[1200];
 		url_encode_path(GamePath, enc, sizeof(enc));
 		snprintf(req, sizeof(req), "GET /mount.ps3%s", enc);
 		Delete("/dev_hdd0/tmp/wm_request");
 		if(SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req)) == SUCCESS) {
-			mount_step("PSP : webMAN mounts it again on the XMB (wm_request)");
+			mount_step("PSP : webMAN mounts it on the XMB (wm_request)");
 			flow_log("PSP : wm_request = %s", req);
+			wm_unset_psp_umd();
+			psp_launcher_clear_media();
+			strncpy(psp_umd_path, GamePath, sizeof(psp_umd_path) - 1);
+			psp_umd_ret = 0;
+			webman_save_last_game(GamePath);
+			mount_time("PSP : request for webMAN");
+			return SUCCESS;
 		}
 	}
 
@@ -46942,8 +46951,8 @@ void input_MAIN()
 						DrawDialogOK("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
 							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
 					} else {
-					DrawDialogOK("PSP game mounted.\n\nManaGunZ goes back to the XMB. Wait about 5 seconds "
-							"(webMAN mounts it again), then start it from Game > PSP Remasters (PSP Launcher).\n\n"
+					DrawDialogOK("PSP game sent to webMAN.\n\nManaGunZ goes back to the XMB. When the PSP Remasters icon "
+							"shows the game (5 to 15 seconds : webMAN mounts it), start it from Game > PSP Remasters.\n\n"
 							"(webMAN setup : \"Poll wm_request\" must be ticked.)");
 					}
 				}
