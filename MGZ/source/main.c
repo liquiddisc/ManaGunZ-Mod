@@ -28585,18 +28585,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	{
 		// named after the game's path (the shortcut ID) : a script made before is the same game's.
 		// new_scripts : all made again (after an update of ManaGunZ) ; else only the missing ones.
+		// (all new : each one is written over, nothing deleted first : deleting ~9000 files while
+		// listing the folder hung on the loading screen)
 		char *bat_dir = "/dev_hdd0/tmp/mgz_bat";
-		DIR *d = new_scripts ? opendir(bat_dir) : NULL;
-		if(d) {
-			struct dirent *e;
-			char old[200];
-			while((e = readdir(d))) {
-				if(e->d_name[0] == '.') continue;
-				snprintf(old, sizeof(old), "%s/%s", bat_dir, e->d_name);
-				unlink(old);
-			}
-			closedir(d);
-		}
 		mkdir(bat_dir, 0777);
 		int nb = 0;
 		for(i = 0; i < n && cancel == NO; i++) {
@@ -28635,19 +28626,29 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		prog_bar1_value = -1;
 	}
 
-	// the files of the old folders first (their number changes with the lists)
+	// the files of the old folders first (their number changes with the lists) : the names listed
+	// first, deleted after (deleting while listing a folder can make the listing start over)
 	{
-		DIR *d = opendir(MGZ_XML_DIR);
+		hdd_copy_status("Removing the old folder files");
+		int nn = 0, mx = 256, k;
+		char *names = (char *) malloc(mx * 64);
+		DIR *d = names ? opendir(MGZ_XML_DIR) : NULL;
 		if(d) {
 			struct dirent *e;
-			char old[300];
 			while((e = readdir(d))) {
-				if(strncmp(e->d_name, "mgz_", 4) || strstr(e->d_name, ".xml") == NULL) continue;
-				snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, e->d_name);
-				unlink(old);
+				if(strncmp(e->d_name, "mgz_", 4) || strstr(e->d_name, ".xml") == NULL || strlen(e->d_name) >= 64) continue;
+				if(nn == mx) { char *p2 = (char *) realloc(names, (mx *= 2) * 64); if(p2 == NULL) break; names = p2; }
+				strcpy(names + nn * 64, e->d_name);
+				nn++;
 			}
 			closedir(d);
 		}
+		char old[300];
+		for(k = 0; k < nn; k++) {
+			snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, names + k * 64);
+			unlink(old);
+		}
+		FREE(names);
 	}
 
 	// one file per console (the game list is sorted by title already). The XMB didn't open a big
