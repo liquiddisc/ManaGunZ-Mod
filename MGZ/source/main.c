@@ -26751,16 +26751,11 @@ u8 MountGame(char *GamePath)
 		url_encode_path(GamePath, enc, sizeof(enc));
 		snprintf(req, sizeof(req), "GET /mount.ps3%s", enc);
 		Delete("/dev_hdd0/tmp/wm_request");
+		// (webMAN doesn't always read it : ManaGunZ's own set-up is done too, below, as in the
+		// version where the game launched)
 		if(SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req)) == SUCCESS) {
-			mount_step("PSP : webMAN mounts it on the XMB (wm_request)");
+			mount_step("PSP : webMAN mounts it again on the XMB (wm_request)");
 			flow_log("PSP : wm_request = %s", req);
-			wm_unset_psp_umd();
-			psp_launcher_clear_media();
-			strncpy(psp_umd_path, GamePath, sizeof(psp_umd_path) - 1);
-			psp_umd_ret = 0;
-			webman_save_last_game(GamePath);
-			mount_time("PSP : request for webMAN");
-			return SUCCESS;
 		}
 	}
 
@@ -47034,9 +47029,9 @@ void input_MAIN()
 						DrawDialogOK("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
 							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
 					} else {
-					DrawDialogOK("PSP game sent to webMAN.\n\nManaGunZ goes back to the XMB. When the PSP Remasters icon "
-							"shows the game (5 to 15 seconds : webMAN mounts it), start it from Game > PSP Remasters.\n\n"
-							"(webMAN setup : \"Poll wm_request\" must be ticked.)");
+					DrawDialogOK("PSP game mounted.\n\nManaGunZ goes back to the XMB : start it from Game > PSP Remasters. "
+							"If it stays on a black screen, start the game from webMAN's My Games > XML > Games > PSP "
+							"instead (Settings > XMB shortcuts > webMAN XMB folders).");
 					}
 				}
 				resume_Load_GAMEPIC(); // so that it can stop
