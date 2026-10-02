@@ -28616,14 +28616,16 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// the PSP list's first item is the launchers' folder : opened, its first launcher focused
 				// (open_list nocheck opens a folder, as webMAN's explore_exec_push ; exec_push runs an item)
 				// (a second between : opened at once, the focus hadn't moved yet)
-				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index 0\nwait 1\n/xmb.ps3$open_list nocheck\n"
-					"wait 1\n/xmb.ps3$focus_index 0\n", mount[i]);
+				// (spaces as %20 : webMAN reads a script line as a request, a space ended the command,
+				// "open_list nocheck" did nothing ; the URL with %20 opened the folder)
+				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index%%200\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 1\n/xmb.ps3$focus_index%%200\n", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
 				len = snprintf(body, sizeof(body), "/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
-					"/xmb.ps3$focus_category game\n/xmb.ps3$focus_segment_index seg_device\nwait 1\n"
-					"/xmb.ps3$focus_segment_index seg_device\n", mount[i]);
+					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
+					"/xmb.ps3$focus_segment_index%%20seg_device\n", mount[i]);
 			if(SaveFile(bat, body, len) == SUCCESS) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
