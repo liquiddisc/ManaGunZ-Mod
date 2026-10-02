@@ -1781,6 +1781,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_COVERS_LIST						"Make a covers download list"
 #define STR_XMB_SHORTCUTS					"XMB shortcuts (pkgs)"
 void XMB_shortcuts();
+void settings_scan_games();
 #define FLOW3D_WIDTH_MIN	60
 #define FLOW3D_WIDTH_STEP	5
 #define FLOW3D_WIDTH_N		17	// 60, 65 ... 140
@@ -28435,8 +28436,44 @@ static void make_webman_xml(char *report, int rlen)
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
 	wm_path_no_make = YES;
-	int made = 0;
+	int made = 0, absent = 0;
 	for(i = 0; i < n && cancel == NO; i++) {
+		// the game's drive isn't connected now (not in ManaGunZ's drive list) : nothing is read on it
+		// (a game on an unplugged NTFS drive stopped it at 3 / 9178), but it's put in the folders
+		// anyway : FAT32 / HDD games by their path ; NTFS / exFAT ones by the file webMAN will need,
+		// made when the folders are made again with the drive plugged in
+		{
+			char *gp0 = list_game_path[i];
+			char *e0 = strchr(gp0 + 1, '/');
+			int dl = e0 ? (int) (e0 - gp0 - 1) : (int) strlen(gp0 + 1);
+			int d, cn0 = xmb_console(i);
+			u8 here = NO;
+			for(d = 0; d <= device_number; d++) {
+				if((int) strlen(list_device[d]) == dl && strncmp(list_device[d], gp0 + 1, dl) == 0) { here = YES; break; }
+			}
+			if(!here && cn0 >= 0) {
+				char wm0[WM_MAX_PATH_LEN], enc0[1024];
+				u8 ok0 = YES;
+				if(strncmp(gp0, "/dev_", 5) == 0) snprintf(wm0, sizeof(wm0), "%s", gp0);
+				else if(is_iso(gp0) && !is_splitted_iso(gp0)) {
+					char name0[256];
+					char *f0 = strrchr(gp0, '/');
+					strncpy(name0, f0 ? f0 + 1 : gp0, sizeof(name0) - 1); name0[sizeof(name0) - 1] = 0;
+					char *dot0 = strrchr(name0, '.');
+					if(dot0) *dot0 = 0;
+					char *tags[4] = {"PS3ISO", "PS2ISO", "PSXISO", "PSPISO"};
+					snprintf(wm0, sizeof(wm0), "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, tags[cn0]);
+				} else ok0 = NO;
+				if(ok0) {
+					url_encode_path(wm0, enc0, sizeof(enc0));
+					mount[i] = strcpy_malloc(enc0);
+					icon[i] = xmb_game_icon(i);
+					ok_n++;
+				}
+				absent++;
+				continue;
+			}
+		}
 		if(i % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("%d / %d games  -  %d NTFS / exFAT games prepared for webMAN", i, n, made); }
 		int cn = xmb_console(i);
 		if(cn < 0) continue;
@@ -28446,12 +28483,19 @@ static void make_webman_xml(char *report, int rlen)
 			// webMAN's prepNTFS / prepISO (PS3 / PS1 : the ISO's sectors ; PS2 / PSP : a fake disc)
 			char *gp = list_game_path[i];
 			if(!(is_ntfs(gp) || is_exFAT(gp)) || !is_iso(gp)) { skip++; continue; }
-			if(made % 10 == 0) hdd_copy_status("%d / %d games  -  preparing NTFS / exFAT games for webMAN : %.60s", i, n, list_game_title[i]);
+			// each one shown and logged : a big ISO on exFAT takes a while to map (the screen looked stuck)
+			prog_bar1_value = i * 100 / n;
+			hdd_copy_status("%d / %d  -  preparing for webMAN (%s, %d done, O : stop) : %.50s", i, n,
+				is_ntfs(gp) ? "NTFS" : "exFAT", made, list_game_title[i]);
+			flow_log("webMAN folders : preparing %s", gp);
+			u64 tg = sysGetSystemTime();
 			wm_path_no_make = NO;
 			wm_known_platform = list_game_platform[i];
+			wm_save_status[0] = 0;
 			u8 r = (cn == 1 || cn == 3) ? webman_make_fake_ntfs(gp, list_game_platform[i], wm) : webman_make_ntfs_file(gp, wm);
 			wm_known_platform = 0;
 			wm_path_no_make = YES;
+			flow_log("webMAN folders : %s in %d ms", r == SUCCESS ? "prepared" : "failed", (int) ((sysGetSystemTime() - tg) / 1000));
 			if(r == FAILED) { skip++; flow_log("webMAN folders : no file for %s (%s)", gp, wm_save_status); continue; }
 			made++;
 		}
@@ -28570,12 +28614,16 @@ static void make_webman_xml(char *report, int rlen)
 	xput(f, "</I></V></X>\r\n");
 	fclose(f);
 
-	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d), %d shortcuts, in %d s.%s\n"
+	char absent_s[200] = "";
+	if(absent) snprintf(absent_s, sizeof(absent_s), "\n%d games on drives not connected now : NTFS / exFAT ones work once their "
+		"drive is plugged in and this is made again.", absent);
+	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d), %d shortcuts, in %d s.%s%s\n"
 		"On the XMB : Game > webMAN's My Games > XML > Games / Shortcuts.\n",
 		ok_n, count[0], count[1], count[2], count[3], sc_count[0] + sc_count[1] + sc_count[2] + sc_count[3],
 		(int) ((sysGetSystemTime() - t0) / 1000000),
-		skip ? "\nLeft out : folders (not ISOs) on NTFS / exFAT, split ISOs, or ISOs that couldn't be mapped (see flow.log)." : "");
-	flow_log("webMAN folders : %d games, %d skipped, %d s", ok_n, skip, (int) ((sysGetSystemTime() - t0) / 1000000));
+		skip ? "\nLeft out : folders (not ISOs) on NTFS / exFAT, split ISOs, or ISOs that couldn't be mapped (see flow.log)." : "",
+		absent_s);
+	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
@@ -28750,6 +28798,13 @@ void XMB_shortcuts()
 	int c = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, have_webman_xml() ? 3 : 2, 0);
 	if(c < 0) return;
 	if(c == 1) {
+		char *it2[2] = {"Use the current game list", "Scan games first"};
+		char *he2[2] = {
+			"The games ManaGunZ lists now (games on drives not plugged in are put in too).",
+			"Scan for new games / folders / everything first, then make the folders."};
+		int sc = ChooseFromList("webMAN XMB folders", "O : cancel", it2, he2, 2, 0);
+		if(sc < 0) return;
+		if(sc == 1) settings_scan_games();
 		char r[600] = {0};
 		start_loading();
 		make_webman_xml(r, sizeof(r));
@@ -42995,6 +43050,59 @@ u8 SETTING_R1()
 	return SUCCESS;
 }
 
+// Settings > Scan games (also before the webMAN XMB folders are made)
+void settings_scan_games()
+{
+	int act = scan_games_menu(NO, "Scan games", "START during a scan : add more folders when it ends");
+	int typed = 0;
+	u8 only_new = (act == SCAN_NEW) ? YES : NO, full = NO;
+	if(act == SCAN_FOLDERS) {
+		char *chosen[MAX_SCANDIR + 8];
+		int nc = pick_scan_folders(chosen);
+		if(nc > 0) {
+			start_loading();
+			refresh_devices_if_changed();
+			print_head("Scanning the chosen folders");
+			typed = scan_new_games_ex(NO, chosen, nc);
+			end_loading();
+			char msg[128];
+			snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders.", typed, typed == 1 ? "" : "s");
+			show_msg(msg);
+		}
+	}
+	if(act == SCAN_ALL) full = DrawDialogYesNo("Rescan every game ?\n\nIt can take a long time with many games. "
+		"Your current list is kept as a backup (Settings : Restore the previous game list).");
+	int added = 0;
+	if( only_new == YES || full == YES ) {
+		start_loading();
+		refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
+		if( only_new == YES ) {
+			print_head("Scan for new games");
+			added = scan_new_games_ex(YES, NULL, 0); // folders that had games are skipped
+		} else {
+			print_head("Full rescan");
+			Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
+			added = (int) game_number + 1;
+		}
+		end_loading();
+	}
+	typed += scan_add_more(); // START during the scan
+	if( 0 < added || 0 < typed ) {
+		start_loading();
+		Download_covers_new_games();
+		end_loading();
+		init_Load_GAMEPIC();
+		init_SETTINGS(); // the game backup paths may have a new folder
+	}
+	if( only_new == YES || full == YES ) {
+		char msg[128];
+		if( full == YES ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
+		else if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
+		else strcpy(msg, "No new games.");
+		show_msg(msg);
+	}
+}
+
 u8 SETTINGS_CROSS()
 {
 	if(item_is(STR_FIX_PERMS)) {
@@ -43113,54 +43221,7 @@ u8 SETTINGS_CROSS()
 		init_SETTINGS();
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		int act = scan_games_menu(NO, "Scan games", "START during a scan : add more folders when it ends");
-		int typed = 0;
-		u8 only_new = (act == SCAN_NEW) ? YES : NO, full = NO;
-		if(act == SCAN_FOLDERS) {
-			char *chosen[MAX_SCANDIR + 8];
-			int nc = pick_scan_folders(chosen);
-			if(nc > 0) {
-				start_loading();
-				refresh_devices_if_changed();
-				print_head("Scanning the chosen folders");
-				typed = scan_new_games_ex(NO, chosen, nc);
-				end_loading();
-				char msg[128];
-				snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders.", typed, typed == 1 ? "" : "s");
-				show_msg(msg);
-			}
-		}
-		if(act == SCAN_ALL) full = DrawDialogYesNo("Rescan every game ?\n\nIt can take a long time with many games. "
-			"Your current list is kept as a backup (Settings : Restore the previous game list).");
-		int added = 0;
-		if( only_new == YES || full == YES ) {
-			start_loading();
-			refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
-			if( only_new == YES ) {
-				print_head("Scan for new games");
-				added = scan_new_games_ex(YES, NULL, 0); // folders that had games are skipped
-			} else {
-				print_head("Full rescan");
-				Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
-				added = (int) game_number + 1;
-			}
-			end_loading();
-		}
-		typed += scan_add_more(); // START during the scan
-		if( 0 < added || 0 < typed ) {
-			start_loading();
-			Download_covers_new_games();
-			end_loading();
-			init_Load_GAMEPIC();
-			init_SETTINGS(); // the game backup paths may have a new folder
-		}
-		if( only_new == YES || full == YES ) {
-			char msg[128];
-			if( full == YES ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
-			else if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
-			else strcpy(msg, "No new games.");
-			show_msg(msg);
-		}
+		settings_scan_games();
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
