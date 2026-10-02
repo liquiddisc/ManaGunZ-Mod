@@ -26590,6 +26590,55 @@ u8 psp_launcher_guard()
 
 static u8 mount_platform_hint = 0; // the game list's platform for the next MountGame (0 : unknown)
 
+// PSP : webMAN MOD mounts it. The same ISO plays when webMAN mounts it and stayed on a black
+// screen with ManaGunZ's own set-up (webMAN's code, ported) : webMAN is asked to do it, as its
+// web page does (GET /mount.ps3<path> on 127.0.0.1:80). SUCCESS when webMAN answered 200 ;
+// webMAN not running (nothing on port 80) : FAILED at once, ManaGunZ's own set-up then.
+static void url_encode_path(char *in, char *out, int len);
+static char wm_http_status[160];
+static u8 webman_http_mount(char *path)
+{
+	char enc[1100], req[1300];
+	url_encode_path(path, enc, sizeof(enc));
+	snprintf(req, sizeof(req), "GET /mount.ps3%s HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: ManaGunZ\r\n\r\n", enc);
+	strcpy(wm_http_status, "no answer");
+
+	u8 mod = (sysModuleLoad(SYSMODULE_NET) >= 0);
+	u8 inited = (netInitialize() >= 0);
+	u8 ret = FAILED;
+	int sk = socket(AF_INET, SOCK_STREAM, 0);
+	if(sk < 0) { strcpy(wm_http_status, "no socket"); goto end; }
+	struct timeval tv;
+	tv.tv_sec = 40; tv.tv_usec = 0; // webMAN answers when the mount is done
+	setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	tv.tv_sec = 5;
+	setsockopt(sk, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+	struct sockaddr_in a;
+	memset(&a, 0, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_port = htons(80);
+	a.sin_addr.s_addr = inet_addr("127.0.0.1");
+	if(connect(sk, (struct sockaddr *) &a, sizeof(a)) < 0) { strcpy(wm_http_status, "webMAN isn't running (port 80)"); goto close; }
+	if(send(sk, req, strlen(req), 0) < 0) { strcpy(wm_http_status, "couldn't send"); goto close; }
+	char buf[512];
+	int n = recv(sk, buf, sizeof(buf) - 1, 0);
+	if(n <= 0) { strcpy(wm_http_status, "webMAN didn't answer in 40 s"); goto close; }
+	buf[n] = 0;
+	char *eol = strchr(buf, '\r'); if(eol) *eol = 0;
+	snprintf(wm_http_status, sizeof(wm_http_status), "webMAN : %.120s", buf);
+	if(strstr(buf, " 200")) ret = SUCCESS;
+	// the rest of the page
+	while(recv(sk, buf, sizeof(buf), 0) > 0);
+close:
+	shutdown(sk, 2);
+	close(sk);
+end:
+	if(inited) netDeinitialize();
+	if(mod) sysModuleUnload(SYSMODULE_NET);
+	flow_log("PSP mount by webMAN : %s (%s)", ret == SUCCESS ? "done" : "failed", wm_http_status);
+	return ret;
+}
+
 u8 MountGame(char *GamePath)
 {
 	u8 platform = mount_platform_hint;
@@ -26626,6 +26675,19 @@ u8 MountGame(char *GamePath)
 		}
 		bg_event("PSP from the USB drive failed (%s) : copying to the HDD", mount_error);
 		mount_error[0] = 0;
+	}
+
+	// PSP on a FAT32 drive or the internal HDD : webMAN mounts it (see webman_http_mount)
+	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra) {
+		mount_step("PSP : webMAN mounts the game");
+		psp_umd_ret = 0;
+		if(webman_http_mount(GamePath) == SUCCESS) {
+			strncpy(psp_umd_path, GamePath, sizeof(psp_umd_path) - 1);
+			webman_save_last_game(GamePath);
+			mount_time("mount PSP by webMAN");
+			return SUCCESS;
+		}
+		mount_step("%s : ManaGunZ sets the game up itself", wm_http_status);
 	}
 
 	// PS2 / PSP on NTFS or exFAT : copied to the internal HDD first, then mounted from there
