@@ -28407,6 +28407,58 @@ static int shortcut_ids_known(char **out)
 
 // wm_path_no_make (declared above) : webman_game_path leaves out an NTFS / exFAT game without its file
 
+// webMAN shows wm_custom.xml as "XML" (its language text STR_CUSTOMXML) : named "Games" in its
+// language files (/dev_hdd0/tmp/wm_lang/LANG_*.TXT, "KEY [text]" lines), the line added when it
+// isn't there ; LANG_EN.TXT made when there's none. webMAN uses it at its next refresh / start.
+static void webman_xml_label(char *label)
+{
+	char *dir = "/dev_hdd0/tmp/wm_lang";
+	mkdir(dir, 0777);
+	int done = 0;
+	DIR *d = opendir(dir);
+	if(d) {
+		struct dirent *e;
+		while((e = readdir(d))) {
+			if(strncmp(e->d_name, "LANG_", 5) || strstr(e->d_name, ".TXT") == NULL) continue;
+			if(strcmp(e->d_name, "LANG_ROMS.TXT") == 0 || strcmp(e->d_name, "LANG_EMUS.TXT") == 0) continue;
+			char path[200];
+			snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+			int size = 0;
+			char *mem = LoadFile(path, &size);
+			if(mem == NULL) continue;
+			mem[size] = 0;
+			char *out = (char *) malloc(size + 128);
+			if(out == NULL) { free(mem); continue; }
+			int o = 0;
+			u8 found = NO;
+			char *line = mem;
+			while(*line) {
+				char *nl = strchr(line, '\n');
+				int len = nl ? (int) (nl - line + 1) : (int) strlen(line);
+				if(strncmp(line, "STR_CUSTOMXML", 13) == 0 && (line[13] == ' ' || line[13] == '\t')) {
+					o += sprintf(out + o, "STR_CUSTOMXML      [%s]\n", label);
+					found = YES;
+				} else { memcpy(out + o, line, len); o += len; }
+				line += len;
+			}
+			if(!found) {
+				if(o && out[o-1] != '\n') out[o++] = '\n';
+				o += sprintf(out + o, "STR_CUSTOMXML      [%s]\n", label);
+			}
+			SaveFile(path, out, o);
+			free(out);
+			free(mem);
+			done++;
+		}
+		closedir(d);
+	}
+	if(done == 0) {
+		char line[64];
+		int n = sprintf(line, "STR_CUSTOMXML      [%s]\n", label);
+		SaveFile("/dev_hdd0/tmp/wm_lang/LANG_EN.TXT", line, n);
+	}
+}
+
 // webMAN XMB folders, for every game (made from the game list : seconds) ; a line for the report.
 // webMAN's My Games > XML > Games > PS3 / PS2 / PS1 / PSP (A..Z past 300 games), and
 // > Shortcuts > PS3 / PS2 / PS1 / PSP : the shortcut pkgs made by ManaGunZ, once installed.
@@ -28675,12 +28727,13 @@ static void make_webman_xml(char *report, int rlen)
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_sc\" attr=\"mgz_sc\" src=\"xmb://localhost%s/mgz_shortcuts.xml#seg_mgz_sc\"/>", MGZ_XML_DIR);
 	xput(f, "</I></V></X>\r\n");
 	fclose(f);
+	webman_xml_label("Games"); // webMAN's "XML" entry
 
 	char absent_s[200] = "";
 	if(absent) snprintf(absent_s, sizeof(absent_s), "\n%d games on drives not connected now : NTFS / exFAT ones work once their "
 		"drive is plugged in and this is made again.", absent);
 	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d), %d shortcuts, in %d s.%s%s\n"
-		"On the XMB : Game > webMAN's My Games > XML > Games / Shortcuts.\n",
+		"On the XMB : Game > webMAN's My Games > Games (called XML until webMAN refreshes or restarts).\n",
 		ok_n, count[0], count[1], count[2], count[3], sc_count[0] + sc_count[1] + sc_count[2] + sc_count[3],
 		(int) ((sysGetSystemTime() - t0) / 1000000),
 		skip ? "\nLeft out : folders (not ISOs) on NTFS / exFAT, split ISOs, or ISOs that couldn't be mapped (see flow.log)." : "",
