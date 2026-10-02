@@ -28343,7 +28343,13 @@ static void xput(FILE *f, char *format, ...)
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
 	char t[600], ic[700], e[560];
-	xput(f, "<V id=\"%s\"><A><T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>", view);
+	// webMAN's XMB proxy (idle_plugin -> wm_proxy) mounts it right there, like webMAN's own list ;
+	// through the web browser (webrender) the page said "mounted" and the game wasn't
+	static int proxy = -1;
+	if(proxy < 0) proxy = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE) ? 1 : 0;
+	if(proxy) xput(f, "<V id=\"%s\"><A><T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>", view);
+	else xput(f, "<V id=\"%s\"><A><T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>", view);
+	char *lh = proxy ? "" : "0";
 	int k;
 	for(k = 0; k < n; k++) {
 		int i = games[k];
@@ -28351,8 +28357,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		if(icon[i]) { xml_escape(icon[i], e, sizeof(e)); snprintf(ic, sizeof(ic), "<P key=\"icon\"><>%s</></P>", e); }
 		else strcpy(ic, "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>0/mount_ps3%s</></P></T>",
-			i, ic, t, list_game_ID[i], mount[i]);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount_ps3%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, mount[i]);
 	}
 	xput(f, "</A><I>");
 	for(k = 0; k < n; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"g%05d\" attr=\"g%05d\"/>", games[k], games[k]);
