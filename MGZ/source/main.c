@@ -28611,19 +28611,16 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// "open_list nocheck" did nothing ; the URL with %20 opened the folder)
 				// (the launchers' icon : webMAN copies the game's to wm_icons/psp_icon.png but its map
 				// of the launchers' ICON0.PNG wasn't there : the script maps them itself)
-				// the whole way from the Game column, by the items' keys : the XMB may have been left
-				// (O pressed) meanwhile. webMAN's My Games (xmb_app3) > its XML (wm_custom) > Games >
-				// PSP > the launchers' folder, opened, its first launcher focused.
+				// from the Game column, wherever the XMB is (O may have been pressed meanwhile ; items
+				// can't be focused by key) : sorted by format, the PSP launchers' folder is the one before
+				// the last : down held 5 s (to the bottom), up, X (opened), its first launcher focused.
+				// The pad by webMAN's virtual pad (/pad.ps3).
 				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 1\n"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-					"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\n"
-					"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 2\n/xmb.ps3$focus_index%%20wm_custom\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 2\n/xmb.ps3$focus_index%%20mgz_games\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 2\n/xmb.ps3$focus_index%%20mgz_4psp\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 2\n/xmb.ps3$focus_index%%20cobra_psp_launcher\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 1\n/xmb.ps3$focus_index%%200\n", mount[i]);
+					"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+					"/pad.ps3?holddown\nwait 5\n/pad.ps3?release\nwait 1\n"
+					"/pad.ps3?up\nwait 1\n/pad.ps3?cross\nwait 2\n/xmb.ps3$focus_index%%200\n", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
