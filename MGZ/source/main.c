@@ -1767,6 +1767,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
 #define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
+#define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
 #define STR_FLOW3D_WIDTH					"3D box width"
@@ -21415,6 +21416,34 @@ void set_auto_covers(u8 on)
 	fclose(fp);
 }
 
+// startup : the saved game list used without the question when it doesn't match the drives
+// (setting STR_ALWAYS_SAVED_LIST) ; off unless USRDIR/setting/always_saved_list.txt says 1
+static void always_saved_list_path(char *out)
+{
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/always_saved_list.txt", ManaGunZ_id);
+}
+
+u8 get_always_saved_list()
+{
+	char path[128];
+	always_saved_list_path(path);
+	FILE *fp = fopen(path, "rb");
+	if(fp == NULL) return NO;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '1' ? YES : NO;
+}
+
+void set_always_saved_list(u8 on)
+{
+	char path[128];
+	always_saved_list_path(path);
+	FILE *fp = fopen(path, "wb");
+	if(fp == NULL) return;
+	fputc(on ? '1' : '0', fp);
+	fclose(fp);
+}
+
 void Download_covers_new_games()
 {
 	if(get_auto_covers() == NO || game_number < 0) return;
@@ -34655,6 +34684,9 @@ void Draw_HELP()
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawString(x, y, "After a scan adds games, their covers are downloaded (O cancels).");
 	} else
+	if(item_is(STR_ALWAYS_SAVED_LIST)) {
+		DrawString(x, y, "At startup, no question when the drives changed : the saved list is used.");
+	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		DrawString(x, y, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
 	} else
@@ -41801,6 +41833,8 @@ void init_SETTINGS()
 	}
 	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
+	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
 	int wm_lastp = webman_lastgame_state();
 	if(0 <= wm_lastp) {
@@ -42396,6 +42430,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		set_auto_covers(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_ALWAYS_SAVED_LIST)) {
+		set_always_saved_list(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_WM_LASTGAME)) {
 		u8 on = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
@@ -47355,8 +47392,15 @@ int main(void)
 		// the same choices as Settings > Scan games, plus "Use the saved list"
 		char sub[160];
 		snprintf(sub, sizeof(sub), "Why : %.120s", cache_reason);
-		end_loading();
-		int act = scan_games_menu(YES, "The saved game list doesn't match the drives", sub);
+		int act = SCAN_USE_SAVED;
+		if(get_always_saved_list()) {
+			// Settings > "Always use the saved game list" : no question
+			print_load("The saved game list is used (Settings : Always use the saved game list)");
+			flow_log("startup : saved list used without asking (%s)", cache_reason);
+		} else {
+			end_loading();
+			act = scan_games_menu(YES, "The saved game list doesn't match the drives", sub);
+		}
 		char *chosen[MAX_SCANDIR + 8];
 		int nch = 0;
 		if(act == SCAN_FOLDERS) {
