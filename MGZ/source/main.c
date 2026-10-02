@@ -28339,6 +28339,8 @@ static void xput(FILE *f, char *format, ...)
 	fputs(b, f);
 }
 
+static int xmb_console(int i);
+
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
@@ -28361,6 +28363,11 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			i, ic, t, list_game_ID[i], lh, mount[i]);
 	}
 	xput(f, "</A><I>");
+	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
+	// webMAN goes to the first item after the mount and starts it
+	if(n && xmb_console(games[0]) == 3)
+		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
+			"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
 	for(k = 0; k < n; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"g%05d\" attr=\"g%05d\"/>", games[k], games[k]);
 	xput(f, "</I></V>");
 }
