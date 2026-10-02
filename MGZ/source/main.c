@@ -20956,12 +20956,13 @@ u32 Download_covers_v2(u8 auto_new)
 		char sub[120];
 		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time  -  O : cancel", misses, misses > 1 ? "s" : "");
 		else strcpy(sub, "O : cancel");
-		char *items[4] = {"Update (new covers only)", "Scan all covers", "Use the scanned list", "Refresh (delete all covers)"};
+		char *items[4] = {"Update : new games only", "Scan all : check the drives again, then download",
+			"Use the saved check : no look at the drives", "Refresh : delete all covers, download again"};
 		char *helps[4] = {
-			"Games not checked yet are looked at on the drives ; covers not found before are skipped. Fast.",
-			"Every game's cover files looked at again, and every missing cover searched again. Slow.",
-			"No look at the drives : the saved cover check is trusted. Fastest.",
-			"ManaGunZ's covers are deleted and every cover is downloaded again. Slowest."};
+			"New games only ; covers not found before are skipped. Fast.",
+			"Looks for every cover on the drives again, downloads the missing. Slow.",
+			"Trusts the last check, downloads what it marked missing. Fastest.",
+			"Deletes ManaGunZ's 2D and 3D covers, downloads them all again. Slowest."};
 		end_loading();
 		int c = ChooseFromList("Download covers", sub, items, helps, 4, 0);
 		if(c < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
