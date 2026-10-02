@@ -20904,6 +20904,7 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 // auto_new = YES : after a scan added games. No questions, no network = nothing said,
 // and only the games never checked before (covers_status.txt) are looked at.
 static char covers_last_summary[400] = {0}; // shown after a Settings "Download covers"
+static u32 covers_last_missing = 0; // covers still missing after it (not found / no answer)
 
 // "Refresh" : ManaGunZ's own covers (USRDIR/covers and covers/3D) and the saved results are
 // deleted. Cover packs (webMAN / multiMAN) and pictures next to the games aren't touched.
@@ -21161,7 +21162,9 @@ u32 Download_covers_v2(u8 auto_new)
 		nb_skip ? (auto_new ? " (+ skipped : checked before)" : " (+ skipped : not found last time)") : "");
 	if(cancel == YES) cover_log("Cancelled");
 	if(!auto_new) {
+		covers_last_missing = nb_fail + nb_unreach;
 		snprintf(covers_last_summary, sizeof(covers_last_summary),
+			"The PS3 downloaded the covers itself, straight into ManaGunZ.\n\n"
 			"Covers%s : %u downloaded (%u 3D), %u already there, %u not found%s%s.\n\n"
 			"The list of what was downloaded / not found : USRDIR/setting/covers_report.txt",
 			cancel == YES ? " (cancelled)" : "", nb_dl, nb_dl3, nb_have, nb_fail,
@@ -25868,6 +25871,19 @@ static u8 psp_copy_icon(char *src, char *local)
 	return ok;
 }
 
+// what the mount is doing now, on the loading screen and in flow.log : before a step that can
+// wait on a drive (the PS2 copy screen showed nothing at all : it waited before the copy)
+void mount_step(char *format, ...)
+{
+	char b[300];
+	va_list opt;
+	va_start(opt, format);
+	vsnprintf(b, sizeof(b), format, opt);
+	va_end(opt);
+	print_load("%s", b);
+	flow_log("mount : %s", b);
+}
+
 // "Internal HDD : 123.4 GB free of 465.6 GB"
 static void hdd_space_line(char *out, int len)
 {
@@ -25905,12 +25921,14 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	mkdir(dir, 0777);
 	snprintf(local, 512, "%s/%s", dir, name);
 
+	mount_step("Reading the size of the ISO on the USB drive");
 	u64 size = get_size(src);
 	if(size == 0) {
 		snprintf(mount_error, sizeof(mount_error), "Can't read %s", src);
 		return FAILED;
 	}
 
+	mount_step("Looking for a copy on the internal HDD");
 	// already copied ? both sizes shown : a smaller copy is an unfinished one. Same size :
 	// used (a PSP copy is checked, a damaged one is copied again) ; else copied again.
 	if(path_info(local) == _FILE) {
@@ -25941,6 +25959,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	}
 
 	// room on the HDD : delete the oldest copies made here if needed (keeps 1 GB free)
+	mount_step("Checking the room on the internal HDD");
 	static char copies[64][256];
 	int nb = hdd_copies_read(copies, 64);
 	u64 need = size + 1024ULL*1024*1024;
@@ -25974,7 +25993,9 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	c.len[0] = c.len[1] = -1;
 	c.buf[0] = (u8 *) malloc(HDD_COPY_BUF);
 	c.buf[1] = (u8 *) malloc(HDD_COPY_BUF);
+	mount_step("Opening the ISO on the USB drive");
 	c.in = fopen(src, "rb");
+	mount_step("Creating the copy on the internal HDD");
 	FILE *out = fopen(part, "wb");
 
 	u8 ret = FAILED;
@@ -26385,6 +26406,7 @@ u8 psp_launcher_guard()
 
 u8 MountGame(char *GamePath)
 {
+	mount_step("Reading the game type");
 	u8 platform = get_platform(GamePath);
 	if(platform == ISO_PSP || platform == JB_PSP) psp_launcher_guard();
 	mount_time("read the game type");
@@ -26418,6 +26440,7 @@ u8 MountGame(char *GamePath)
 	// PS2 / PSP on NTFS or exFAT : copied to the internal HDD first, then mounted from there
 	static char hdd_path[512];
 	if((platform == ISO_PS2 || platform == ISO_PSP) && (is_ntfs(GamePath) || is_exFAT(GamePath))) {
+		mount_step("On an NTFS / exFAT drive : the game is copied to the internal HDD");
 		if(copy_to_hdd0(GamePath, platform, hdd_path) == FAILED) return FAILED;
 		GamePath = hdd_path;
 		mount_time("copy to the internal HDD");
@@ -42017,14 +42040,20 @@ u8 SETTINGS_CROSS()
 		end_loading();
 		if(covers_last_summary[0]) {
 			DrawDialogOK(covers_last_summary);
-			// the list for the PC tool (mgz_covers_pkg) : it downloads the covers there and makes a
-			// pkg that puts them in ManaGunZ
-			char *items[3] = {"Games missing a cover", "All games", "No"};
-			char *helps[3] = {
-				"ManaGunZ_covers_list.txt at the root of the USB drives, for mgz_covers_pkg on a PC.",
-				"Every game (to make a pkg with all the covers).",
-				"Nothing saved."};
-			int e = ChooseFromList("Save the covers list for the PC ?", "mgz_covers_pkg (Windows / Linux) makes a covers pkg from it", items, helps, 3, 0);
+			// optional, only when covers are still missing : the list for the PC tool
+			// (mgz_covers_pkg), which can find some the PS3 couldn't and makes a pkg of them
+			int e = -1;
+			if(covers_last_missing) {
+				char *items[3] = {"No", "Games missing a cover", "All games"};
+				char *helps[3] = {
+					"Nothing saved : the covers the PS3 downloaded are already in ManaGunZ.",
+					"ManaGunZ_covers_list.txt at the root of the USB drives, for mgz_covers_pkg on a PC.",
+					"Every game (to make a pkg with all the covers)."};
+				char sub[120];
+				snprintf(sub, sizeof(sub), "Optional : %u cover%s still missing. A PC can try them (mgz_covers_pkg)",
+					covers_last_missing, covers_last_missing > 1 ? "s" : "");
+				e = ChooseFromList("Save a list of the missing covers for a PC ?", sub, items, helps, 3, 0) - 1;
+			}
 			if(e == 0 || e == 1) {
 				char report[480];
 				start_loading();
@@ -45943,9 +45972,13 @@ void input_MAIN()
 		if(can_be_mounted(list_game_platform[position]) ){
 			mount_time(NULL);
 			start_loading();	
+			print_head("Mounting");
+			mount_step("%s", list_game_path[position]);
 			// the cover thread reads the drives too : it waits during the mount
+			mount_step("Waiting for the cover loading to stop (30 s at most)");
 			pause_Load_GAMEPIC();
 			mount_time("pause the cover loading");
+			mount_step("Reading the game's settings");
 			
 			read_game_setting(position);
 			
