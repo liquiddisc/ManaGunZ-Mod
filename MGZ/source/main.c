@@ -28512,52 +28512,108 @@ static void make_webman_xml(char *report, int rlen)
 	mkdir("/dev_hdd0/xmlhost", 0777);
 	mkdir(MGZ_XML_DIR, 0777);
 
-	// one file per console (the game list is sorted by title already)
+	// the files of the old folders first (their number changes with the lists)
+	{
+		DIR *d = opendir(MGZ_XML_DIR);
+		if(d) {
+			struct dirent *e;
+			char old[300];
+			while((e = readdir(d))) {
+				if(strncmp(e->d_name, "mgz_", 4) || strstr(e->d_name, ".xml") == NULL) continue;
+				snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, e->d_name);
+				unlink(old);
+			}
+			closedir(d);
+		}
+	}
+
+	// one file per console (the game list is sorted by title already). The XMB didn't open a big
+	// file (PS1 : 6441 games, the folder was empty) : no file has more than XMB_PAGE games ; past
+	// that, a folder per first letter, each in its own file, and a letter past XMB_PAGE in pages.
+	#define XMB_PAGE 250
 	for(c = 0; c < 4; c++) {
 		int g = 0;
 		for(i = 0; i < n; i++) if(mount[i] && xmb_console(i) == c) games[g++] = i;
 		count[c] = g;
-		char path[128];
+		if(g == 0) continue;
+		char path[200];
 		sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
-		if(g == 0) { Delete(path); continue; }
 		FILE *f = fopen(path, "wb");
 		if(f == NULL) continue;
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
-		if(g <= 300) {
+		if(g <= XMB_PAGE) {
 			xmb_write_games(f, "seg_mgz_root", games, g, mount, icon);
-		} else {
-			// a folder per first letter (# = digits / others)
-			int start[28], len[28], fill[28], L, a;
-			memset(len, 0, sizeof(len));
-			for(a = 0; a < g; a++) len[xmb_letter(list_game_title[games[a]])]++;
-			int *grp = (int *) malloc(g * sizeof(int));
-			if(grp == NULL) { fclose(f); continue; }
-			int pos = 0;
-			for(L = 0; L < 27; L++) { start[L] = pos; pos += len[L]; }
-			memcpy(fill, start, sizeof(fill));
-			for(a = 0; a < g; a++) { L = xmb_letter(list_game_title[games[a]]); grp[fill[L]++] = games[a]; }
-			xput(f, "<V id=\"seg_mgz_root\"><A>");
-			for(L = 0; L < 27; L++) {
-				if(!len[L]) continue;
-				xput(f, "<T key=\"l%02d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%c</></P>"
-					"<P key=\"info\"><>%d games</></P></T>", L, L ? 'A' + L - 1 : '#', len[L]);
-			}
-			xput(f, "</A><I>");
-			for(L = 0; L < 27; L++) {
-				if(!len[L]) continue;
-				xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"l%02d\" attr=\"l%02d\" src=\"#seg_mgz_l%02d\"/>", L, L, L);
-			}
-			xput(f, "</I></V>");
-			for(L = 0; L < 27; L++) {
-				if(!len[L]) continue;
-				char view[32];
-				sprintf(view, "seg_mgz_l%02d", L);
-				xmb_write_games(f, view, grp + start[L], len[L], mount, icon);
-			}
-			free(grp);
+			xput(f, "</X>\r\n");
+			fclose(f);
+			continue;
 		}
-		xput(f, "</X>\r\n");
+		// a folder per first letter (# = digits / others)
+		int start[28], len[28], fill[28], L, a2;
+		memset(len, 0, sizeof(len));
+		for(a2 = 0; a2 < g; a2++) len[xmb_letter(list_game_title[games[a2]])]++;
+		int *grp = (int *) malloc(g * sizeof(int));
+		if(grp == NULL) { xput(f, "</X>\r\n"); fclose(f); continue; }
+		int pos = 0;
+		for(L = 0; L < 27; L++) { start[L] = pos; pos += len[L]; }
+		memcpy(fill, start, sizeof(fill));
+		for(a2 = 0; a2 < g; a2++) { L = xmb_letter(list_game_title[games[a2]]); grp[fill[L]++] = games[a2]; }
+		xput(f, "<V id=\"seg_mgz_root\"><A>");
+		for(L = 0; L < 27; L++) {
+			if(!len[L]) continue;
+			xput(f, "<T key=\"l%02d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%c</></P>"
+				"<P key=\"info\"><>%d games</></P></T>", L, L ? 'A' + L - 1 : '#', len[L]);
+		}
+		xput(f, "</A><I>");
+		for(L = 0; L < 27; L++) {
+			if(!len[L]) continue;
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"l%02d\" attr=\"l%02d\" src=\"xmb://localhost%s/mgz_%s_%02d.xml#seg_mgz_l\"/>",
+				L, L, MGZ_XML_DIR, cons[c], L);
+		}
+		xput(f, "</I></V></X>\r\n");
 		fclose(f);
+
+		// each letter in its own file ; in pages when it's long
+		for(L = 0; L < 27; L++) {
+			if(!len[L]) continue;
+			char lp[200];
+			sprintf(lp, "%s/mgz_%s_%02d.xml", MGZ_XML_DIR, cons[c], L);
+			FILE *fl = fopen(lp, "wb");
+			if(fl == NULL) continue;
+			xput(fl, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
+			if(len[L] <= XMB_PAGE) {
+				xmb_write_games(fl, "seg_mgz_l", grp + start[L], len[L], mount, icon);
+			} else {
+				int np = (len[L] + XMB_PAGE - 1) / XMB_PAGE, pg;
+				char ch = L ? 'A' + L - 1 : '#';
+				xput(fl, "<V id=\"seg_mgz_l\"><A>");
+				for(pg = 0; pg < np; pg++) {
+					int first = pg * XMB_PAGE + 1, last = (pg + 1) * XMB_PAGE;
+					if(last > len[L]) last = len[L];
+					xput(fl, "<T key=\"p%02d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%c  %d - %d</></P></T>",
+						pg, ch, first, last);
+				}
+				xput(fl, "</A><I>");
+				for(pg = 0; pg < np; pg++)
+					xput(fl, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"p%02d\" attr=\"p%02d\" src=\"xmb://localhost%s/mgz_%s_%02d_%02d.xml#seg_mgz_p\"/>",
+						pg, pg, MGZ_XML_DIR, cons[c], L, pg);
+				xput(fl, "</I></V>");
+				for(pg = 0; pg < np; pg++) {
+					char pp[200];
+					sprintf(pp, "%s/mgz_%s_%02d_%02d.xml", MGZ_XML_DIR, cons[c], L, pg);
+					FILE *fp2 = fopen(pp, "wb");
+					if(fp2 == NULL) continue;
+					int first = pg * XMB_PAGE, num = len[L] - first;
+					if(num > XMB_PAGE) num = XMB_PAGE;
+					xput(fp2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
+					xmb_write_games(fp2, "seg_mgz_p", grp + start[L] + first, num, mount, icon);
+					xput(fp2, "</X>\r\n");
+					fclose(fp2);
+				}
+			}
+			xput(fl, "</X>\r\n");
+			fclose(fl);
+		}
+		free(grp);
 	}
 
 	// Games : a folder per console
@@ -28763,11 +28819,17 @@ static int remove_webman_xml()
 		FREE(old);
 		if(ours && unlink(WM_CUSTOM_XML) == 0) n++;
 	}
-	char *cons[6] = {"ps3", "ps2", "ps1", "psp", "games", "shortcuts"};
-	for(c = 0; c < 6; c++) {
-		char path[128];
-		sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
-		if(path_info(path) == _FILE && unlink(path) == 0) n++;
+	(void) c;
+	DIR *d = opendir(MGZ_XML_DIR);
+	if(d) {
+		struct dirent *e;
+		char path[300];
+		while((e = readdir(d))) {
+			if(strncmp(e->d_name, "mgz_", 4) || strstr(e->d_name, ".xml") == NULL) continue;
+			snprintf(path, sizeof(path), "%s/%s", MGZ_XML_DIR, e->d_name);
+			if(unlink(path) == 0) n++;
+		}
+		closedir(d);
 	}
 	return n;
 }
