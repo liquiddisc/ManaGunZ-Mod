@@ -28577,6 +28577,46 @@ static void make_webman_xml(char *report, int rlen)
 	mkdir("/dev_hdd0/xmlhost", 0777);
 	mkdir(MGZ_XML_DIR, 0777);
 
+	// each game : a webMAN script, mounted by the XMB entry (/mount.ps3<script> : webMAN runs it, no
+	// auto-play but its own setting). It mounts the game, waits for the disc, then shows it : the
+	// folders closed, the Game column, its first item (the disc) ; PSP : the PSP folder's first
+	// item (the PSP launcher). webMAN's /mount_ps3 jumped before the mount and started the game
+	// (X, the button that picks it, counted as "hold X to play").
+	{
+		char *bat_dir = "/dev_hdd0/tmp/mgz_bat";
+		DIR *d = opendir(bat_dir);
+		if(d) {
+			struct dirent *e;
+			char old[200];
+			while((e = readdir(d))) {
+				if(e->d_name[0] == '.') continue;
+				snprintf(old, sizeof(old), "%s/%s", bat_dir, e->d_name);
+				unlink(old);
+			}
+			closedir(d);
+		}
+		mkdir(bat_dir, 0777);
+		int nb = 0;
+		for(i = 0; i < n && cancel == NO; i++) {
+			if(mount[i] == NULL) continue;
+			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
+			char bat[64], body[1400];
+			sprintf(bat, "%s/g%05d.bat", bat_dir, i);
+			int len;
+			if(xmb_console(i) == 3)
+				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index 0\n", mount[i]);
+			else
+				len = snprintf(body, sizeof(body), "/mount.ps3%s\nlwait /dev_bdvd\n/xmb.ps3$close_all_list\n"
+					"/xmb.ps3$focus_category game\n/xmb.ps3$focus_index 0\n", mount[i]);
+			if(SaveFile(bat, body, len) == SUCCESS) {
+				FREE(mount[i]);
+				mount[i] = strcpy_malloc(bat);
+				nb++;
+			}
+		}
+		prog_bar1_value = -1;
+	}
+
 	// the files of the old folders first (their number changes with the lists)
 	{
 		DIR *d = opendir(MGZ_XML_DIR);
