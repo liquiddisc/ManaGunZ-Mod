@@ -28615,7 +28615,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			if(xmb_console(i) == 3)
 				// the PSP list's first item is the launchers' folder : opened, its first launcher focused
 				// (open_list nocheck opens a folder, as webMAN's explore_exec_push ; exec_push runs an item)
-				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index 0\n/xmb.ps3$open_list nocheck\n"
+				// (a second between : opened at once, the focus hadn't moved yet)
+				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index 0\nwait 1\n/xmb.ps3$open_list nocheck\n"
 					"wait 1\n/xmb.ps3$focus_index 0\n", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
