@@ -4752,16 +4752,29 @@ static void GAMEPIC_safe_point()
 
 // pause / resume nest : the game list refresh remounts the drives inside its own pause
 static int GAMEPIC_pause_depth = 0;
+static volatile int GAMEPIC_check_i = -1; // the game the cover check is looking at (-1 : none)
 
-void pause_Load_GAMEPIC()
+// waits max_s seconds at most (by the clock : 30000 x usleep(1000) took minutes), then goes on
+// with the cover thread still busy (in a slow drive) : that's logged with the game it's on
+void pause_Load_GAMEPIC_max(int max_s)
 {
 	GAMEPIC_pause_depth++;
 	if(GAMEPIC_pause_depth > 1) return;     // already paused
 	if(Load_GAMEPIC_flag != YES) return;    // not running
 	GAMEPIC_pause = YES;
-	int t;
-	for(t = 0; t < 30000 && GAMEPIC_paused == NO; t++) usleep(1000); // 30 s max
-	flow_log(GAMEPIC_paused ? "cover thread paused" : "cover thread didn't pause in 30 s, going on anyway");
+	u64 t0 = sysGetSystemTime();
+	while(GAMEPIC_paused == NO && sysGetSystemTime() - t0 < (u64) max_s * 1000000ULL) usleep(2000);
+	if(GAMEPIC_paused) flow_log("cover thread paused (%d ms)", (int) ((sysGetSystemTime() - t0) / 1000));
+	else {
+		int i = GAMEPIC_check_i;
+		flow_log("cover thread didn't pause in %d s, going on anyway ; it's at : %s", max_s,
+			(0 <= i && i <= game_number) ? list_game_path[i] : GAMEPIC_LOG);
+	}
+}
+
+void pause_Load_GAMEPIC()
+{
+	pause_Load_GAMEPIC_max(30);
 }
 
 void resume_Load_GAMEPIC()
@@ -4772,6 +4785,7 @@ void resume_Load_GAMEPIC()
 
 // the cover check found something new : the main loop saves the game list (with the results)
 static volatile u8 havepic_dirty = NO;
+static volatile u8 havepic_save_now = NO; // during a long cover check : saved anyway
 
 void Load_GAMEPIC()
 {
@@ -4957,7 +4971,12 @@ void Load_GAMEPIC_thread(void *unused)
 				}
 				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
 				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
+				// what's checked so far saved now and then : a pass over thousands of games took
+				// longer than a session, and it started again from the beginning each time
+				if(checked && checked % 250 == 0) havepic_save_now = YES;
+				GAMEPIC_check_i = i;
 				u8 hp = Have_GAMEPIC(i);
+				GAMEPIC_check_i = -1;
 				// "no cover" is remembered : not when the game's drive can't be reached right now
 				// (not ready yet, unplugged...), it's looked at again next time instead
 				if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) hp = GAMEPIC_UNCHECKED;
@@ -13453,7 +13472,7 @@ void wait_dialog()
 		// cleared each frame : only flipping left the dialog's old frames on screen (trails
 		// when its text scrolls), mostly at startup, before anything was drawn
 		if(!main_loop_started) cls(); else
-		if(scene == SCENE_MAIN || scene == SCENE_FILEMANAGER) { cls(); Draw_scene(); }
+		if(scene == SCENE_MAIN || scene == SCENE_FILEMANAGER) { cls(); Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
 		// other screens (Settings...) : their last frame stays behind the dialog, as before
 		tiny3d_Flip();
 	}
@@ -13470,7 +13489,7 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 	ps3pad_read();
 	while(1) {
 		cls();
-		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) Draw_scene();
+		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
 
 		float lh = 30, w = 640;
 		float h = 60 + (subtitle ? 24 : 0) + n * lh + 30 + 45;
@@ -13526,7 +13545,7 @@ int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *che
 	ps3pad_read();
 	while(1) {
 		cls();
-		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) Draw_scene();
+		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
 		int rows = n + 1;
 		float lh = 26, w = 520;
 		float h = 60 + (subtitle ? 24 : 0) + rows * lh + 50;
@@ -13691,7 +13710,7 @@ u8 DrawDialogOK(char * str)
 {
 	dialog_action = 0;
 
-	msgDialogOpen2(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK | MSG_DIALOG_BKG_INVISIBLE, str, my_dialog, (void*)	0x0000aaaa, NULL );
+	msgDialogOpen2(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK, str, my_dialog, (void*)	0x0000aaaa, NULL );
 
 	wait_dialog();
 	
@@ -24491,13 +24510,13 @@ void psp_fill_umd_root(char *iso);
 // for the old 4.00 emulator (a dozen games) : an empty one lets the others through.
 // (Rebuilding the lib from its source instead broke PS3 mounts : that source isn't what the
 // shipped libcobra.a was built from.)
+// (That was for the old lib's cobra_set_psp_umd2, not used any more : the PSP set-up is
+// webMAN's now. The empty lambda.db ManaGunZ made is deleted : webMAN never makes one, and the
+// launcher may read it.)
 static void psp_lambda_placeholder()
 {
 	char *lambda = "/dev_hdd0/game/PSPC66820/USRDIR/CONTENT/lambda.db";
-	if(path_info("/dev_hdd0/game/PSPC66820/USRDIR/CONTENT") != _DIRECTORY) return;
-	if(path_info(lambda) == _FILE) return;
-	FILE *f = fopen(lambda, "wb");
-	if(f) fclose(f);
+	if(path_info(lambda) == _FILE && get_size(lambda) == 0) unlink(lambda);
 }
 static char psp_umd_path[512]; // the ISO it was given
 
@@ -24560,6 +24579,16 @@ static int wmpsp_set_umdfile(char *file, char *id, int prometheus)
 {
 	lv2syscall4(8, WMPSP_OP_SET_PSP_UMDFILE, (u64) file, (u64) id, (u64) prometheus);
 	return_to_user_prog(int);
+}
+
+// webMAN's cobra_unset_psp_umd : the last PSP game and the launchers' icon go away. Not the
+// emulator's path and /dev_moo : the old lib's cobra_unset_psp_umd reset them too (webMAN has
+// those 2 calls commented out) and the PSP emulator then started without running the game.
+static void wm_unset_psp_umd()
+{
+	wmpsp_set_umdfile(NULL, NULL, 0);
+	sys_map_path(WMPSP_ICON1, NULL);
+	sys_map_path(WMPSP_ICON2, NULL);
 }
 
 static int wmpsp_set_decrypt_options(int decrypt_patch, u32 tag, u8 *keys, u8 code, u32 tag2, u8 *keys2, u8 code2)
@@ -24876,7 +24905,7 @@ void cobra_MountISO(int EMU)
 		if(EMU == EMU_PSP) {
 			// EMU_AUTO (0) : Cobra picks the emulator per game, like webMAN does. It was 2 (EMU_400,
 			// the old emulator in the launcher's lambda.db, needed by a dozen games only) : black screen.
-			cobra_unset_psp_umd(); // the last PSP game's umd and emulator path (/dev_moo) go away first
+			wm_unset_psp_umd(); // the last PSP game goes away first (not the emulator path : see there)
 			psp_launcher_clear_media();
 			psp_lambda_placeholder();
 			// the game's files read from the ISO (no DVD mount : it froze the PS3 from ManaGunZ)
@@ -26446,7 +26475,7 @@ u8 mount_psp_from_usb(char *iso)
 		if(eff_dt != DISC_TYPE_NONE) { cobra_send_fake_disc_eject_event(); usleep(25000); }
 		if(iso_dt != DISC_TYPE_NONE) { cobra_umount_disc_image(); usleep(25000); }
 	}
-	cobra_unset_psp_umd();
+	wm_unset_psp_umd();
 	cobra_unload_vsh_plugin(0);
 	char plugin[128];
 	sprintf(plugin, "/dev_hdd0/game/%s/USRDIR/sys/sprx_iso", ManaGunZ_id);
@@ -29249,7 +29278,7 @@ int init_ManaGunZ()
 		{sys_map_path("/dev_flash/sys/external/libfs.sprx", NULL);}
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
-		cobra_unset_psp_umd();
+		wm_unset_psp_umd();
 	}
 	else if(mamba) {
 		print_debug("mamba functions");
@@ -46728,8 +46757,8 @@ void input_MAIN()
 			print_head("Mounting");
 			mount_step("%s", list_game_path[position]);
 			// the cover thread reads the drives too : it waits during the mount
-			mount_step("Waiting for the cover loading to stop (30 s at most)");
-			pause_Load_GAMEPIC();
+			mount_step("Waiting for the cover loading to stop (8 s at most)");
+			pause_Load_GAMEPIC_max(8);
 			mount_time("pause the cover loading");
 			mount_step("Reading the game's settings");
 			read_game_setting(position);
@@ -47676,8 +47705,9 @@ int main(void)
 		Draw_bg_log();
 
 		// the cover check results go in the game list file : no check at the next start
-		if(havepic_dirty && Load_GAMEPIC_busy == NO) {
+		if((havepic_dirty && Load_GAMEPIC_busy == NO) || havepic_save_now) {
 			havepic_dirty = NO;
+			havepic_save_now = NO;
 			MAIN_STEP("Save_GAMELIST_CACHE");
 			Save_GAMELIST_CACHE();
 		}
