@@ -1775,7 +1775,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_FLOW3D_WIDTH					"3D box width"
 #define STR_RESTORE_GAMELIST				"Restore the previous game list"
 #define STR_COVERS_LIST						"Make a covers download list"
-#define STR_XMB_SHORTCUTS					"XMB shortcuts (webMAN folders / pkgs)"
+#define STR_XMB_SHORTCUTS					"XMB shortcuts (pkgs)"
 void XMB_shortcuts();
 #define FLOW3D_WIDTH_MIN	60
 #define FLOW3D_WIDTH_STEP	5
@@ -28446,16 +28446,59 @@ static int game_picker(u8 *sel)
 	}
 }
 
+// ManaGunZ's webMAN XMB folders (wm_custom.xml if it's ours, mgz_<console>.xml) : they were
+// slow in webMAN and didn't mount well, so they're only removed now. Returns how many files.
+static int remove_webman_xml()
+{
+	int n = 0, c;
+	if(path_info(WM_CUSTOM_XML) == _FILE) {
+		int sz = 0;
+		char *old = LoadFile(WM_CUSTOM_XML, &sz);
+		u8 ours = (old && strstr(old, "mgz_ps") != NULL);
+		FREE(old);
+		if(ours && unlink(WM_CUSTOM_XML) == 0) n++;
+	}
+	char *cons[4] = {"ps3", "ps2", "ps1", "psp"};
+	for(c = 0; c < 4; c++) {
+		char path[128];
+		sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
+		if(path_info(path) == _FILE && unlink(path) == 0) n++;
+	}
+	return n;
+}
+
+static u8 have_webman_xml()
+{
+	char path[128];
+	sprintf(path, "%s/mgz_ps3.xml", MGZ_XML_DIR);
+	if(path_info(path) == _FILE) return YES;
+	sprintf(path, "%s/mgz_ps2.xml", MGZ_XML_DIR);
+	if(path_info(path) == _FILE) return YES;
+	sprintf(path, "%s/mgz_ps1.xml", MGZ_XML_DIR);
+	if(path_info(path) == _FILE) return YES;
+	sprintf(path, "%s/mgz_psp.xml", MGZ_XML_DIR);
+	return path_info(path) == _FILE;
+}
+
 void XMB_shortcuts()
 {
 	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
-	char *items[3] = {"webMAN XMB folders", "Shortcut pkgs (one per game)", "Both"};
-	char *helps[3] = {
-		"A folder per console in webMAN's My Games. Nothing installed, any number.",
+	// 1 = shortcut pkgs (the webMAN folders, 0 and 2, aren't made any more)
+	char *items[2] = {"Shortcut pkgs (one per game)", "Remove the webMAN XMB folders"};
+	char *helps[2] = {
 		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ.",
-		"webMAN folders, and a pkg for each ticked game."};
-	int how = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, 3, 0);
-	if(how < 0) return;
+		"Deletes the folders ManaGunZ made in webMAN's My Games (slow, didn't mount well)."};
+	int c = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, have_webman_xml() ? 2 : 1, 0);
+	if(c < 0) return;
+	if(c == 1) {
+		int n = remove_webman_xml();
+		char m[200];
+		snprintf(m, sizeof(m), "%d file%s deleted. webMAN's My Games shows its own list again "
+			"(after webMAN refreshes it, or a restart).", n, n == 1 ? "" : "s");
+		DrawDialogOK(m);
+		return;
+	}
+	int how = 1;
 	u8 *sel = (u8 *) calloc(game_number + 1, 1);
 	if(sel == NULL) return;
 	int n = game_picker(sel);
@@ -34731,7 +34774,7 @@ void Draw_HELP()
 		DrawString(x, y, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
-		DrawString(x, y, "Puts games on the XMB : webMAN folders per console and / or a shortcut pkg per game.");
+		DrawString(x, y, "Puts games on the XMB : a small shortcut pkg per game (and removes the old webMAN folders).");
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
 		DrawString(x, y, "Puts back the game list saved before it lost many games (e.g. a drive wasn't ready).");
