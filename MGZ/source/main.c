@@ -28618,7 +28618,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// (a second between : opened at once, the focus hadn't moved yet)
 				// (spaces as %20 : webMAN reads a script line as a request, a space ended the command,
 				// "open_list nocheck" did nothing ; the URL with %20 opened the folder)
-				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 2\n/xmb.ps3$focus_index%%200\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
+				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 3\n/xmb.ps3$focus_index%%200\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
 					"wait 1\n/xmb.ps3$focus_index%%200\n", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
