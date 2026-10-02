@@ -35807,9 +35807,9 @@ u16 MGZCONFIG()
 
 void CONFIG_check(char *IsoPath)
 {
-	char CurrentCONFIG[128];
+	char CurrentCONFIG[640]; // (128 overflowed with a long ISO name)
 	
-	sprintf(CurrentCONFIG, "%s.CONFIG", IsoPath);
+	snprintf(CurrentCONFIG, sizeof(CurrentCONFIG), "%s.CONFIG", IsoPath);
 	
 	if(path_info(CurrentCONFIG) == _FILE) return;
 		
