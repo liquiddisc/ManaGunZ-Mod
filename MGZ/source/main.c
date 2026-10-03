@@ -28408,6 +28408,85 @@ static char *xmb_folder_icon(int c)
 	return o;
 }
 
+// the folders' own icons : collages of their games' covers, made on the PS3 (see xmb_collage)
+#define MGZ_ICON_DIR	"/dev_hdd0/xmlhost/game_plugin/mgz_icons"
+
+// png made (a collage) : it ; else webMAN's / the plain icon
+static char *xmb_icon_file(char *png, int c)
+{
+	static char b[4][300];
+	static int k = 0;
+	if(png && path_info(png) == _FILE) {
+		char *o = b[k++ & 3];
+		snprintf(o, 300, "<P key=\"icon\"><>%s</></P>", png);
+		return o;
+	}
+	return xmb_folder_icon(c);
+}
+
+// A folder's icon : up to 4 of its games' covers (ManaGunZ's, on the HDD : icon[]), taken across
+// its list, fanned out on a transparent 320x176 PNG. SUCCESS when made.
+static u8 xmb_collage(int *games, int n, char **icon, char *dst)
+{
+	int pick[4], np = 0, k;
+	if(n <= 0) return FAILED;
+	// evenly across the list, the first game with a cover from each quarter
+	for(k = 0; k < 4 && np < 4; k++) {
+		int a = (int) ((u64) n * k / 4), b = (int) ((u64) n * (k + 1) / 4), j;
+		for(j = a; j < b && j < n; j++) if(icon[games[j]]) { pick[np++] = games[j]; break; }
+	}
+	if(np == 0) return FAILED;
+	const u32 W = 320, H = 176, CH = 160;
+	imgData out;
+	memset(&out, 0, sizeof(out));
+	out.width = W; out.height = H; out.pitch = W * 4;
+	out.bmp_out = calloc(W * H, 4);
+	if(out.bmp_out == NULL) return FAILED;
+	// each cover CH high (kept in proportion, 120 wide at most), spread over the width
+	u32 cw[4], chh[4];
+	imgData sm[4];
+	memset(sm, 0, sizeof(sm));
+	int got = 0;
+	for(k = 0; k < np; k++) {
+		imgData img;
+		memset(&img, 0, sizeof(img));
+		if(imgLoadFromFile(icon[pick[k]], &img, NO) == FAILED || img.bmp_out == NULL) continue;
+		u32 h = CH, w = (u32) ((u64) img.width * CH / (img.height ? img.height : 1));
+		if(w > 120) { w = 120; h = (u32) ((u64) img.height * 120 / (img.width ? img.width : 1)); }
+		if(w == 0 || h == 0 || resize_img(&img, &sm[got], w, h) == FAILED) { FREE(img.bmp_out); continue; }
+		FREE(img.bmp_out);
+		cw[got] = w; chh[got] = h;
+		got++;
+	}
+	if(got == 0) { FREE(out.bmp_out); return FAILED; }
+	// positions : overlapping, centred
+	u32 total = 0;
+	for(k = 0; k < got; k++) total += cw[k];
+	int step = (got > 1) ? (int) ((W - 8) - cw[got - 1]) / (got - 1) : 0;
+	if(got > 1 && total <= W - 8) step = cw[0] + ((W - 8) - total) / (got - 1); // room : side by side
+	int x0 = 4;
+	if(got == 1) x0 = (W - cw[0]) / 2;
+	for(k = 0; k < got; k++) {
+		int x = x0 + k * step, y = (H - chh[k]) / 2 + ((k & 1) ? 4 : -4);
+		if(y < 0) y = 0;
+		u32 yy, xx;
+		for(yy = 0; yy < chh[k] && y + (int) yy < (int) H; yy++) {
+			u8 *d = (u8 *) out.bmp_out + (y + yy) * out.pitch;
+			u8 *s2 = (u8 *) sm[k].bmp_out + yy * sm[k].pitch;
+			for(xx = 0; xx < cw[k] && x + (int) xx < (int) W; xx++) {
+				if(x + (int) xx < 0) continue;
+				u8 *dp = d + (x + xx) * 4, *sp = s2 + xx * 4;
+				dp[0] = 0xFF; dp[1] = sp[1]; dp[2] = sp[2]; dp[3] = sp[3];
+			}
+		}
+		FREE(sm[k].bmp_out);
+	}
+	mkdir(MGZ_ICON_DIR, 0777);
+	u8 ret = make_png(dst, out);
+	FREE(out.bmp_out);
+	return ret;
+}
+
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
@@ -28747,6 +28826,12 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		count[c] = g;
 		if(g == 0) continue;
 		char path[200];
+		{
+			char png[160];
+			hdd_copy_status("Folder icons : %s", names[c]);
+			sprintf(png, "%s/%s.png", MGZ_ICON_DIR, cons[c]);
+			xmb_collage(games, g, icon, png);
+		}
 		sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
 		FILE *f = fopen(path, "wb");
 		if(f == NULL) continue;
@@ -28770,8 +28855,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xput(f, "<V id=\"seg_mgz_root\"><A>");
 		for(L = 0; L < 27; L++) {
 			if(!len[L]) continue;
+			char lpng[160];
+			sprintf(lpng, "%s/%s_%02d.png", MGZ_ICON_DIR, cons[c], L);
+			xmb_collage(grp + start[L], len[L], icon, lpng);
 			xput(f, "<T key=\"l%02d\">%s<P key=\"title\"><>%c</></P>"
-				"<P key=\"info\"><>%d games</></P></T>", L, xmb_folder_icon(c), L ? 'A' + L - 1 : '#', len[L]);
+				"<P key=\"info\"><>%d games</></P></T>", L, xmb_icon_file(lpng, c), L ? 'A' + L - 1 : '#', len[L]);
 		}
 		xput(f, "</A><I>");
 		// PSP : the launchers' folder first here too (the scripts open it from this list)
@@ -28803,8 +28891,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				for(pg = 0; pg < np; pg++) {
 					int first = pg * XMB_PAGE + 1, last = (pg + 1) * XMB_PAGE;
 					if(last > len[L]) last = len[L];
+					char ppng[160];
+					sprintf(ppng, "%s/%s_%02d_%02d.png", MGZ_ICON_DIR, cons[c], L, pg);
+					xmb_collage(grp + start[L] + first - 1, last - first + 1, icon, ppng);
 					xput(fl, "<T key=\"p%02d\">%s<P key=\"title\"><>%c  %d - %d</></P></T>",
-						pg, xmb_folder_icon(c), ch, first, last);
+						pg, xmb_icon_file(ppng, c), ch, first, last);
 				}
 				xput(fl, "</A><I>");
 				for(pg = 0; pg < np; pg++)
@@ -28835,8 +28926,12 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_games\"><A>");
 		for(c = 0; c < 4; c++) if(count[c])
+		{
+			char cpng[160];
+			sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, cons[c]);
 			xput(f, "<T key=\"mgz_%d%s\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%d games</></P></T>", c + 1, cons[c], xmb_folder_icon(c), names[c], count[c]);
+				"<P key=\"info\"><>%d games</></P></T>", c + 1, cons[c], xmb_icon_file(cpng, c), names[c], count[c]);
+		}
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%d%s\" attr=\"mgz_%d%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
@@ -28852,7 +28947,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		static char q[8192];
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_sc\"><A>");
 		for(c = 0; c < 4; c++)
-			xput(f, "<T key=\"sc_%d%s\">%s<P key=\"title\"><>%s</></P></T>", c + 1, cons[c], xmb_folder_icon(c), names[c]);
+		{
+			char cpng[160];
+			sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, cons[c]);
+			xput(f, "<T key=\"sc_%d%s\">%s<P key=\"title\"><>%s</></P></T>", c + 1, cons[c], xmb_icon_file(cpng, c), names[c]);
+		}
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_%d%s\" attr=\"sc_%d%s\" src=\"#seg_mgz_sc_%s\"/>", c + 1, cons[c], c + 1, cons[c], cons[c]);
 		xput(f, "</I></V>");
@@ -28875,10 +28974,16 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	// webMAN's entry point (My Games > XML)
 	f = fopen(WM_CUSTOM_XML, "wb");
 	if(f == NULL) { snprintf(report, rlen, "webMAN folders : can't write %s.\n", WM_CUSTOM_XML); goto end; }
+	{
+		int top[4], nt = 0;
+		for(c = 0; c < 4; c++)
+			for(i = 0; i < n; i++) if(icon[i] && xmb_console(i) == c) { top[nt++] = i; break; }
+		xmb_collage(top, nt, icon, MGZ_ICON_DIR "/games.png");
+	}
 	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"wm_root\"><A>"
 		"<T key=\"mgz_games\">%s<P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs</></P></T>"
-		"</A><I>", xmb_folder_icon(-1), ok_n, xmb_folder_icon(-1));
+		"</A><I>", xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_sc\" attr=\"mgz_sc\" src=\"xmb://localhost%s/mgz_shortcuts.xml#seg_mgz_sc\"/>", MGZ_XML_DIR);
 	xput(f, "</I></V></X>\r\n");
