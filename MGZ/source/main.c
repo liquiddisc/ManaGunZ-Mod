@@ -26692,6 +26692,39 @@ u8 psp_launcher_guard()
 
 static u8 mount_platform_hint = 0; // the game list's platform for the next MountGame (0 : unknown)
 
+// The last PSP game after a restart : webMAN mounts the last game at startup, a PSP ISO that early
+// gave a black screen (no icon, no background). webMAN runs /dev_hdd0/autoexec.bat at startup :
+// ManaGunZ's (MGZ_AUTOEXEC_MARK on its 1st line) waits for the XMB and mounts the PSP game again
+// (and maps the launchers' icon). It's removed when the last game isn't a PSP game. A
+// /dev_hdd0/autoexec.bat that isn't ManaGunZ's is never touched.
+#define MGZ_AUTOEXEC		"/dev_hdd0/autoexec.bat"
+#define MGZ_AUTOEXEC_MARK	"; ManaGunZ : the last PSP game mounted again at startup"
+static u8 mgz_autoexec_ours()
+{
+	if(path_info(MGZ_AUTOEXEC) != _FILE) return YES; // none : ManaGunZ may make it
+	int sz = 0;
+	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
+	u8 ours = (m && sz > 0 && strstr(m, MGZ_AUTOEXEC_MARK) != NULL);
+	FREE(m);
+	return ours;
+}
+// the startup script's text for a PSP game (enc : its path as webMAN takes it, %XX)
+static int mgz_autoexec_text(char *enc, char *out, int len)
+{
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\n/mount.ps3%s\nwait 1\n"
+		"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
+		"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n", enc);
+}
+// psp_enc : the PSP game (path %XX) ; NULL : the last game isn't a PSP game (ours removed)
+static void mgz_autoexec_set(char *psp_enc)
+{
+	if(!mgz_autoexec_ours()) return;
+	if(psp_enc == NULL) { if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC); return; }
+	char body[1400];
+	int len = mgz_autoexec_text(psp_enc, body, sizeof(body));
+	SaveFile(MGZ_AUTOEXEC, body, len);
+}
+
 static void url_encode_path(char *in, char *out, int len);
 
 u8 MountGame(char *GamePath)
@@ -26719,6 +26752,12 @@ u8 MountGame(char *GamePath)
 	}
 
 	u8 platform = mount_platform_hint;
+	if(platform == 0) platform = get_platform(GamePath); // (asked again below when it was 0 : cheap)
+	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath)) {
+		char enc0[1100];
+		url_encode_path(GamePath, enc0, sizeof(enc0));
+		mgz_autoexec_set(enc0);
+	} else mgz_autoexec_set(NULL);
 	mount_platform_hint = 0;
 	if(platform) mount_step("Game type (from the game list) : %d", platform);
 	else {
@@ -28618,12 +28657,21 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		char *bat_dir = "/dev_hdd0/tmp/mgz_bat";
 		mkdir(bat_dir, 0777);
 		int nb = 0;
+		// the startup remount (autoexec.bat) only when there's none or it's ManaGunZ's
+		u8 boot_ok = mgz_autoexec_ours();
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
-			char bat[64], body[1400], sid[10];
+			char bat[64], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
 			sprintf(bat, "%s/%s.bat", bat_dir, sid);
+			sprintf(boot, "%s/%s.boot", bat_dir, sid);
+			if(xmb_console(i) == 3 && boot_ok) {
+				// what autoexec.bat gets when this game is mounted (copied by its script)
+				char bt[1400];
+				int bl = mgz_autoexec_text(mount[i], bt, sizeof(bt));
+				if(new_scripts || path_info(boot) != _FILE) SaveFile(boot, bt, bl);
+			}
 			if(!new_scripts && path_info(bat) == _FILE) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
@@ -28642,17 +28690,19 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// in the PSP list the game was picked from (its first item : the launchers' folder).
 				// (The Game column's launchers' folder by webMAN's virtual pad worked wherever the XMB
 				// was, but was slower : this one was preferred.)
-				len = snprintf(body, sizeof(body), "/mount.ps3%s\nwait 1\n"
+				len = snprintf(body, sizeof(body), "%s%s%s/mount.ps3%s\nwait 1\n"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"wait 2\n/xmb.ps3$focus_index%%200\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 1\n/xmb.ps3$focus_index%%200\n", mount[i]);
+					"wait 1\n/xmb.ps3$focus_index%%200\n",
+					boot_ok ? "fcopy " : "", boot_ok ? boot : "", boot_ok ? "=" MGZ_AUTOEXEC "\n" : "", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
-				len = snprintf(body, sizeof(body), "/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
+				len = snprintf(body, sizeof(body), "%s/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
-					"/xmb.ps3$focus_segment_index%%20seg_device\n", mount[i]);
+					"/xmb.ps3$focus_segment_index%%20seg_device\n",
+					boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mount[i]);
 			if(SaveFile(bat, body, len) == SUCCESS) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
