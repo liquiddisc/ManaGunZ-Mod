@@ -28962,6 +28962,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		u8 boot_ok = mgz_autoexec_ours();
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
+			// PSP : no script, webMAN mounts the game itself (/mount.ps3<game>), as from its own list :
+			// with the scripts the game never launched (black screen) and webMAN's list launched it
+			if(xmb_console(i) == 3) continue;
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
 			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
