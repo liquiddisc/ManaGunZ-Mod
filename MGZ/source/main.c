@@ -25665,17 +25665,10 @@ s64 boot_timestamp()
 // the user switched "Mount the last game at startup" off in our Settings : don't turn it on again
 #define WM_LASTGAME_OFF_FLAG	"/dev_hdd0/tmp/wmtmp/mgz/lastgame_off"
 
-static u8 mgz_autoexec_ours();
-
 // write the game in webMAN's last_game.txt and last_games.bin (same rules as webMAN)
+// (PSP ISOs too : without webMAN's last_game.txt the PSP launcher stayed on a black screen)
 void webman_save_last_game(char *mgz_path)
 {
-	// a PSP ISO : not for webMAN (its mount of it at startup left PSP broken, even for a mount by
-	// hand later) ; ManaGunZ's startup script (autoexec.bat) mounts it again once the XMB is up
-	if(is_iso(mgz_path) && strstr(mgz_path, "/PSPISO") && mgz_autoexec_ours()) {
-		Delete(WM_LAST_GAME_TXT);
-		return;
-	}
 	// for the check at the next start after a reboot (with or without webMAN) :
 	// when this PS3 session started, and the game
 	{
@@ -28992,17 +28985,16 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// was, but was slower : this one was preferred.)
 				// (not unmounted first : webMAN's /mount.ps3/unmount before the mount left every PSP game
 				// on a black screen)
-				// webMAN's last game deleted when ManaGunZ's startup script remounts it : webMAN's own
-				// mount of a PSP ISO at startup left PSP broken (even a mount by hand later black-screened)
+				// then the PSP list's first item : the launchers' folder, opened (the Game column's one is
+				// for the startup remount, autoexec.bat). webMAN's last_game.txt is kept : deleting it
+				// left the PSP launcher on a black screen.
 				len = snprintf(body, sizeof(body), "%s%s%s/mount.ps3%s\nwait 1\n%s"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-					// the PSP list's first item : the launchers' folder, opened (the Game column's one is for
-					// the startup remount, autoexec.bat)
 					"wait 1\n/xmb.ps3$focus_index%%200\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
 					"wait 1\n/xmb.ps3$focus_index%%200\n",
 					boot_ok ? "fcopy " : "", boot_ok ? boot : "", boot_ok ? "=" MGZ_AUTOEXEC "\n" : "", mount[i],
-					boot_ok ? "del /dev_hdd0/tmp/wmtmp/last_game.txt\n" : "");
+					""); // (webMAN's last_game.txt kept : deleted, the PSP launcher stayed on a black screen)
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
