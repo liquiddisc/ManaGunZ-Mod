@@ -26711,9 +26711,16 @@ static u8 mgz_autoexec_ours()
 // the startup script's text for a PSP game (enc : its path as webMAN takes it, %XX)
 static int mgz_autoexec_text(char *enc, char *out, int len)
 {
-	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\n/mount.ps3%s\nwait 1\n"
+	// unmounted first : webMAN's own mount of the last game at startup (too early for a PSP ISO)
+	// left it half done, the icon and background showed but the game didn't start. Then the
+	// Game column's PSP launchers' folder (sorted by format : the one before the last) : down
+	// held to the bottom (~1.5 s), up, X, its first launcher.
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\n/mount.ps3/unmount\nwait 2\n/mount.ps3%s\nwait 2\n"
 		"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-		"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n", enc);
+		"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
+		"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+		"/pad.ps3?holddown\nwait 2\n/pad.ps3?release\nwait 1\n"
+		"/pad.ps3?up\nwait 1\n/pad.ps3?cross\nwait 2\n/xmb.ps3$focus_index%%200\n", enc);
 }
 // psp_enc : the PSP game (path %XX) ; NULL : the last game isn't a PSP game (ours removed)
 static void mgz_autoexec_set(char *psp_enc)
@@ -28975,11 +28982,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				len = snprintf(body, sizeof(body), "%s%s%s/mount.ps3%s\nwait 1\n"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-					// the Game column's PSP launchers' folder (sorted by format : the one before the last),
-					// by webMAN's virtual pad : down held to the bottom, up, X, its first launcher
-					"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\nwait 1\n"
-					"/pad.ps3?holddown\nwait 5\n/pad.ps3?release\nwait 1\n"
-					"/pad.ps3?up\nwait 1\n/pad.ps3?cross\nwait 2\n/xmb.ps3$focus_index%%200\n",
+					// the PSP list's first item : the launchers' folder, opened (the Game column's one is for
+					// the startup remount, autoexec.bat)
+					"wait 2\n/xmb.ps3$focus_index%%200\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 1\n/xmb.ps3$focus_index%%200\n",
 					boot_ok ? "fcopy " : "", boot_ok ? boot : "", boot_ok ? "=" MGZ_AUTOEXEC "\n" : "", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
