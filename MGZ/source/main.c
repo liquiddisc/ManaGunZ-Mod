@@ -28612,6 +28612,209 @@ static void webman_xml_label(char *label)
 	}
 }
 
+// One list's files for the webMAN folders : MGZ_XML_DIR/mgz_<base>.xml (view seg_mgz_root), by
+// first letter past XMB_PAGE games, a letter past XMB_PAGE in pages ; its collage <base>.png.
+// c : the console (icons, the PSP launchers' folder first).
+#define XMB_PAGE 250
+static void xmb_write_list(char *base, int c, int *games, int g, char **mount, char **icon)
+{
+	char path[200];
+	{
+		char png[160];
+		sprintf(png, "%s/%s.png", MGZ_ICON_DIR, base);
+		xmb_collage(games, g, icon, png);
+	}
+	sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, base);
+	FILE *f = fopen(path, "wb");
+	if(f == NULL) return;
+	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
+	if(g <= XMB_PAGE) {
+		xmb_write_games(f, "seg_mgz_root", games, g, mount, icon);
+		xput(f, "</X>\r\n");
+		fclose(f);
+		return;
+	}
+	// a folder per first letter (# = digits / others)
+	int start[28], len[28], fill[28], L, a2;
+	memset(len, 0, sizeof(len));
+	for(a2 = 0; a2 < g; a2++) len[xmb_letter(list_game_title[games[a2]])]++;
+	int *grp = (int *) malloc(g * sizeof(int));
+	if(grp == NULL) { xput(f, "</X>\r\n"); fclose(f); return; }
+	int pos = 0;
+	for(L = 0; L < 27; L++) { start[L] = pos; pos += len[L]; }
+	memcpy(fill, start, sizeof(fill));
+	for(a2 = 0; a2 < g; a2++) { L = xmb_letter(list_game_title[games[a2]]); grp[fill[L]++] = games[a2]; }
+	xput(f, "<V id=\"seg_mgz_root\"><A>");
+	for(L = 0; L < 27; L++) {
+		if(!len[L]) continue;
+		char lpng[160];
+		sprintf(lpng, "%s/%s_%02d.png", MGZ_ICON_DIR, base, L);
+		xmb_collage(grp + start[L], len[L], icon, lpng);
+		xput(f, "<T key=\"l%02d\">%s<P key=\"title\"><>%c</></P>"
+			"<P key=\"info\"><>%d games</></P></T>", L, xmb_icon_file(lpng, c), L ? 'A' + L - 1 : '#', len[L]);
+	}
+	xput(f, "</A><I>");
+	// PSP : the launchers' folder first here too (the scripts open it from this list)
+	if(c == 3)
+		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
+			"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
+	for(L = 0; L < 27; L++) {
+		if(!len[L]) continue;
+		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"l%02d\" attr=\"l%02d\" src=\"xmb://localhost%s/mgz_%s_%02d.xml#seg_mgz_l\"/>",
+			L, L, MGZ_XML_DIR, base, L);
+	}
+	xput(f, "</I></V></X>\r\n");
+	fclose(f);
+
+	// each letter in its own file ; in pages when it's long
+	for(L = 0; L < 27; L++) {
+		if(!len[L]) continue;
+		char lp[200];
+		sprintf(lp, "%s/mgz_%s_%02d.xml", MGZ_XML_DIR, base, L);
+		FILE *fl = fopen(lp, "wb");
+		if(fl == NULL) continue;
+		xput(fl, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
+		if(len[L] <= XMB_PAGE) {
+			xmb_write_games(fl, "seg_mgz_l", grp + start[L], len[L], mount, icon);
+		} else {
+			int np = (len[L] + XMB_PAGE - 1) / XMB_PAGE, pg;
+			char ch = L ? 'A' + L - 1 : '#';
+			xput(fl, "<V id=\"seg_mgz_l\"><A>");
+			for(pg = 0; pg < np; pg++) {
+				int first = pg * XMB_PAGE + 1, last = (pg + 1) * XMB_PAGE;
+				if(last > len[L]) last = len[L];
+				char ppng[160];
+				sprintf(ppng, "%s/%s_%02d_%02d.png", MGZ_ICON_DIR, base, L, pg);
+				xmb_collage(grp + start[L] + first - 1, last - first + 1, icon, ppng);
+				xput(fl, "<T key=\"p%02d\">%s<P key=\"title\"><>%c  %d - %d</></P></T>",
+					pg, xmb_icon_file(ppng, c), ch, first, last);
+			}
+			xput(fl, "</A><I>");
+			for(pg = 0; pg < np; pg++)
+				xput(fl, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"p%02d\" attr=\"p%02d\" src=\"xmb://localhost%s/mgz_%s_%02d_%02d.xml#seg_mgz_p\"/>",
+					pg, pg, MGZ_XML_DIR, base, L, pg);
+			xput(fl, "</I></V>");
+			for(pg = 0; pg < np; pg++) {
+				char pp[200];
+				sprintf(pp, "%s/mgz_%s_%02d_%02d.xml", MGZ_XML_DIR, base, L, pg);
+				FILE *fp2 = fopen(pp, "wb");
+				if(fp2 == NULL) continue;
+				int first = pg * XMB_PAGE, num = len[L] - first;
+				if(num > XMB_PAGE) num = XMB_PAGE;
+				xput(fp2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
+				xmb_write_games(fp2, "seg_mgz_p", grp + start[L] + first, num, mount, icon);
+				xput(fp2, "</X>\r\n");
+				fclose(fp2);
+			}
+		}
+		xput(fl, "</X>\r\n");
+		fclose(fl);
+	}
+	free(grp);
+}
+
+// PSP games by how they run on the PS3's PSP emulator : USRDIR/sys/psp_compat.txt, from the
+// psdevwiki "PSP Emulator Compatibility List" ("<ID> <r>" lines, then "N:<simplified name> <r>" ;
+// r : P playable, m minor issues, M major issues, U unplayable). 0..3 those, 4 not rated.
+static char *psp_compat = NULL;
+static int psp_compat_size = 0;
+
+static void psp_simple_name(char *in, char *out, int len)
+{
+	int o = 0, depth = 0;
+	char *c;
+	for(c = in; *c && o < len - 1; c++) {
+		if(*c == '(' || *c == '[') { depth++; continue; }
+		if(*c == ')' || *c == ']') { if(depth) depth--; continue; }
+		if(depth) continue;
+		char l = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
+		if((l >= 'a' && l <= 'z') || (l >= '0' && l <= '9')) out[o++] = l;
+	}
+	out[o] = 0;
+}
+
+static int psp_compat_of(int i)
+{
+	if(psp_compat == NULL) {
+		char path[128];
+		sprintf(path, "/dev_hdd0/game/%s/USRDIR/sys/psp_compat.txt", ManaGunZ_id);
+		psp_compat = LoadFile(path, &psp_compat_size);
+		if(psp_compat == NULL) return 4;
+		psp_compat[psp_compat_size] = 0;
+	}
+	const char *r = "PmMU";
+	char key[300], id[16];
+	int k, n = 0;
+	// the ID : ULUS-10041 / ULUS_100.41 -> ULUS10041
+	for(k = 0; list_game_ID[i][k] && n < 9; k++) {
+		char ch = list_game_ID[i][k];
+		if(ch >= 'a' && ch <= 'z') ch -= 32;
+		if((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) id[n++] = ch;
+	}
+	id[n] = 0;
+	char *hit = NULL;
+	if(n == 9) { snprintf(key, sizeof(key), "\n%s ", id); hit = strstr(psp_compat, key); }
+	if(hit == NULL) {
+		char nm[256];
+		psp_simple_name(list_game_title[i], nm, sizeof(nm));
+		if(nm[0]) { snprintf(key, sizeof(key), "\nN:%s ", nm); hit = strstr(psp_compat, key); }
+	}
+	if(hit == NULL) return 4;
+	char *v = strchr(hit + 1, ' ');
+	if(v == NULL) return 4;
+	char *q = strchr(r, v[1]);
+	return q ? (int) (q - r) : 4;
+}
+
+// the PSP folder : the launchers' folder, then a folder per compatibility (playable first)
+static void xmb_write_psp(int *games, int g, char **mount, char **icon)
+{
+	const char *gname[5] = {"Playable", "Minor issues", "Major issues", "Unplayable", "Not rated"};
+	const char *gkey[5] = {"P", "m", "M", "U", "N"};
+	int *grp = (int *) malloc(g * sizeof(int) + 1);
+	int *gc = (int *) malloc(g * sizeof(int) + 1);
+	if(grp == NULL || gc == NULL) { FREE(grp); FREE(gc); xmb_write_list("psp", 3, games, g, mount, icon); return; }
+	int k, a, cnt[5] = {0, 0, 0, 0, 0};
+	for(a = 0; a < g; a++) { gc[a] = psp_compat_of(games[a]); cnt[gc[a]]++; }
+	char png[160];
+	sprintf(png, "%s/psp.png", MGZ_ICON_DIR);
+	xmb_collage(games, g, icon, png);
+	for(k = 0; k < 5; k++) {
+		if(!cnt[k]) continue;
+		int m = 0;
+		for(a = 0; a < g; a++) if(gc[a] == k) grp[m++] = games[a];
+		char base[16];
+		sprintf(base, "psp_%s", gkey[k]);
+		xmb_write_list(base, 3, grp, m, mount, icon);
+	}
+	char path[200];
+	sprintf(path, "%s/mgz_psp.xml", MGZ_XML_DIR);
+	FILE *f = fopen(path, "wb");
+	if(f) {
+		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_root\"><A>");
+		for(k = 0; k < 5; k++) {
+			if(!cnt[k]) continue;
+			char gp[160];
+			sprintf(gp, "%s/psp_%s.png", MGZ_ICON_DIR, gkey[k]);
+			xput(f, "<T key=\"c%d%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d games</></P></T>",
+				k, gkey[k], xmb_icon_file(gp, 3), gname[k], cnt[k]);
+		}
+		xput(f, "</A><I>");
+		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
+			"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
+		for(k = 0; k < 5; k++) {
+			if(!cnt[k]) continue;
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%d%s\" attr=\"c%d%s\" src=\"xmb://localhost%s/mgz_psp_%s.xml#seg_mgz_root\"/>",
+				k, gkey[k], k, gkey[k], MGZ_XML_DIR, gkey[k]);
+		}
+		xput(f, "</I></V></X>\r\n");
+		fclose(f);
+	}
+	flow_log("webMAN folders : PSP playable %d, minor %d, major %d, unplayable %d, not rated %d", cnt[0], cnt[1], cnt[2], cnt[3], cnt[4]);
+	FREE(grp);
+	FREE(gc);
+}
+
 // webMAN XMB folders, for every game (made from the game list : seconds) ; a line for the report.
 // webMAN's My Games > XML > Games > PS3 / PS2 / PS1 / PSP (A..Z past 300 games), and
 // > Shortcuts > PS3 / PS2 / PS1 / PSP : the shortcut pkgs made by ManaGunZ, once installed.
@@ -28772,8 +28975,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				len = snprintf(body, sizeof(body), "%s%s%s/mount.ps3%s\nwait 1\n"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-					"wait 2\n/xmb.ps3$focus_index%%200\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
-					"wait 1\n/xmb.ps3$focus_index%%200\n",
+					// the Game column's PSP launchers' folder (sorted by format : the one before the last),
+					// by webMAN's virtual pad : down held to the bottom, up, X, its first launcher
+					"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+					"/pad.ps3?holddown\nwait 5\n/pad.ps3?release\nwait 1\n"
+					"/pad.ps3?up\nwait 1\n/pad.ps3?cross\nwait 2\n/xmb.ps3$focus_index%%200\n",
 					boot_ok ? "fcopy " : "", boot_ok ? boot : "", boot_ok ? "=" MGZ_AUTOEXEC "\n" : "", mount[i]);
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
@@ -28819,106 +29025,14 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	// one file per console (the game list is sorted by title already). The XMB didn't open a big
 	// file (PS1 : 6441 games, the folder was empty) : no file has more than XMB_PAGE games ; past
 	// that, a folder per first letter, each in its own file, and a letter past XMB_PAGE in pages.
-	#define XMB_PAGE 250
 	for(c = 0; c < 4; c++) {
 		int g = 0;
 		for(i = 0; i < n; i++) if(mount[i] && xmb_console(i) == c) games[g++] = i;
 		count[c] = g;
 		if(g == 0) continue;
-		char path[200];
-		{
-			char png[160];
-			hdd_copy_status("Folder icons : %s", names[c]);
-			sprintf(png, "%s/%s.png", MGZ_ICON_DIR, cons[c]);
-			xmb_collage(games, g, icon, png);
-		}
-		sprintf(path, "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
-		FILE *f = fopen(path, "wb");
-		if(f == NULL) continue;
-		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
-		if(g <= XMB_PAGE) {
-			xmb_write_games(f, "seg_mgz_root", games, g, mount, icon);
-			xput(f, "</X>\r\n");
-			fclose(f);
-			continue;
-		}
-		// a folder per first letter (# = digits / others)
-		int start[28], len[28], fill[28], L, a2;
-		memset(len, 0, sizeof(len));
-		for(a2 = 0; a2 < g; a2++) len[xmb_letter(list_game_title[games[a2]])]++;
-		int *grp = (int *) malloc(g * sizeof(int));
-		if(grp == NULL) { xput(f, "</X>\r\n"); fclose(f); continue; }
-		int pos = 0;
-		for(L = 0; L < 27; L++) { start[L] = pos; pos += len[L]; }
-		memcpy(fill, start, sizeof(fill));
-		for(a2 = 0; a2 < g; a2++) { L = xmb_letter(list_game_title[games[a2]]); grp[fill[L]++] = games[a2]; }
-		xput(f, "<V id=\"seg_mgz_root\"><A>");
-		for(L = 0; L < 27; L++) {
-			if(!len[L]) continue;
-			char lpng[160];
-			sprintf(lpng, "%s/%s_%02d.png", MGZ_ICON_DIR, cons[c], L);
-			xmb_collage(grp + start[L], len[L], icon, lpng);
-			xput(f, "<T key=\"l%02d\">%s<P key=\"title\"><>%c</></P>"
-				"<P key=\"info\"><>%d games</></P></T>", L, xmb_icon_file(lpng, c), L ? 'A' + L - 1 : '#', len[L]);
-		}
-		xput(f, "</A><I>");
-		// PSP : the launchers' folder first here too (the scripts open it from this list)
-		if(c == 3)
-			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
-				"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
-		for(L = 0; L < 27; L++) {
-			if(!len[L]) continue;
-			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"l%02d\" attr=\"l%02d\" src=\"xmb://localhost%s/mgz_%s_%02d.xml#seg_mgz_l\"/>",
-				L, L, MGZ_XML_DIR, cons[c], L);
-		}
-		xput(f, "</I></V></X>\r\n");
-		fclose(f);
-
-		// each letter in its own file ; in pages when it's long
-		for(L = 0; L < 27; L++) {
-			if(!len[L]) continue;
-			char lp[200];
-			sprintf(lp, "%s/mgz_%s_%02d.xml", MGZ_XML_DIR, cons[c], L);
-			FILE *fl = fopen(lp, "wb");
-			if(fl == NULL) continue;
-			xput(fl, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
-			if(len[L] <= XMB_PAGE) {
-				xmb_write_games(fl, "seg_mgz_l", grp + start[L], len[L], mount, icon);
-			} else {
-				int np = (len[L] + XMB_PAGE - 1) / XMB_PAGE, pg;
-				char ch = L ? 'A' + L - 1 : '#';
-				xput(fl, "<V id=\"seg_mgz_l\"><A>");
-				for(pg = 0; pg < np; pg++) {
-					int first = pg * XMB_PAGE + 1, last = (pg + 1) * XMB_PAGE;
-					if(last > len[L]) last = len[L];
-					char ppng[160];
-					sprintf(ppng, "%s/%s_%02d_%02d.png", MGZ_ICON_DIR, cons[c], L, pg);
-					xmb_collage(grp + start[L] + first - 1, last - first + 1, icon, ppng);
-					xput(fl, "<T key=\"p%02d\">%s<P key=\"title\"><>%c  %d - %d</></P></T>",
-						pg, xmb_icon_file(ppng, c), ch, first, last);
-				}
-				xput(fl, "</A><I>");
-				for(pg = 0; pg < np; pg++)
-					xput(fl, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"p%02d\" attr=\"p%02d\" src=\"xmb://localhost%s/mgz_%s_%02d_%02d.xml#seg_mgz_p\"/>",
-						pg, pg, MGZ_XML_DIR, cons[c], L, pg);
-				xput(fl, "</I></V>");
-				for(pg = 0; pg < np; pg++) {
-					char pp[200];
-					sprintf(pp, "%s/mgz_%s_%02d_%02d.xml", MGZ_XML_DIR, cons[c], L, pg);
-					FILE *fp2 = fopen(pp, "wb");
-					if(fp2 == NULL) continue;
-					int first = pg * XMB_PAGE, num = len[L] - first;
-					if(num > XMB_PAGE) num = XMB_PAGE;
-					xput(fp2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
-					xmb_write_games(fp2, "seg_mgz_p", grp + start[L] + first, num, mount, icon);
-					xput(fp2, "</X>\r\n");
-					fclose(fp2);
-				}
-			}
-			xput(fl, "</X>\r\n");
-			fclose(fl);
-		}
-		free(grp);
+		hdd_copy_status("Folder lists and icons : %s", names[c]);
+		if(c != 3) { xmb_write_list(cons[c], c, games, g, mount, icon); continue; }
+		xmb_write_psp(games, g, mount, icon);
 	}
 
 	// Games : a folder per console
