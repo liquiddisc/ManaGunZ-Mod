@@ -28778,6 +28778,8 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 {
 	const char *gname[5] = {"Playable", "Minor issues", "Major issues", "Unplayable", "Not rated"};
 	const char *gkey[5] = {"P", "m", "M", "U", "N"};
+	const int ord[5] = {0, 1, 2, 4, 3}; // shown : playable, minor, major, not rated, unplayable
+	int o;
 	int *grp = (int *) malloc(g * sizeof(int) + 1);
 	int *gc = (int *) malloc(g * sizeof(int) + 1);
 	if(grp == NULL || gc == NULL) { FREE(grp); FREE(gc); xmb_write_list("psp", 3, games, g, mount, icon); return; }
@@ -28799,20 +28801,20 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 	FILE *f = fopen(path, "wb");
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_root\"><A>");
-		for(k = 0; k < 5; k++) {
+		for(o = 0; o < 5; o++) { k = ord[o]; // Not rated before Unplayable : some of those run fine
 			if(!cnt[k]) continue;
 			char gp[160];
 			sprintf(gp, "%s/psp_%s.png", MGZ_ICON_DIR, gkey[k]);
 			xput(f, "<T key=\"c%d%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d games</></P></T>",
-				k, gkey[k], xmb_icon_file(gp, 3), gname[k], cnt[k]);
+				o, gkey[k], xmb_icon_file(gp, 3), gname[k], cnt[k]);
 		}
 		xput(f, "</A><I>");
 		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
 			"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
-		for(k = 0; k < 5; k++) {
+		for(o = 0; o < 5; o++) { k = ord[o];
 			if(!cnt[k]) continue;
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%d%s\" attr=\"c%d%s\" src=\"xmb://localhost%s/mgz_psp_%s.xml#seg_mgz_root\"/>",
-				k, gkey[k], k, gkey[k], MGZ_XML_DIR, gkey[k]);
+				o, gkey[k], o, gkey[k], MGZ_XML_DIR, gkey[k]);
 		}
 		xput(f, "</I></V></X>\r\n");
 		fclose(f);
