@@ -26725,13 +26725,13 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 		"/pad.ps3?up\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 1\n/xmb.ps3$focus_index%%200\n", enc);
 }
 // psp_enc : the PSP game (path %XX) ; NULL : the last game isn't a PSP game (ours removed)
+// Off : with it at startup, PSP games black-screened after a restart, even from webMAN's own list
+// (and the remount never got a game running). ManaGunZ's autoexec.bat is only removed now.
 static void mgz_autoexec_set(char *psp_enc)
 {
+	(void) psp_enc;
 	if(!mgz_autoexec_ours()) return;
-	if(psp_enc == NULL) { if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC); return; }
-	char body[1400];
-	int len = mgz_autoexec_text(psp_enc, body, sizeof(body));
-	SaveFile(MGZ_AUTOEXEC, body, len);
+	if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
 }
 
 static void url_encode_path(char *in, char *out, int len);
@@ -28959,7 +28959,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		mkdir("/dev_hdd0/tmp/wm_combo", 0777); // the games' scripts (MGZ_SCRIPT_PREFIX)
 		int nb = 0;
 		// the startup remount (autoexec.bat) only when there's none or it's ManaGunZ's
-		u8 boot_ok = mgz_autoexec_ours();
+		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
 			// PSP : no script, webMAN mounts the game itself (/mount.ps3<game>), as from its own list :
@@ -48906,6 +48906,7 @@ int main(int argc, char *argv[])
 	main_loop_started = YES;
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
+	mgz_autoexec_set(NULL); // ManaGunZ's old startup PSP remount (autoexec.bat) removed
 	{
 		sys_ppu_thread_t wd;
 		sysThreadCreate(&wd, main_watchdog, NULL, 2000, 0x4000, 0, "main_watchdog");
