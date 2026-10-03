@@ -28962,9 +28962,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
-			// PSP : no script, webMAN mounts the game itself (/mount.ps3<game>), as from its own list :
-			// with the scripts the game never launched (black screen) and webMAN's list launched it
-			if(xmb_console(i) == 3) continue;
+			// (PSP has its script again : its launches failed while ManaGunZ's autoexec.bat ran at
+			// startup, which broke PSP games for the whole session, webMAN's own list included)
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
 			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
@@ -28976,7 +28975,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				int bl = mgz_autoexec_text(mount[i], bt, sizeof(bt));
 				if(new_scripts || path_info(boot) != _FILE) SaveFile(boot, bt, bl);
 			}
-			if(!new_scripts && path_info(bat) == _FILE) {
+			// (PSP always made again : flowfix110's scripts copied autoexec.bat, the startup remount)
+			if(!new_scripts && xmb_console(i) != 3 && path_info(bat) == _FILE) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
 				nb++;
