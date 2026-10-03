@@ -26718,9 +26718,9 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\n/mount.ps3/unmount\nwait 2\n/mount.ps3%s\nwait 2\n"
 		"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 		"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-		"wait 1\n/xmb.ps3$close_all_list\nwait 1\n/xmb.ps3$focus_category%%20game\nwait 1\n"
-		"/pad.ps3?holddown\nwait 2\n/pad.ps3?release\nwait 1\n"
-		"/pad.ps3?up\nwait 1\n/pad.ps3?cross\nwait 2\n/xmb.ps3$focus_index%%200\n", enc);
+		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+		"/pad.ps3?holddown\nwait 2\n/pad.ps3?release\n"
+		"/pad.ps3?up\nwait 1\n/pad.ps3?cross\nwait 1\n/xmb.ps3$focus_index%%200\n", enc);
 }
 // psp_enc : the PSP game (path %XX) ; NULL : the last game isn't a PSP game (ours removed)
 static void mgz_autoexec_set(char *psp_enc)
@@ -28778,7 +28778,7 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 {
 	const char *gname[5] = {"Playable", "Minor issues", "Major issues", "Unplayable", "Not rated"};
 	const char *gkey[5] = {"P", "m", "M", "U", "N"};
-	const int ord[5] = {0, 1, 2, 4, 3}; // shown : playable, minor, major, not rated, unplayable
+	const int ord[5] = {0, 1, 4, 2, 3}; // shown : playable, minor, not rated, major, unplayable
 	int o;
 	int *grp = (int *) malloc(g * sizeof(int) + 1);
 	int *gc = (int *) malloc(g * sizeof(int) + 1);
@@ -28981,12 +28981,14 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// in the PSP list the game was picked from (its first item : the launchers' folder).
 				// (The Game column's launchers' folder by webMAN's virtual pad worked wherever the XMB
 				// was, but was slower : this one was preferred.)
-				len = snprintf(body, sizeof(body), "%s%s%s/mount.ps3%s\nwait 1\n"
+				// unmounted first : a game mounted right after another one (its script still running)
+				// kept the last one's background and stayed on a black screen
+				len = snprintf(body, sizeof(body), "%s%s%s/mount.ps3/unmount\nwait 1\n/mount.ps3%s\nwait 1\n"
 					"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 					// the PSP list's first item : the launchers' folder, opened (the Game column's one is for
 					// the startup remount, autoexec.bat)
-					"wait 2\n/xmb.ps3$focus_index%%200\nwait 2\n/xmb.ps3$open_list%%20nocheck\n"
+					"wait 1\n/xmb.ps3$focus_index%%200\nwait 1\n/xmb.ps3$open_list%%20nocheck\n"
 					"wait 1\n/xmb.ps3$focus_index%%200\n",
 					boot_ok ? "fcopy " : "", boot_ok ? boot : "", boot_ok ? "=" MGZ_AUTOEXEC "\n" : "", mount[i]);
 			else
