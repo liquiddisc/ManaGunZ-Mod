@@ -21588,6 +21588,19 @@ void remove_cfw_syscalls()
 // Signed ELF
 //*******************************************************
 
+// scetool's keys / curves : loaded once. Each load made a new key list and new curve buffers
+// without freeing the last ones : the memory ran out after ~250 shortcut pkgs (each signs an
+// EBOOT). 0 keys, 1 ldr_curves, 2 vsh_curves.
+static BOOL scetool_load_once(int what, char *path)
+{
+	static u8 loaded[3] = {NO, NO, NO};
+	if(what < 0 || what > 2) return FALSE;
+	if(loaded[what]) return TRUE;
+	BOOL r = (what == 0) ? keys_load(path) : (what == 1) ? curves_load(path) : vsh_curves_load(path);
+	if(r == TRUE) loaded[what] = YES;
+	return r;
+}
+
 int make_EBOOT_NPDRM(char *in, char *out, char *content_id)
 {
 	_template = NULL;
@@ -21638,15 +21651,15 @@ int make_EBOOT_NPDRM(char *in, char *out, char *content_id)
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/keys", ManaGunZ_id);
-	if(keys_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(0, temp_buffer) == FALSE) return NOK;
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/ldr_curves", ManaGunZ_id);
-	if(curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(1, temp_buffer) == FALSE) return NOK;
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/vsh_curves", ManaGunZ_id);
-	if(vsh_curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(2, temp_buffer) == FALSE) return NOK;
 	
 	if(frontend_encrypt(in, out) != 0) return NOK;
 
@@ -21695,15 +21708,15 @@ int Sign_PRX(char *in, char *out)
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/keys", ManaGunZ_id);
-	if(keys_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(0, temp_buffer) == FALSE) return NOK;
 
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/ldr_curves", ManaGunZ_id);
-	if(curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(1, temp_buffer) == FALSE) return NOK;
 
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/vsh_curves", ManaGunZ_id);
-	if(vsh_curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(2, temp_buffer) == FALSE) return NOK;
 
 	if(frontend_encrypt(in, out)) return NOK;
 
@@ -21754,15 +21767,15 @@ int Sign_ELF(char *in, char *out)
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/keys", ManaGunZ_id);
-	if(keys_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(0, temp_buffer) == FALSE) return NOK;
 
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/ldr_curves", ManaGunZ_id);
-	if(curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(1, temp_buffer) == FALSE) return NOK;
 
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/vsh_curves", ManaGunZ_id);
-	if(vsh_curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(2, temp_buffer) == FALSE) return NOK;
 
 	if(frontend_encrypt(in, out)) return NOK;
 
@@ -21818,15 +21831,15 @@ int Sign_EBOOT(char *in, char *out)
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/keys", ManaGunZ_id);
-	if(keys_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(0, temp_buffer) == FALSE) return NOK;
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/ldr_curves", ManaGunZ_id);
-	if(curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(1, temp_buffer) == FALSE) return NOK;
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/vsh_curves", ManaGunZ_id);
-	if(vsh_curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(2, temp_buffer) == FALSE) return NOK;
 	
 	if(frontend_encrypt(in, out) != 0) return NOK;
 
@@ -21874,15 +21887,15 @@ int Sign_PS2ELF(char *in, char *out)
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/keys", ManaGunZ_id);
-	if(keys_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(0, temp_buffer) == FALSE) return NOK;
 
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/ldr_curves", ManaGunZ_id);
-	if(curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(1, temp_buffer) == FALSE) return NOK;
 
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/vsh_curves", ManaGunZ_id);
-	if(vsh_curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(2, temp_buffer) == FALSE) return NOK;
 
 	if(frontend_encrypt(in, out)) return NOK;
 
@@ -21925,15 +21938,15 @@ int Extract_SELF(char *in, char *out)
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/keys", ManaGunZ_id);
-	if(keys_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(0, temp_buffer) == FALSE) return NOK;
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/ldr_curves", ManaGunZ_id);
-	if(curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(1, temp_buffer) == FALSE) return NOK;
 	
 	memset(temp_buffer, 0, sizeof(temp_buffer));
 	sprintf(temp_buffer, "/dev_hdd0/game/%s/USRDIR/sys/data/vsh_curves", ManaGunZ_id);
-	if(vsh_curves_load(temp_buffer) == FALSE) return NOK;
+	if(scetool_load_once(2, temp_buffer) == FALSE) return NOK;
 	
 	if(frontend_decrypt(in, out)) return NOK;
 
@@ -28341,6 +28354,21 @@ static void xput(FILE *f, char *format, ...)
 
 static int xmb_console(int i);
 
+// a folder's icon : webMAN's own (wm_icons : the console's album, its root's) when it's there,
+// else the plain one. 0 PS3, 1 PS2, 2 PS1, 3 PSP, -1 the top folders.
+static char *xmb_folder_icon(int c)
+{
+	static char b[4][200];
+	static int k = 0;
+	char *o = b[k++ & 3];
+	const char *n[5] = {"album_ps3", "album_ps2", "album_psx", "album_psp", "root"};
+	char p[120];
+	snprintf(p, sizeof(p), "/dev_hdd0/tmp/wm_icons/icon_wm_%s.png", n[(c < 0 || c > 3) ? 4 : c]);
+	if(path_info(p) == _FILE) snprintf(o, 200, "<P key=\"icon\"><>%s</></P>", p);
+	else strcpy(o, "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
+	return o;
+}
+
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
@@ -28692,8 +28720,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xput(f, "<V id=\"seg_mgz_root\"><A>");
 		for(L = 0; L < 27; L++) {
 			if(!len[L]) continue;
-			xput(f, "<T key=\"l%02d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%c</></P>"
-				"<P key=\"info\"><>%d games</></P></T>", L, L ? 'A' + L - 1 : '#', len[L]);
+			xput(f, "<T key=\"l%02d\">%s<P key=\"title\"><>%c</></P>"
+				"<P key=\"info\"><>%d games</></P></T>", L, xmb_folder_icon(c), L ? 'A' + L - 1 : '#', len[L]);
 		}
 		xput(f, "</A><I>");
 		// PSP : the launchers' folder first here too (the scripts open it from this list)
@@ -28725,8 +28753,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				for(pg = 0; pg < np; pg++) {
 					int first = pg * XMB_PAGE + 1, last = (pg + 1) * XMB_PAGE;
 					if(last > len[L]) last = len[L];
-					xput(fl, "<T key=\"p%02d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%c  %d - %d</></P></T>",
-						pg, ch, first, last);
+					xput(fl, "<T key=\"p%02d\">%s<P key=\"title\"><>%c  %d - %d</></P></T>",
+						pg, xmb_folder_icon(c), ch, first, last);
 				}
 				xput(fl, "</A><I>");
 				for(pg = 0; pg < np; pg++)
@@ -28757,8 +28785,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_games\"><A>");
 		for(c = 0; c < 4; c++) if(count[c])
-			xput(f, "<T key=\"mgz_%d%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%d games</></P></T>", c + 1, cons[c], names[c], count[c]);
+			xput(f, "<T key=\"mgz_%d%s\">%s<P key=\"title\"><>%s</></P>"
+				"<P key=\"info\"><>%d games</></P></T>", c + 1, cons[c], xmb_folder_icon(c), names[c], count[c]);
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%d%s\" attr=\"mgz_%d%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
@@ -28774,7 +28802,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		static char q[8192];
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_sc\"><A>");
 		for(c = 0; c < 4; c++)
-			xput(f, "<T key=\"sc_%d%s\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P></T>", c + 1, cons[c], names[c]);
+			xput(f, "<T key=\"sc_%d%s\">%s<P key=\"title\"><>%s</></P></T>", c + 1, cons[c], xmb_folder_icon(c), names[c]);
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_%d%s\" attr=\"sc_%d%s\" src=\"#seg_mgz_sc_%s\"/>", c + 1, cons[c], c + 1, cons[c], cons[c]);
 		xput(f, "</I></V>");
@@ -28798,9 +28826,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	f = fopen(WM_CUSTOM_XML, "wb");
 	if(f == NULL) { snprintf(report, rlen, "webMAN folders : can't write %s.\n", WM_CUSTOM_XML); goto end; }
 	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"wm_root\"><A>"
-		"<T key=\"mgz_games\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
-		"<T key=\"mgz_sc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs</></P></T>"
-		"</A><I>", ok_n);
+		"<T key=\"mgz_games\">%s<P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
+		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs</></P></T>"
+		"</A><I>", xmb_folder_icon(-1), ok_n, xmb_folder_icon(-1));
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_sc\" attr=\"mgz_sc\" src=\"xmb://localhost%s/mgz_shortcuts.xml#seg_mgz_sc\"/>", MGZ_XML_DIR);
 	xput(f, "</I></V></X>\r\n");
