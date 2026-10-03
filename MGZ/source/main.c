@@ -26712,10 +26712,12 @@ static u8 mgz_autoexec_ours()
 static int mgz_autoexec_text(char *enc, char *out, int len)
 {
 	// unmounted first : webMAN's own mount of the last game at startup (too early for a PSP ISO)
-	// left it half done, the icon and background showed but the game didn't start. Then the
+	// left it half done, the icon and background showed but the game didn't start. It waits for
+	// that mount to end first ("while mounting" : webMAN ignores a mount while it's mounting ; not
+	// in the folder scripts : they run inside webMAN's mount of the script, it'd never end). Then the
 	// Game column's PSP launchers' folder (sorted by format : the one before the last) : down
 	// held to the bottom (~1.5 s), up, X, its first launcher.
-	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\n/mount.ps3/unmount\nwait 2\n/mount.ps3%s\nwait 2\n"
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\nwhile mounting\nwait 1\nloop\n/mount.ps3/unmount\nwait 2\n/mount.ps3%s\nwait 2\n"
 		"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 		"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
 		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
