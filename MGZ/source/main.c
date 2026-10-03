@@ -28419,6 +28419,9 @@ static char *xmb_folder_icon(int c)
 
 // the folders' own icons : collages of their games' covers, made on the PS3 (see xmb_collage)
 #define MGZ_ICON_DIR	"/dev_hdd0/xmlhost/game_plugin/mgz_icons"
+// the games' mount scripts : in webMAN's custom combo folder, as wm_custom_* : /play.ps3 runs those
+// right away (others are mounted, and a script run by a mount can't mount : "already mounting")
+#define MGZ_SCRIPT_PREFIX	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_"
 
 // png made (a collage) : it ; else webMAN's / the plain icon
 static char *xmb_icon_file(char *png, int c)
@@ -28513,9 +28516,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		xml_escape(list_game_title[i], t, sizeof(t));
 		if(icon[i]) { xml_escape(icon[i], e, sizeof(e)); snprintf(ic, sizeof(ic), "<P key=\"icon\"><>%s</></P>", e); }
 		else strcpy(ic, "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
+		// a script (wm_combo/wm_custom_*) : /play.ps3 runs it outside webMAN's mount (a script
+		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
+		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
+		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, mount[i]);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, is_script ? "play.ps3" : "mount.ps3", mount[i]);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
@@ -28947,17 +28954,18 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		// new_scripts : all made again (after an update of ManaGunZ) ; else only the missing ones.
 		// (all new : each one is written over, nothing deleted first : deleting ~9000 files while
 		// listing the folder hung on the loading screen)
-		char *bat_dir = "/dev_hdd0/tmp/mgz_bat";
+		char *bat_dir = "/dev_hdd0/tmp/mgz_bat"; // the startup scripts' copies (.boot)
 		mkdir(bat_dir, 0777);
+		mkdir("/dev_hdd0/tmp/wm_combo", 0777); // the games' scripts (MGZ_SCRIPT_PREFIX)
 		int nb = 0;
 		// the startup remount (autoexec.bat) only when there's none or it's ManaGunZ's
 		u8 boot_ok = mgz_autoexec_ours();
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
-			char bat[64], body[1600], sid[10], boot[64];
+			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
-			sprintf(bat, "%s/%s.bat", bat_dir, sid);
+			sprintf(bat, MGZ_SCRIPT_PREFIX "%s.bat", sid);
 			sprintf(boot, "%s/%s.boot", bat_dir, sid);
 			if(xmb_console(i) == 3 && boot_ok) {
 				// what autoexec.bat gets when this game is mounted (copied by its script)
