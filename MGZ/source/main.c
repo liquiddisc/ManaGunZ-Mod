@@ -26737,14 +26737,32 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 		"/pad.ps3?holddown\nwait 2\n/pad.ps3?release\n"
 		"/pad.ps3?up\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 1\n/xmb.ps3$focus_index%%200\n", enc);
 }
-// psp_enc : the PSP game (path %XX) ; NULL : the last game isn't a PSP game (ours removed)
-// Off : with it at startup, PSP games black-screened after a restart, even from webMAN's own list
-// (and the remount never got a game running). ManaGunZ's autoexec.bat is only removed now.
+// psp_enc : the last game is a PSP game (FAT32 / HDD) ; NULL : it isn't (ours removed).
+// webMAN mounting the PSP game itself at startup (its last game, or the old autoexec.bat above)
+// left every PSP game on a black screen until the PS3 was switched off. Now the autoexec does what
+// the Games folder does : once the XMB is there, the flag mapped to last_game.txt and ManaGunZ
+// started : it mounts the game its way and goes back to the XMB, webMAN jumps to the launcher
+// (psp_request_mount).
 static void mgz_autoexec_set(char *psp_enc)
 {
-	(void) psp_enc;
 	if(!mgz_autoexec_ours()) return;
-	if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
+	if(psp_enc == NULL) {
+		if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
+		return;
+	}
+	char t[400];
+	int n = snprintf(t, sizeof(t), MGZ_AUTOEXEC_MARK "\nwait xmb\n"
+		"/remap_ps3/dev_hdd0/tmp/mgz_psp_flag&to=" WM_LAST_GAME_TXT "\n/play.ps3?%s\n", ManaGunZ_id);
+	SaveFile(MGZ_AUTOEXEC, t, n);
+}
+// the old autoexec.bat (it mounted the game itself) : removed
+static void mgz_autoexec_drop_old()
+{
+	if(path_info(MGZ_AUTOEXEC) != _FILE || !mgz_autoexec_ours()) return;
+	int sz = 0;
+	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
+	if(m && strstr(m, "mgz_psp_flag") == NULL) unlink(MGZ_AUTOEXEC);
+	FREE(m);
 }
 
 static void url_encode_path(char *in, char *out, int len);
@@ -48710,7 +48728,13 @@ static void psp_request_mount()
 		if(!flag && !psp_app_home) return;
 		char *g = LoadFile(WM_LAST_GAME_TXT, &sz);
 		if(g == NULL) return;
-		if(strstr(g, "PSPISO") == NULL || (strstr(g, ".iso") == NULL && strstr(g, ".ISO") == NULL) || strstr(g, ".ntfs[")) { free(g); return; }
+		if(strstr(g, "PSPISO") == NULL || (strstr(g, ".iso") == NULL && strstr(g, ".ISO") == NULL) || strstr(g, ".ntfs[")) {
+			// not a PSP ISO (the last game changed in webMAN's own list since) : back to the XMB
+			flow_log("Games folder PSP : the last game isn't a PSP ISO : %s", g);
+			free(g);
+			end_loading();
+			exit(0);
+		}
 		m = (char *) malloc(sz + 16);
 		if(m == NULL) { free(g); return; }
 		sprintf(m, "%s", g); // (the path from its first "/", as in the request)
@@ -49083,7 +49107,7 @@ int main(int argc, char *argv[])
 	main_loop_started = YES;
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
-	mgz_autoexec_set(NULL); // ManaGunZ's old startup PSP remount (autoexec.bat) removed
+	mgz_autoexec_drop_old(); // ManaGunZ's old startup PSP remount (autoexec.bat : it mounted the game itself)
 	{
 		sys_ppu_thread_t wd;
 		sysThreadCreate(&wd, main_watchdog, NULL, 2000, 0x4000, 0, "main_watchdog");
