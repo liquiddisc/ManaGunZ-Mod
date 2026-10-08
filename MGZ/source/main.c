@@ -28538,21 +28538,21 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
 		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
 		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
-		// PSP : ManaGunZ mounts it (webMAN's own PSP mount left the launcher on a black screen ;
-		// ManaGunZ's launched) : the game written for it (MGZ_PSP_REQUEST), then ManaGunZ started
-		// (/play.ps3?<ID>) ; it mounts and goes back to the XMB, on the PSP launchers' folder
-		if(!is_script && xmb_console(i) == 3) {
-			char enc[1100], enc2[1300];
-			url_encode_path(list_game_path[i], enc, sizeof(enc));
+		// PSP : ManaGunZ mounts it too (webMAN's own PSP mount left the launcher on a black screen ;
+		// ManaGunZ's launched) : webMAN's mount (it saves the game in last_game.txt), then ManaGunZ
+		// started (/play.ps3?<ID>) : it mounts that game and goes back to the XMB, on the PSP
+		// launchers' folder (see psp_request_mount). (A /write.ps3 of the game first : the XMB's proxy
+		// never ran it.) NTFS / exFAT (webMAN's .ntfs[] file) : webMAN's mount only.
+		if(!is_script && xmb_console(i) == 3 && strstr(mount[i], ".ntfs[") == NULL) {
+			char enc2[1300];
 			int a, b = 0;
-			for(a = 0; enc[a] && b < (int) sizeof(enc2) - 4; a++) { // ";" and "|" : webMAN's separators
-				if(enc[a] == ';') { strcpy(enc2 + b, "%3B"); b += 3; } else
-				if(enc[a] == '|') { strcpy(enc2 + b, "%7C"); b += 3; } else enc2[b++] = enc[a];
+			for(a = 0; mount[i][a] && b < (int) sizeof(enc2) - 4; a++) { // ";" : webMAN's separator
+				if(mount[i][a] == ';') { strcpy(enc2 + b, "%3B"); b += 3; } else enc2[b++] = mount[i][a];
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/write.ps3?f=/dev_hdd0/tmp/mgz_psp_mount.txt&amp;t=%s%s;/play.ps3?%s</></P></T>",
-				i, ic, t, list_game_ID[i], lh, ManaGunZ_id, enc2, ManaGunZ_id);
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/play.ps3?%s</></P></T>",
+				i, ic, t, list_game_ID[i], lh, enc2, ManaGunZ_id);
 			continue;
 		}
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
@@ -48635,6 +48635,7 @@ static void main_watchdog(void *unused)
 // left the launcher on a black screen ; ManaGunZ's launched), then back to the XMB at once (no
 // game list) ; webMAN then opens the Game column's PSP launchers' folder (the one before the last).
 #define MGZ_PSP_REQUEST		"/dev_hdd0/tmp/mgz_psp_mount.txt"
+#define MGZ_PSP_STAMP		"/dev_hdd0/tmp/mgz_psp_mounted"
 #define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/wait.ps3?1;" \
 							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
 							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
@@ -48660,8 +48661,25 @@ static void psp_request_mount()
 {
 	int sz = 0;
 	char *m = LoadFile(MGZ_PSP_REQUEST, &sz);
-	if(m == NULL) return;
-	Delete(MGZ_PSP_REQUEST);
+	if(m) Delete(MGZ_PSP_REQUEST);
+	else {
+		// webMAN's XMB proxy never ran the request's /write.ps3 (it ran /play.ps3) : the entry is
+		// "/mount.ps3<game>;/play.ps3?<ID>", webMAN's mount saves the game in last_game.txt. A PSP
+		// ISO saved there in the last 30 s, after ManaGunZ's last one (MGZ_PSP_STAMP), is the request.
+		struct stat lg, sp;
+		if(stat(WM_LAST_GAME_TXT, &lg) != 0) return;
+		long age = (long) (time(NULL) - lg.st_mtime);
+		if(age < 0 || age > 30) return;
+		if(stat(MGZ_PSP_STAMP, &sp) == 0 && sp.st_mtime >= lg.st_mtime) return;
+		char *g = LoadFile(WM_LAST_GAME_TXT, &sz);
+		if(g == NULL) return;
+		if(strstr(g, "PSPISO") == NULL || (strstr(g, ".iso") == NULL && strstr(g, ".ISO") == NULL) || strstr(g, ".ntfs[")) { free(g); return; }
+		m = (char *) malloc(sz + 16);
+		if(m == NULL) { free(g); return; }
+		sprintf(m, "%s", g); // (the path from its first "/", as in the request)
+		free(g);
+		flow_log("Games folder PSP : webMAN's last game, %ld s old", age);
+	}
 	// "<ID><path>" : the path from its first "/" (with a line break between, the XMB's request
 	// arrived without it, and the game was never mounted)
 	char *path = strchr(m, '/');
@@ -48684,6 +48702,7 @@ static void psp_request_mount()
 	psp_from_games = YES;
 	mount_platform_hint = ISO_PSP;
 	MountGame(path);
+	SaveFile(MGZ_PSP_STAMP, "1", 1); // (its own mount rewrote last_game.txt : not taken again)
 	// no wm_request made (NTFS / exFAT : copied to the HDD) : the jump alone
 	if(path_info("/dev_hdd0/tmp/wm_request") != _FILE) {
 		char req[800];
