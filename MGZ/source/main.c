@@ -48748,7 +48748,7 @@ static void psp_request_mount()
 		// XMB is back. (In wm_request, webMAN read it only once it no longer took the PS3 for in a
 		// game : after the PSP game, already started by hand.) wm_request if it can't be sent.
 		char req[800];
-		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?2;%s", MGZ_PSP_JUMP);
+		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?1;%s", MGZ_PSP_JUMP);
 		Delete("/dev_hdd0/tmp/wm_request");
 		if(wm_send_nowait(req + 4) == SUCCESS) flow_log("Games folder PSP : sent to webMAN : %s", req);
 		else {
