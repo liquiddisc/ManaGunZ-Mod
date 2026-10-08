@@ -29350,13 +29350,15 @@ static u8 have_webman_xml()
 void XMB_shortcuts()
 {
 	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
-	char *items[3] = {"Shortcut pkgs (one per game)", "webMAN XMB folders (all games)", "Remove the webMAN XMB folders"};
+	// the webMAN folders first (the one used most) ; c is still 0 pkgs, 1 folders, 2 remove below
+	char *items[3] = {"webMAN XMB folders (all games)", "Shortcut pkgs (one per game)", "Remove the webMAN XMB folders"};
 	char *helps[3] = {
-		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ.",
 		"webMAN's My Games > XML > Games / Shortcuts > PS3, PS2, PS1, PSP. Made in seconds.",
+		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ.",
 		"Deletes the folders ManaGunZ made in webMAN's My Games."};
 	int c = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, have_webman_xml() ? 3 : 2, 0);
 	if(c < 0) return;
+	if(c < 2) c = 1 - c;
 	if(c == 1) {
 		char *it2[2] = {"Use the current game list", "Scan games first"};
 		char *he2[2] = {
