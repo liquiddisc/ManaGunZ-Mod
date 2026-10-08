@@ -28499,6 +28499,17 @@ static u8 xmb_collage(int *games, int n, char **icon, char *dst)
 	return ret;
 }
 
+// PSP lists : the launchers' folder item, as in webMAN's own list : its icon is the launcher's
+// ICON0.PNG through /dev_hdd0//game, the path webMAN maps to the mounted game's icon (without it
+// the folder had no icon : the game's never showed)
+static void xmb_psp_launcher_item(FILE *f)
+{
+	char *id = (path_info("/dev_hdd0/game/PSPC66820") == _DIRECTORY) ? "PSPC66820" : "PSPM66820";
+	xput(f, "<T key=\"cobra_psp_launcher\"><P key=\"icon\"><>/dev_hdd0//game/%s/ICON0.PNG</></P>"
+		"<P key=\"title\"><>PSP Launcher</></P><P key=\"info\"><>The PSP game mounted last</></P>"
+		"<P key=\"str_noitem\"><>msg_error_no_content</></P></T>", id);
+}
+
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
@@ -28511,6 +28522,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 	else xput(f, "<V id=\"%s\"><A><T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>", view);
 	char *lh = proxy ? "" : "0";
 	int k;
+	if(n && xmb_console(games[0]) == 3) xmb_psp_launcher_item(f);
 	for(k = 0; k < n; k++) {
 		int i = games[k];
 		xml_escape(list_game_title[i], t, sizeof(t));
@@ -28519,13 +28531,15 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// a script (wm_combo/wm_custom_*) : /play.ps3 runs it outside webMAN's mount (a script
 		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
 		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
-		// PSP : /mount_ps3, webMAN mounts it then opens the launchers' folder itself (its "PSP launcher"
-		// setting) ; the scripts' mount never happened (the launcher went to the PS Store)
 		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
-		char *cmd = is_script ? "play.ps3" : (xmb_console(i) == 3) ? "mount_ps3" : "mount.ps3";
+		// PSP : webMAN's commands one after the other (";/") : /mount.ps3 (never its auto-play), the
+		// disc there, then the list's first item : the launchers' folder, with the game's icon.
+		// (/mount_ps3 did that jump itself but started the game : X was still held, "hold X to play")
+		char *cmd = is_script ? "play.ps3" : "mount.ps3";
+		char *after = (!is_script && xmb_console(i) == 3) ? ";/wait.ps3/dev_bdvd;/wait.ps3?1;/xmb.ps3$focus_index%200" : "";
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, cmd, mount[i]);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, cmd, mount[i], after);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
@@ -28664,6 +28678,7 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 	memcpy(fill, start, sizeof(fill));
 	for(a2 = 0; a2 < g; a2++) { L = xmb_letter(list_game_title[games[a2]]); grp[fill[L]++] = games[a2]; }
 	xput(f, "<V id=\"seg_mgz_root\"><A>");
+	if(c == 3) xmb_psp_launcher_item(f);
 	for(L = 0; L < 27; L++) {
 		if(!len[L]) continue;
 		char lpng[160];
@@ -28813,6 +28828,7 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 	FILE *f = fopen(path, "wb");
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_root\"><A>");
+		xmb_psp_launcher_item(f);
 		for(o = 0; o < 5; o++) { k = ord[o]; // Not rated before Unplayable : some of those run fine
 			if(!cnt[k]) continue;
 			char gp[160];
@@ -28965,8 +28981,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
-			// PSP : no script, /mount_ps3<game> (xmb_write_games) : with a script the game was never
-			// mounted, even with ManaGunZ's autoexec.bat gone
+			// PSP : no script, its mount and jump are webMAN commands in a row (xmb_write_games) : with
+			// a script the game was never mounted, even with ManaGunZ's autoexec.bat gone
 			if(xmb_console(i) == 3) continue;
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
 			char bat[96], body[1600], sid[10], boot[64];
