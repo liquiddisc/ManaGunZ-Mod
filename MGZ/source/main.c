@@ -26814,7 +26814,8 @@ u8 MountGame(char *GamePath)
 	// (its setup : "Poll wm_request" ticked). ManaGunZ's own set-up isn't done : its game
 	// black-screened, and left there it stayed when webMAN didn't mount it again. The last PSP
 	// game is cleared instead : the launcher's icon only shows the game once webMAN mounted it.
-	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra) {
+	// (from the Games folder : not, ManaGunZ's mount must be the last one : psp_request_mount)
+	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra && !psp_from_games) {
 		char enc[1100], req[1900];
 		url_encode_path(GamePath, enc, sizeof(enc));
 		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc, psp_wm_after);
@@ -48703,11 +48704,14 @@ static void psp_request_mount()
 	mount_platform_hint = ISO_PSP;
 	MountGame(path);
 	SaveFile(MGZ_PSP_STAMP, "1", 1); // (its own mount rewrote last_game.txt : not taken again)
-	// no wm_request made (NTFS / exFAT : copied to the HDD) : the jump alone
-	if(path_info("/dev_hdd0/tmp/wm_request") != _FILE) {
+	// webMAN : the jump only (its own mount again, after ManaGunZ's, left the launcher on a black
+	// screen). Once the XMB is back : read right after ManaGunZ quit, the XMB commands did nothing.
+	{
 		char req[800];
-		snprintf(req, sizeof(req), "GET /wait.ps3?1;%s", MGZ_PSP_JUMP);
+		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?2;%s", MGZ_PSP_JUMP);
+		Delete("/dev_hdd0/tmp/wm_request");
 		SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req));
+		flow_log("Games folder PSP : wm_request = %s", req);
 	}
 	free(m);
 	end_loading();
