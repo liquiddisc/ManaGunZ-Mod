@@ -26743,26 +26743,17 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // the Games folder does : once the XMB is there, the flag mapped to last_game.txt and ManaGunZ
 // started : it mounts the game its way and goes back to the XMB, webMAN jumps to the launcher
 // (psp_request_mount).
+// Off too : that one (ManaGunZ mounting the last PSP game at startup) also left the PSP game it
+// mounted, and the next one, on a black screen. ManaGunZ's autoexec.bat is only removed now.
 static void mgz_autoexec_set(char *psp_enc)
 {
+	(void) psp_enc;
 	if(!mgz_autoexec_ours()) return;
-	if(psp_enc == NULL) {
-		if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
-		return;
-	}
-	char t[400];
-	int n = snprintf(t, sizeof(t), MGZ_AUTOEXEC_MARK "\nwait xmb\n"
-		"/remap_ps3/dev_hdd0/tmp/mgz_psp_flag&to=" WM_LAST_GAME_TXT "\n/play.ps3?%s\n", ManaGunZ_id);
-	SaveFile(MGZ_AUTOEXEC, t, n);
+	if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
 }
-// the old autoexec.bat (it mounted the game itself) : removed
 static void mgz_autoexec_drop_old()
 {
-	if(path_info(MGZ_AUTOEXEC) != _FILE || !mgz_autoexec_ours()) return;
-	int sz = 0;
-	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
-	if(m && strstr(m, "mgz_psp_flag") == NULL) unlink(MGZ_AUTOEXEC);
-	FREE(m);
+	mgz_autoexec_set(NULL);
 }
 
 static void url_encode_path(char *in, char *out, int len);
@@ -28567,12 +28558,12 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
 		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
 		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
-		// PSP : ManaGunZ mounts it too (webMAN's own PSP mount left the launcher on a black screen ;
-		// ManaGunZ's launched) : webMAN's mount (it saves the game in last_game.txt), then ManaGunZ
-		// started (/play.ps3?<ID>) : it mounts that game and goes back to the XMB, on the PSP
-		// launchers' folder (see psp_request_mount). (A /write.ps3 of the game first : the XMB's proxy
-		// never ran it.) NTFS / exFAT (webMAN's .ntfs[] file) : webMAN's mount only.
-		if(!is_script && xmb_console(i) == 3 && strstr(mount[i], ".ntfs[") == NULL) {
+		// PSP : webMAN's commands one after the other (";/") : /mount.ps3 (never its auto-play), 1 s,
+		// the launchers' own ICON0.PNG mapped to the game's icon (webMAN maps only /dev_hdd0//game :
+		// the folder's item), then the list's first item : the launchers' folder, opened, its first
+		// launcher. (Through ManaGunZ, started by the entry, it launched too, but going into an app
+		// and back wasn't wanted : this list stays where it is.)
+		if(!is_script && xmb_console(i) == 3) {
 			char enc2[1300];
 			int a, b = 0;
 			for(a = 0; mount[i][a] && b < (int) sizeof(enc2) - 4; a++) { // ";" : webMAN's separator
@@ -28580,8 +28571,11 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/remap_ps3" MGZ_PSP_FLAG "&amp;to=" WM_LAST_GAME_TXT ";/play.ps3?%s</></P></T>",
-				i, ic, t, list_game_ID[i], lh, enc2, ManaGunZ_id);
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/wait.ps3?1"
+				";/remap.ps3/dev_hdd0/game/PSPC66820/ICON0.PNG&amp;to=/dev_hdd0/tmp/wm_icons/psp_icon.png"
+				";/remap.ps3/dev_hdd0/game/PSPM66820/ICON0.PNG&amp;to=/dev_hdd0/tmp/wm_icons/psp_icon.png"
+				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
+				i, ic, t, list_game_ID[i], lh, enc2);
 			continue;
 		}
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
