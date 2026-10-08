@@ -48648,7 +48648,7 @@ static void main_watchdog(void *unused)
 #define MGZ_PSP_REQUEST		"/dev_hdd0/tmp/mgz_psp_mount.txt"
 #define MGZ_PSP_STAMP		"/dev_hdd0/tmp/mgz_psp_mounted"
 static u8 psp_app_home = NO; // started by webMAN (/play.ps3?<ID>) : its loader said "mgz_app_home"
-#define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/wait.ps3?1;" \
+#define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;" \
 							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
 							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
 static int psp_hex(char c)
@@ -48721,7 +48721,7 @@ static void psp_request_mount()
 	// screen). Once the XMB is back : read right after ManaGunZ quit, the XMB commands did nothing.
 	{
 		char req[800];
-		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?2;%s", MGZ_PSP_JUMP);
+		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?1;%s", MGZ_PSP_JUMP);
 		Delete("/dev_hdd0/tmp/wm_request");
 		SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req));
 		flow_log("Games folder PSP : wm_request = %s", req);
