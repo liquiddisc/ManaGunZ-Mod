@@ -25708,11 +25708,18 @@ void webman_save_last_game(char *mgz_path)
 	// tried once per run : it goes through the network modules (a few seconds)
 	static u8 lastp_tried = NO;
 	int lastp = webman_lastgame_state();
+	// not for a PSP game : mounted by webMAN at startup, PSP games stayed on a black screen until
+	// the PS3 was switched off (a restart wasn't enough) ; turned off when it's on
+	u8 psp_last = (strstr(wm_path, "PSPISO") != NULL);
+	if(psp_last) {
+		if(lastp == 1 && webman_set_lastgame(NO) == SUCCESS)
+			bg_event("webMAN : last game at startup turned off (a PSP game mounted at startup black-screens)");
+	} else
 	if(lastp == 0 && !lastp_tried && !psp_from_games && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
 		lastp_tried = YES;
 		if(webman_set_lastgame(YES) == SUCCESS) bg_event("webMAN : last game at startup turned on");
 	}
-	if(webman_lastgame_state() == 0) bg_event("webMAN's \"last game at startup\" is off (Settings)");
+	if(!psp_last && webman_lastgame_state() == 0) bg_event("webMAN's \"last game at startup\" is off (Settings)");
 
 	FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
 	if(fp == NULL) {
@@ -48637,6 +48644,7 @@ static void main_watchdog(void *unused)
 // game list) ; webMAN then opens the Game column's PSP launchers' folder (the one before the last).
 #define MGZ_PSP_REQUEST		"/dev_hdd0/tmp/mgz_psp_mount.txt"
 #define MGZ_PSP_STAMP		"/dev_hdd0/tmp/mgz_psp_mounted"
+static u8 psp_app_home = NO; // started by webMAN (/play.ps3?<ID>) : its loader said "mgz_app_home"
 #define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/wait.ps3?1;" \
 							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
 							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
@@ -48665,13 +48673,10 @@ static void psp_request_mount()
 	if(m) Delete(MGZ_PSP_REQUEST);
 	else {
 		// webMAN's XMB proxy never ran the request's /write.ps3 (it ran /play.ps3) : the entry is
-		// "/mount.ps3<game>;/play.ps3?<ID>", webMAN's mount saves the game in last_game.txt. A PSP
-		// ISO saved there in the last 30 s, after ManaGunZ's last one (MGZ_PSP_STAMP), is the request.
-		struct stat lg, sp;
-		if(stat(WM_LAST_GAME_TXT, &lg) != 0) return;
-		long age = (long) (time(NULL) - lg.st_mtime);
-		if(age < 0 || age > 30) return;
-		if(stat(MGZ_PSP_STAMP, &sp) == 0 && sp.st_mtime >= lg.st_mtime) return;
+		// "/mount.ps3<game>;/play.ps3?<ID>", webMAN's mount saves the game in last_game.txt. Started
+		// by webMAN (the loader : "mgz_app_home"), a PSP ISO there is the request. (Its age was
+		// checked before : webMAN didn't always write it again, and the game wasn't taken.)
+		if(!psp_app_home) return;
 		char *g = LoadFile(WM_LAST_GAME_TXT, &sz);
 		if(g == NULL) return;
 		if(strstr(g, "PSPISO") == NULL || (strstr(g, ".iso") == NULL && strstr(g, ".ISO") == NULL) || strstr(g, ".ntfs[")) { free(g); return; }
@@ -48679,7 +48684,7 @@ static void psp_request_mount()
 		if(m == NULL) { free(g); return; }
 		sprintf(m, "%s", g); // (the path from its first "/", as in the request)
 		free(g);
-		flow_log("Games folder PSP : webMAN's last game, %ld s old", age);
+		flow_log("Games folder PSP : started by webMAN, its last game");
 	}
 	// "<ID><path>" : the path from its first "/" (with a line break between, the XMB's request
 	// arrived without it, and the game was never mounted)
@@ -48722,9 +48727,13 @@ int main(int argc, char *argv[])
 {
 	u8 LoopBreak=1;
 	
-	// a shortcut's loader passes its title ID : 9 letters / digits, not a path
+	// a shortcut's loader passes its title ID : 9 letters / digits, not a path ; "mgz_app_home" :
+	// started by webMAN (/play.ps3?<ID>, a PSP game from its Games folder : psp_request_mount)
 	{
 		int a;
+		for(a = 0; a < argc && argv; a++) {
+			if(argv[a] && strcmp(argv[a], "mgz_app_home") == 0) psp_app_home = YES;
+		}
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strlen(argv[a]) == 9 && argv[a][0] != '/') { strcpy(start_arg_id, argv[a]); break; }
 		}

@@ -5,6 +5,33 @@
 #include <lv2/process.h>
 #include <sys/process.h>
 
+// TITLE_ID of a PARAM.SFO (little endian) : 0 when found
+static int sfo_title_id(const char *sfo, char *id)
+{
+	unsigned char b[4096];
+	FILE *fp = fopen(sfo, "rb");
+	if(fp == NULL) return -1;
+	int n = (int) fread(b, 1, sizeof(b), fp);
+	fclose(fp);
+	if(n < 0x14 || memcmp(b, "\0PSF", 4) != 0) return -1;
+	unsigned int keys = b[8] | (b[9] << 8) | (b[10] << 16) | (b[11] << 24);
+	unsigned int data = b[12] | (b[13] << 8) | (b[14] << 16) | (b[15] << 24);
+	unsigned int cnt = b[16] | (b[17] << 8) | (b[18] << 16) | (b[19] << 24);
+	unsigned int i;
+	for(i = 0; i < cnt && 0x14 + i * 16 + 16 <= (unsigned int) n; i++) {
+		unsigned char *e = b + 0x14 + i * 16;
+		unsigned int k = keys + (e[0] | (e[1] << 8));
+		unsigned int d = data + (e[12] | (e[13] << 8) | (e[14] << 16) | (e[15] << 24));
+		if(k + 9 > (unsigned int) n || d + 9 > (unsigned int) n) continue;
+		if(strcmp((char *) b + k, "TITLE_ID") == 0) {
+			memcpy(id, b + d, 9);
+			id[9] = 0;
+			return 0;
+		}
+	}
+	return -1;
+}
+
 int main(int argc, char *argv[])
 {
 
@@ -24,9 +51,11 @@ int main(int argc, char *argv[])
 	// its own folder : from the path it was started with (/dev_hdd0/game/<ID>/USRDIR/EBOOT.BIN).
 	// game.dat (the XMB's last game) only when there's none : a shortcut started ManaGunZ's
 	// game list instead of its game when game.dat still named ManaGunZ.
-	// a PSP game picked in webMAN's Games folder : webMAN wrote "<ManaGunZ's ID><game>" there and
-	// started ManaGunZ through /app_home (its path doesn't name the folder)
-	int psp_request = 0;
+	// a PSP game picked in webMAN's Games folder : webMAN mounted it and started ManaGunZ through
+	// /app_home (/play.ps3?<ID>) : its path doesn't name the folder, /app_home/PARAM.SFO does
+	// (game.dat named the PSP launcher played last : ManaGunZ wasn't found, nothing ran). ManaGunZ
+	// is told ("mgz_app_home") : it mounts webMAN's last game its way.
+	int psp_request = 0, app_home = 0;
 	if(argc > 0 && argv && argv[0] && strncmp(argv[0], "/dev_hdd0/game/", 15) == 0 && strlen(argv[0]) > 24 && argv[0][24] == '/') {
 		strncpy(launcher_id, argv[0] + 15, 9);
 	} else
@@ -34,6 +63,9 @@ int main(int argc, char *argv[])
 		fread(launcher_id, 9, 1, fp);
 		fclose(fp);
 		psp_request = 1;
+	} else
+	if(sfo_title_id("/app_home/PARAM.SFO", launcher_id) == 0) {
+		app_home = 1;
 	} else
 	if((fp = fopen("/dev_hdd0/vsh/pushlist/game.dat", "r"))!=NULL) {
 		fread(launcher_id, 9, 1, fp);
@@ -45,8 +77,9 @@ int main(int argc, char *argv[])
 
 	// an XMB shortcut made by ManaGunZ : no ManaGunZ.self of its own, mgz_home.txt names
 	// the ManaGunZ to start, which is told the shortcut's ID (it mounts the game in its AutoMount)
-	char *args[2] = {NULL, NULL};
-	if(psp_request) args[0] = launcher_id; // ManaGunZ's own ID (it'd read game.dat else)
+	char *args[3] = {NULL, NULL, NULL};
+	if(psp_request || app_home) args[0] = launcher_id; // ManaGunZ's own ID (it'd read game.dat else)
+	if(app_home) args[1] = "mgz_app_home";
 	if((fp = fopen(self_path, "rb")) != NULL) fclose(fp);
 	else {
 		char home_path[64], home[10] = {0};
@@ -57,6 +90,7 @@ int main(int argc, char *argv[])
 			home[9] = 0;
 			sprintf(self_path, "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", home);
 			args[0] = launcher_id;
+			args[1] = NULL;
 		}
 	}
 
