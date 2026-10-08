@@ -48669,6 +48669,29 @@ static void psp_url_decode(char *s)
 	}
 	*o = 0;
 }
+// a request to webMAN's server (127.0.0.1:80), its answer not waited for (webMAN goes on with it)
+static u8 wm_send_nowait(char *path)
+{
+	sysModuleLoad(SYSMODULE_NET);
+	netInitialize();
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	if(s < 0) return FAILED;
+	struct sockaddr_in a;
+	memset(&a, 0, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_port = htons(80);
+	a.sin_addr.s_addr = htonl(0x7F000001);
+	u8 ret = FAILED;
+	if(connect(s, (struct sockaddr *) &a, sizeof(a)) == 0) {
+		char r[1000];
+		int n = snprintf(r, sizeof(r), "GET %s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path);
+		if(send(s, r, n, 0) == n) ret = SUCCESS;
+		usleep(300000); // (read by webMAN before the connection goes)
+	}
+	close(s);
+	return ret;
+}
+
 static void psp_request_mount()
 {
 	int sz = 0;
@@ -48718,13 +48741,20 @@ static void psp_request_mount()
 	MountGame(path);
 	SaveFile(MGZ_PSP_STAMP, "1", 1); // (its own mount rewrote last_game.txt : not taken again)
 	// webMAN : the jump only (its own mount again, after ManaGunZ's, left the launcher on a black
-	// screen). Once the XMB is back : read right after ManaGunZ quit, the XMB commands did nothing.
+	// screen). Once the XMB is back + 3 s : read right after ManaGunZ quit (or 1 s after), the XMB
+	// commands did nothing.
 	{
+		// sent to webMAN's server right away, not waited for : its /wait.ps3?xmb waits there until the
+		// XMB is back. (In wm_request, webMAN read it only once it no longer took the PS3 for in a
+		// game : after the PSP game, already started by hand.) wm_request if it can't be sent.
 		char req[800];
-		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?1;%s", MGZ_PSP_JUMP);
+		snprintf(req, sizeof(req), "GET /wait.ps3?xmb;/wait.ps3?2;%s", MGZ_PSP_JUMP);
 		Delete("/dev_hdd0/tmp/wm_request");
-		SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req));
-		flow_log("Games folder PSP : wm_request = %s", req);
+		if(wm_send_nowait(req + 4) == SUCCESS) flow_log("Games folder PSP : sent to webMAN : %s", req);
+		else {
+			SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req));
+			flow_log("Games folder PSP : wm_request = %s", req);
+		}
 	}
 	free(m);
 	end_loading();
