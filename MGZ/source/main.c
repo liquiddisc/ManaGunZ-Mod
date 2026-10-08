@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -28550,7 +28551,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/write.ps3?f=/dev_hdd0/tmp/mgz_psp_mount.txt&amp;t=%s|%s;/play.ps3?%s</></P></T>",
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/write.ps3?f=/dev_hdd0/tmp/mgz_psp_mount.txt&amp;t=%s%s;/play.ps3?%s</></P></T>",
 				i, ic, t, list_game_ID[i], lh, ManaGunZ_id, enc2, ManaGunZ_id);
 			continue;
 		}
@@ -48627,7 +48628,7 @@ static void main_watchdog(void *unused)
 	}
 }
 
-// A PSP game picked in webMAN's Games folder : webMAN wrote MGZ_PSP_REQUEST ("<ManaGunZ's ID>\n<game>")
+// A PSP game picked in webMAN's Games folder : webMAN wrote MGZ_PSP_REQUEST ("<ManaGunZ's ID><game>")
 // and started ManaGunZ (/play.ps3?<ID>). Mounted here, ManaGunZ's way (webMAN's own PSP mount
 // left the launcher on a black screen ; ManaGunZ's launched), then back to the XMB at once (no
 // game list) ; webMAN then opens the Game column's PSP launchers' folder (the one before the last).
@@ -48659,18 +48660,23 @@ static void psp_request_mount()
 	char *m = LoadFile(MGZ_PSP_REQUEST, &sz);
 	if(m == NULL) return;
 	Delete(MGZ_PSP_REQUEST);
-	char *path = strchr(m, '\n');
+	// "<ID><path>" : the path from its first "/" (with a line break between, the XMB's request
+	// arrived without it, and the game was never mounted)
+	char *path = strchr(m, '/');
+	flow_log("Games folder PSP : request \"%s\"", m);
 	if(path == NULL) { free(m); return; }
-	path++;
 	int l = strlen(path);
 	while(l > 0 && (path[l-1] == '\r' || path[l-1] == '\n' || path[l-1] == ' ')) path[--l] = 0;
-	if(path_info(path) == _NOT_EXIST) psp_url_decode(path); // (webMAN may write it as it got it)
+	if(path_info(path) == _NOT_EXIST && strchr(path, '%')) psp_url_decode(path); // (webMAN may write it as it got it)
 	flow_log("Games folder PSP : %s", path);
-	if(path_info(path) == _NOT_EXIST) {
-		flow_log("Games folder PSP : not found");
-		free(m);
-		end_loading();
-		exit(0);
+	// the drive may be asleep (a hub) : it said "not found" once, the game was there. Asked again
+	// for 5 s ; then mounted anyway (MountGame looks on the other drives too)
+	{
+		int t;
+		struct stat st;
+		for(t = 0; t < 10 && path_info(path) == _NOT_EXIST; t++) usleep(500000);
+		int r = stat(path, &st);
+		flow_log("Games folder PSP : stat %d after %d tries (errno %d)", r, t, r ? errno : 0);
 	}
 	snprintf(psp_wm_after, sizeof(psp_wm_after), ";/wait.ps3?1;%s", MGZ_PSP_JUMP);
 	psp_from_games = YES;

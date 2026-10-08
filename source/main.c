@@ -24,7 +24,7 @@ int main(int argc, char *argv[])
 	// its own folder : from the path it was started with (/dev_hdd0/game/<ID>/USRDIR/EBOOT.BIN).
 	// game.dat (the XMB's last game) only when there's none : a shortcut started ManaGunZ's
 	// game list instead of its game when game.dat still named ManaGunZ.
-	// a PSP game picked in webMAN's Games folder : webMAN wrote "<ManaGunZ's ID>\n<game>" there and
+	// a PSP game picked in webMAN's Games folder : webMAN wrote "<ManaGunZ's ID><game>" there and
 	// started ManaGunZ through /app_home (its path doesn't name the folder)
 	int psp_request = 0;
 	if(argc > 0 && argv && argv[0] && strncmp(argv[0], "/dev_hdd0/game/", 15) == 0 && strlen(argv[0]) > 24 && argv[0][24] == '/') {
