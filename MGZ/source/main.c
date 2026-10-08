@@ -28558,7 +28558,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
 		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
 		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
-		// PSP : webMAN's commands one after the other (";/") : /mount.ps3 (never its auto-play), 1 s,
+		// PSP : webMAN's commands one after the other (";/") : /mount.ps3 (never its auto-play ; done
+		// when the next command runs, the game's icon written),
 		// then the list's first item : the launchers' folder, opened, its first launcher. (Through
 		// ManaGunZ, started by the entry, it launched too, but going into an app and back wasn't
 		// wanted : this list stays where it is.) The launchers' own ICON0.PNG mapped to the game's icon
@@ -28573,7 +28574,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/wait.ps3?1"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s"
 				";/remap.ps3?src=/dev_hdd0/game/PSPC66820/ICON0.PNG&amp;to=/dev_hdd0/tmp/wm_icons/psp_icon.png"
 				";/remap.ps3?src=/dev_hdd0/game/PSPM66820/ICON0.PNG&amp;to=/dev_hdd0/tmp/wm_icons/psp_icon.png"
 				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
