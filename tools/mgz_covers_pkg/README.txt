@@ -1,28 +1,54 @@
-mgz_covers_pkg - a covers pkg for ManaGunZ, made on a PC
-=========================================================
+mgz_covers_pkg - the covers ManaGunZ couldn't download, from a PC
+==================================================================
+
+The easy way (PS3 and PC on the same home network)
+--------------------------------------------------
+
+1. On the PS3 : open ManaGunZ once and let it check the covers (at the top it says
+   "Covers checked"), or run Settings > Download covers.
+   Keep the PS3 on, with webMAN running or ManaGunZ open.
+
+2. On the PC : run the program.
+     Windows : double-click mgz_covers_pkg.exe
+     Linux   : ./mgz_covers_pkg
+   It finds the PS3 on the network by itself, reads which covers are missing,
+   downloads them and puts them straight into ManaGunZ on the PS3.
+   Windows may ask to allow it on the network : allow it (private network).
+
+3. Start ManaGunZ again : the new covers are there.
+
+If the PS3 isn't found, the program asks for its IP address (ManaGunZ shows it as
+"FTP ftp://<IP>"), or run it with the address : mgz_covers_pkg -ps3 192.168.1.20
+
+The window stays open at the end until you press Enter.
+
+The USB way (no network)
+------------------------
 
 1. On the PS3 : ManaGunZ > Settings (START) > Download covers. At the end it asks
-   "Save the covers list for the PC ?" : pick "Games missing a cover" (or "All games").
+   "Save the covers list for the PC ?" : pick "Games missing a cover".
    ManaGunZ_covers_list.txt is written at the root of your USB drives.
 
-2. On the PC : put ManaGunZ_covers_list.txt next to the program and run it.
-     Windows : double-click mgz_covers_pkg.exe
-     Linux   : ./mgz_covers_pkg ManaGunZ_covers_list.txt
-   It downloads the covers (gamecovers.free.fr, GameTDB, xlenore, libretro), makes them the
-   size ManaGunZ uses and writes ManaGunZ_covers.pkg (and the covers in ManaGunZ_covers/).
-   Covers it couldn't find are listed in ManaGunZ_covers/not_found.txt.
+2. On the PC : put ManaGunZ_covers_list.txt next to the program and run
+     mgz_covers_pkg -pkg
+   (or drop the list on the program). It writes ManaGunZ_covers.pkg.
 
 3. On the PS3 : copy ManaGunZ_covers.pkg to a USB drive, then
-   Package Manager > Install Package Files. The covers go into
-   /dev_hdd0/game/MANAGUNZ0/USRDIR/covers ; ManaGunZ itself isn't changed.
+   Package Manager > Install Package Files.
    Then in ManaGunZ : Settings > Download covers > Scan all covers > None (just check).
 
-Options (before or after the list's name) :
-  -o NAME.pkg   the package's name (default ManaGunZ_covers.pkg)
-  -all          every game in the list, also the ones that already have a cover
+Options
+-------
+  -ps3 IP       the PS3's address (else it's looked for on the network)
+  -check        only find the PS3 and count the missing covers
+  -pkg          the USB way (a .pkg from ManaGunZ_covers_list.txt)
+  -o NAME.pkg   the package's name (USB way, default ManaGunZ_covers.pkg)
+  -all          every game, also the ones that already have a cover
   -no2d         no 2D covers (fronts)
   -no3d         no 3D covers (PS3 boxes)
   -j 8          downloads at the same time
+  -nowait       don't wait for Enter at the end
 
+Covers come from gamecovers.free.fr, GameTDB, xlenore and libretro-thumbnails.
 Games without a disc ID (homebrew...) are skipped : ManaGunZ keeps their covers next to the game.
 Build : go build (Linux) ; GOOS=windows GOARCH=amd64 go build (Windows), CGO_ENABLED=0.

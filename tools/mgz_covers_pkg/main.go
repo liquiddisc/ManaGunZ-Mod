@@ -1,6 +1,7 @@
 // mgz_covers_pkg : makes a PS3 .pkg with the covers of the games in ManaGunZ's list.
 //
-// ManaGunZ (Settings > Download covers, then "Save the covers list for the PC") writes
+// By default it finds the PS3 on the network (net.go) and puts the missing covers straight into
+// ManaGunZ. The USB way (-pkg) : ManaGunZ (Settings > Download covers, then "Save the covers list for the PC") writes
 // ManaGunZ_covers_list.txt at the root of the USB drives. This tool reads it, downloads the
 // covers on the PC (gamecovers.free.fr, GameTDB, xlenore, libretro-thumbnails), makes them the
 // size ManaGunZ uses, and packs them into ManaGunZ_covers.pkg : installed on the PS3 (Package
@@ -12,6 +13,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha1"
 	"encoding/base64"
@@ -28,7 +30,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -40,7 +41,7 @@ import (
 
 type game struct {
 	title, system, id string
-	has2D, has3D     string // yes / no / ?
+	has2D, has3D      string // yes / no / ?
 }
 
 func readList(path string) ([]game, error) {
@@ -48,6 +49,10 @@ func readList(path string) ([]game, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseList(data), nil
+}
+
+func parseList(data []byte) []game {
 	var games []game
 	for i, line := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
 		if i == 0 || strings.TrimSpace(line) == "" {
@@ -59,7 +64,7 @@ func readList(path string) ([]game, error) {
 		}
 		games = append(games, game{title: f[0], system: f[1], id: f[2], has2D: f[3], has3D: f[4]})
 	}
-	return games, nil
+	return games
 }
 
 // a real disc ID : BLUS30443, ULUS10041, SLUS_200.62 (4 letters, 5 digits)
@@ -547,89 +552,54 @@ func findList() string {
 	return ""
 }
 
-func pauseOnWindows(double bool) {
-	if runtime.GOOS == "windows" && double {
-		fmt.Print("\nPress Enter to close.")
-		fmt.Scanln()
-	}
+type options struct {
+	all, no2d, no3d, check bool
+	jobs                   int
 }
 
-func main() {
-	out := flag.String("o", "ManaGunZ_covers.pkg", "the package to make")
-	all := flag.Bool("all", false, "every game (also the ones ManaGunZ says have a cover)")
-	no2d := flag.Bool("no2d", false, "no 2D covers")
-	no3d := flag.Bool("no3d", false, "no 3D covers (PS3)")
-	jobs := flag.Int("j", 8, "downloads at the same time")
-	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "mgz_covers_pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg] [-all] [-no2d] [-no3d] [-j 8]\n\n"+
-			"Downloads the covers of the games in ManaGunZ's list and packs them in a .pkg for the PS3.\n\n")
-		flag.PrintDefaults()
-	}
-	// options before or after the list's name (Go's flag package stops at the first non-option)
-	var opts, pos []string
-	args := os.Args[1:]
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if strings.HasPrefix(a, "-") && len(a) > 1 {
-			opts = append(opts, a)
-			if (a == "-o" || a == "--o" || a == "-j" || a == "--j") && i+1 < len(args) {
-				opts = append(opts, args[i+1])
-				i++
-			}
-		} else {
-			pos = append(pos, a)
-		}
-	}
-	flag.CommandLine.Parse(append(opts, pos...))
-	listPath := flag.Arg(0)
-	double := listPath == ""
-	if listPath == "" {
-		listPath = findList()
-	}
-	if listPath == "" {
-		fmt.Println("ManaGunZ_covers_list.txt not found.\n\nOn the PS3 : ManaGunZ > Settings > Download covers, then \"Save the covers list for the PC\".\n" +
-			"It's at the root of the USB drive : put it next to this program, or give its path.")
-		pauseOnWindows(double)
-		os.Exit(1)
-	}
-	games, err := readList(listPath)
-	if err != nil {
-		fmt.Println("Can't read", listPath, ":", err)
-		pauseOnWindows(double)
-		os.Exit(1)
-	}
-	outDir := strings.TrimSuffix(*out, filepath.Ext(*out))
-	coversDir := filepath.Join(outDir, "covers")
-	fmt.Printf("%d games in %s\nCovers folder : %s\n\n", len(games), listPath, coversDir)
+type result struct {
+	got2, got3, notFound, noID int
+	missing                    []string
+}
 
+func (r result) print() {
+	fmt.Printf("\n%d 2D and %d 3D covers found, %d not found, %d games without a disc ID skipped.\n",
+		r.got2, r.got3, r.notFound, r.noID)
+}
+
+// the covers of the games without one (or all : -all), into coversDir : <ID>.JPG, 3D/<ID>.jpg
+func downloadCovers(games []game, coversDir string, opt options) result {
 	type job struct {
 		g    game
 		kind int // 2 or 3
 	}
+	var r result
 	var work []job
-	noID := 0
 	for _, g := range games {
 		if !usableID(g.id) {
-			noID++
+			r.noID++
 			continue
 		}
 		if _, ok := size2D[g.system]; !ok {
 			continue
 		}
-		if !*no2d && (*all || g.has2D != "yes") {
+		if !opt.no2d && (opt.all || g.has2D != "yes") {
 			work = append(work, job{g, 2})
 		}
-		if !*no3d && g.system == "PS3" && (*all || g.has3D != "yes") {
+		if !opt.no3d && g.system == "PS3" && (opt.all || g.has3D != "yes") {
 			work = append(work, job{g, 3})
 		}
 	}
+	if len(work) == 0 {
+		return r
+	}
+	fmt.Printf("%d covers to look for ...\n", len(work))
 
 	var mu sync.Mutex
-	got2, got3, notFound, done := 0, 0, 0, 0
-	var missing []string
+	done := 0
 	ch := make(chan job)
 	var wg sync.WaitGroup
-	for w := 0; w < *jobs; w++ {
+	for w := 0; w < opt.jobs; w++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -654,14 +624,14 @@ func main() {
 				done++
 				if img != nil && saveJPEG(img, path) == nil {
 					if j.kind == 2 {
-						got2++
+						r.got2++
 					} else {
-						got3++
+						r.got3++
 					}
 					fmt.Printf("[%d/%d] %dD  %s  (%s)\n", done, len(work), j.kind, j.g.title, src)
 				} else {
-					notFound++
-					missing = append(missing, fmt.Sprintf("%dD\t%s\t%s", j.kind, j.g.id, j.g.title))
+					r.notFound++
+					r.missing = append(r.missing, fmt.Sprintf("%dD\t%s\t%s", j.kind, j.g.id, j.g.title))
 					fmt.Printf("[%d/%d] %dD  not found : %s [%s]\n", done, len(work), j.kind, j.g.title, j.g.id)
 				}
 				mu.Unlock()
@@ -673,17 +643,103 @@ func main() {
 	}
 	close(ch)
 	wg.Wait()
+	sort.Strings(r.missing)
+	return r
+}
 
-	if len(missing) > 0 {
-		sort.Strings(missing)
-		os.MkdirAll(outDir, 0755)
-		os.WriteFile(filepath.Join(outDir, "not_found.txt"), []byte(strings.Join(missing, "\n")+"\n"), 0644)
+var noWait *bool
+
+// the window stays open until a key (Enter) : double-clicked, the result can be read
+func pause() {
+	if noWait != nil && *noWait {
+		return
 	}
-	fmt.Printf("\n%d 2D and %d 3D covers downloaded, %d not found, %d games without a disc ID skipped.\n", got2, got3, notFound, noID)
+	fmt.Print("\nPress Enter to close.")
+	bufio.NewReader(os.Stdin).ReadString('\n')
+}
+
+func main() {
+	out := flag.String("o", "ManaGunZ_covers.pkg", "the package to make (USB way)")
+	all := flag.Bool("all", false, "every game (also the ones ManaGunZ says have a cover)")
+	no2d := flag.Bool("no2d", false, "no 2D covers")
+	no3d := flag.Bool("no3d", false, "no 3D covers (PS3)")
+	jobs := flag.Int("j", 8, "downloads at the same time")
+	ps3IP := flag.String("ps3", "", "the PS3's IP address (else it's looked for on the network)")
+	usePkg := flag.Bool("pkg", false, "the USB way : a pkg from ManaGunZ_covers_list.txt, no network")
+	noWait = flag.Bool("nowait", false, "don't wait for Enter at the end")
+	check := flag.Bool("check", false, "only find the PS3 and read ManaGunZ's list (nothing downloaded or sent)")
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "mgz_covers_pkg [-ps3 IP] [-all] [-no2d] [-no3d] [-j 8] [-nowait]\n"+
+			"mgz_covers_pkg -pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg]\n\n"+
+			"Finds the PS3 on the network, downloads the covers ManaGunZ is missing and puts them on it.\n"+
+			"With -pkg (or a list given) : a .pkg to install from a USB drive instead.\n\n")
+		flag.PrintDefaults()
+	}
+	// options before or after the list's name (Go's flag package stops at the first non-option)
+	var opts, pos []string
+	args := os.Args[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			opts = append(opts, a)
+			n := strings.TrimLeft(a, "-")
+			if (n == "o" || n == "j" || n == "ps3") && i+1 < len(args) {
+				opts = append(opts, args[i+1])
+				i++
+			}
+		} else {
+			pos = append(pos, a)
+		}
+	}
+	flag.CommandLine.Parse(append(opts, pos...))
+	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check}
+	listPath := flag.Arg(0)
+
+	fmt.Println("ManaGunZ covers\n===============")
+	// the network way : unless the USB way is asked for (-pkg, or a list given)
+	if !*usePkg && listPath == "" {
+		if networkRun(*ps3IP, opt) {
+			pause()
+			return
+		}
+		listPath = findList()
+		if listPath == "" {
+			pause()
+			return
+		}
+		fmt.Println("\nUsing", listPath, "instead (the USB way).")
+	}
+
+	// the USB way : ManaGunZ_covers_list.txt -> ManaGunZ_covers.pkg
+	if listPath == "" {
+		listPath = findList()
+	}
+	if listPath == "" {
+		fmt.Println("ManaGunZ_covers_list.txt not found.\n\nOn the PS3 : ManaGunZ > Settings > Download covers, then \"Save the covers list for the PC\".\n" +
+			"It's at the root of the USB drive : put it next to this program, or give its path.")
+		pause()
+		os.Exit(1)
+	}
+	games, err := readList(listPath)
+	if err != nil {
+		fmt.Println("Can't read", listPath, ":", err)
+		pause()
+		os.Exit(1)
+	}
+	outDir := strings.TrimSuffix(*out, filepath.Ext(*out))
+	coversDir := filepath.Join(outDir, "covers")
+	fmt.Printf("%d games in %s\nCovers folder : %s\n\n", len(games), listPath, coversDir)
+
+	r := downloadCovers(games, coversDir, opt)
+	if len(r.missing) > 0 {
+		os.MkdirAll(outDir, 0755)
+		os.WriteFile(filepath.Join(outDir, "not_found.txt"), []byte(strings.Join(r.missing, "\n")+"\n"), 0644)
+	}
+	r.print()
 
 	if _, err := os.Stat(coversDir); err != nil {
 		fmt.Println("No covers : no package made.")
-		pauseOnWindows(double)
+		pause()
 		return
 	}
 	items, err := coverItems(coversDir)
@@ -706,5 +762,5 @@ func main() {
 	if err != nil {
 		fmt.Println("Package not made :", err)
 	}
-	pauseOnWindows(double)
+	pause()
 }

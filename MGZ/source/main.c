@@ -4934,6 +4934,32 @@ void init_Load_GAMEPIC()
 static sys_ppu_thread_t Load_GAMEPIC_id;
 
 
+int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report_size);
+
+// mgz_covers_pkg (the PC tool) put covers on the PS3 over the network and listed their games' IDs in
+// USRDIR/setting/covers_added.txt : those games are looked at again by the cover check
+static void covers_added_check()
+{
+	char p[160];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/covers_added.txt", ManaGunZ_id);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return;
+	Delete(p);
+	int i, n = 0;
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_ID[i] == NULL || !list_game_ID[i][0]) continue;
+		char *h = strstr(m, list_game_ID[i]);
+		// the whole line : not a longer ID holding this one
+		while(h && !((h == m || h[-1] == '\n') && (h[strlen(list_game_ID[i])] == '\n' || h[strlen(list_game_ID[i])] == '\r' || h[strlen(list_game_ID[i])] == 0)))
+			h = strstr(h + 1, list_game_ID[i]);
+		if(h) { list_game_havepic[i] |= GAMEPIC_UNCHECKED; n++; }
+	}
+	free(m);
+	flow_log("covers added from the PC : %d games to check", n);
+	if(n) bg_event("New covers from the PC : %d games", n);
+}
+
 // Settings "Check covers again" : every game is looked at again
 void recheck_all_covers()
 {
@@ -4991,6 +5017,17 @@ void Load_GAMEPIC_thread(void *unused)
 			}
 			flow_log("cover check done : %d checked", checked);
 			bg_activity(NULL);
+			// the list for the PC tool (mgz_covers_pkg reads it over the network : nothing to save
+			// or copy by hand) : all games, with what's found
+			if(Load_GAMEPIC_flag == YES) {
+				char lp[160];
+				sprintf(lp, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.txt", ManaGunZ_id);
+				if(checked || path_info(lp) != _FILE) {
+					char rep[300];
+					int n = make_covers_list_to(NO, NO, rep, sizeof(rep));
+					flow_log("covers list for the PC : %d games", n);
+				}
+			}
 			if(checked) {
 				bg_event("Covers checked : %d games in %d s", checked, (int) ((sysGetSystemTime() - check_start) / 1000000));
 				havepic_dirty = YES; // saved by the main loop
@@ -21393,7 +21430,7 @@ static int cover_links(int i, cover_link_t *L)
 }
 
 // only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
-int make_covers_list(u8 only_missing, char *report, int report_size)
+int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report_size)
 {
 	char path_html[160], path_txt[160];
 	sprintf(path_html, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.html", ManaGunZ_id);
@@ -21454,7 +21491,7 @@ int make_covers_list(u8 only_missing, char *report, int report_size)
 	// a copy at the root of each USB drive, for the PC
 	int copies = 0, d;
 	char where[200] = {0};
-	for(d = 0; d <= device_number; d++) {
+	for(d = 0; usb_copies && d <= device_number; d++) {
 		// USB drives only : dev_usbNNN, ntfsN:, exFATN:
 		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
 		char dst[128];
@@ -43763,7 +43800,7 @@ u8 SETTINGS_CROSS()
 				char report[480];
 				start_loading();
 				print_head("Covers list for the PC");
-				make_covers_list(e == 0 ? YES : NO, report, sizeof(report));
+				make_covers_list_to(e == 0 ? YES : NO, YES, report, sizeof(report));
 				end_loading();
 				char msg[512];
 				snprintf(msg, sizeof(msg), "%.330s\n\nOn the PC : mgz_covers_pkg ManaGunZ_covers_list.txt\nthen install the pkg it makes.", report);
@@ -43782,7 +43819,7 @@ u8 SETTINGS_CROSS()
 			char report[480];
 			start_loading();
 			print_head("Covers download list");
-			make_covers_list(choice == 0 ? YES : NO, report, sizeof(report));
+			make_covers_list_to(choice == 0 ? YES : NO, YES, report, sizeof(report));
 			end_loading();
 			DrawDialogOK(report);
 		}
@@ -49098,6 +49135,7 @@ int main(int argc, char *argv[])
 	
 	end_loading();
 	
+	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again
 	start_Load_GAMEPIC();
 	
 	LoopBreak=1;
