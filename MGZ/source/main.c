@@ -28436,6 +28436,9 @@ static char *xmb_folder_icon(int c)
 // the games' mount scripts : in webMAN's custom combo folder, as wm_custom_* : /play.ps3 runs those
 // right away (others are mounted, and a script run by a mount can't mount : "already mounting")
 #define MGZ_SCRIPT_PREFIX	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_"
+// a PSP game picked in the Games folder : webMAN maps this (no file) to its last_game.txt before it
+// starts ManaGunZ, which then mounts that game (psp_request_mount) and unmaps it
+#define MGZ_PSP_FLAG		"/dev_hdd0/tmp/mgz_psp_flag"
 
 // png made (a collage) : it ; else webMAN's / the plain icon
 static char *xmb_icon_file(char *png, int c)
@@ -28559,7 +28562,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/play.ps3?%s</></P></T>",
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/remap_ps3" MGZ_PSP_FLAG "&amp;to=" WM_LAST_GAME_TXT ";/play.ps3?%s</></P></T>",
 				i, ic, t, list_game_ID[i], lh, enc2, ManaGunZ_id);
 			continue;
 		}
@@ -48676,7 +48679,12 @@ static void psp_request_mount()
 		// "/mount.ps3<game>;/play.ps3?<ID>", webMAN's mount saves the game in last_game.txt. Started
 		// by webMAN (the loader : "mgz_app_home"), a PSP ISO there is the request. (Its age was
 		// checked before : webMAN didn't always write it again, and the game wasn't taken.)
-		if(!psp_app_home) return;
+		// (the loader's "mgz_app_home" never came : started by webMAN, its path is still
+		// /dev_hdd0/game/<ID>) The entry maps MGZ_PSP_FLAG to last_game.txt (webMAN's /remap_ps3
+		// ran from the XMB, its /write.ps3 didn't) : there, it's the request.
+		u8 flag = (path_info(MGZ_PSP_FLAG) == _FILE);
+		if(flag) sys_map_path(MGZ_PSP_FLAG, NULL);
+		if(!flag && !psp_app_home) return;
 		char *g = LoadFile(WM_LAST_GAME_TXT, &sz);
 		if(g == NULL) return;
 		if(strstr(g, "PSPISO") == NULL || (strstr(g, ".iso") == NULL && strstr(g, ".ISO") == NULL) || strstr(g, ".ntfs[")) { free(g); return; }
