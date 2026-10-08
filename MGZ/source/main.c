@@ -28519,10 +28519,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// a script (wm_combo/wm_custom_*) : /play.ps3 runs it outside webMAN's mount (a script
 		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
 		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
+		// PSP : /mount_ps3, webMAN mounts it then opens the launchers' folder itself (its "PSP launcher"
+		// setting) ; the scripts' mount never happened (the launcher went to the PS Store)
 		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
+		char *cmd = is_script ? "play.ps3" : (xmb_console(i) == 3) ? "mount_ps3" : "mount.ps3";
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, is_script ? "play.ps3" : "mount.ps3", mount[i]);
+			i, ic, t, list_game_ID[i], lh, cmd, mount[i]);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
@@ -28962,8 +28965,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
-			// (PSP has its script again : its launches failed while ManaGunZ's autoexec.bat ran at
-			// startup, which broke PSP games for the whole session, webMAN's own list included)
+			// PSP : no script, /mount_ps3<game> (xmb_write_games) : with a script the game was never
+			// mounted, even with ManaGunZ's autoexec.bat gone
+			if(xmb_console(i) == 3) continue;
 			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
 			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
