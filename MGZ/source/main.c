@@ -25664,6 +25664,9 @@ s64 boot_timestamp()
 
 // the user switched "Mount the last game at startup" off in our Settings : don't turn it on again
 #define WM_LASTGAME_OFF_FLAG	"/dev_hdd0/tmp/wmtmp/mgz/lastgame_off"
+// a PSP game from the Games folder (psp_request_mount) : webMAN's startup remount isn't turned on
+// (a PSP game it mounted at startup left the launcher on a black screen)
+static u8 psp_from_games = NO;
 
 // write the game in webMAN's last_game.txt and last_games.bin (same rules as webMAN)
 // (PSP ISOs too : without webMAN's last_game.txt the PSP launcher stayed on a black screen)
@@ -25704,7 +25707,7 @@ void webman_save_last_game(char *mgz_path)
 	// tried once per run : it goes through the network modules (a few seconds)
 	static u8 lastp_tried = NO;
 	int lastp = webman_lastgame_state();
-	if(lastp == 0 && !lastp_tried && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
+	if(lastp == 0 && !lastp_tried && !psp_from_games && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
 		lastp_tried = YES;
 		if(webman_set_lastgame(YES) == SUCCESS) bg_event("webMAN : last game at startup turned on");
 	}
@@ -26692,6 +26695,8 @@ u8 psp_launcher_guard()
 }
 
 static u8 mount_platform_hint = 0; // the game list's platform for the next MountGame (0 : unknown)
+// webMAN commands added to the PSP mount's wm_request (";/..." : after its mount), or ""
+static char psp_wm_after[700] = "";
 
 // The last PSP game after a restart : webMAN mounts the last game at startup, a PSP ISO that early
 // gave a black screen (no icon, no background). webMAN runs /dev_hdd0/autoexec.bat at startup :
@@ -26809,9 +26814,9 @@ u8 MountGame(char *GamePath)
 	// black-screened, and left there it stayed when webMAN didn't mount it again. The last PSP
 	// game is cleared instead : the launcher's icon only shows the game once webMAN mounted it.
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra) {
-		char enc[1100], req[1200];
+		char enc[1100], req[1900];
 		url_encode_path(GamePath, enc, sizeof(enc));
-		snprintf(req, sizeof(req), "GET /mount.ps3%s", enc);
+		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc, psp_wm_after);
 		Delete("/dev_hdd0/tmp/wm_request");
 		// (webMAN doesn't always read it : ManaGunZ's own set-up is done too, below, as in the
 		// version where the game launched)
@@ -28532,20 +28537,27 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// mounted with /mount.ps3 runs inside it, and its own mount was refused : "already mounting",
 		// nothing was mounted) ; a game : /mount.ps3 (/play.ps3 would force its auto-play)
 		u8 is_script = (strncmp(mount[i], MGZ_SCRIPT_PREFIX, strlen(MGZ_SCRIPT_PREFIX)) == 0);
-		// PSP : webMAN's commands one after the other (";/") : /mount.ps3 (never its auto-play), 1 s,
-		// the launchers' own ICON0.PNG mapped to the game's icon (webMAN maps only /dev_hdd0//game :
-		// the folder's item ; ManaGunZ's mount maps these, and the launcher showed the game's icon),
-		// then the list's first item : the launchers' folder, opened, its first launcher.
-		// (Not waiting for /dev_bdvd : after a restart it never came, the jump waited webMAN's 30 s.)
-		// (/mount_ps3 did that jump itself but started the game : X was still held, "hold X to play")
+		// PSP : ManaGunZ mounts it (webMAN's own PSP mount left the launcher on a black screen ;
+		// ManaGunZ's launched) : the game written for it (MGZ_PSP_REQUEST), then ManaGunZ started
+		// (/play.ps3?<ID>) ; it mounts and goes back to the XMB, on the PSP launchers' folder
+		if(!is_script && xmb_console(i) == 3) {
+			char enc[1100], enc2[1300];
+			url_encode_path(list_game_path[i], enc, sizeof(enc));
+			int a, b = 0;
+			for(a = 0; enc[a] && b < (int) sizeof(enc2) - 4; a++) { // ";" and "|" : webMAN's separators
+				if(enc[a] == ';') { strcpy(enc2 + b, "%3B"); b += 3; } else
+				if(enc[a] == '|') { strcpy(enc2 + b, "%7C"); b += 3; } else enc2[b++] = enc[a];
+			}
+			enc2[b] = 0;
+			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/write.ps3?f=/dev_hdd0/tmp/mgz_psp_mount.txt&amp;t=%s|%s;/play.ps3?%s</></P></T>",
+				i, ic, t, list_game_ID[i], lh, ManaGunZ_id, enc2, ManaGunZ_id);
+			continue;
+		}
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
-		char *after = (!is_script && xmb_console(i) == 3) ? ";/wait.ps3?1"
-			";/remap.ps3/dev_hdd0/game/PSPC66820/ICON0.PNG&amp;to=/dev_hdd0/tmp/wm_icons/psp_icon.png"
-			";/remap.ps3/dev_hdd0/game/PSPM66820/ICON0.PNG&amp;to=/dev_hdd0/tmp/wm_icons/psp_icon.png"
-			";/xmb.ps3$focus_index%200;/wait.ps3?1;/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200" : "";
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, cmd, mount[i], after);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, cmd, mount[i]);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
@@ -48615,6 +48627,66 @@ static void main_watchdog(void *unused)
 	}
 }
 
+// A PSP game picked in webMAN's Games folder : webMAN wrote MGZ_PSP_REQUEST ("<ManaGunZ's ID>\n<game>")
+// and started ManaGunZ (/play.ps3?<ID>). Mounted here, ManaGunZ's way (webMAN's own PSP mount
+// left the launcher on a black screen ; ManaGunZ's launched), then back to the XMB at once (no
+// game list) ; webMAN then opens the Game column's PSP launchers' folder (the one before the last).
+#define MGZ_PSP_REQUEST		"/dev_hdd0/tmp/mgz_psp_mount.txt"
+#define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/wait.ps3?1;" \
+							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
+							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
+static int psp_hex(char c)
+{
+	if(c >= '0' && c <= '9') return c - '0';
+	if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+static void psp_url_decode(char *s)
+{
+	char *o = s, *c;
+	for(c = s; *c; c++) {
+		if(*c == '%' && psp_hex(c[1]) >= 0 && psp_hex(c[2]) >= 0) {
+			*o++ = (char) (psp_hex(c[1]) * 16 + psp_hex(c[2]));
+			c += 2;
+		} else *o++ = *c;
+	}
+	*o = 0;
+}
+static void psp_request_mount()
+{
+	int sz = 0;
+	char *m = LoadFile(MGZ_PSP_REQUEST, &sz);
+	if(m == NULL) return;
+	Delete(MGZ_PSP_REQUEST);
+	char *path = strchr(m, '\n');
+	if(path == NULL) { free(m); return; }
+	path++;
+	int l = strlen(path);
+	while(l > 0 && (path[l-1] == '\r' || path[l-1] == '\n' || path[l-1] == ' ')) path[--l] = 0;
+	if(path_info(path) == _NOT_EXIST) psp_url_decode(path); // (webMAN may write it as it got it)
+	flow_log("Games folder PSP : %s", path);
+	if(path_info(path) == _NOT_EXIST) {
+		flow_log("Games folder PSP : not found");
+		free(m);
+		end_loading();
+		exit(0);
+	}
+	snprintf(psp_wm_after, sizeof(psp_wm_after), ";/wait.ps3?1;%s", MGZ_PSP_JUMP);
+	psp_from_games = YES;
+	mount_platform_hint = ISO_PSP;
+	MountGame(path);
+	// no wm_request made (NTFS / exFAT : copied to the HDD) : the jump alone
+	if(path_info("/dev_hdd0/tmp/wm_request") != _FILE) {
+		char req[800];
+		snprintf(req, sizeof(req), "GET /wait.ps3?1;%s", MGZ_PSP_JUMP);
+		SaveFile("/dev_hdd0/tmp/wm_request", req, strlen(req));
+	}
+	free(m);
+	end_loading();
+	exit(0);
+}
+
 int main(int argc, char *argv[])
 {
 	u8 LoopBreak=1;
@@ -48763,6 +48835,7 @@ int main(int argc, char *argv[])
 	}
 #endif	
 	
+	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
 	if(AutoM) AutoMount();	
 
 	
