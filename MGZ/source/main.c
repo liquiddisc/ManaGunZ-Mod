@@ -36764,7 +36764,7 @@ void Draw_HELP()
 		DrawString(x, y, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawString(x, y, "Finds your BIOS files (BIOS / system folders, ROMS) and puts them where RetroArch's cores look.");
+		DrawString(x, y, "Copies your BIOS files (a BIOS folder at a drive's root, ROMS) to the installed RetroArch's system folder.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		DrawString(x, y, "Puts games on the XMB : a small shortcut pkg per game (and removes the old webMAN folders).");
@@ -44855,7 +44855,9 @@ u8 SETTINGS_CROSS()
 		if(DrawDialogYesNo("Look for BIOS files on your drives and copy them to RetroArch's system folder ?\n\n"
 			"Searched : BIOS, bios and system folders at the root of each drive, ROMS/BIOS, and the files next to "
 			"your ROMs (ROMS/<system>/). Recognised by their MD5 (libretro's list), copied under the names the cores "
-			"need. Nothing is downloaded.") == YES) {
+			"need. Nothing is downloaded.\n\n"
+			"Copied to the RetroArch installed now (CE : game/RETROARCH/USRDIR/system, official : "
+			"game/SSNE10000/USRDIR/cores/system) : run it again after installing another RetroArch.") == YES) {
 			char report[1500];
 			start_loading();
 			print_head("BIOS files");
