@@ -29580,6 +29580,15 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			}
 		}
 		if(i % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("%d / %d games  -  %d NTFS / exFAT games prepared for webMAN", i, n, made); }
+		// RetroArch's games : webMAN mounts them itself (PKGLAUNCH, the core from ROMS/<system>/)
+		if(list_game_platform[i] == ROM_GAME) {
+			char enc[1024];
+			url_encode_path(list_game_path[i], enc, sizeof(enc));
+			mount[i] = strcpy_malloc(enc);
+			icon[i] = xmb_game_icon(i);
+			ok_n++;
+			continue;
+		}
 		int cn = xmb_console(i);
 		if(cn < 0) continue;
 		char wm[WM_MAX_PATH_LEN];
@@ -29635,6 +29644,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
+			if(list_game_platform[i] == ROM_GAME) continue; // (RetroArch's : mounted by webMAN's PKGLAUNCH, no script)
 			// PSP : no script, its mount and jump are webMAN commands in a row (xmb_write_games) : with
 			// a script the game was never mounted, even with ManaGunZ's autoexec.bat gone
 			if(xmb_console(i) == 3) continue;
@@ -29734,7 +29744,51 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xmb_write_psp(games, g, mount, icon);
 	}
 
-	// Games : a folder per console
+	// RetroArch's games : ROMS, a folder per system (RetroArch's icon), its list as a console's
+	// (letters / pages past XMB_PAGE : MAME, NES... have thousands) ; webMAN mounts them (PKGLAUNCH)
+	int rom_total = 0, rom_sys_made = 0;
+	{
+		rom_sys_ensure();
+		char roms_icons[128];
+		sprintf(roms_icons, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons", ManaGunZ_id);
+		FILE *fr = fopen(MGZ_XML_DIR "/mgz_roms.xml", "wb");
+		if(fr && list_rom_sys) {
+			xput(fr, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_roms\"><A>");
+			char qs[ROM_SYS_MAX][64];
+			int nq = 0, k;
+			for(k = 0; k < rom_sys_n; k++) {
+				int g = 0;
+				for(i = 0; i < n; i++) if(mount[i] && list_rom_sys[i] == k) games[g++] = i;
+				if(g == 0) continue;
+				char base[48], low[32];
+				int a;
+				for(a = 0; rom_sys[k][a] && a < 31; a++) low[a] = isalnum((u8) rom_sys[k][a]) ? tolower((u8) rom_sys[k][a]) : '_';
+				low[a] = 0;
+				snprintf(base, sizeof(base), "rom_%s", low);
+				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
+				xmb_write_list(base, 4, games, g, mount, icon);
+				// the system's icon : RetroArch's, else its default
+				char ip[256], ie[300], te[160];
+				snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
+				if(path_info(ip) != _FILE) snprintf(ip, sizeof(ip), "%s/default.png", roms_icons);
+				xml_escape(ip, ie, sizeof(ie));
+				xml_escape((char *) rom_sys_label(rom_sys[k]), te, sizeof(te));
+				xput(fr, "<T key=\"r_%s\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>%s</></P>"
+					"<P key=\"info\"><>%s : %d games</></P></T>", low, ie, te, rom_sys[k], g);
+				strcpy(qs[nq++], low);
+				rom_total += g;
+				rom_sys_made++;
+			}
+			xput(fr, "</A><I>");
+			for(k = 0; k < nq; k++)
+				xput(fr, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"r_%s\" attr=\"r_%s\" src=\"xmb://localhost%s/mgz_rom_%s.xml#seg_mgz_root\"/>",
+					qs[k], qs[k], MGZ_XML_DIR, qs[k]);
+			xput(fr, "</I></V></X>\r\n");
+		}
+		if(fr) fclose(fr);
+	}
+
+	// Games : a folder per console (and ROMS)
 	FILE *f = fopen(MGZ_XML_DIR "/mgz_games.xml", "wb");
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_games\"><A>");
@@ -29745,10 +29799,18 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			xput(f, "<T key=\"mgz_%d%s\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%d games</></P></T>", c + 1, cons[c], xmb_icon_file(cpng, c), names[c], count[c]);
 		}
+		if(rom_total) {
+			char rp[160];
+			sprintf(rp, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
+			xput(f, "<T key=\"mgz_5roms\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>ROMS</></P>"
+				"<P key=\"info\"><>%d systems, %d games (RetroArch)</></P></T>", rp, rom_sys_made, rom_total);
+		}
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%d%s\" attr=\"mgz_%d%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
 				c + 1, cons[c], c + 1, cons[c], MGZ_XML_DIR, cons[c]);
+		if(rom_total)
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_5roms\" attr=\"mgz_5roms\" src=\"xmb://localhost%s/mgz_roms.xml#seg_mgz_roms\"/>", MGZ_XML_DIR);
 		xput(f, "</I></V></X>\r\n");
 		fclose(f);
 	}
@@ -29806,9 +29868,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	char absent_s[200] = "";
 	if(absent) snprintf(absent_s, sizeof(absent_s), "\n%d games on drives not connected now : NTFS / exFAT ones work once their "
 		"drive is plugged in and this is made again.", absent);
-	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d), %d shortcuts, in %d s.%s%s\n"
+	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d, ROMS %d), %d shortcuts, in %d s.%s%s\n"
 		"On the XMB : Game > webMAN's My Games > Games (called XML until webMAN refreshes or restarts).\n",
-		ok_n, count[0], count[1], count[2], count[3], sc_count[0] + sc_count[1] + sc_count[2] + sc_count[3],
+		ok_n, count[0], count[1], count[2], count[3], rom_total, sc_count[0] + sc_count[1] + sc_count[2] + sc_count[3],
 		(int) ((sysGetSystemTime() - t0) / 1000000),
 		skip ? "\nLeft out : folders (not ISOs) on NTFS / exFAT, split ISOs, or ISOs that couldn't be mapped (see flow.log)." : "",
 		absent_s);
