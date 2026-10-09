@@ -20182,6 +20182,8 @@ static char rom_sys[ROM_SYS_MAX][32];
 static int rom_sys_n = 0;
 static int rom_sys_games[ROM_SYS_MAX];
 static u8 rom_sys_hidden[ROM_SYS_MAX];
+static u8 rom_sys_nocore[ROM_SYS_MAX];	// no RetroArch core installed for it (shown "(no core)")
+u8 rom_sys_has_core(const char *sys);
 static u8 *list_rom_sys = NULL;
 static u8 rom_sys_dirty = YES;
 static s64 rom_sys_built_for = -2;
@@ -20238,7 +20240,11 @@ static void rom_sys_ensure()
 		for(k = i - 1; k >= 0 && strcmp(rom_sys[k], t) > 0; k--) strcpy(rom_sys[k+1], rom_sys[k]);
 		strcpy(rom_sys[k+1], t);
 	}
-	for(k = 0; k < rom_sys_n; k++) { rom_sys_games[k] = 0; rom_sys_hidden[k] = rom_hidden_in_file(rom_sys[k]); }
+	for(k = 0; k < rom_sys_n; k++) {
+		rom_sys_games[k] = 0;
+		rom_sys_hidden[k] = rom_hidden_in_file(rom_sys[k]);
+		rom_sys_nocore[k] = !rom_sys_has_core(rom_sys[k]);
+	}
 	// each game's
 	for(i = 0; i <= game_number; i++) {
 		list_rom_sys[i] = 255;
@@ -27325,34 +27331,87 @@ static u8 rom_find_core(const char *cores, char *out, int len)
 	return NO;
 }
 
+// the official RetroArch pkg's cores (RetroArch.PS3.CEX.PS3.pkg, /dev_hdd0/game/SSNE10000) : a
+// missing core that's one of them -> "install the official RetroArch" ; else RetroArch CE's
+static const char *RA_OFFICIAL_CORES = " 2048 cannonball cap32 fbalpha2012 fbneo fceumm freeintv fuse gambatte gearboy"
+	" gearsystem genesis_plus_gx gme gw handy mame2000 mame2003 mame2003_plus mednafen_lynx mednafen_ngp"
+	" mednafen_pce_fast mednafen_supergrafx mednafen_vb mednafen_wswan mu nestopia nxengine o2em pokemini prboom"
+	" prosystem quicknes snes9x snes9x2005 snes9x2005_plus snes9x2010 squirreljme stella tgbdual theodore tyrquake"
+	" vba_next vecx virtualjaguar ";
+
+static u8 rom_official_has(const char *cores)
+{
+	char list[200], w[48];
+	strncpy(list, cores, sizeof(list) - 1); list[sizeof(list) - 1] = 0;
+	char *save = NULL, *c = strtok_r(list, " ", &save);
+	for(; c; c = strtok_r(NULL, " ", &save)) {
+		snprintf(w, sizeof(w), " %s ", c);
+		if(strstr(RA_OFFICIAL_CORES, w)) return YES;
+	}
+	return NO;
+}
+
+static const char *rom_sys_cores(const char *sys)
+{
+	int i;
+	for(i = 0; i < (int) (sizeof(ROM_CORES) / sizeof(ROM_CORES[0])); i++)
+		if(strcasecmp(sys, ROM_CORES[i].sys) == 0) return ROM_CORES[i].cores;
+	return NULL;
+}
+
+// a core for a system folder (its cores, else one named like the folder) : YES, its path in out
+static u8 rom_sys_core(const char *sys, char *out, int len)
+{
+	const char *cores = rom_sys_cores(sys);
+	if(cores && rom_find_core(cores, out, len)) return YES;
+	char low[64];
+	int i;
+	for(i = 0; sys[i] && i < 63; i++) low[i] = tolower((u8) sys[i]);
+	low[i] = 0;
+	return low[0] && rom_find_core(low, out, len);
+}
+
+u8 rom_sys_has_core(const char *sys)
+{
+	char c[256];
+	return rom_sys_core(sys, c, sizeof(c));
+}
+
+// why a ROM can't start : what to install
+static void rom_core_missing(const char *sys, const char *cores)
+{
+	u8 any = path_info(RA_DIRS[0]) == _DIRECTORY || path_info(RA_DIRS[1]) == _DIRECTORY || path_info(RA_DIRS[2]) == _DIRECTORY;
+	if(!any)
+		snprintf(mount_error, sizeof(mount_error), "RetroArch isn't installed.\n\nInstall the official RetroArch pkg (SSNE10000 : most systems' cores) "
+			"and RetroArch Community Edition (RETROARCH : N64 and more, with its cores in /dev_hdd0/game/RETROARCH/USRDIR/cores).");
+	else if(cores && rom_official_has(cores))
+		snprintf(mount_error, sizeof(mount_error), "No RetroArch core for %s is installed.\n\nInstall the official RetroArch pkg "
+			"(RetroArch.PS3.CEX.PS3.pkg, /dev_hdd0/game/SSNE10000) : it has %s's core (%s).", sys, sys, cores);
+	else
+		snprintf(mount_error, sizeof(mount_error), "No RetroArch core for %s is installed.\n\nIt's one of RetroArch Community Edition's cores (%s) : "
+			"put them in /dev_hdd0/game/RETROARCH/USRDIR/cores (the official RetroArch doesn't have it).", sys[0] ? sys : "this file", cores ? cores : "unknown system");
+}
+
 u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
 	rom_system(path, sys, sizeof(sys));
-	const char *cores = NULL;
+	const char *cores = rom_sys_cores(sys);
 	int i;
-	for(i = 0; i < (int) (sizeof(ROM_CORES) / sizeof(ROM_CORES[0])); i++)
-		if(strcasecmp(sys, ROM_CORES[i].sys) == 0) { cores = ROM_CORES[i].cores; break; }
-	u8 found = cores && rom_find_core(cores, core, sizeof(core));
+	u8 found = rom_sys_core(sys, core, sizeof(core));
 	if(!found) {
 		char *e = strrchr(path, '.');
 		if(e) {
 			for(i = 0; i < (int) (sizeof(ROM_EXT_CORES) / sizeof(ROM_EXT_CORES[0])); i++)
-				if(strcasecmp(e + 1, ROM_EXT_CORES[i].ext) == 0) { found = rom_find_core(ROM_EXT_CORES[i].cores, core, sizeof(core)); break; }
+				if(strcasecmp(e + 1, ROM_EXT_CORES[i].ext) == 0) {
+					found = rom_find_core(ROM_EXT_CORES[i].cores, core, sizeof(core));
+					if(!cores) cores = ROM_EXT_CORES[i].cores;
+					break;
+				}
 		}
 	}
 	if(!found) {
-		// a core named like the folder (sys in lower case)
-		char low[64];
-		for(i = 0; sys[i] && i < 63; i++) low[i] = tolower((u8) sys[i]);
-		low[i] = 0;
-		if(low[0]) found = rom_find_core(low, core, sizeof(core));
-	}
-	if(!found) {
-		if(path_info(RA_DIRS[0]) != _DIRECTORY && path_info(RA_DIRS[1]) != _DIRECTORY && path_info(RA_DIRS[2]) != _DIRECTORY)
-			snprintf(mount_error, sizeof(mount_error), "RetroArch isn't installed (RetroArch Community Edition : /dev_hdd0/game/RETROARCH).");
-		else
-			snprintf(mount_error, sizeof(mount_error), "No RetroArch core for %s is installed (%s).", sys[0] ? sys : "this file", cores ? cores : "unknown system");
+		rom_core_missing(sys, cores);
 		flow_log("ROM : %s", mount_error);
 		return FAILED;
 	}
@@ -45352,7 +45411,7 @@ void Draw_filter()
 	if(filter_roms) {
 		rom_sys_ensure();
 		int rows = rom_sys_n < 16 ? rom_sys_n : 16;
-		float bx = filter_x + w + 8, by = filter_y, bw = 230, bh = 35 + rows * 15 + 8;
+		float bx = filter_x + w + 8, by = filter_y, bw = 270, bh = 35 + rows * 15 + 8;
 		if(FILTER_BOXBODY == ENABLED) Draw_Box(bx, by, 0, 0, bw, bh, COLOR_BOXBODY, NO);
 		else Draw_Box(bx, by, 0, 0, bw, bh, COLOR_BOXBODY_DEFAULT, NO);
 		if(FILTER_BOXHEAD == ENABLED) Draw_Box(bx, by, 0, 0, bw, 25, COLOR_BOXHEAD, NO);
@@ -45368,7 +45427,7 @@ void Draw_filter()
 		int k;
 		for(k = top; k < top + rows && k < rom_sys_n; k++) {
 			char t[64];
-			snprintf(t, sizeof(t), "%s  (%d)", rom_sys[k], rom_sys_games[k]);
+			snprintf(t, sizeof(t), "%s  (%d)%s", rom_sys[k], rom_sys_games[k], rom_sys_nocore[k] ? "  no core" : "");
 			Draw_checkbox(bx + 13, ry, 0, t, !rom_sys_hidden[k], k == filter_roms_pos);
 			ry += 15;
 		}
@@ -48094,7 +48153,8 @@ void Draw_XMB_LINES()
 			int k = XMB_sys_line[v];
 			Draw_rom_sys_icon(k, ITEM_moveX[v], ITEM_moveY[v], ITEM_moveZ[v], w, h, WHITE);
 			char t[160];
-			snprintf(t, sizeof(t), "%s\n%d games  (X : open)", rom_sys_label(rom_sys[k]), rom_sys_games[k]);
+			snprintf(t, sizeof(t), "%s\n%d games  (X : open)%s", rom_sys_label(rom_sys[k]), rom_sys_games[k],
+				rom_sys_nocore[k] ? "\nNo RetroArch core installed for it" : "");
 			if(w < XMB_W*2) w = XMB_W*2;
 			DrawTXTInBox(XMB_X_LINE+w/2+20, XMB_Y_LINE - 20, 10, X_MAX-XMB_X_LINE+w/2+20, Y_MAX-XMB_Y_LINE - 20, t, 0, color);
 		}
