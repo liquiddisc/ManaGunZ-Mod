@@ -21649,6 +21649,135 @@ static u8 get_resized(char *url, char *tmp, char *out, u32 w, u32 h, char *used)
 	return ok;
 }
 
+// libretro's own listing of a system's pictures (thumbnails.libretro.com/<system>/<kind>/ : an index page,
+// a few MB) : the names there, sorted. A ROM without a picture then costs no request (up to six guesses
+// before), one with a picture one request ; a near name is found too ("Game (USA)" : "Game (USA, Europe)").
+// The last ones kept (ROMs come system by system).
+#define TI_SLOTS 6
+typedef struct { char sys[96]; int kind; char *buf; char **nm; int n; u8 ok; u32 used; } thumb_idx_t;
+static thumb_idx_t TI[TI_SLOTS];
+static u32 ti_clock = 0;
+static const char *TI_KIND[3] = {"Named_Boxarts", "Named_Titles", "Named_Snaps"};
+
+static int ti_hex(char c) { return (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1; }
+
+static void ti_url_sys(const char *sys, char *out, int len)
+{
+	int o = 0, i;
+	for(i = 0; sys[i] && o < len - 4; i++) {
+		u8 c = (u8) sys[i];
+		if(isalnum(c) || strchr("-_.~()!'", c)) out[o++] = c;
+		else o += sprintf(out + o, "%%%02X", c);
+	}
+	out[o] = 0;
+}
+
+// the listing of <sys> (libretro's name, spaces kept) / kind ; NULL if it can't be had (then : guesses)
+static thumb_idx_t *thumb_index(const char *sys, int kind)
+{
+	int k, old = 0;
+	for(k = 0; k < TI_SLOTS; k++) if(TI[k].sys[0] && TI[k].kind == kind && strcmp(TI[k].sys, sys) == 0) {
+		TI[k].used = ++ti_clock;
+		return TI[k].ok ? &TI[k] : NULL;
+	}
+	for(k = 1; k < TI_SLOTS; k++) if(TI[k].used < TI[old].used) old = k;
+	thumb_idx_t *t = &TI[old];
+	FREE(t->buf); FREE(t->nm);
+	memset(t, 0, sizeof(*t));
+	strncpy(t->sys, sys, sizeof(t->sys) - 1);
+	t->kind = kind;
+	t->used = ++ti_clock;
+	char es[200], url[400], tmp[160];
+	ti_url_sys(sys, es, sizeof(es));
+	snprintf(url, sizeof(url), "https://thumbnails.libretro.com/%s/%s/", es, TI_KIND[kind]);
+	sprintf(tmp, "/dev_hdd0/game/%s/USRDIR/covers/dl_index.html", ManaGunZ_id);
+	cover_step("libretro list of pictures");
+	u64 total = 0;
+	if(curl_fetch(url, tmp, &total) != 1) { Delete(tmp); return NULL; }
+	int sz = 0;
+	t->buf = LoadFile(tmp, &sz);
+	Delete(tmp);
+	if(t->buf == NULL) return NULL;
+	t->buf[sz] = 0;
+	int cap = 1024;
+	t->nm = (char **) malloc(cap * sizeof(char *));
+	if(t->nm == NULL) { FREE(t->buf); return NULL; }
+	// <a href="Name%20(USA).png"> : decoded in place, ".png" off
+	char *q = t->buf;
+	while((q = strstr(q, "href=\"")) != NULL) {
+		q += 6;
+		char *e = strchr(q, '"');
+		if(e == NULL) break;
+		*e = 0;
+		int l = e - q;
+		if(l > 4 && strcasecmp(e - 4, ".png") == 0) {
+			e[-4] = 0;
+			char *r = q, *w = q;
+			while(*r) {
+				if(*r == '%' && ti_hex(r[1]) >= 0 && ti_hex(r[2]) >= 0) { *w++ = (char) (ti_hex(r[1]) * 16 + ti_hex(r[2])); r += 3; }
+				else if(strncmp(r, "&amp;", 5) == 0) { *w++ = '&'; r += 5; }
+				else *w++ = *r++;
+			}
+			*w = 0;
+			if(t->n == cap) { char **g = (char **) realloc(t->nm, (cap *= 2) * sizeof(char *)); if(g == NULL) break; t->nm = g; }
+			t->nm[t->n++] = q;
+		}
+		q = e + 1;
+	}
+	qsort(t->nm, t->n, sizeof(char *), cmp_str_ptr);
+	t->ok = (t->n > 0);
+	cover_log("libretro list %s / %s : %d pictures", sys, TI_KIND[kind], t->n);
+	return t->ok ? t : NULL;
+}
+
+// a picture's name in a listing : the name itself, else one that starts with it and " (" (the region
+// asked for first) ; the name as libretro writes it (&*/:`<>?\| as _)
+static u8 thumb_find(thumb_idx_t *t, char *name, char *region, char *out, int len)
+{
+	char fx[300];
+	int i, n = 0;
+	for(i = 0; name[i] && n < (int) sizeof(fx) - 3; i++) fx[n++] = strchr("&*/:`<>?\\|", name[i]) ? '_' : name[i];
+	fx[n] = 0;
+	char *k = fx;
+	if(bsearch(&k, t->nm, t->n, sizeof(char *), cmp_str_ptr)) { strncpy(out, fx, len - 1); out[len - 1] = 0; return YES; }
+	// the first name >= "<name> (" : the ones starting with it follow
+	strcat(fx, " (");
+	int lo = 0, hi = t->n;
+	while(lo < hi) { int m = (lo + hi) / 2; if(strcmp(t->nm[m], fx) < 0) lo = m + 1; else hi = m; }
+	int best = -1, pl = strlen(fx);
+	for(i = lo; i < t->n && strncmp(t->nm[i], fx, pl) == 0; i++) {
+		if(best < 0) best = i;
+		if(region && region[0] && strstr(t->nm[i] + pl, region)) { best = i; break; }
+	}
+	if(best < 0) return NO;
+	strncpy(out, t->nm[best], len - 1); out[len - 1] = 0;
+	return YES;
+}
+
+// a ROM's picture through the listings : YES found (out written), NO not there, 2 no listing (guess then)
+static u8 thumb_get(const char *sys, int kind, char **names, int nn, char *region, char *tmp_png, char *out, char *source)
+{
+	thumb_idx_t *t = thumb_index(sys, kind);
+	if(t == NULL) return 2;
+	int k;
+	char found[300];
+	for(k = 0; k < nn; k++) {
+		if(!names[k] || !names[k][0]) continue;
+		if(!thumb_find(t, names[k], region, found, sizeof(found))) continue;
+		char es[200], base[400], link[800];
+		ti_url_sys(sys, es, sizeof(es));
+		snprintf(base, sizeof(base), "https://thumbnails.libretro.com/%s/%s/", es, TI_KIND[kind]);
+		libretro_name_url(base, found, link, sizeof(link));
+		cover_step(kind == 0 ? "libretro" : kind == 1 ? "libretro (title screen)" : "libretro (screenshot)");
+		if(get_resized(link, tmp_png, out, 0, 256, NULL) == SUCCESS) {
+			snprintf(source, 128, "libretro %s %s", sys, kind == 0 ? "box" : kind == 1 ? "title" : "snap");
+			return YES;
+		}
+		if(cancel == YES) return NO;
+	}
+	return NO;
+}
+
 // a ROM's : libretro-thumbnails, its system's repo (libretro's name, spaces as _), its box (else its
 // title screen) by its file's name ("Game (USA) (Rev 1)", then "Game (USA)", then "Game"), fitted
 // in 256x256 (https : libcurl)
@@ -21675,7 +21804,20 @@ static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
 	char am[256], af[256];
 	if(arcade_names(list_game_path[i], am, af, sizeof(am))) {
 		const char *rp[3] = {"MAME", "FBNeo_-_Arcade_Games", "SNK_-_Neo_Geo"};
+		const char *rs[3] = {"MAME", "FBNeo - Arcade Games", "SNK - Neo Geo"};
 		char *nm[3] = {am, af, af};
+		u8 listed = YES;
+		for(t = 0; t < 3 && listed; t++) {
+			int r;
+			for(r = 0; r < 3; r++) {
+				if(!nm[r][0] || (r == 2 && strcasecmp(sys, "NEOGEO") != 0)) continue;
+				u8 g = thumb_get(rs[r], t, &nm[r], 1, NULL, tmp_png, out, source);
+				if(g == YES) return SUCCESS;
+				if(g == 2) listed = NO;
+				if(cancel == YES) return FAILED;
+			}
+		}
+		if(listed) return FAILED; // (every listing said : not there)
 		for(t = 0; t < 3; t++) {
 			int r;
 			for(r = 0; r < 3; r++) {
@@ -21693,6 +21835,21 @@ static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
 			}
 		}
 		return FAILED;
+	}
+	{
+		// its region, to pick the same one among the near names ("(USA)" : "(USA, Europe)")
+		char region[32] = "";
+		char *rg = strstr(names[0], " (");
+		if(rg) { strncpy(region, rg + 2, sizeof(region) - 1); region[sizeof(region) - 1] = 0; char *c2 = strpbrk(region, ",)"); if(c2) *c2 = 0; }
+		char *np[3] = {names[0], nn > 1 ? names[1] : NULL, nn > 2 ? names[2] : NULL};
+		u8 listed = YES;
+		for(t = 0; t < 2 && listed; t++) {
+			u8 g = thumb_get(lab, t, np, nn, region, tmp_png, out, source);
+			if(g == YES) return SUCCESS;
+			if(g == 2) listed = NO;
+			if(cancel == YES) return FAILED;
+		}
+		if(listed) return FAILED;
 	}
 	for(t = 0; t < 2; t++) {
 		char base[200];
