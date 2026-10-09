@@ -27,6 +27,20 @@
 #ifndef POLARSSL_MD5_H
 #define POLARSSL_MD5_H
 
+// ManaGunZ's copy : its own names (libpolarssl, linked for the https covers, has the same ones)
+#define md5 mgz_md5
+#define md5_starts mgz_md5_starts
+#define md5_update mgz_md5_update
+#define md5_finish mgz_md5_finish
+#define md5_file mgz_md5_file
+#define md5_hmac mgz_md5_hmac
+#define md5_hmac_starts mgz_md5_hmac_starts
+#define md5_hmac_update mgz_md5_hmac_update
+#define md5_hmac_finish mgz_md5_hmac_finish
+#define md5_hmac_reset mgz_md5_hmac_reset
+#define md5_self_test mgz_md5_self_test
+#define md5_process mgz_md5_process
+
 #include <string.h>
 
 #ifdef _MSC_VER

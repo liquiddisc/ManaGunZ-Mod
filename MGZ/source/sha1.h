@@ -25,6 +25,20 @@
 #ifndef POLARSSL_SHA1_H
 #define POLARSSL_SHA1_H
 
+// ManaGunZ's copy : its own names (libpolarssl, linked for the https covers, has the same ones)
+#define sha1 mgz_sha1
+#define sha1_starts mgz_sha1_starts
+#define sha1_update mgz_sha1_update
+#define sha1_finish mgz_sha1_finish
+#define sha1_file mgz_sha1_file
+#define sha1_hmac mgz_sha1_hmac
+#define sha1_hmac_starts mgz_sha1_hmac_starts
+#define sha1_hmac_update mgz_sha1_hmac_update
+#define sha1_hmac_finish mgz_sha1_hmac_finish
+#define sha1_hmac_reset mgz_sha1_hmac_reset
+#define sha1_self_test mgz_sha1_self_test
+#define sha1_process mgz_sha1_process
+
 /**
  * \brief          SHA-1 context structure
  */

@@ -22,7 +22,7 @@ extern void print_head(char *format, ...);
 extern void hex_print_load(char *data, size_t len);
 extern u8 *Load_3Dump();
 
-unsigned int version=2;
+static unsigned int version=2; // (static : libpolarssl has a "version" too, for the https covers)
 
 unsigned char FixedKey30[] = { 220, 8, 0x2f, 0x83, 0x7f, 20, 0x87, 0xc2, 0, 0x8b, 0x7b, 0xc9, 0x20, 0xc5, 0x5b, 0xd9 };
 unsigned char FixedKey31[] = { 0xe8, 8, 0x85, 0xf9, 110, 0xd0, 0xf3, 0x67, 0x52, 0xce, 0x52, 190, 0xc3, 0xc7, 0x4e, 0xf3 };

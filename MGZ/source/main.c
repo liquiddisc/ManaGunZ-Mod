@@ -48,6 +48,7 @@
 #include <http/http.h>
 #include <http/https.h>
 #include <ssl/ssl.h>
+#include <curl/curl.h>	// https for the covers (PolarSSL : TLS 1.2, which the PS3's own SSL can't do)
 
 #include "types.h"
 #include "config.h"
@@ -20665,6 +20666,15 @@ u8 Resize_to_JPG(char *src, char *dst, u32 width, u32 height)
 		print_debug("picture too big to resize : %ux%u", w, h);
 		return FAILED;
 	}
+	// width 0 : fitted in a height x height square, its shape kept (the ROMs' boxes : SNES wide,
+	// NES tall...)
+	if(width == 0) {
+		u32 m = height;
+		if(w >= h) { width = m; height = (u32) ((u64) h * m / w); }
+		else       { height = m; width = (u32) ((u64) w * m / h); }
+		if(width < 1) width = 1;
+		if(height < 1) height = 1;
+	}
 
 	img_no_magick = YES;
 	u8 loaded = imgLoadFromFile(src, &in, NO);
@@ -20886,7 +20896,7 @@ static u8 http_session_open()
 			if(httpsInit(2, HS.caList) >= 0) HS.https = YES;
 		}
 	}
-	HS.https_ok = HS.https;
+	HS.https_ok = YES; // https goes through libcurl (PolarSSL), not the PS3's SSL (HS.https)
 
 	if(http_client_new() == FAILED) goto fail;
 
@@ -20957,11 +20967,64 @@ static u8 cover_net_unsure = NO;
 #define HTTP_GET_NONE	0	// not there (404...) or not a picture
 #define HTTP_GET_LINK	2	// a small text file naming the real file (libretro symlink)
 
+// https : libcurl with PolarSSL (TLS 1.2 : GitHub (libretro, xlenore), GameTDB... refused the PS3's
+// own SSL). The covers are public pictures : the certificates aren't checked (the PS3's list is old).
+static CURL *cover_curl = NULL;
+
+static size_t cover_curl_write(void *p, size_t s, size_t n, void *ud)
+{
+	if(cancel == YES) return 0; // (stops the transfer)
+	FILE *fp = (FILE *) ud;
+	if(fwrite(p, 1, s * n, fp) != (s64) (s * n)) return 0;
+	return s * n;
+}
+
+// url -> dst : 1 an answer 200 (total : its size), 0 another answer (404...), -1 no answer
+static int curl_fetch(char *url, char *dst, u64 *total)
+{
+	*total = 0;
+	if(cover_curl == NULL) {
+		static u8 init = NO;
+		if(!init) { curl_global_init(CURL_GLOBAL_ALL); init = YES; }
+		cover_curl = curl_easy_init();
+		if(cover_curl == NULL) return -1;
+	}
+	FILE *fp = fopen(dst, "wb");
+	if(fp == NULL) return -1;
+	CURL *c = cover_curl;
+	curl_easy_setopt(c, CURLOPT_URL, url);
+	curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, cover_curl_write);
+	curl_easy_setopt(c, CURLOPT_WRITEDATA, fp);
+	curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(c, CURLOPT_MAXREDIRS, 4L);
+	curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L);
+	curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 0L);
+	curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 8L);
+	curl_easy_setopt(c, CURLOPT_TIMEOUT, 25L);
+	curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(c, CURLOPT_USERAGENT, "ManaGunZ");
+	CURLcode r = curl_easy_perform(c);
+	long code = 0;
+	curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+	fclose(fp);
+	if(r != CURLE_OK) {
+		Delete(dst);
+		static int logged = 0;
+		if(logged++ < 5) cover_log("https : %s (%s)", curl_easy_strerror(r), url);
+		if(r == CURLE_OPERATION_TIMEDOUT && cancel == NO) host_timeout(url);
+		return -1;
+	}
+	host_answered(url);
+	if(code != 200) { Delete(dst); return 0; }
+	struct stat st;
+	if(stat(dst, &st) == 0) *total = st.st_size;
+	return 1;
+}
+
 // GET url -> dst. HTTP_GET_OK only for a real JPG / PNG. link (256) gets a symlink target.
 static int http_get(char *url, char *dst, char *link)
 {
 	u8 is_https = (strncmp(url, "https", 5) == 0);
-	if(is_https && !HS.https_ok) return HTTP_GET_NONE;
 	if(HS.client == 0 || cancel == YES) return HTTP_GET_NONE;
 	wd_fired = NO;
 
@@ -20972,6 +21035,14 @@ static int http_get(char *url, char *dst, char *link)
 	void *uri_pool = NULL;
 	FILE *fp = NULL;
 	u64 total = 0;
+
+	if(is_https) {
+		if(host_is_dead(url)) { cover_net_unsure = YES; return HTTP_GET_NONE; }
+		int cr = curl_fetch(url, dst, &total);
+		if(cr < 0) { cover_net_unsure = YES; return HTTP_GET_NONE; }
+		if(cr == 0) return HTTP_GET_NONE;
+		goto fetched;
+	}
 
 	if(httpUtilParseUri(&uri, url, NULL, 0, &size) < 0) return HTTP_GET_NONE;
 	uri_pool = malloc(size);
@@ -21017,6 +21088,7 @@ static int http_get(char *url, char *dst, char *link)
 		goto end;
 	}
 
+fetched:
 	// libretro-thumbnails : a symlink comes as a few bytes naming the real picture
 	if(link && 0 < total && total < 256) {
 		char *mem; int n = 0;
@@ -21325,10 +21397,49 @@ static u8 get_resized(char *url, char *tmp, char *out, u32 w, u32 h, char *used)
 	return ok;
 }
 
+// a ROM's : libretro-thumbnails, its system's repo (libretro's name, spaces as _), its box (else its
+// title screen) by its file's name ("Game (USA) (Rev 1)", then "Game (USA)", then "Game"), fitted
+// in 256x256 (https : libcurl)
+static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
+{
+	char sys[64], repo[96], link[700];
+	rom_system(list_game_path[i], sys, sizeof(sys));
+	const char *lab = rom_sys_label(sys);
+	if(lab == sys) return FAILED; // a system libretro doesn't know
+	int k;
+	for(k = 0; lab[k] && k < 95; k++) repo[k] = (lab[k] == ' ') ? '_' : lab[k];
+	repo[k] = 0;
+	char names[3][256];
+	int nn = 0;
+	strncpy(names[nn++], list_game_title[i], 255); names[0][255] = 0;
+	char *a = strstr(names[0], " (");
+	char *b = NULL, *s = names[0];
+	while((s = strstr(s, " (")) != NULL) { b = s; s += 2; }
+	if(b && b != names[0]) { strncpy(names[nn], names[0], b - names[0]); names[nn][b - names[0]] = 0; nn++; }
+	if(a && a != b) { strncpy(names[nn], names[0], a - names[0]); names[nn][a - names[0]] = 0; nn++; }
+	const char *kinds[2] = {"Named_Boxarts", "Named_Titles"};
+	int t;
+	for(t = 0; t < 2; t++) {
+		char base[200];
+		snprintf(base, sizeof(base), "https://raw.githubusercontent.com/libretro-thumbnails/%s/master/%s/", repo, kinds[t]);
+		for(k = 0; k < nn; k++) {
+			cover_step(t ? "libretro (title screen)" : "libretro");
+			libretro_name_url(base, names[k], link, sizeof(link));
+			if(get_resized(link, tmp_png, out, 0, 256, NULL) == SUCCESS) {
+				snprintf(source, 128, "libretro %s", t ? "title" : "box");
+				return SUCCESS;
+			}
+			if(cancel == YES) return FAILED;
+		}
+	}
+	return FAILED;
+}
+
 static u8 find_cover_2D(int i, char *id, char *out, char *tmp_jpg, char *tmp_png, char *source)
 {
 	char link[600];
 	u8 plat = list_game_platform[i];
+	if(is_rom(plat)) return find_cover_ROM(i, out, tmp_png, source);
 	u32 w, h;
 	cover_size_2D(plat, &w, &h);
 
@@ -21560,9 +21671,6 @@ u32 Download_covers_v2(u8 auto_new)
 		for(j = 0; id[j]; j++) id[j] = upit(id[j]);
 
 		if(is_ps3(plat) && strncmp(id, "NP", 2) == 0) { if(want3) nb_no3++; continue; } // PSN : ICON0 is used
-		// RetroArch's games : their covers come from libretro's thumbnails (https), which the PS3
-		// can't reach : the PC tool gets them (mgz_covers_pkg, from the covers list)
-		if(is_rom(plat)) continue;
 
 		u8 idok = usable_id(id);
 		if(idok) strcpy(key, id);
