@@ -16194,10 +16194,21 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 		}
 		if(cancel == YES) break;
 	}
-	// ROMS/<system>/ : the ROMs not listed yet (every scan, not only the folders given)
-	if(dirs == NULL && cancel == NO) {
+	// ROMS/<system>/ : the ROMs not listed yet (every scan ; with folders given, the ROMS ones chosen)
+	if(cancel == NO) {
 		rom_known = known; rom_known_n = nk; rom_new = 0;
-		get_ROMS_all();
+		if(dirs == NULL) get_ROMS_all();
+		else for(j = 0; j < ndirs && cancel == NO; j++) {
+			if(strncasecmp(dirs[j], "ROMS", 4) != 0) continue;
+			for(i = 0; i <= device_number && cancel == NO; i++) {
+				if(strncmp(list_device[i], "dev_usb", 7) != 0 && strcmp(list_device[i], "dev_hdd0") != 0) continue;
+				char temp[256];
+				snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs[j]);
+				if(path_info(temp) != _DIRECTORY) continue;
+				print_load("Scanning : %s", temp);
+				get_ROMS(temp, strchr(dirs[j], '/') ? 1 : 0); // ROMS/<system> : a system's folder
+			}
+		}
 		added += rom_new;
 		rom_known = NULL; rom_known_n = 0;
 	}
