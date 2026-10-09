@@ -10808,8 +10808,12 @@ void Draw_Loading(void *unused)
 		}
 		if(prog_bar1_value >= 0 || task_ProgressBar1_max) {
 			x=DrawButton(x, y, STR_CANCEL, BUTTON_CIRCLE);
+		} else
+		if(scan_running) { // (O always stopped a scan : it wasn't shown)
+			x=DrawButton(x, y, "Stop (keeps the games found)", BUTTON_CIRCLE);
+			x=DrawButton(x, y, "Add folders", BUTTON_START);
 		}
-		
+
 		if( old_DEBUG ) {
 			x=DrawButton(x, y, "Disable DEBUG temporarily", BUTTON_R1);
 			x=Draw_checkbox(x-3, y, 0, "", DEBUG, YES);
