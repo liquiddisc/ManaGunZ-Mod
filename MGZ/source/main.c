@@ -27337,6 +27337,10 @@ u8 psp_launcher_guard()
 
 static u8 mount_platform_hint = 0; // the game list's platform for the next MountGame (0 : unknown)
 // webMAN commands added to the PSP mount's wm_request (";/..." : after its mount), or ""
+// webMAN's XMB : the Game column's top, the PSP launchers' folder opened (no game started)
+#define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;" \
+							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
+							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
 static char psp_wm_after[700] = "";
 
 // The last PSP game after a restart : webMAN mounts the last game at startup, a PSP ISO that early
@@ -27940,7 +27944,9 @@ u8 MountGame(char *GamePath)
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra && !psp_from_games) {
 		char enc[1100], req[1900];
 		url_encode_path(GamePath, enc, sizeof(enc));
-		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc, psp_wm_after);
+		// from ManaGunZ too : once on the XMB, the PSP launchers' folder (as from the Games folder)
+		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc,
+			psp_wm_after[0] ? psp_wm_after : ";/wait.ps3?xmb;/wait.ps3?2;" MGZ_PSP_JUMP);
 		Delete("/dev_hdd0/tmp/wm_request");
 		// (webMAN doesn't always read it : ManaGunZ's own set-up is done too, below, as in the
 		// version where the game launched)
@@ -29981,8 +29987,9 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 			if(!cnt[k]) continue;
 			char gp[160];
 			sprintf(gp, "%s/psp_%s.png", MGZ_ICON_DIR, gkey[k]);
-			xput(f, "<T key=\"c%d%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d games</></P></T>",
-				o, gkey[k], xmb_icon_file(gp, 3), gname[k], cnt[k]);
+			xput(f, "<T key=\"c%d%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d games%s</></P></T>",
+				o, gkey[k], xmb_icon_file(gp, 3), gname[k], cnt[k],
+				k == 3 ? " : they mount, but don't run on the PS3's PSP emulator (psdevwiki's list)" : "");
 		}
 		xput(f, "</A><I>");
 		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
@@ -50085,9 +50092,6 @@ static void main_watchdog(void *unused)
 #define MGZ_PSP_REQUEST		"/dev_hdd0/tmp/mgz_psp_mount.txt"
 #define MGZ_PSP_STAMP		"/dev_hdd0/tmp/mgz_psp_mounted"
 static u8 psp_app_home = NO; // started by webMAN (/play.ps3?<ID>) : its loader said "mgz_app_home"
-#define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;" \
-							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
-							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
 static int psp_hex(char c)
 {
 	if(c >= '0' && c <= '9') return c - '0';
