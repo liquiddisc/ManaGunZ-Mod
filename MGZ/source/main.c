@@ -1798,6 +1798,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_FLOW3D_WIDTH					"3D box width"
 #define STR_RESTORE_GAMELIST				"Restore the previous game list"
 #define STR_COVERS_LIST						"Make a covers download list"
+#define STR_BIOS_PLACE						"ROMS : place the BIOS files"
 #define STR_XMB_SHORTCUTS					"XMB shortcuts (pkgs)"
 void XMB_shortcuts();
 void settings_scan_games();
@@ -15602,6 +15603,7 @@ static const char *ROM_SKIP_EXT[] = {"txt", "nfo", "jpg", "jpeg", "png", "bmp", 
 static u8 rom_file_ok(char *name)
 {
 	if(name[0] == '.') return NO;
+	if(strncasecmp(name, "[BIOS]", 6) == 0) return NO; // (a BIOS next to the games : Settings "place the BIOS files")
 	char *e = strrchr(name, '.');
 	if(e == NULL) return YES;
 	e++;
@@ -27500,6 +27502,239 @@ static void rom_core_missing(const char *sys, const char *cores)
 			"put them in /dev_hdd0/game/RETROARCH/USRDIR/cores (the official RetroArch doesn't have it).", sys[0] ? sys : "this file", cores ? cores : "unknown system");
 }
 
+//*******************************************************
+// BIOS : the ones RetroArch's cores need, found on the drives (BIOS / bios / system folders, ROMS/BIOS,
+// next to the ROMs), recognised by their MD5 (libretro's System.dat : USRDIR/sys/bios_list.txt),
+// copied under their right names to RetroArch's system folders (CE : RETROARCH/USRDIR/system,
+// official : SSNE10000/USRDIR/cores/system). Nothing is downloaded : only the user's own files.
+//*******************************************************
+
+typedef struct { char md5[33]; u32 size; char name[100]; } bios_t;
+static bios_t *BIOS_L = NULL;
+static int BIOS_N = 0;
+static char bios_dst[3][96];
+static int bios_ndst = 0;
+static int bios_placed = 0, bios_had = 0, bios_seen = 0;
+static char bios_log[2400];
+static int bios_log_n = 0;
+
+static u8 bios_load()
+{
+	FREE(BIOS_L); BIOS_N = 0;
+	char p[160];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/sys/bios_list.txt", ManaGunZ_id);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return FAILED;
+	int max = 0;
+	char *s;
+	for(s = m; *s; s++) if(*s == '\n') max++;
+	BIOS_L = (bios_t *) malloc((max + 1) * sizeof(bios_t));
+	if(BIOS_L == NULL) { free(m); return FAILED; }
+	s = m;
+	while(*s) {
+		char *e = strchr(s, '\n');
+		if(e) *e = 0;
+		if(*s != '#' && strlen(s) > 36) {
+			bios_t *b = &BIOS_L[BIOS_N];
+			memcpy(b->md5, s, 32); b->md5[32] = 0;
+			char *q = s + 33;
+			b->size = (u32) strtoul(q, &q, 10);
+			while(*q == ' ') q++;
+			int l = strlen(q);
+			while(l > 0 && (q[l-1] == '\r' || q[l-1] == ' ')) q[--l] = 0;
+			if(l > 0 && l < (int) sizeof(b->name)) { strcpy(b->name, q); BIOS_N++; }
+		}
+		if(!e) break;
+		s = e + 1;
+	}
+	free(m);
+	return BIOS_N ? SUCCESS : FAILED;
+}
+
+static u8 bios_size_known(u64 size)
+{
+	int i;
+	for(i = 0; i < BIOS_N; i++) if(BIOS_L[i].size == size) return YES;
+	return NO;
+}
+
+static u8 bios_md5(char *path, char *hex)
+{
+	FILE *f = fopen(path, "rb");
+	if(f == NULL) return FAILED;
+	md5_context ctx;
+	md5_starts(&ctx);
+	u8 *buf = (u8 *) malloc(0x10000);
+	if(buf == NULL) { fclose(f); return FAILED; }
+	s64 n;
+	while((n = (s64) fread(buf, 1, 0x10000, f)) > 0) md5_update(&ctx, buf, n);
+	fclose(f);
+	free(buf);
+	u8 d[16];
+	md5_finish(&ctx, d);
+	int i;
+	for(i = 0; i < 16; i++) sprintf(hex + i * 2, "%02x", d[i]);
+	return SUCCESS;
+}
+
+// dst's folders made (names like "fbneo/spectrum.zip")
+static void bios_mkdirs(char *path)
+{
+	char t[300];
+	strncpy(t, path, sizeof(t) - 1); t[sizeof(t) - 1] = 0;
+	char *s = t + 1;
+	while((s = strchr(s, '/')) != NULL) { *s = 0; mkdir(t, 0777); *s = '/'; s++; }
+}
+
+static void bios_check_file(char *path)
+{
+	struct stat st;
+	if(stat(path, &st) != 0 || !bios_size_known(st.st_size)) return;
+	char hex[40];
+	print_head("BIOS : %s", path);
+	if(bios_md5(path, hex) == FAILED) return;
+	bios_seen++;
+	int i, d;
+	for(i = 0; i < BIOS_N; i++) {
+		if(BIOS_L[i].size != st.st_size || strcmp(BIOS_L[i].md5, hex) != 0) continue;
+		u8 placed = NO;
+		for(d = 0; d < bios_ndst; d++) {
+			char dst[300];
+			snprintf(dst, sizeof(dst), "%s/%s", bios_dst[d], BIOS_L[i].name);
+			struct stat ds;
+			if(stat(dst, &ds) == 0 && (u64) ds.st_size == (u64) st.st_size) { bios_had++; continue; }
+			bios_mkdirs(dst);
+			if(CopyFile(path, dst) == SUCCESS) placed = YES;
+		}
+		if(placed) {
+			bios_placed++;
+			if(bios_log_n < (int) sizeof(bios_log) - 120)
+				bios_log_n += snprintf(bios_log + bios_log_n, sizeof(bios_log) - bios_log_n, "%s%s", bios_log_n ? ", " : "", BIOS_L[i].name);
+			flow_log("BIOS : %s -> %s", path, BIOS_L[i].name);
+		}
+	}
+}
+
+// files : depth 0 = this folder's files only ; folders up to depth
+static void bios_scan(char *dir, int depth)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return;
+	struct dirent *e;
+	while((e = readdir(d)) && cancel == NO) {
+		if(e->d_name[0] == '.') continue;
+		char p[400];
+		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+		if(dirent_is_dir(e, p)) { if(depth > 0) bios_scan(p, depth - 1); continue; }
+		bios_check_file(p);
+	}
+	closedir(d);
+}
+
+// the systems that need a BIOS (in ROMS) and don't have it : "a|b" one of them, "a b" all of them
+typedef struct { const char *sys; const char *files; const char *label; } bios_need_t;
+static const bios_need_t BIOS_NEED[] = {
+	{"SEGACD", "bios_CD_U.bin|bios_CD_E.bin|bios_CD_J.bin", "Sega CD"},
+	{"MEGACD", "bios_CD_U.bin|bios_CD_E.bin|bios_CD_J.bin", "Sega CD"},
+	{"PCECD", "syscard3.pce", "PC Engine CD"},
+	{"FDS", "disksys.rom", "Famicom Disk System"},
+	{"ATARI5200", "5200.rom", "Atari 5200"},
+	{"ATARI800", "ATARIXL.ROM ATARIBAS.ROM", "Atari 800"},
+	{"LYNX", "lynxboot.img", "Atari Lynx"},
+	{"INTV", "exec.bin grom.bin", "Intellivision"},
+	{"ODYSSEY", "o2rom.bin", "Odyssey2"},
+	{"POKEMINI", "bios.min", "Pokemon Mini"},
+	{"COLECO", "colecovision.rom", "ColecoVision"},
+	{"NEOGEO", "neogeo.zip", "Neo Geo"},
+};
+
+static u8 bios_present(const char *name)
+{
+	int d;
+	for(d = 0; d < bios_ndst; d++) {
+		char p[300];
+		snprintf(p, sizeof(p), "%s/%s", bios_dst[d], name);
+		if(path_info(p) == _FILE) return YES;
+	}
+	return NO;
+}
+
+int bios_place(char *report, int rlen)
+{
+	bios_placed = bios_had = bios_seen = 0;
+	bios_log[0] = 0; bios_log_n = 0;
+	bios_ndst = 0;
+	if(path_info("/dev_hdd0/game/RETROARCH/USRDIR") == _DIRECTORY) strcpy(bios_dst[bios_ndst++], "/dev_hdd0/game/RETROARCH/USRDIR/system");
+	if(path_info("/dev_hdd0/game/SSNE10000/USRDIR") == _DIRECTORY) strcpy(bios_dst[bios_ndst++], "/dev_hdd0/game/SSNE10000/USRDIR/cores/system");
+	if(path_info("/dev_hdd0/game/SSNE10001/USRDIR") == _DIRECTORY) strcpy(bios_dst[bios_ndst++], "/dev_hdd0/game/SSNE10001/USRDIR/cores/system");
+	if(bios_ndst == 0) { snprintf(report, rlen, "RetroArch isn't installed : its system folder (for the BIOS files) isn't there."); return 0; }
+	int d;
+	for(d = 0; d < bios_ndst; d++) { bios_mkdirs(bios_dst[d]); mkdir(bios_dst[d], 0777); }
+	if(bios_load() == FAILED) { snprintf(report, rlen, "USRDIR/sys/bios_list.txt is missing (reinstall ManaGunZ)."); return 0; }
+
+	int i, k;
+	char *folders[] = {"BIOS", "bios", "Bios", "system", "System", "RetroArch/system", "ROMS/BIOS", "ROMS/bios", "ROMS/system"};
+	for(i = 0; i <= device_number && cancel == NO; i++) {
+		for(k = 0; k < (int) (sizeof(folders) / sizeof(folders[0])); k++) {
+			char p[200];
+			snprintf(p, sizeof(p), "/%s/%s", list_device[i], folders[k]);
+			if(path_info(p) != _DIRECTORY) continue;
+			print_load("BIOS : %s", p);
+			bios_scan(p, 2);
+		}
+		// next to the ROMs : ROMS*/<system>/ (its own files only)
+		char *roots[5] = {"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"};
+		for(k = 0; k < 5; k++) {
+			char p[200];
+			snprintf(p, sizeof(p), "/%s/%s", list_device[i], roots[k]);
+			DIR *dd = opendir(p);
+			if(dd == NULL) continue;
+			print_load("BIOS : %s", p);
+			struct dirent *e;
+			while((e = readdir(dd)) && cancel == NO) {
+				if(e->d_name[0] == '.') continue;
+				char q[300];
+				snprintf(q, sizeof(q), "%s/%s", p, e->d_name);
+				if(dirent_is_dir(e, q)) bios_scan(q, 0);
+			}
+			closedir(dd);
+		}
+	}
+
+	// what the systems in the ROMS list still need
+	char need[700] = {0};
+	int nl = 0;
+	rom_sys_ensure();
+	for(i = 0; i < (int) (sizeof(BIOS_NEED) / sizeof(BIOS_NEED[0])); i++) {
+		u8 have = NO;
+		for(k = 0; k < rom_sys_n; k++) if(strcasecmp(rom_sys[k], BIOS_NEED[i].sys) == 0) have = YES;
+		if(!have || strstr(need, BIOS_NEED[i].label)) continue;
+		char f[120];
+		strncpy(f, BIOS_NEED[i].files, sizeof(f) - 1); f[sizeof(f) - 1] = 0;
+		u8 ok;
+		if(strchr(f, '|')) {
+			ok = NO;
+			char *save = NULL, *t = strtok_r(f, "|", &save);
+			for(; t; t = strtok_r(NULL, "|", &save)) if(bios_present(t)) ok = YES;
+		} else {
+			ok = YES;
+			char *save = NULL, *t = strtok_r(f, " ", &save);
+			for(; t; t = strtok_r(NULL, " ", &save)) if(!bios_present(t)) ok = NO;
+		}
+		if(!ok && nl < (int) sizeof(need) - 100)
+			nl += snprintf(need + nl, sizeof(need) - nl, "- %s : %s\n", BIOS_NEED[i].label, BIOS_NEED[i].files);
+	}
+
+	snprintf(report, rlen, "BIOS files : %d placed in RetroArch's system folder%s, %d already there.%s%.600s%s%s%s",
+		bios_placed, bios_ndst > 1 ? "s" : "", bios_had,
+		bios_log[0] ? "\n\nPlaced : " : "", bios_log,
+		need[0] ? "\n\nStill missing (put your own copy in a BIOS folder on a drive, then run this again) :\n" : "\n\nNothing missing for your ROMS systems.",
+		need, "");
+	FREE(BIOS_L); BIOS_N = 0;
+	return bios_placed;
+}
+
 u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
@@ -36528,6 +36763,9 @@ void Draw_HELP()
 	if(item_is(STR_COVERS_LIST)) {
 		DrawString(x, y, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
+	if(item_is(STR_BIOS_PLACE)) {
+		DrawString(x, y, "Finds your BIOS files (BIOS / system folders, ROMS) and puts them where RetroArch's cores look.");
+	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		DrawString(x, y, "Puts games on the XMB : a small shortcut pkg per game (and removes the old webMAN folders).");
 	} else
@@ -43687,6 +43925,7 @@ void init_SETTINGS()
 	// "Rescan game folders" is part of "Scan games" now
 	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
 	add_item_MENU(STR_COVERS_LIST, ITEM_TEXTBOX);
+	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
 	add_item_MENU(STR_XMB_SHORTCUTS, ITEM_TEXTBOX);
 	{
 		char prev[128];
@@ -44611,6 +44850,19 @@ u8 SETTINGS_CROSS()
 	} else 
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		XMB_shortcuts();
+	} else
+	if(item_is(STR_BIOS_PLACE)) {
+		if(DrawDialogYesNo("Look for BIOS files on your drives and copy them to RetroArch's system folder ?\n\n"
+			"Searched : BIOS, bios and system folders at the root of each drive, ROMS/BIOS, and the files next to "
+			"your ROMs (ROMS/<system>/). Recognised by their MD5 (libretro's list), copied under the names the cores "
+			"need. Nothing is downloaded.") == YES) {
+			char report[1500];
+			start_loading();
+			print_head("BIOS files");
+			bios_place(report, sizeof(report));
+			end_loading();
+			DrawDialogOK(report);
+		}
 	} else
 	if(item_is(STR_COVERS_LIST)) {
 		char *items[2] = {"Games missing a cover", "All games"};
