@@ -172,6 +172,7 @@
 #define	ISO_PS1			7
 #define	ISO_PSP			8
 #define BDVD			9
+#define ROM_GAME		10	// a file in ROMS/<system>/ (RetroArch)
 
 #define _SDIR			".mgz_sdir"	 // simple directory
 #define _SFILE			".mgz_sfile" // simple file (without extension)
@@ -455,7 +456,7 @@ static u8 Load_CURPIC_flag=NO;
 //********** Backup LIST *****************
 
 
-#define MAX_GAME 		512*64
+#define MAX_GAME 		512*128	// the XMB lists are u16 : 65536 at most (games + ROMs)
 
 static s64 game_number=-1;
 static char **list_game_path=NULL;
@@ -628,8 +629,9 @@ static u8 GRID_KEEP_PROP = YES;
 #define XMB_COLUMN_PS2			3
 #define XMB_COLUMN_PS1			4
 #define XMB_COLUMN_PSP			5
+#define XMB_COLUMN_ROMS			6
 
-#define XMB_COLUMN_NUMBER		6
+#define XMB_COLUMN_NUMBER		7
 
 
 static u8 XMB_H_position = XMB_COLUMN_PS3;
@@ -637,10 +639,15 @@ static s16 XMB_nb_line = -1;
 static u16 XMB_value_line[MAX_GAME] = {0};
 static u16 XMB_V_position[XMB_COLUMN_NUMBER] = {0};
 
-static char *XMB_COLUMN_NAME[XMB_COLUMN_NUMBER]={"SETTINGS", "FAVORITES", "PS3", "PS2", "PS1", "PSP"};
+static char *XMB_COLUMN_NAME[XMB_COLUMN_NUMBER]={"SETTINGS", "FAVORITES", "PS3", "PS2", "PS1", "PSP", "ROMS"};
 static float XMB_columnX[XMB_COLUMN_NUMBER]={0.0};
 static float XMB_columnY[XMB_COLUMN_NUMBER]={0.0};
 static float XMB_columnZ[XMB_COLUMN_NUMBER]={0.0};
+// the ROMS column : -1 its systems (a folder each), else the system open (an index in rom_sys)
+static int XMB_rom_folder = -1;
+static int XMB_rom_folder_v = 0;		// the system's line, to go back to it
+static int XMB_sys_line[128];			// the systems' lines : their index in rom_sys
+static int XMB_sys_nb = -1;
 
 //*************** FLOW SETTINGS *******************
 
@@ -658,6 +665,7 @@ static u8 Show_PS3 = YES;
 static u8 Show_PS2 = YES;
 static u8 Show_PS1 = YES;
 static u8 Show_PSP = YES;
+static u8 Show_ROMS = YES; // USRDIR/setting/show_roms.txt (not in the settings file : its layout is fixed)
 static u8 Only_FAV = NO;
 
 //*************** AutoMount *******************
@@ -989,8 +997,14 @@ imgData BG[MAX_FRAME];
 
 // ***************** PICTURE : XMB ***************************
 
-imgData XMB_Col[6];
-static u32 XMB_Col_offset[6];
+imgData XMB_Col[XMB_COLUMN_NUMBER];
+static u32 XMB_Col_offset[XMB_COLUMN_NUMBER];
+// the ROMS systems' icons (Load_Theme : USRDIR/sys/roms_icons), their names (libretro's)
+#define ROM_ICON_MAX 64
+static imgData rom_icon[ROM_ICON_MAX];
+static u32 rom_icon_off[ROM_ICON_MAX];
+static char rom_icon_name[ROM_ICON_MAX][64];
+static int rom_icon_n = 0;
 
 imgData XMB_MMTHM_XMB;
 static u32 XMB_MMTHM_XMB_offset;
@@ -1202,6 +1216,9 @@ static u64 hold_CIRCLE=0;
 
 u8 filter=NO;
 u8 filter_position=0;
+// the filter's ROMS list (right on ROMS) : a checkbox per system
+static u8 filter_roms = NO;
+static int filter_roms_pos = 0;
 
 // ************** FILE MANAGER : Picture Viewer ***************
 
@@ -2240,6 +2257,7 @@ int upload(char *url, char *src);
 int http_response(char *url);
 void add_GAMELIST(char *path);
 void sort_GAMELIST();
+static void rom_sys_set_dirty(); // the ROMS systems index : rebuilt (the list changed)
 void update_RootDisplay();
 float DrawTXTinLineBox(float x, float y, float z, float w, char *string, u32 bg_color, u32 font_color);
 
@@ -8795,7 +8813,7 @@ void Load_Theme()
 
 	if(UI_position==XMB) {
 		int i;
-		for(i=0; i<6; i++) {
+		for(i=0; i<XMB_COLUMN_NUMBER; i++) { // (ROMS.PNG : the ROMS column, when the theme has one)
 			sprintf(temp, "%s/%s.PNG", thmPath, XMB_COLUMN_NAME[i]);
 			if( LoadTexture(temp, &XMB_Col_offset[i], &XMB_Col[i], &TEXTURE_THEME_SIZE, NO) == FAILED ) {
 				sprintf(temp, "%s/%s.JPG", thmPath, XMB_COLUMN_NAME[i]);
@@ -8815,8 +8833,35 @@ void Load_Theme()
 			LoadTexture(temp, &XMB_MMTHM_XMB2_offset, &XMB_MMTHM_XMB2, &TEXTURE_THEME_SIZE, NO);
 		}
 	}
-	
-	
+
+	// the ROMS column's systems : RetroArch's XMB icons (USRDIR/sys/roms_icons/<libretro name>.png,
+	// 64x64) ; the column's own : the theme's ROMS.PNG, else RetroArch's
+	rom_icon_n = 0;
+	{
+		char dir[160];
+		sprintf(dir, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons", ManaGunZ_id);
+		DIR *d = opendir(dir);
+		if(d) {
+			struct dirent *e;
+			while((e = readdir(d)) && rom_icon_n < ROM_ICON_MAX) {
+				char *x = strrchr(e->d_name, '.');
+				if(x == NULL || strcasecmp(x, ".png") != 0) continue;
+				sprintf(temp, "%s/%s", dir, e->d_name);
+				if(LoadTexture(temp, &rom_icon_off[rom_icon_n], &rom_icon[rom_icon_n], &TEXTURE_THEME_SIZE, NO) != SUCCESS) continue;
+				int l = x - e->d_name;
+				if(l > 63) l = 63;
+				memcpy(rom_icon_name[rom_icon_n], e->d_name, l);
+				rom_icon_name[rom_icon_n][l] = 0;
+				rom_icon_n++;
+			}
+			closedir(d);
+		}
+		if(UI_position==XMB && XMB_Col_offset[XMB_COLUMN_ROMS] == 0) {
+			sprintf(temp, "%s/retroarch.png", dir);
+			LoadTexture(temp, &XMB_Col_offset[XMB_COLUMN_ROMS], &XMB_Col[XMB_COLUMN_ROMS], &TEXTURE_THEME_SIZE, NO);
+		}
+	}
+
 	texture_BG = TEXTURE_THEME_SIZE;
 	
 	sprintf(temp, "%s/BG.PNG", thmPath);
@@ -15447,6 +15492,7 @@ void free_GAMELIST()
 	FREE(list_game_platform);
 	FREE(list_game_havepic);
 	game_number = -1;
+	rom_sys_set_dirty();
 
 	resume_Load_GAMEPIC();
 }
@@ -15464,10 +15510,31 @@ typedef struct {
 	u8 havepic;
 } sort_entry_t;
 
+static char *rom_root(char *path);
+
+// a ROM's system folder compared with another's (case ignored), up to the "/"
+static int cmp_rom_sys(char *pa, char *pb)
+{
+	char *a = rom_root(pa), *b = rom_root(pb);
+	if(a == NULL || b == NULL) return (a == NULL) - (b == NULL);
+	for(;; a++, b++) {
+		int ca = (*a == '/' || *a == 0) ? 0 : toupper((u8) *a);
+		int cb = (*b == '/' || *b == 0) ? 0 : toupper((u8) *b);
+		if(ca != cb || ca == 0) return ca - cb;
+	}
+}
+
 static int cmp_sort_entry(const void *pa, const void *pb)
 {
 	const sort_entry_t *a = (const sort_entry_t *) pa;
 	const sort_entry_t *b = (const sort_entry_t *) pb;
+	// RetroArch's games after the others, by system (the cover flow shows a system's together)
+	u8 ra = (a->platform == ROM_GAME), rb = (b->platform == ROM_GAME);
+	if(ra != rb) return ra - rb;
+	if(ra) {
+		int c = cmp_rom_sys(a->path, b->path);
+		if(c) return c;
+	}
 	char ta[512], tb[512];
 	strcpy(ta, a->title);
 	strcpy(tb, b->title);
@@ -15509,17 +15576,95 @@ void sort_GAMELIST()
 		// if the allocation failed, we simply skip sorting rather than crash :
 		// the list stays usable, just not necessarily in alphabetical order.
 	}
+	rom_sys_set_dirty();
 	resume_Load_GAMEPIC();
 
 	Save_GAMELIST_CACHE();
 }
 
+static void add_GAMELIST_as(char *path, u8 plat);
+
 void add_GAMELIST(char *path)
 {
 	u8 plat = get_platform(path);
-	
-	if(plat == UNK) return;
 
+	if(plat == UNK) return;
+	add_GAMELIST_as(path, plat);
+}
+
+// ROMS/<system>/... : every file but RetroArch's own and the pictures / notes next to the games.
+// Only the internal HDD and the FAT32 drives : RetroArch can't read NTFS / exFAT ones.
+static const char *ROM_SKIP_EXT[] = {"txt", "nfo", "jpg", "jpeg", "png", "bmp", "gif", "xml", "dat", "ini",
+	"cfg", "srm", "sav", "state", "cht", "bak", "log", "pdf", "db", "htm", "html", "url", "md", "rtc", "eep",
+	"fla", "mpk", "ips", "bps", "ups", "m3u8", "lnk", "ds_store", "sfv", "md5", "sha1", "crc"};
+
+static u8 rom_file_ok(char *name)
+{
+	if(name[0] == '.') return NO;
+	char *e = strrchr(name, '.');
+	if(e == NULL) return YES;
+	e++;
+	if(strncasecmp(e, "state", 5) == 0 || (tolower((u8) e[0]) == 's' && tolower((u8) e[1]) == 't' && isdigit((u8) e[2]))) return NO;
+	int i;
+	for(i = 0; i < (int) (sizeof(ROM_SKIP_EXT) / sizeof(ROM_SKIP_EXT[0])); i++)
+		if(strcasecmp(e, ROM_SKIP_EXT[i]) == 0) return NO;
+	return YES;
+}
+
+void scan_guard_added();
+static u8 dirent_is_dir(struct dirent *e, char *full);
+
+// "Scan for new games" : the ROMs already listed (sorted paths) aren't added again
+static char **rom_known = NULL;
+static int rom_known_n = 0, rom_new = 0;
+static int cmp_str_ptr(const void *a, const void *b);
+
+// depth 0 : ROMS* (its folders are the systems) ; 1 : a system ; 2, 3 : folders in it
+static void get_ROMS(char *dir, int depth)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return;
+	struct dirent *e;
+	while((e = readdir(d)) && cancel == NO) {
+		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+		if(game_number + 2 >= MAX_GAME) { print_load("Warning : too many games !"); break; }
+		char p[512];
+		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+		if(dirent_is_dir(e, p)) {
+			if(depth < 3) get_ROMS(p, depth + 1);
+			continue;
+		}
+		if(depth == 0 || !rom_file_ok(e->d_name)) continue;
+		if(rom_known_n > 0) {
+			char *k = p;
+			if(bsearch(&k, rom_known, rom_known_n, sizeof(char *), cmp_str_ptr) != NULL) continue;
+		}
+		print_head("[%03d] %s", game_number + 1, e->d_name);
+		add_GAMELIST_as(p, ROM_GAME);
+		rom_new++;
+		scan_guard_added();
+	}
+	closedir(d);
+}
+
+static void get_ROMS_all()
+{
+	int i, k;
+	char *roots[5] = {"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"};
+	for(i = 0; i <= device_number && cancel == NO; i++) {
+		if(strncmp(list_device[i], "dev_usb", 7) != 0 && strcmp(list_device[i], "dev_hdd0") != 0) continue;
+		for(k = 0; k < 5; k++) {
+			char p[128];
+			snprintf(p, sizeof(p), "/%s/%s", list_device[i], roots[k]);
+			if(path_info(p) != _DIRECTORY) continue;
+			print_load("Scanning : %s", p);
+			get_ROMS(p, 0);
+		}
+	}
+}
+
+static void add_GAMELIST_as(char *path, u8 plat)
+{
 	pause_Load_GAMEPIC();
 
 	game_number++;
@@ -15552,6 +15697,7 @@ void add_GAMELIST(char *path)
 	}
 	
 	list_game_havepic[game_number] = GAMEPIC_UNCHECKED;
+	rom_sys_set_dirty();
 
 	resume_Load_GAMEPIC();
 }
@@ -15583,6 +15729,7 @@ void remove_GAMELIST(s64 pos)
 	FREE(list_game_ID[game_number]);
 	
 	if(position == pos ) position++;
+	rom_sys_set_dirty();
 	
 	game_number--;
 	if(position > game_number) position = game_number;
@@ -16035,6 +16182,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	for(i=0; i<=device_number; i++) {
 		for(j=0; j<nd; j++) {
 			char temp[256];
+			if(strncasecmp(dirs ? dirs[j] : scan_dir[j], "ROMS", 4) == 0) continue; // get_ROMS_all
 			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs ? dirs[j] : scan_dir[j]);
 			if(path_info(temp) != _DIRECTORY) continue;
 			print_load("Looking for new games : %s", temp);
@@ -16042,6 +16190,13 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			if(cancel == YES) break;
 		}
 		if(cancel == YES) break;
+	}
+	// ROMS/<system>/ : the ROMs not listed yet (every scan, not only the folders given)
+	if(dirs == NULL && cancel == NO) {
+		rom_known = known; rom_known_n = nk; rom_new = 0;
+		get_ROMS_all();
+		added += rom_new;
+		rom_known = NULL; rom_known_n = 0;
 	}
 	FREE(known);
 	skip_known_dirs = NO;
@@ -16134,14 +16289,17 @@ void Load_GAMELIST()
 	char scan_path[128];
 	//get game list
 	for(j=0; j<=scan_dir_number && cancel == NO; j++) {
+		if(strncasecmp(scan_dir[j], "ROMS", 4) == 0) continue; // get_ROMS_all
 		for(i=0; i<=device_number && cancel == NO; i++) {
-		
+
 			memset(scan_path,0, sizeof(scan_path));
 			sprintf(scan_path, "/%s/%s", list_device[i], scan_dir[j]);
-			
+
 			get_GAMELIST(scan_path);
 		}
 	}
+	// RetroArch's games : ROMS/<system>/ on the HDD and the FAT32 drives
+	if(cancel == NO) get_ROMS_all();
 
 	char *guard_msg = scan_guard_end();
 	sort_GAMELIST();
@@ -19921,8 +20079,220 @@ static u8 Get_ID_from_CNF(char *mem, char *game_ID)
 	return SUCCESS;
 }
 
+//*******************************************************
+// ROMS : RetroArch's games, as webMAN : <drive>/ROMS/<system>/<file> (also ROMS_1 .. ROMS_4).
+// The system is the folder's name (SNES, GBA, N64...) ; RetroArch's core is picked from it when
+// the game is started (rom_launch).
+//*******************************************************
+
+static u8 is_rom(u8 p) { return p == ROM_GAME; }
+
+// "/ROMS/" or "/ROMS_<n>/" in the path : where it starts (the system's name after it), or NULL
+static char *rom_root(char *path)
+{
+	char *p = path;
+	while((p = strcasestr(p, "/ROMS")) != NULL) {
+		char *q = p + 5;
+		if(*q == '_' && isdigit((u8) q[1])) q += 2;
+		if(*q == '/' && q[1] && strchr(q + 1, '/')) return q + 1;
+		p += 5;
+	}
+	return NULL;
+}
+
+// a ROM : a file under ROMS*/<system>/ (not a folder)
+static u8 rom_path(char *path)
+{
+	if(path == NULL || rom_root(path) == NULL) return NO;
+	return path_info(path) == _FILE;
+}
+
+// the system : the first folder under ROMS*, upper case (SNES, MEGAD, N64...)
+static void rom_system(char *path, char *out, int len)
+{
+	out[0] = 0;
+	char *s = rom_root(path);
+	if(s == NULL) return;
+	int i;
+	for(i = 0; s[i] && s[i] != '/' && i < len - 1; i++) out[i] = toupper((u8) s[i]);
+	out[i] = 0;
+}
+
+// the ID : RM + 8 hex digits of the system and the file's name (not the drive : the same game
+// on another drive keeps its covers)
+static void rom_id(char *path, char *out)
+{
+	char sys[64];
+	rom_system(path, sys, sizeof(sys));
+	char *name = strrchr(path, '/');
+	name = name ? name + 1 : path;
+	u32 h = 2166136261u;
+	char *c;
+	for(c = sys; *c; c++) { h ^= (u8) *c; h *= 16777619u; }
+	h ^= '/'; h *= 16777619u;
+	for(c = name; *c; c++) { h ^= (u8) toupper((u8) *c); h *= 16777619u; }
+	sprintf(out, "RM%08X", h);
+}
+
+// the systems' names (libretro's : its covers' and its icons' names) for their usual folders
+typedef struct { const char *folder; const char *name; } rom_sys_name_t;
+static const rom_sys_name_t ROM_SYS_NAMES[] = {
+	{"NES", "Nintendo - Nintendo Entertainment System"}, {"FAMICOM", "Nintendo - Nintendo Entertainment System"},
+	{"FDS", "Nintendo - Family Computer Disk System"},
+	{"SNES", "Nintendo - Super Nintendo Entertainment System"}, {"SFC", "Nintendo - Super Nintendo Entertainment System"},
+	{"GB", "Nintendo - Game Boy"}, {"GBC", "Nintendo - Game Boy Color"}, {"GBA", "Nintendo - Game Boy Advance"},
+	{"N64", "Nintendo - Nintendo 64"}, {"NDS", "Nintendo - Nintendo DS"},
+	{"VBOY", "Nintendo - Virtual Boy"}, {"VB", "Nintendo - Virtual Boy"}, {"POKEMINI", "Nintendo - Pokemon Mini"},
+	{"GENESIS", "Sega - Mega Drive - Genesis"}, {"MEGAD", "Sega - Mega Drive - Genesis"},
+	{"MEGADRIVE", "Sega - Mega Drive - Genesis"}, {"MD", "Sega - Mega Drive - Genesis"},
+	{"SMS", "Sega - Master System - Mark III"}, {"MASTER", "Sega - Master System - Mark III"},
+	{"GG", "Sega - Game Gear"}, {"SG1000", "Sega - SG-1000"},
+	{"SEGACD", "Sega - Mega-CD - Sega CD"}, {"MEGACD", "Sega - Mega-CD - Sega CD"}, {"32X", "Sega - 32X"},
+	{"PCE", "NEC - PC Engine - TurboGrafx 16"}, {"TG16", "NEC - PC Engine - TurboGrafx 16"},
+	{"PCECD", "NEC - PC Engine CD - TurboGrafx-CD"}, {"SGX", "NEC - PC Engine SuperGrafx"}, {"PCFX", "NEC - PC-FX"},
+	{"MAME", "MAME"}, {"FBNEO", "FBNeo - Arcade Games"}, {"FBA", "FBNeo - Arcade Games"}, {"ARCADE", "FBNeo - Arcade Games"},
+	{"NEOGEO", "SNK - Neo Geo"},
+	{"ATARI2600", "Atari - 2600"}, {"ATARI5200", "Atari - 5200"}, {"ATARI7800", "Atari - 7800"},
+	{"ATARI800", "Atari - 8-bit Family"}, {"ATARIST", "Atari - ST"}, {"LYNX", "Atari - Lynx"}, {"JAGUAR", "Atari - Jaguar"},
+	{"COLECO", "Coleco - ColecoVision"}, {"MSX", "Microsoft - MSX"}, {"MSX2", "Microsoft - MSX2"},
+	{"INTV", "Mattel - Intellivision"}, {"ODYSSEY", "Magnavox - Odyssey2"}, {"O2", "Magnavox - Odyssey2"},
+	{"WS", "Bandai - WonderSwan"}, {"WSC", "Bandai - WonderSwan Color"},
+	{"NGP", "SNK - Neo Geo Pocket"}, {"NGPC", "SNK - Neo Geo Pocket Color"},
+	{"ZX", "Sinclair - ZX Spectrum"}, {"SPECTRUM", "Sinclair - ZX Spectrum"}, {"ZX81", "Sinclair - ZX 81"},
+	{"CPC", "Amstrad - CPC"}, {"THOMSON", "Thomson - MOTO"},
+	{"AMIGA", "Commodore - Amiga"}, {"C64", "Commodore - 64"}, {"VICE", "Commodore - 64"},
+	{"PRBOOM", "DOOM"}, {"DOOM", "DOOM"}, {"VECTREX", "GCE - Vectrex"}, {"VECX", "GCE - Vectrex"},
+	{"DOS", "DOS"}, {"DOSBOX", "DOS"},
+};
+
+// libretro's name of a system folder ("SNES" -> "Nintendo - Super Nintendo..."), else the folder
+const char *rom_sys_label(const char *folder)
+{
+	int i;
+	for(i = 0; i < (int) (sizeof(ROM_SYS_NAMES) / sizeof(ROM_SYS_NAMES[0])); i++)
+		if(strcasecmp(folder, ROM_SYS_NAMES[i].folder) == 0) return ROM_SYS_NAMES[i].name;
+	return folder;
+}
+
+// The systems in the game list (their folders, sorted), how many games each, which are hidden
+// (the filter's ROMS list : USRDIR/setting/roms_hidden.txt, a folder per line). list_rom_sys :
+// each game's system (an index, 255 : not a ROM). Rebuilt when the list changed.
+#define ROM_SYS_MAX 120
+static char rom_sys[ROM_SYS_MAX][32];
+static int rom_sys_n = 0;
+static int rom_sys_games[ROM_SYS_MAX];
+static u8 rom_sys_hidden[ROM_SYS_MAX];
+static u8 *list_rom_sys = NULL;
+static u8 rom_sys_dirty = YES;
+static s64 rom_sys_built_for = -2;
+static char *rom_hidden_txt = NULL; // the file as read (hidden systems not in the list are kept)
+
+static void rom_sys_set_dirty() { rom_sys_dirty = YES; }
+
+static void rom_hidden_path(char *p) { sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/roms_hidden.txt", ManaGunZ_id); }
+
+static u8 rom_hidden_in_file(char *name)
+{
+	if(rom_hidden_txt == NULL) {
+		char p[160];
+		rom_hidden_path(p);
+		int sz = 0;
+		rom_hidden_txt = LoadFile(p, &sz);
+		if(rom_hidden_txt == NULL) rom_hidden_txt = strcpy_malloc("");
+	}
+	char *s = rom_hidden_txt;
+	int l = strlen(name);
+	while(*s) {
+		char *e = strchr(s, '\n');
+		int n = e ? (int) (e - s) : (int) strlen(s);
+		while(n > 0 && (s[n-1] == '\r' || s[n-1] == ' ')) n--;
+		if(n == l && strncasecmp(s, name, l) == 0) return YES;
+		if(!e) break;
+		s = e + 1;
+	}
+	return NO;
+}
+
+static void rom_sys_ensure()
+{
+	if(!rom_sys_dirty && rom_sys_built_for == game_number) return;
+	rom_sys_dirty = NO;
+	rom_sys_built_for = game_number;
+	FREE(list_rom_sys);
+	rom_sys_n = 0;
+	if(game_number < 0) return;
+	list_rom_sys = (u8 *) malloc(game_number + 1);
+	if(list_rom_sys == NULL) return;
+	int i, k;
+	char s[64];
+	// the systems
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] != ROM_GAME) continue;
+		rom_system(list_game_path[i], s, sizeof(s));
+		for(k = 0; k < rom_sys_n; k++) if(strcmp(rom_sys[k], s) == 0) break;
+		if(k == rom_sys_n && rom_sys_n < ROM_SYS_MAX) { strncpy(rom_sys[rom_sys_n], s, 31); rom_sys[rom_sys_n][31] = 0; rom_sys_n++; }
+	}
+	// sorted by name
+	for(i = 1; i < rom_sys_n; i++) {
+		char t[32]; strcpy(t, rom_sys[i]);
+		for(k = i - 1; k >= 0 && strcmp(rom_sys[k], t) > 0; k--) strcpy(rom_sys[k+1], rom_sys[k]);
+		strcpy(rom_sys[k+1], t);
+	}
+	for(k = 0; k < rom_sys_n; k++) { rom_sys_games[k] = 0; rom_sys_hidden[k] = rom_hidden_in_file(rom_sys[k]); }
+	// each game's
+	for(i = 0; i <= game_number; i++) {
+		list_rom_sys[i] = 255;
+		if(list_game_platform[i] != ROM_GAME) continue;
+		rom_system(list_game_path[i], s, sizeof(s));
+		for(k = 0; k < rom_sys_n; k++) if(strcmp(rom_sys[k], s) == 0) { list_rom_sys[i] = k; rom_sys_games[k]++; break; }
+	}
+}
+
+// a ROM shown : its system isn't hidden
+static u8 rom_sys_shown(s64 pos)
+{
+	rom_sys_ensure();
+	if(list_rom_sys == NULL || pos < 0 || pos > game_number) return YES;
+	u8 k = list_rom_sys[pos];
+	return (k >= rom_sys_n) ? YES : !rom_sys_hidden[k];
+}
+
+// the filter's ROMS list : a system shown / hidden, saved
+static void rom_sys_toggle(int k)
+{
+	if(k < 0 || k >= rom_sys_n) return;
+	rom_sys_hidden[k] = !rom_sys_hidden[k];
+	// the file : the hidden systems of the list, and the ones hidden before that aren't in it
+	char out[4096] = {0};
+	int o = 0, i;
+	for(i = 0; i < rom_sys_n; i++) if(rom_sys_hidden[i]) o += snprintf(out + o, sizeof(out) - o, "%s\n", rom_sys[i]);
+	if(rom_hidden_txt) {
+		char *s = rom_hidden_txt;
+		while(*s && o < (int) sizeof(out) - 40) {
+			char line[64]; int n = 0;
+			while(*s && *s != '\n' && n < 63) line[n++] = *s++;
+			line[n] = 0;
+			if(*s == '\n') s++;
+			while(n > 0 && (line[n-1] == '\r' || line[n-1] == ' ')) line[--n] = 0;
+			if(!line[0]) continue;
+			u8 listed = NO;
+			for(i = 0; i < rom_sys_n; i++) if(strcasecmp(rom_sys[i], line) == 0) listed = YES;
+			if(!listed) o += snprintf(out + o, sizeof(out) - o, "%s\n", line);
+		}
+	}
+	char p[160];
+	rom_hidden_path(p);
+	SaveFile(p, out, o);
+	FREE(rom_hidden_txt);
+	rom_hidden_txt = strcpy_malloc(out);
+}
+
 u8 Get_ID(char *gpath, u8 platform, char *game_ID)
 {
+	if(platform == ROM_GAME) {
+		rom_id(gpath, game_ID);
+		return SUCCESS;
+	}
 	char tmp_ID[128];
 	memset(tmp_ID, 0, sizeof(tmp_ID));
 	
@@ -20891,6 +21261,12 @@ static u8 is_psp(u8 p) { return p == ISO_PSP || p == JB_PSP; }
 static u8 usable_id(char *id)
 {
 	if(id == NULL || strlen(id) < 9 || strstr(id, "MGZ_ERROR")) return NO;
+	// a ROM's : RM + 8 hex digits (rom_id)
+	if(id[0] == 'R' && id[1] == 'M' && strlen(id) == 10) {
+		int k;
+		for(k = 2; k < 10; k++) if(!isxdigit((u8) id[k])) return NO;
+		return YES;
+	}
 	int i, letters = 0, digits = 0;
 	for(i = 0; id[i]; i++) {
 		if(isalpha((u8)id[i])) letters++; else
@@ -21178,6 +21554,9 @@ u32 Download_covers_v2(u8 auto_new)
 		for(j = 0; id[j]; j++) id[j] = upit(id[j]);
 
 		if(is_ps3(plat) && strncmp(id, "NP", 2) == 0) { if(want3) nb_no3++; continue; } // PSN : ICON0 is used
+		// RetroArch's games : their covers come from libretro's thumbnails (https), which the PS3
+		// can't reach : the PC tool gets them (mgz_covers_pkg, from the covers list)
+		if(is_rom(plat)) continue;
 
 		u8 idok = usable_id(id);
 		if(idok) strcpy(key, id);
@@ -21385,7 +21764,7 @@ static int cover_links(int i, cover_link_t *L)
 	strncpy(id, list_game_ID[i], sizeof(id) - 1);
 	int k;
 	for(k = 0; id[k]; k++) id[k] = upit(id[k]);
-	u8 idok = usable_id(id);
+	u8 idok = usable_id(id) && !is_rom(plat); // (a ROM's RM.. ID is only ManaGunZ's)
 	dash_serial(id, serial);
 	clean_title(list_game_title[i], name, sizeof(name));
 
@@ -21463,8 +21842,11 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		u8 hp = list_game_havepic[i];
 		int has2 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER2D) ? 1 : 0);
 		int has3 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER3D) ? 1 : 0);
+		if(is_rom(plat)) has3 = 1; // (no 3D box for RetroArch's games)
 		if(only_missing && has2 == 1 && has3 == 1) continue;
-		char *sys = is_ps3(plat) ? "PS3" : is_ps2(plat) ? "PS2" : is_ps1(plat) ? "PS1" : is_psp(plat) ? "PSP" : "?";
+		char romsys[80];
+		if(is_rom(plat)) { strcpy(romsys, "ROM-"); rom_system(list_game_path[i], romsys + 4, sizeof(romsys) - 4); }
+		char *sys = is_ps3(plat) ? "PS3" : is_ps2(plat) ? "PS2" : is_ps1(plat) ? "PS1" : is_psp(plat) ? "PSP" : is_rom(plat) ? romsys : "?";
 		int n = cover_links(i, L), k;
 		char *yn[3] = {"?", "no", "yes"};
 
@@ -21567,6 +21949,28 @@ void set_always_saved_list(u8 on)
 	FILE *fp = fopen(path, "wb");
 	if(fp == NULL) return;
 	fputc(on ? '1' : '0', fp);
+	fclose(fp);
+}
+
+// the filter's "ROMS" : USRDIR/setting/show_roms.txt ("0" : hidden ; shown when there's none)
+void show_roms_load()
+{
+	char path[128];
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/show_roms.txt", ManaGunZ_id);
+	FILE *fp = fopen(path, "rb");
+	if(fp == NULL) { Show_ROMS = YES; return; }
+	int c = fgetc(fp);
+	fclose(fp);
+	Show_ROMS = (c == '0') ? NO : YES;
+}
+
+void show_roms_save()
+{
+	char path[128];
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/show_roms.txt", ManaGunZ_id);
+	FILE *fp = fopen(path, "wb");
+	if(fp == NULL) return;
+	fputc(Show_ROMS ? '1' : '0', fp);
 	fclose(fp);
 }
 
@@ -23701,6 +24105,7 @@ u8 get_platform_from_ext(char *ext)
 
 u8 get_platform(char *file)
 {
+	if(rom_path(file)) return ROM_GAME;
 	char *ext = get_ext(file);
 	
 	return get_platform_from_ext(ext);
@@ -24532,7 +24937,8 @@ u8 can_mount()
 
 u8 can_be_mounted(u8 platform)
 {
-	
+	if(platform == ROM_GAME) return YES; // started with RetroArch (rom_launch : it says when a core is missing)
+
 	if(platform == ISO_PS3
 	|| platform == ISO_PS2
 	|| platform == ISO_PS1
@@ -26795,6 +27201,172 @@ static void mgz_autoexec_drop_old()
 
 static void url_encode_path(char *in, char *out, int len);
 
+//*******************************************************
+// ROMS : started with RetroArch's core for the system, the ROM given to it (as webMAN's PKGLAUNCH
+// does). RetroArch Community Edition first (/dev_hdd0/game/RETROARCH : more cores, N64...), then
+// the official one. The system is the ROM's folder (ROMS/<system>/) ; its cores, best first.
+//*******************************************************
+
+typedef struct { const char *sys; const char *cores; } rom_cores_t;
+static const rom_cores_t ROM_CORES[] = {
+	{"NES",       "fceumm nestopia quicknes"},
+	{"FDS",       "fceumm nestopia"},
+	{"FAMICOM",   "fceumm nestopia quicknes"},
+	{"SNES",      "snes9x2010 snes9x snes9x2005_plus snes9x2005 snes9x_next"},
+	{"SFC",       "snes9x2010 snes9x snes9x2005_plus snes9x2005"},
+	{"GB",        "gambatte gearboy tgbdual"},
+	{"GBC",       "gambatte gearboy tgbdual"},
+	{"GBA",       "mgba vba_next gpsp vbam"},
+	{"N64",       "mupen64plus_next parallel_n64 mupen64plus"},
+	{"NDS",       "desmume desmume2015 melonds"},
+	{"GENESIS",   "genesis_plus_gx picodrive"},
+	{"MEGAD",     "genesis_plus_gx picodrive"},
+	{"MEGADRIVE", "genesis_plus_gx picodrive"},
+	{"MD",        "genesis_plus_gx picodrive"},
+	{"SMS",       "genesis_plus_gx gearsystem picodrive"},
+	{"MASTER",    "genesis_plus_gx gearsystem picodrive"},
+	{"GG",        "genesis_plus_gx gearsystem"},
+	{"SG1000",    "genesis_plus_gx gearsystem bluemsx"},
+	{"SEGACD",    "genesis_plus_gx picodrive"},
+	{"MEGACD",    "genesis_plus_gx picodrive"},
+	{"32X",       "picodrive"},
+	{"PCE",       "mednafen_pce_fast mednafen_supergrafx"},
+	{"TG16",      "mednafen_pce_fast mednafen_supergrafx"},
+	{"PCECD",     "mednafen_pce_fast mednafen_supergrafx"},
+	{"SGX",       "mednafen_supergrafx"},
+	{"PCFX",      "mednafen_pcfx"},
+	{"MAME",      "mame2003_plus mame2003 mame2000 mame2010 fbneo fbalpha2012"},
+	{"ARCADE",    "fbneo fbalpha2012 mame2003_plus mame2003 mame2000"},
+	{"FBA",       "fbalpha2012 fbneo"},
+	{"FBNEO",     "fbneo fbalpha2012"},
+	{"NEOGEO",    "fbneo fbalpha2012 mame2003_plus"},
+	{"NEOCD",     "neocd"},
+	{"ATARI2600", "stella stella2014"},
+	{"ATARI5200", "atari800 a5200"},
+	{"ATARI7800", "prosystem"},
+	{"ATARI800",  "atari800"},
+	{"ATARIST",   "hatari"},
+	{"LYNX",      "handy mednafen_lynx"},
+	{"JAGUAR",    "virtualjaguar"},
+	{"COLECO",    "bluemsx gearcoleco"},
+	{"MSX",       "bluemsx fmsx"},
+	{"MSX2",      "bluemsx fmsx"},
+	{"INTV",      "freeintv"},
+	{"ODYSSEY",   "o2em"},
+	{"O2",        "o2em"},
+	{"POKEMINI",  "pokemini"},
+	{"VBOY",      "mednafen_vb"},
+	{"VB",        "mednafen_vb"},
+	{"WS",        "mednafen_wswan"},
+	{"WSC",       "mednafen_wswan"},
+	{"NGP",       "mednafen_ngp race"},
+	{"NGPC",      "mednafen_ngp race"},
+	{"ZX",        "fuse"},
+	{"SPECTRUM",  "fuse"},
+	{"ZX81",      "81"},
+	{"CPC",       "cap32 crocods"},
+	{"THOMSON",   "theodore"},
+	{"AMIGA",     "puae uae4arm"},
+	{"C64",       "vice_x64 vice_x64sc"},
+	{"VICE",      "vice_x64 vice_x64sc"},
+	{"PRBOOM",    "prboom"},
+	{"DOOM",      "prboom"},
+	{"QUAKE",     "tyrquake"},
+	{"VECTREX",   "vecx"},
+	{"VECX",      "vecx"},
+	{"DOS",       "dosbox_svn dosbox"},
+	{"DOSBOX",    "dosbox_svn dosbox"},
+	{"SCUMMVM",   "scummvm"},
+	{"GW",        "gw"},
+	{"2048",      "2048"},
+	{"CANNONBALL","cannonball"},
+	{"CHANNELF",  "freechaf"},
+	{"UZEBOX",    "uzem"},
+	{"LUTRO",     "lutro"},
+	{"PALM",      "mu"},
+	{"J2ME",      "squirreljme"},
+};
+
+// no folder known : from the extension
+typedef struct { const char *ext; const char *cores; } rom_ext_t;
+static const rom_ext_t ROM_EXT_CORES[] = {
+	{"nes",  "fceumm nestopia quicknes"}, {"fds", "fceumm nestopia"}, {"unf", "fceumm"},
+	{"smc",  "snes9x2010 snes9x snes9x2005_plus"}, {"sfc", "snes9x2010 snes9x snes9x2005_plus"},
+	{"gb",   "gambatte gearboy"}, {"gbc", "gambatte gearboy"}, {"gba", "mgba vba_next gpsp"},
+	{"n64",  "mupen64plus_next parallel_n64"}, {"z64", "mupen64plus_next parallel_n64"}, {"v64", "mupen64plus_next parallel_n64"},
+	{"md",   "genesis_plus_gx picodrive"}, {"gen", "genesis_plus_gx picodrive"}, {"smd", "genesis_plus_gx picodrive"},
+	{"sms",  "genesis_plus_gx gearsystem"}, {"gg", "genesis_plus_gx gearsystem"}, {"sg", "genesis_plus_gx gearsystem"},
+	{"32x",  "picodrive"}, {"pce", "mednafen_pce_fast"}, {"sgx", "mednafen_supergrafx"},
+	{"a26",  "stella stella2014"}, {"a78", "prosystem"}, {"lnx", "handy mednafen_lynx"}, {"j64", "virtualjaguar"},
+	{"col",  "bluemsx gearcoleco"}, {"rom", "bluemsx fmsx"}, {"mx1", "bluemsx fmsx"}, {"mx2", "bluemsx fmsx"},
+	{"int",  "freeintv"}, {"min", "pokemini"}, {"vb", "mednafen_vb"}, {"ws", "mednafen_wswan"}, {"wsc", "mednafen_wswan"},
+	{"ngp",  "mednafen_ngp race"}, {"ngc", "mednafen_ngp race"}, {"tzx", "fuse"}, {"z80", "fuse"}, {"sna", "fuse cap32"},
+	{"dsk",  "cap32 crocods"}, {"adf", "puae"}, {"d64", "vice_x64"}, {"t64", "vice_x64"}, {"prg", "vice_x64"},
+	{"wad",  "prboom"}, {"pak", "tyrquake"}, {"vec", "vecx"}, {"mgw", "gw"}, {"xex", "atari800"}, {"atr", "atari800"},
+	{"zip",  "fbneo mame2003_plus mame2003 fbalpha2012 mame2000"}, {"7z", "fbneo"},
+};
+
+static const char *RA_DIRS[3]    = {"/dev_hdd0/game/RETROARCH/USRDIR/cores", "/dev_hdd0/game/SSNE10000/USRDIR/cores", "/dev_hdd0/game/SSNE10001/USRDIR/cores"};
+static const char *RA_SUFFIX[3]  = {"_libretro_ps3.SELF", "_libretro_ps3.SELF", "_libretro_psl1ght.SELF"};
+
+// the first of these cores (space separated) that's installed : its path in out
+static u8 rom_find_core(const char *cores, char *out, int len)
+{
+	char list[200];
+	strncpy(list, cores, sizeof(list) - 1); list[sizeof(list) - 1] = 0;
+	char *save = NULL, *c = strtok_r(list, " ", &save);
+	for(; c; c = strtok_r(NULL, " ", &save)) {
+		int d;
+		for(d = 0; d < 3; d++) {
+			snprintf(out, len, "%s/%s%s", RA_DIRS[d], c, RA_SUFFIX[d]);
+			if(path_info(out) == _FILE) return YES;
+		}
+	}
+	return NO;
+}
+
+u8 rom_launch(char *path)
+{
+	char sys[64], core[256];
+	rom_system(path, sys, sizeof(sys));
+	const char *cores = NULL;
+	int i;
+	for(i = 0; i < (int) (sizeof(ROM_CORES) / sizeof(ROM_CORES[0])); i++)
+		if(strcasecmp(sys, ROM_CORES[i].sys) == 0) { cores = ROM_CORES[i].cores; break; }
+	u8 found = cores && rom_find_core(cores, core, sizeof(core));
+	if(!found) {
+		char *e = strrchr(path, '.');
+		if(e) {
+			for(i = 0; i < (int) (sizeof(ROM_EXT_CORES) / sizeof(ROM_EXT_CORES[0])); i++)
+				if(strcasecmp(e + 1, ROM_EXT_CORES[i].ext) == 0) { found = rom_find_core(ROM_EXT_CORES[i].cores, core, sizeof(core)); break; }
+		}
+	}
+	if(!found) {
+		// a core named like the folder (sys in lower case)
+		char low[64];
+		for(i = 0; sys[i] && i < 63; i++) low[i] = tolower((u8) sys[i]);
+		low[i] = 0;
+		if(low[0]) found = rom_find_core(low, core, sizeof(core));
+	}
+	if(!found) {
+		if(path_info(RA_DIRS[0]) != _DIRECTORY && path_info(RA_DIRS[1]) != _DIRECTORY && path_info(RA_DIRS[2]) != _DIRECTORY)
+			snprintf(mount_error, sizeof(mount_error), "RetroArch isn't installed (RetroArch Community Edition : /dev_hdd0/game/RETROARCH).");
+		else
+			snprintf(mount_error, sizeof(mount_error), "No RetroArch core for %s is installed (%s).", sys[0] ? sys : "this file", cores ? cores : "unknown system");
+		flow_log("ROM : %s", mount_error);
+		return FAILED;
+	}
+	flow_log("ROM : %s with %s", path, core);
+	char *args[2] = {path, NULL};
+	end_loading();
+	sysModuleUnload(SYSMODULE_PNGDEC);
+	sysModuleUnload(SYSMODULE_JPGDEC);
+	ioPadEnd();
+	sysProcessExitSpawn2(core, (const char **) args, NULL, NULL, 0, 3071, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+	snprintf(mount_error, sizeof(mount_error), "RetroArch didn't start (%s).", core);
+	return FAILED;
+}
+
 u8 MountGame(char *GamePath)
 {
 	// the drives can come in another order (a hub : dev_usb002 one time, dev_usb000 the next) : a
@@ -26834,9 +27406,12 @@ u8 MountGame(char *GamePath)
 	}
 	if(platform == ISO_PSP || platform == JB_PSP) psp_launcher_guard();
 	mount_time("read the game type");
-	
+
 	mount_error[0] = 0;
-	
+
+	// RetroArch's games : started with the system's core (no webMAN last game : PKGLAUNCH's)
+	if(platform == ROM_GAME) return rom_launch(GamePath);
+
 	if(can_be_mounted(platform)==NO || is_66600(GamePath)) {
 		print_load("Error : Cannot be mounted");
 		snprintf(mount_error, sizeof(mount_error), "This game can't be mounted by ManaGunZ.");
@@ -44444,15 +45019,50 @@ void open_filter()
 void close_filter()
 {
 	filter=NO;
+	filter_roms=NO;
 	write_setting();
+}
+
+// the shown game : moved to the nearest shown one when a filter hid it (not in the XMB)
+static void filter_fix_position()
+{
+	if(UI_position == XMB || position < 0 || Show_it(position) == YES) return;
+	int i;
+	int old_position = position;
+	for(i=0; i<=game_number; i++) {
+		if(position-i<0 && game_number<position+i) break;
+		if(Show_it(position+i) == YES) {position+=i; break;}
+		if(Show_it(position-i) == YES) {position-=i; break;}
+	}
+	if(old_position == position && 0 <= position) position = -1;
 }
 
 void input_filter()
 {
 	if(filter==NO) return;
-	
+
+	// the ROMS list : a system shown / hidden (X), left or O : back
+	if(filter_roms) {
+		rom_sys_ensure();
+		if(rom_sys_n == 0 || NewPad(BUTTON_LEFT) || NewPad(BUTTON_CIRCLE)) { filter_roms = NO; return; }
+		if(filter_roms_pos >= rom_sys_n) filter_roms_pos = rom_sys_n - 1;
+		if(NewPad(BUTTON_UP)) filter_roms_pos = (filter_roms_pos == 0) ? rom_sys_n - 1 : filter_roms_pos - 1;
+		if(NewPad(BUTTON_DOWN)) filter_roms_pos = (filter_roms_pos == rom_sys_n - 1) ? 0 : filter_roms_pos + 1;
+		if(NewPad(BUTTON_CROSS)) {
+			rom_sys_toggle(filter_roms_pos);
+			filter_fix_position();
+		}
+		return;
+	}
+	if(filter_position == 5 && NewPad(BUTTON_RIGHT)) {
+		rom_sys_ensure();
+		if(rom_sys_n > 0) { filter_roms = YES; if(filter_roms_pos >= rom_sys_n) filter_roms_pos = 0; }
+		else show_msg("No ROMS in the list (ROMS/<system>/ on the HDD or a FAT32 drive)");
+		return;
+	}
+
 	if(NewPad(BUTTON_CROSS)) {
-		
+
 		if(filter_position==0) {
 			if(Only_FAV==YES) Only_FAV=NO;
 			else Only_FAV=YES;
@@ -44472,9 +45082,14 @@ void input_filter()
 		if(filter_position==4) {
 			if(Show_PSP==YES) Show_PSP=NO;
 			else Show_PSP=YES;
+		} else
+		if(filter_position==5) {
+			Show_ROMS = Show_ROMS ? NO : YES;
+			show_roms_save();
 		}
 		
 		if( UI_position == XMB) {
+			if(XMB_H_position==XMB_COLUMN_ROMS && !Show_ROMS) { XMB_H_position--; }
 			if(XMB_H_position==XMB_COLUMN_PSP && !Show_PSP) { XMB_H_position--; }
 			if(XMB_H_position==XMB_COLUMN_PS1 && !Show_PS1) { XMB_H_position--; }
 			if(XMB_H_position==XMB_COLUMN_PS2 && !Show_PS2) { XMB_H_position--; }
@@ -44502,12 +45117,12 @@ void input_filter()
 	}
 	
 	if(NewPad(BUTTON_UP)) {
-		if(filter_position==0) filter_position=4;
+		if(filter_position==0) filter_position=5;
 		else filter_position--;
 	}
 	
 	if(NewPad(BUTTON_DOWN)) {
-		if(filter_position==4) filter_position=0;
+		if(filter_position==5) filter_position=0;
 		else filter_position++;
 	}
 	
@@ -44524,9 +45139,16 @@ void Draw_filter_input()
 	float y=INPUT_Y;
 	FontColor(COLOR_1);
 	SetFontZ(0);
-	
+
+	if(filter_roms) {
+		u8 shown = (filter_roms_pos < rom_sys_n) ? !rom_sys_hidden[filter_roms_pos] : NO;
+		x=DrawButton(x, y, shown ? STR_UNCHECK : STR_CHECK, BUTTON_CROSS);
+		x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
+		return;
+	}
+
 	u8 is_checked=NO;
-	
+
 	if(filter_position==0) {
 		if(Only_FAV==YES) is_checked=YES;
 	} else
@@ -44541,6 +45163,9 @@ void Draw_filter_input()
 	} else
 	if(filter_position==4) {
 		if(Show_PSP==YES) is_checked=YES;
+	} else
+	if(filter_position==5) {
+		if(Show_ROMS==YES) is_checked=YES;
 	}
 	
 	if(filter_position==0 && UI_position != XMB) {
@@ -44550,7 +45175,8 @@ void Draw_filter_input()
 		if(is_checked) x=DrawButton(x, y, STR_UNCHECK, BUTTON_CROSS);
 		else x=DrawButton(x, y, STR_CHECK, BUTTON_CROSS);
 	}
-	
+	if(filter_position==5) x=DrawButton(x, y, "Systems", BUTTON_RIGHT);
+
 	x=DrawButton(x, y, STR_MOVE, BUTTON_L);
 	x=DrawButton(x, y, STR_RESET, BUTTON_SQUARE);
 	x=DrawButton(x, y, STR_BACK, BUTTON_CIRCLE);
@@ -44564,10 +45190,10 @@ void Draw_filter()
 	float x=filter_x;
 	float y=filter_y;
 	float w=120;
-	float h=115;
+	float h=130;
 	u32 color = COLOR_BOXBODY_DEFAULT;
 	
-	if(UI_position!=XMB) h=160;
+	if(UI_position!=XMB) h=175;
 	
 	if(PICTURE_offset[BOXBODY]) {
 		if(FILTER_BOXBODY == ENABLED) color = COLOR_BOXBODY;
@@ -44651,7 +45277,43 @@ void Draw_filter()
 	Draw_checkbox(x+5, y, 0, "PS1", Show_PS1, filter_position==3);
 	y+=15;
 	Draw_checkbox(x+5, y, 0, "PSP", Show_PSP, filter_position==4);
-	
+	y+=15;
+	Draw_checkbox(x+5, y, 0, "ROMS", Show_ROMS, filter_position==5);
+	// right on ROMS : its systems (a triangle says so)
+	{
+		float tx = filter_x + w - 16, ty = y + 2;
+		u32 tc = (filter_position==5 || filter_roms) ? COLOR_2 : COLOR_1;
+		Draw_Triangle(tx, ty, tx, ty + 11, tx + 8, ty + 5.5, 0, tc);
+	}
+
+	// the ROMS list : a box on the right, a checkbox per system
+	if(filter_roms) {
+		rom_sys_ensure();
+		int rows = rom_sys_n < 16 ? rom_sys_n : 16;
+		float bx = filter_x + w + 8, by = filter_y, bw = 230, bh = 35 + rows * 15 + 8;
+		if(FILTER_BOXBODY == ENABLED) Draw_Box(bx, by, 0, 0, bw, bh, COLOR_BOXBODY, NO);
+		else Draw_Box(bx, by, 0, 0, bw, bh, COLOR_BOXBODY_DEFAULT, NO);
+		if(FILTER_BOXHEAD == ENABLED) Draw_Box(bx, by, 0, 0, bw, 25, COLOR_BOXHEAD, NO);
+		else Draw_BoxGradiant(VERTICAL, bx, by, 0, bw, 25, COLOR_BOXHEAD_DEFAULT, 0x101010FF, NO);
+		FontSize(18);
+		FontColor(COLOR_3);
+		DrawStringFromCenterX(bx + bw/2, by + 5, "ROMS");
+		FontSize(15);
+		int top = filter_roms_pos - rows / 2;
+		if(top > rom_sys_n - rows) top = rom_sys_n - rows;
+		if(top < 0) top = 0;
+		float ry = by + 30;
+		int k;
+		for(k = top; k < top + rows && k < rom_sys_n; k++) {
+			char t[64];
+			snprintf(t, sizeof(t), "%s  (%d)", rom_sys[k], rom_sys_games[k]);
+			Draw_checkbox(bx + 13, ry, 0, t, !rom_sys_hidden[k], k == filter_roms_pos);
+			ry += 15;
+		}
+		if(top > 0) DrawString(bx + bw - 18, by + 28, "^");
+		if(top + rows < rom_sys_n) DrawString(bx + bw - 18, ry - 12, "v");
+	}
+
 	FontColor(COLOR_1);
 }
 
@@ -47205,18 +47867,48 @@ void init_XMB()
 		if(Show_PS2) XMB_H_position=XMB_COLUMN_PS2; else
 		if(Show_PS1) XMB_H_position=XMB_COLUMN_PS1; else
 		if(Show_PSP) XMB_H_position=XMB_COLUMN_PSP; else
+		if(Show_ROMS) XMB_H_position=XMB_COLUMN_ROMS; else
 		if(Only_FAV) XMB_H_position=XMB_COLUMN_FAVORITES; else
 		XMB_H_position=XMB_COLUMN_SETTINGS;
 	}
-	
+
 	int i;
+	// the ROMS column : its systems first (a line each, the line's game : the system's first one,
+	// so that "position" is always a game) ; a system open : its games
+	if(XMB_H_position != XMB_COLUMN_ROMS) XMB_rom_folder = -1;
+	else {
+		rom_sys_ensure();
+		if(XMB_rom_folder >= rom_sys_n || (XMB_rom_folder >= 0 && rom_sys_hidden[XMB_rom_folder])) XMB_rom_folder = -1;
+		if(XMB_rom_folder < 0) {
+			int first[128], k;
+			for(k = 0; k < rom_sys_n && k < 128; k++) first[k] = -1;
+			if(list_rom_sys) for(i = 0; i <= game_number; i++) {
+				k = list_rom_sys[i];
+				if(k < rom_sys_n && k < 128 && first[k] < 0) first[k] = i;
+			}
+			XMB_sys_nb = -1;
+			for(k = 0; k < rom_sys_n && k < 128; k++) {
+				if(rom_sys_hidden[k] || first[k] < 0) continue;
+				XMB_sys_nb++;
+				XMB_sys_line[XMB_sys_nb] = k;
+				XMB_value_line[XMB_sys_nb] = first[k];
+			}
+			XMB_nb_line = XMB_sys_nb;
+			if(XMB_V_position[XMB_H_position] > XMB_nb_line) XMB_V_position[XMB_H_position] = XMB_nb_line < 0 ? 0 : XMB_nb_line;
+			if(XMB_nb_line >= 0) position = XMB_value_line[XMB_V_position[XMB_H_position]];
+			else Game_stuff = NO;
+			return;
+		}
+	}
 	for(i = 0 ; i <= game_number ; i++) {
 		if(XMB_H_position==XMB_COLUMN_SETTINGS) continue;
+		if(XMB_H_position==XMB_COLUMN_ROMS && (list_rom_sys == NULL || list_rom_sys[i] != XMB_rom_folder)) continue;
 		
 		if(XMB_H_position==XMB_COLUMN_PS3 && (list_game_platform[i] != ISO_PS3 && list_game_platform[i] != JB_PS3 && list_game_platform[i] != BDVD)) continue;
 		if(XMB_H_position==XMB_COLUMN_PS2 && (list_game_platform[i] != ISO_PS2 && list_game_platform[i] != JB_PS2)) continue;
 		if(XMB_H_position==XMB_COLUMN_PS1 && (list_game_platform[i] != ISO_PS1 && list_game_platform[i] != JB_PS1)) continue;
 		if(XMB_H_position==XMB_COLUMN_PSP && (list_game_platform[i] != ISO_PSP && list_game_platform[i] != JB_PSP)) continue;
+		if(XMB_H_position==XMB_COLUMN_ROMS && list_game_platform[i] != ROM_GAME) continue;
 		if(XMB_H_position==XMB_COLUMN_FAVORITES && is_favorite(list_game_path[i]) == NO) continue;
 		
 		XMB_nb_line++;
@@ -47246,6 +47938,7 @@ void Draw_XMB_COLUMNS()
 		if(i==XMB_COLUMN_PS2 && !Show_PS2) continue;
 		if(i==XMB_COLUMN_PS1 && !Show_PS1) continue;
 		if(i==XMB_COLUMN_PSP && !Show_PSP) continue;
+		if(i==XMB_COLUMN_ROMS && !Show_ROMS) continue;
 		
 		float l = 85 - XMB_columnZ[i];
 		
@@ -47265,7 +47958,8 @@ void Draw_XMB_COLUMNS()
 			if(i==2) ico=6 ;else
 			if(i==3) ico=29;else
 			if(i==4) ico=28;else
-			if(i==5) ico=30;
+			if(i==5) ico=30;else
+			if(i==6) ico=6;
 			Draw_MMTHM_XMB(XMB_columnX[i]-l/2, XMB_columnY[i]-l, XMB_columnZ[i], l, l, ico);
 		} 
 		else {
@@ -47291,8 +47985,27 @@ void Draw_XMB_COLUMNS()
 	}
 }
 
+// a ROMS system's icon (RetroArch's, by libretro's name ; "default" else), square, centered on x, y
+static void Draw_rom_sys_icon(int k, float x, float y, float z, float w, float h, u32 color)
+{
+	const char *name = (k >= 0 && k < rom_sys_n) ? rom_sys_label(rom_sys[k]) : "default";
+	int i, f = -1, def = -1;
+	for(i = 0; i < rom_icon_n; i++) {
+		if(strcasecmp(rom_icon_name[i], name) == 0) f = i;
+		if(strcasecmp(rom_icon_name[i], "default") == 0) def = i;
+	}
+	if(f < 0) f = def;
+	float s = (w < h) ? w : h;
+	if(f < 0) { // no icon : a box
+		Draw_Box(x - s/2, y - s/2, z, 0, s, s, 0x4040A0A0, NO);
+		return;
+	}
+	tiny3d_SetTexture(0, rom_icon_off[f], rom_icon[f].width, rom_icon[f].height, rom_icon[f].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+	Draw_Box(x - s/2, y - s/2, z, 0, s, s, color, YES);
+}
+
 void Draw_XMB_LINES()
-{	
+{
 	int i;
 	float w, h;
 	
@@ -47302,7 +48015,30 @@ void Draw_XMB_LINES()
 	u32 color = WHITE;
 	if(MENU) color = WHITE - 0xA0;
 	//if(MENU) Draw_Box(0, 0, 110, 0, 848, 512, 0x00000040, NO); // Dark
-	
+
+	// the ROMS column's systems : a folder each, RetroArch's icon, its name and how many games
+	if(XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0 && Game_stuff) {
+		int v = XMB_V_position[XMB_H_position];
+		for(i = v - 6; i <= v + 6; i++) {
+			if(i < 0 || i == v) continue;
+			if(i > XMB_nb_line) break;
+			w = XMB_W * XMB_FakeZoom(ITEM_moveZ[i]);
+			h = XMB_H * XMB_FakeZoom(ITEM_moveZ[i]);
+			Draw_rom_sys_icon(XMB_sys_line[i], ITEM_moveX[i], ITEM_moveY[i], ITEM_moveZ[i], w, h, color);
+		}
+		if(0 <= v && v <= XMB_nb_line) {
+			w = XMB_W * XMB_FakeZoom(ITEM_moveZ[v]);
+			h = XMB_H * XMB_FakeZoom(ITEM_moveZ[v]);
+			int k = XMB_sys_line[v];
+			Draw_rom_sys_icon(k, ITEM_moveX[v], ITEM_moveY[v], ITEM_moveZ[v], w, h, WHITE);
+			char t[160];
+			snprintf(t, sizeof(t), "%s\n%d games  (X : open)", rom_sys_label(rom_sys[k]), rom_sys_games[k]);
+			if(w < XMB_W*2) w = XMB_W*2;
+			DrawTXTInBox(XMB_X_LINE+w/2+20, XMB_Y_LINE - 20, 10, X_MAX-XMB_X_LINE+w/2+20, Y_MAX-XMB_Y_LINE - 20, t, 0, color);
+		}
+		return;
+	}
+
 	if(XMB_H_position != XMB_COLUMN_SETTINGS && Game_stuff) {
 		
 		for(i=XMB_V_position[XMB_H_position]-6; i<=XMB_V_position[XMB_H_position]+6; i++) {
@@ -47364,6 +48100,7 @@ void update_XMB_COLUMNS()
 		if(i==XMB_COLUMN_PS2 && !Show_PS2) continue;
 		if(i==XMB_COLUMN_PS1 && !Show_PS1) continue;
 		if(i==XMB_COLUMN_PSP && !Show_PSP) continue;
+		if(i==XMB_COLUMN_ROMS && !Show_ROMS) continue;
 		
 		TranslateTo(&XMB_columnX[i], e);
 		TranslateTo(&XMB_columnY[i], y);
@@ -47381,6 +48118,7 @@ void update_XMB_COLUMNS()
 		if(i==XMB_COLUMN_PS2 && !Show_PS2) continue;
 		if(i==XMB_COLUMN_PS1 && !Show_PS1) continue;
 		if(i==XMB_COLUMN_PSP && !Show_PSP) continue;
+		if(i==XMB_COLUMN_ROMS && !Show_ROMS) continue;
 		
 		TranslateTo(&XMB_columnX[i], e);
 		TranslateTo(&XMB_columnY[i], y);
@@ -47680,8 +48418,31 @@ void input_MAIN()
 		}
 	}
 	
+	// the XMB's ROMS column : a folder per system (X opens it, O goes back to the systems)
+	if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS) {
+		if(XMB_rom_folder < 0) {
+			if(NewPad(BUTTON_CROSS) && XMB_nb_line >= 0) {
+				int v = XMB_V_position[XMB_COLUMN_ROMS];
+				if(0 <= v && v <= XMB_sys_nb) {
+					XMB_rom_folder = XMB_sys_line[v];
+					XMB_rom_folder_v = v;
+					XMB_V_position[XMB_COLUMN_ROMS] = 0;
+					MOVE_animated = NO; init_XMB(); update_XMB_LINES(); position_CURPIC = -1; MOVE_animated = YES;
+				}
+				return;
+			}
+			if(NewPad(BUTTON_TRIANGLE)) return; // (a system : no game menu)
+		} else
+		if(NewPad(BUTTON_CIRCLE)) {
+			XMB_rom_folder = -1;
+			XMB_V_position[XMB_COLUMN_ROMS] = XMB_rom_folder_v;
+			MOVE_animated = NO; init_XMB(); update_XMB_LINES(); position_CURPIC = -1; MOVE_animated = YES;
+			return;
+		}
+	}
+
 	if(NewPad(BUTTON_CROSS) && Game_stuff == YES) {
-		
+
 		if(can_be_mounted(list_game_platform[position]) ){
 			mount_time(NULL);
 			start_loading();	
@@ -47763,6 +48524,7 @@ void input_MAIN()
 		if(R2pad(BUTTON_LEFT) ) {
 			if(XMB_H_position > 0) {
 				XMB_H_position--;
+				if(XMB_H_position==XMB_COLUMN_ROMS && !Show_ROMS) XMB_H_position--;
 				if(XMB_H_position==XMB_COLUMN_PSP && !Show_PSP) XMB_H_position--;
 				if(XMB_H_position==XMB_COLUMN_PS1 && !Show_PS1) XMB_H_position--;
 				if(XMB_H_position==XMB_COLUMN_PS2 && !Show_PS2) XMB_H_position--;
@@ -47777,14 +48539,15 @@ void input_MAIN()
 			}
 		} else
 		if(R2pad(BUTTON_RIGHT)) {
-			if(XMB_H_position < 5) {	
+			if(XMB_H_position < XMB_COLUMN_NUMBER - 1) {	
 				u8 old_XMB_H_position = XMB_H_position;
 				XMB_H_position++;
 				if(XMB_H_position==XMB_COLUMN_FAVORITES && !Only_FAV) XMB_H_position++;
 				if(XMB_H_position==XMB_COLUMN_PS3 && !Show_PS3) XMB_H_position++;
 				if(XMB_H_position==XMB_COLUMN_PS2 && !Show_PS2) XMB_H_position++;
 				if(XMB_H_position==XMB_COLUMN_PS1 && !Show_PS1) XMB_H_position++;
-				if(XMB_H_position==XMB_COLUMN_PSP && !Show_PSP) XMB_H_position=old_XMB_H_position;
+				if(XMB_H_position==XMB_COLUMN_PSP && !Show_PSP) XMB_H_position++;
+				if(XMB_H_position==XMB_COLUMN_ROMS && !Show_ROMS) XMB_H_position=old_XMB_H_position;
 				
 				if( old_XMB_H_position != XMB_H_position ) {
 					MOVE_animated=NO;
@@ -48179,6 +48942,7 @@ u8 Show_it(int pos)
 	if( Show_PS2==NO && (list_game_platform[pos]== ISO_PS2 || list_game_platform[pos]== JB_PS2)) return NO;
 	if(	Show_PS1==NO && (list_game_platform[pos]== ISO_PS1 || list_game_platform[pos]== JB_PS1)) return NO;
 	if(	Show_PSP==NO && (list_game_platform[pos]== ISO_PSP || list_game_platform[pos]== JB_PSP)) return NO;
+	if(	list_game_platform[pos]== ROM_GAME && (Show_ROMS==NO || !rom_sys_shown(pos))) return NO;
 	
 	if( UI_position != XMB) {
 		if( Only_FAV && is_favorite(list_game_path[pos])==NO) return NO;
@@ -48867,6 +49631,7 @@ int main(int argc, char *argv[])
 #endif // RPCS3
 
 	read_setting(); //it needs ManaGunZ_id
+	show_roms_load(); // the filter's ROMS (its own file)
 
 	LoadFont();
 	

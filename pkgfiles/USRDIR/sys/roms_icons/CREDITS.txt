@@ -1,0 +1,2 @@
+ROMS column icons : RetroArch XMB "monochrome" icons, libretro/retroarch-assets,
+https://github.com/libretro/retroarch-assets (CC-BY 4.0), resized to 64x64.
