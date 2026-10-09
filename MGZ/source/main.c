@@ -566,8 +566,11 @@ static u32 COLOR_4 = RED;
 static u8 Display_PIC1 = NO;
 static u8 Show_Waves = YES;
 static u32 WAVES_COLOR = WHITE-0xFF+0x20;
-#define FILTER_X_DEFAULT 700.0
-#define FILTER_Y_DEFAULT 300.0
+// bottom left (on a CRT, the right and the bottom edges are cut : the ROMS list beside it stayed off screen)
+#define FILTER_X_DEFAULT 40.0
+#define FILTER_Y_DEFAULT 290.0
+#define FILTER_X_OLD_DEFAULT 700.0
+#define FILTER_Y_OLD_DEFAULT 300.0
 static float filter_x = FILTER_X_DEFAULT;
 static float filter_y = FILTER_Y_DEFAULT;
 static u8 LOG = NO;
@@ -5544,9 +5547,38 @@ u8 Get_GAMEPIC_TYPE(int pos, int *slot)
 	return Get_PICType(GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height);		
 }
 
+static void Draw_rom_sys_icon(int k, float x, float y, float z, float w, float h, u32 color);
+static void rom_sys_ensure();
+static u8 *list_rom_sys;
+
+// a ROM : its picture (box art or title screen, any shape) fitted in w x h (h 0 : a square), else its
+// system's RetroArch icon. (Draw_COVER has no game case for them, a wide picture isn't a 2D cover.)
+static u8 Draw_ROM_PIC(int pos, float x, float y, float z, float w, float h, u8 center, u32 color)
+{
+	if(pos < 0 || game_number < pos || list_game_platform[pos] != ROM_GAME) return NO;
+	if(w == 0 && h == 0) w = h = 128; else
+	if(h == 0) h = w; else
+	if(w == 0) w = h;
+	float cx = center ? x : x + w/2, cy = center ? y : y + h/2;
+	int TextSlot = 0;
+	if(Get_GAMEPIC_TYPE(pos, &TextSlot) != GAMEPIC_NONE && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height) {
+		float pw = GAMEPIC[TextSlot].width, ph = GAMEPIC[TextSlot].height;
+		float s = (w / pw < h / ph) ? w / pw : h / ph;
+		float w1 = pw * s, h1 = ph * s;
+		tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+		Draw_Box(cx - w1/2, cy - h1/2, z, 0, w1, h1, color, YES);
+		return YES;
+	}
+	rom_sys_ensure();
+	Draw_rom_sys_icon(list_rom_sys ? list_rom_sys[pos] : -1, cx, cy, z, w, h, color);
+	return YES;
+}
+
 void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h, u8 center, u32 color)
 {
 	int TextSlot=0;
+	
+	if(Draw_ROM_PIC(pos, x, y, z, w, h, center, color)) return;
 	
 	u8 PICType = Get_GAMEPIC_TYPE(pos, &TextSlot);
 	
@@ -15600,10 +15632,35 @@ static const char *ROM_SKIP_EXT[] = {"txt", "nfo", "jpg", "jpeg", "png", "bmp", 
 	"cfg", "srm", "sav", "state", "cht", "bak", "log", "pdf", "db", "htm", "html", "url", "md", "rtc", "eep",
 	"fla", "mpk", "ips", "bps", "ups", "m3u8", "lnk", "ds_store", "sfv", "md5", "sha1", "crc"};
 
+// a BIOS next to the games (Settings "place the BIOS files" uses it) : not a game
+static const char *ROM_BIOS_NAMES[] = {"lynxboot.img", "5200.rom", "colecovision.rom", "coleco.rom", "o2rom.bin",
+	"exec.bin", "grom.bin", "neogeo.zip", "pgm.zip", "skns.zip", "decocass.zip", "atarixl.rom", "atarios", "ataribas.rom",
+	"7800 bios", "gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin", "bios.min", "bios.col", "carts.zip",
+	"rom1.rom", "rom2.rom", "exec.bin", "kick3", "kick4", "scph", "disksys.rom", "syscard", "bios_cd_", "msx.rom",
+	"msx2.rom", "msx2ext.rom", "panafmpac.rom", "fmpac.rom", "disk.rom", "tos.img",
+	"pcfx.rom", "vb.rom"};
+static u8 rom_is_bios(char *name)
+{
+	char l[256];
+	int i;
+	for(i = 0; name[i] && i < (int) sizeof(l) - 1; i++) l[i] = tolower((u8) name[i]);
+	l[i] = 0;
+	if(strncmp(l, "[bios]", 6) == 0 || strstr(l, "kickstart") || strstr(l, "syscard") || strstr(l, "(bios)")) return YES;
+	// "bios" as a word ("o2bios.rom", "lynsbios.img", "bios_cd_u.bin" ; not "symbiosis")
+	char *b = l;
+	while((b = strstr(b, "bios")) != NULL) {
+		if(!isalpha((u8) b[4])) return YES;
+		b += 4;
+	}
+	for(i = 0; i < (int) (sizeof(ROM_BIOS_NAMES) / sizeof(ROM_BIOS_NAMES[0])); i++)
+		if(strncmp(l, ROM_BIOS_NAMES[i], strlen(ROM_BIOS_NAMES[i])) == 0) return YES;
+	return NO;
+}
+
 static u8 rom_file_ok(char *name)
 {
 	if(name[0] == '.') return NO;
-	if(strncasecmp(name, "[BIOS]", 6) == 0) return NO; // (a BIOS next to the games : Settings "place the BIOS files")
+	if(rom_is_bios(name)) return NO;
 	char *e = strrchr(name, '.');
 	if(e == NULL) return YES;
 	e++;
@@ -15634,6 +15691,7 @@ static void get_ROMS(char *dir, int depth)
 		char p[512];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
 		if(dirent_is_dir(e, p)) {
+			if(depth == 0 && (!strcasecmp(e->d_name, "BIOS") || !strcasecmp(e->d_name, "system"))) continue;
 			if(depth < 3) get_ROMS(p, depth + 1);
 			continue;
 		}
@@ -16645,6 +16703,11 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 		if(!gpath || !gtitle || !gid || (version >= 3 && !cache_read(&havepic, sizeof(u8), fp))) {
 			FREE(gpath); FREE(gtitle); FREE(gid);
 			CACHE_FAIL("file truncated (game #%d)", i);
+		}
+
+		if(plat == ROM_GAME) {
+			char *fn = strrchr(gpath, '/');
+			if(!rom_file_ok(fn ? fn + 1 : gpath)) { FREE(gpath); FREE(gtitle); FREE(gid); continue; } // a BIOS
 		}
 
 		if((i % 500) == 0) print_head("Loading the saved game list : %d / %d", i, (int) count);
@@ -30900,6 +30963,10 @@ void read_setting()
 		fread(&Font, sizeof(char), 0x40, fp);
 		fread(&filter_x, sizeof(float), 1, fp);
 		fread(&filter_y, sizeof(float), 1, fp);
+		if(filter_x == FILTER_X_OLD_DEFAULT && filter_y == FILTER_Y_OLD_DEFAULT) { // never moved : the new default
+			filter_x = FILTER_X_DEFAULT;
+			filter_y = FILTER_Y_DEFAULT;
+		}
 		fread(&FILTER_NOTIF, sizeof(u8), 1, fp);
 		fread(&COLOR_NOTIF, sizeof(u32), 1, fp);
 		fread(&FILTER_BOXHEAD, sizeof(u8), 1, fp);
@@ -45803,6 +45870,11 @@ void Draw_filter()
 		rom_sys_ensure();
 		int rows = rom_sys_n < 16 ? rom_sys_n : 16;
 		float bx = filter_x + w + 8, by = filter_y, bw = 270, bh = 35 + rows * 15 + 8;
+		// on screen, inside the edges a TV cuts : else on the left of the box, and higher
+		if(bx + bw > X_MAX - 40) bx = filter_x - bw - 8;
+		if(bx < 40) bx = 40;
+		if(by + bh > Y_MAX - 30) by = Y_MAX - 30 - bh;
+		if(by < 30) by = 30;
 		if(FILTER_BOXBODY == ENABLED) Draw_Box(bx, by, 0, 0, bw, bh, COLOR_BOXBODY, NO);
 		else Draw_Box(bx, by, 0, 0, bw, bh, COLOR_BOXBODY_DEFAULT, NO);
 		if(FILTER_BOXHEAD == ENABLED) Draw_Box(bx, by, 0, 0, bw, 25, COLOR_BOXHEAD, NO);
@@ -48116,6 +48188,20 @@ void set_flow3d_width(int v)
 	SaveFile(path, txt, strlen(txt));
 }
 
+// a ROM in the 3D flow : a flat card, its picture (or its system's icon) fitted in 130 x 130
+static u8 rom_sys_icon_tex(int pos);
+static void Draw_ROMCARD_3D(float pw, float ph)
+{
+	float s = 130.0f / ((pw > ph) ? pw : ph);
+	float w = pw * s, h = ph * s, x = -w/2, y = -h/2, z = -1;
+	tiny3d_SetPolygon(TINY3D_QUAD_STRIP);
+	tiny3d_VertexPos(x, y+h, z);   tiny3d_Normal(0, 0, -1); tiny3d_VertexTexture(0.0f, 0.0f);
+	tiny3d_VertexPos(x, y, z);     tiny3d_Normal(0, 0, -1); tiny3d_VertexTexture(0.0f, 1.0f);
+	tiny3d_VertexPos(x+w, y+h, z); tiny3d_Normal(0, 0, -1); tiny3d_VertexTexture(1.0f, 0.0f);
+	tiny3d_VertexPos(x+w, y, z);   tiny3d_Normal(0, 0, -1); tiny3d_VertexTexture(1.0f, 1.0f);
+	tiny3d_End();
+}
+
 void Draw_FLOW_3D()
 {
 	if(position == -1) return;
@@ -48186,6 +48272,14 @@ void Draw_FLOW_3D()
 		
 		if(0<=TextSlot) PICType = Get_PICType(GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height);
 		
+		if( list_game_platform[i] == ROM_GAME ) {
+			materials_cover();
+			if(0<=TextSlot && GAMEPIC_offset[TextSlot] && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height) {
+				tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+				Draw_ROMCARD_3D(GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height);
+			} else
+			if(rom_sys_icon_tex(i)) Draw_ROMCARD_3D(1, 1);
+		} else
 		if( list_game_platform[i] == ISO_PS3 || list_game_platform[i] == JB_PS3 || list_game_platform[i] == BDVD) {
 			// texture
 			if(PICTURE_offset[BR_LOGO]) tiny3d_SetTexture(0, PICTURE_offset[BR_LOGO], PICTURE[BR_LOGO].width, PICTURE[BR_LOGO].height, PICTURE[BR_LOGO].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
@@ -48514,6 +48608,23 @@ static void Draw_rom_sys_icon(int k, float x, float y, float z, float w, float h
 	}
 	tiny3d_SetTexture(0, rom_icon_off[f], rom_icon[f].width, rom_icon[f].height, rom_icon[f].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
 	Draw_Box(x - s/2, y - s/2, z, 0, s, s, color, YES);
+}
+
+// a ROM's system icon set as the texture : YES if there's one
+static u8 rom_sys_icon_tex(int pos)
+{
+	rom_sys_ensure();
+	int k = (list_rom_sys && pos >= 0 && pos <= game_number) ? list_rom_sys[pos] : -1;
+	const char *name = (k >= 0 && k < rom_sys_n) ? rom_sys_label(rom_sys[k]) : "default";
+	int i, f = -1, def = -1;
+	for(i = 0; i < rom_icon_n; i++) {
+		if(strcasecmp(rom_icon_name[i], name) == 0) f = i;
+		if(strcasecmp(rom_icon_name[i], "default") == 0) def = i;
+	}
+	if(f < 0) f = def;
+	if(f < 0) return NO;
+	tiny3d_SetTexture(0, rom_icon_off[f], rom_icon[f].width, rom_icon[f].height, rom_icon[f].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+	return YES;
 }
 
 void Draw_XMB_LINES()
