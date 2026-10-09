@@ -13727,7 +13727,7 @@ int scan_games_menu(u8 at_startup, char *title, char *subtitle)
 		helps[n++] = "No scan : start right away (keep USB drives in the same ports as before).";
 	}
 	items[n] = "Scan for new games";
-	helps[n++] = "Looks only in folders that had no games at the last scan. Fast.";
+	helps[n++] = "Lists every game folder : opens only the new games, takes out the ones no longer there. Fast.";
 	items[n] = "Scan specific folders";
 	helps[n++] = "Pick folders (PS2ISO, PSPISO...) : every new game in them is added.";
 	items[n] = "Rescan everything";
@@ -15621,6 +15621,8 @@ void sort_GAMELIST()
 }
 
 static void add_GAMELIST_as(char *path, u8 plat);
+static void scan_root_add(char *p);
+static void scan_seen_mark(char **hit);
 
 void add_GAMELIST(char *path)
 {
@@ -15702,7 +15704,8 @@ static void get_ROMS(char *dir, int depth)
 		if(depth == 0 || !rom_file_ok(e->d_name)) continue;
 		if(rom_known_n > 0) {
 			char *k = p;
-			if(bsearch(&k, rom_known, rom_known_n, sizeof(char *), cmp_str_ptr) != NULL) continue;
+			char **hit = (char **) bsearch(&k, rom_known, rom_known_n, sizeof(char *), cmp_str_ptr);
+			if(hit != NULL) { scan_seen_mark(hit); continue; }
 		}
 		print_head("[%03d] %s", game_number + 1, e->d_name);
 		add_GAMELIST_as(p, ROM_GAME);
@@ -15723,6 +15726,7 @@ static void get_ROMS_all()
 			snprintf(p, sizeof(p), "/%s/%s", list_device[i], roots[k]);
 			if(path_info(p) != _DIRECTORY) continue;
 			print_load("Scanning : %s", p);
+			scan_root_add(p);
 			get_ROMS(p, 0);
 		}
 	}
@@ -15767,6 +15771,51 @@ static void add_GAMELIST_as(char *path, u8 plat)
 	rom_sys_set_dirty();
 
 	resume_Load_GAMEPIC();
+}
+
+// many games out of the list at once (del[i] YES), in one pass : the others' strings are moved, not
+// copied (remove_GAMELIST copies every game after it, for each game taken out). Returns how many.
+static int remove_GAMELIST_many(u8 *del)
+{
+	pause_Load_GAMEPIC();
+	s64 i, j = 0;
+	int n = 0;
+	for(i = 0; i <= game_number; i++) {
+		if(del[i]) {
+			FREE(list_game_path[i]); FREE(list_game_title[i]); FREE(list_game_ID[i]);
+			n++;
+			continue;
+		}
+		if(j != i) {
+			list_game_path[j] = list_game_path[i];
+			list_game_title[j] = list_game_title[i];
+			list_game_ID[j] = list_game_ID[i];
+			list_game_platform[j] = list_game_platform[i];
+			list_game_havepic[j] = list_game_havepic[i];
+		}
+		j++;
+	}
+	game_number = j - 1;
+	if(position > game_number) position = game_number;
+	rom_sys_set_dirty();
+	resume_Load_GAMEPIC();
+	return n;
+}
+
+// a scan : the listed games it saw (index in its sorted copy of the list) and the folders it went
+// through, whole : a listed game under one of them that it didn't see and that isn't there any more
+// is taken out of the list
+static u8 *scan_seen = NULL;
+static char **scan_seen_base = NULL;
+static char scan_roots[96][160];
+static int scan_roots_n = 0;
+static void scan_root_add(char *p)
+{
+	if(scan_roots_n < 96) { snprintf(scan_roots[scan_roots_n], 160, "%s/", p); scan_roots_n++; }
+}
+static void scan_seen_mark(char **hit)
+{
+	if(scan_seen && hit) scan_seen[hit - scan_seen_base] = 1;
 }
 
 void remove_GAMELIST(s64 pos)
@@ -16187,7 +16236,9 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 
 		// a known game : no need to open it
 		char *k = temp;
-		if(nk > 0 && bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr) != NULL) {
+		char **hit = (nk > 0) ? (char **) bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr) : NULL;
+		if(hit != NULL) {
+			scan_seen_mark(hit);
 			(*seen)++;
 			continue;
 		}
@@ -16246,6 +16297,9 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 		memcpy(known, list_game_path, nk * sizeof(char *)); // the strings stay, the array may move
 		qsort(known, nk, sizeof(char *), cmp_str_ptr);
 	}
+	scan_seen = (nk > 0) ? (u8 *) calloc(nk, 1) : NULL;
+	scan_seen_base = known;
+	scan_roots_n = 0;
 
 	scan_guard_begin();
 	int i, j;
@@ -16257,6 +16311,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs ? dirs[j] : scan_dir[j]);
 			if(path_info(temp) != _DIRECTORY) continue;
 			print_load("Looking for new games : %s", temp);
+			if(!skip_known) scan_root_add(temp); // (skip_known : its files weren't all looked at)
 			get_GAMELIST_new(temp, known, nk, &added, &seen);
 			if(cancel == YES) break;
 		}
@@ -16274,22 +16329,47 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs[j]);
 				if(path_info(temp) != _DIRECTORY) continue;
 				print_load("Scanning : %s", temp);
+				scan_root_add(temp);
 				get_ROMS(temp, strchr(dirs[j], '/') ? 1 : 0); // ROMS/<system> : a system's folder
 			}
 		}
 		added += rom_new;
 		rom_known = NULL; rom_known_n = 0;
 	}
+	// the listed games no longer there (in a folder gone through whole, the scan finished) : out
+	int gone = 0;
+	if(cancel == NO && scan_seen && nk > 0 && scan_roots_n > 0) {
+		u8 *del = (u8 *) calloc(game_number + 1, 1);
+		if(del) {
+			int a, r;
+			for(a = 0; a < nk && a <= game_number; a++) {
+				char *gp = list_game_path[a]; // (the games found are after nk : the old ones kept their place)
+				if(list_game_platform[a] == BDVD) continue;
+				char *k = gp;
+				char **hit = (char **) bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr);
+				if(hit == NULL || scan_seen[hit - known]) continue;
+				for(r = 0; r < scan_roots_n; r++) if(strncmp(gp, scan_roots[r], strlen(scan_roots[r])) == 0) break;
+				if(r == scan_roots_n) continue;           // not in a folder this scan went through
+				if(path_info(gp) != _NOT_EXIST) continue; // there after all (another form of its path)
+				del[a] = 1;
+				flow_log("scan : gone, out of the list : %s", gp);
+			}
+			gone = remove_GAMELIST_many(del);
+			free(del);
+		}
+	}
+	FREE(scan_seen);
+	scan_seen_base = NULL;
 	FREE(known);
 	skip_known_dirs = NO;
 	known_dirs_free();
 
-	print_load("%d new games (%d already in the list)", added, seen);
+	print_load("%d new games, %d no longer there (%d already in the list)", added, gone, seen);
 	char *guard_msg = scan_guard_end();
 	// sorted and saved (today's drives / folder dates : no startup question next time).
 	// Always sorted : a list saved in the middle of a scan isn't.
 	sort_GAMELIST();
-	bg_event("Scan : %d new games", added);
+	bg_event("Scan : %d new games, %d no longer there", added, gone);
 
 	resume_Load_GAMEPIC();
 	if(guard_msg) scan_guard_show(guard_msg);
@@ -45010,7 +45090,7 @@ void settings_scan_games()
 		refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 		if( only_new == YES ) {
 			print_head("Scan for new games");
-			added = scan_new_games_ex(YES, NULL, 0); // folders that had games are skipped
+			added = scan_new_games_ex(NO, NULL, 0); // every folder listed : the new games opened, the gone ones out
 		} else {
 			print_head("Full rescan");
 			Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
@@ -50601,7 +50681,7 @@ int main(int argc, char *argv[])
 			if( load_saved_list(YES, cache_reason) == SUCCESS ) {
 				cache_ret = SUCCESS;
 				if( act == SCAN_NEW ) {
-					if( 0 < scan_new_games_ex(YES, NULL, 0) ) new_games = YES; // sorts and saves the list
+					if( 0 < scan_new_games_ex(NO, NULL, 0) ) new_games = YES; // sorts and saves the list
 				} else
 				if( act == SCAN_FOLDERS ) {
 					if( 0 < scan_new_games_ex(NO, chosen, nch) ) new_games = YES;
