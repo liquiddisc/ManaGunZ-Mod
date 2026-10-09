@@ -69,6 +69,15 @@ func parseList(data []byte) []game {
 
 // a real disc ID : BLUS30443, ULUS10041, SLUS_200.62 (4 letters, 5 digits)
 func usableID(id string) bool {
+	// a ROM's (ManaGunZ's RM + 8 hex digits)
+	if len(id) == 10 && strings.HasPrefix(id, "RM") {
+		for _, c := range id[2:] {
+			if !strings.ContainsRune("0123456789ABCDEFabcdef", c) {
+				return false
+			}
+		}
+		return true
+	}
 	letters, digits := 0, 0
 	for _, c := range id {
 		if unicode.IsLetter(c) {
@@ -245,8 +254,91 @@ func gametdbRegions(id string) []string {
 	return []string{"US", "EN", "JA", "FR"}
 }
 
+// RetroArch's games (ManaGunZ's list : system "ROM-<folder>") : libretro-thumbnails' repo per folder
+var romRepos = map[string]string{
+	"NES": "Nintendo_-_Nintendo_Entertainment_System", "FAMICOM": "Nintendo_-_Nintendo_Entertainment_System",
+	"FDS": "Nintendo_-_Family_Computer_Disk_System", "SNES": "Nintendo_-_Super_Nintendo_Entertainment_System",
+	"SFC": "Nintendo_-_Super_Nintendo_Entertainment_System", "GB": "Nintendo_-_Game_Boy", "GBC": "Nintendo_-_Game_Boy_Color",
+	"GBA": "Nintendo_-_Game_Boy_Advance", "N64": "Nintendo_-_Nintendo_64", "NDS": "Nintendo_-_Nintendo_DS",
+	"VBOY": "Nintendo_-_Virtual_Boy", "VB": "Nintendo_-_Virtual_Boy", "POKEMINI": "Nintendo_-_Pokemon_Mini",
+	"GENESIS": "Sega_-_Mega_Drive_-_Genesis", "MEGAD": "Sega_-_Mega_Drive_-_Genesis", "MEGADRIVE": "Sega_-_Mega_Drive_-_Genesis",
+	"MD": "Sega_-_Mega_Drive_-_Genesis", "SMS": "Sega_-_Master_System_-_Mark_III", "MASTER": "Sega_-_Master_System_-_Mark_III",
+	"GG": "Sega_-_Game_Gear", "SG1000": "Sega_-_SG-1000", "SEGACD": "Sega_-_Mega-CD_-_Sega_CD", "MEGACD": "Sega_-_Mega-CD_-_Sega_CD",
+	"32X": "Sega_-_32X", "PCE": "NEC_-_PC_Engine_-_TurboGrafx_16", "TG16": "NEC_-_PC_Engine_-_TurboGrafx_16",
+	"PCECD": "NEC_-_PC_Engine_CD_-_TurboGrafx-CD", "SGX": "NEC_-_PC_Engine_SuperGrafx", "PCFX": "NEC_-_PC-FX",
+	"MAME": "MAME", "FBNEO": "FBNeo_-_Arcade_Games", "FBA": "FBNeo_-_Arcade_Games", "ARCADE": "FBNeo_-_Arcade_Games",
+	"NEOGEO": "SNK_-_Neo_Geo", "ATARI2600": "Atari_-_2600", "ATARI5200": "Atari_-_5200", "ATARI7800": "Atari_-_7800",
+	"ATARI800": "Atari_-_8-bit_Family", "ATARIST": "Atari_-_ST", "LYNX": "Atari_-_Lynx", "JAGUAR": "Atari_-_Jaguar",
+	"COLECO": "Coleco_-_ColecoVision", "MSX": "Microsoft_-_MSX", "MSX2": "Microsoft_-_MSX2", "INTV": "Mattel_-_Intellivision",
+	"ODYSSEY": "Magnavox_-_Odyssey2", "O2": "Magnavox_-_Odyssey2", "WS": "Bandai_-_WonderSwan", "WSC": "Bandai_-_WonderSwan_Color",
+	"NGP": "SNK_-_Neo_Geo_Pocket", "NGPC": "SNK_-_Neo_Geo_Pocket_Color", "ZX": "Sinclair_-_ZX_Spectrum",
+	"SPECTRUM": "Sinclair_-_ZX_Spectrum", "ZX81": "Sinclair_-_ZX_81", "CPC": "Amstrad_-_CPC", "THOMSON": "Thomson_-_MOTO",
+	"AMIGA": "Commodore_-_Amiga", "C64": "Commodore_-_64", "VICE": "Commodore_-_64", "PRBOOM": "DOOM", "DOOM": "DOOM",
+	"VECTREX": "GCE_-_Vectrex", "VECX": "GCE_-_Vectrex", "DOS": "DOS", "DOSBOX": "DOS",
+}
+
+func isROM(system string) bool { return strings.HasPrefix(system, "ROM-") }
+
+// libretro's file name : &*/:`<>?\| become _
+func libretroName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune("&*/:`<>?\\|", r) {
+			return '_'
+		}
+		return r
+	}, name)
+}
+
+// a ROM's picture : its box (else its title screen), by its file's name, from its system's repo
+func findROM(g game) (image.Image, string) {
+	repo := romRepos[strings.ToUpper(strings.TrimPrefix(g.system, "ROM-"))]
+	if repo == "" {
+		return nil, ""
+	}
+	names := []string{g.title}
+	// "Game (USA) (Rev 1)" : also "Game (USA)", then "Game"
+	if i := strings.LastIndex(g.title, " ("); i > 0 {
+		names = append(names, g.title[:i])
+		if j := strings.Index(g.title, " ("); j > 0 && j != i {
+			names = append(names, g.title[:j])
+		}
+	}
+	for _, kind := range []string{"Named_Boxarts", "Named_Titles"} {
+		for _, n := range names {
+			u := "https://raw.githubusercontent.com/libretro-thumbnails/" + repo + "/master/" + kind + "/" + url.PathEscape(libretroName(n)) + ".png"
+			if img := fetch(u); img != nil {
+				return img, "libretro " + kind
+			}
+		}
+	}
+	return nil, ""
+}
+
+// at most w x h, its shape kept (the ROMs' boxes differ : SNES wide, NES tall...)
+func resizeFit(src image.Image, w, h int) *image.RGBA {
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	if sw <= 0 || sh <= 0 {
+		return resize(src, w, h)
+	}
+	nw, nh := w, sh*w/sw
+	if nh > h {
+		nh, nw = h, sw*h/sh
+	}
+	if nw < 1 {
+		nw = 1
+	}
+	if nh < 1 {
+		nh = 1
+	}
+	return resize(src, nw, nh)
+}
+
 // the 2D front : where it came from, or "" when there's none
 func find2D(g game) (image.Image, string) {
+	if isROM(g.system) {
+		return findROM(g)
+	}
 	id := strings.ToUpper(g.id)
 	if img := fetch("http://gamecovers.free.fr/download.php?file=" + url.QueryEscape(id) + ".jpg"); img != nil {
 		return img, "gamecovers"
@@ -581,7 +673,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 			r.noID++
 			continue
 		}
-		if _, ok := size2D[g.system]; !ok {
+		if _, ok := size2D[g.system]; !ok && !isROM(g.system) {
 			continue
 		}
 		if !opt.no2d && (opt.all || g.has2D != "yes") {
@@ -632,7 +724,9 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 				}
 				if j.kind == 2 {
 					img, src = find2D(j.g)
-					if img != nil {
+					if img != nil && isROM(j.g.system) {
+						img = resizeFit(img, 256, 256)
+					} else if img != nil {
 						sz := size2D[j.g.system]
 						img = resize(img, sz[0], sz[1])
 					}
