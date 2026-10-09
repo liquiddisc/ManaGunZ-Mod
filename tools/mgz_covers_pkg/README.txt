@@ -20,6 +20,9 @@ The easy way (PS3 and PC on the same home network)
 If the PS3 isn't found, the program asks for its IP address (ManaGunZ shows it as
 "FTP ftp://<IP>"), or run it with the address : mgz_covers_pkg -ps3 192.168.1.20
 
+The covers it downloads are kept in ManaGunZ_covers next to the program : if a run stops
+halfway, run it again and it only sends what is left, without downloading them again.
+
 The window stays open at the end until you press Enter.
 
 The USB way (no network)

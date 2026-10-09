@@ -360,14 +360,16 @@ func networkRun(ps3Addr string, opt options) bool {
 	}
 	fmt.Printf("\nPS3 found : %s, ManaGunZ in /dev_hdd0/game/%s\n", p.addr, p.mgz)
 
+	// the list : a connection of its own (the PS3's FTP server closed one left idle during the
+	// downloads, and every cover then failed : "PASV refused")
+	home := "/dev_hdd0/game/" + p.mgz + "/USRDIR"
 	f, err := ftpDial(p.addr, 5*time.Second)
 	if err != nil {
 		fmt.Println("Can't connect :", err)
 		return true
 	}
-	defer f.close()
-	home := "/dev_hdd0/game/" + p.mgz + "/USRDIR"
 	data, err := f.retr(home + "/setting/covers_list.txt")
+	f.close()
 	if err != nil || len(data) == 0 {
 		fmt.Println("\nManaGunZ hasn't made its covers list yet.\n" +
 			"Open ManaGunZ once and let it check the covers (it says \"Covers checked\"),\n" +
@@ -390,64 +392,115 @@ func networkRun(ps3Addr string, opt options) bool {
 		return true
 	}
 
-	tmp, err := os.MkdirTemp("", "mgz_covers")
-	if err != nil {
-		fmt.Println("Can't make a temporary folder :", err)
-		return true
-	}
-	defer os.RemoveAll(tmp)
-	coversDir := filepath.Join(tmp, "covers")
+	// the covers are kept on the PC (ManaGunZ_covers next to the program) : a run stopped halfway
+	// doesn't download them again
+	coversDir := coversCache()
+	fmt.Println("Covers kept in", coversDir)
 	r := downloadCovers(games, coversDir, opt)
 	r.print()
-	if r.got2+r.got3 == 0 {
+	if len(r.files) == 0 {
 		fmt.Println("\nNo new covers to put on the PS3.")
 		return true
 	}
 
-	// to the PS3 : covers/<ID>.JPG, covers/3D/<ID>.jpg
+	// to the PS3 : covers/<ID>.JPG, covers/3D/<ID>.jpg ; a new connection, again when it drops
 	fmt.Println("\nPutting the covers on the PS3 ...")
+	f = nil
+	connect := func() bool {
+		if f != nil {
+			f.c.Close()
+		}
+		for try := 0; try < 3; try++ {
+			if c, err := ftpDial(p.addr, 10*time.Second); err == nil {
+				f = c
+				return true
+			}
+			time.Sleep(2 * time.Second)
+		}
+		f = nil
+		return false
+	}
+	if !connect() {
+		fmt.Println("Can't connect to the PS3 any more : is it still on, with webMAN or ManaGunZ ?")
+		return true
+	}
 	f.cmd("MKD " + home + "/covers")
 	f.cmd("MKD " + home + "/covers/3D")
+
 	sent, failed := 0, 0
-	ids := map[string]bool{}
-	total := r.got2 + r.got3
-	filepath.Walk(coversDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
+	var ids []string
+	tell := func() { // ManaGunZ looks at these games again next time it starts
+		if len(ids) == 0 || f == nil {
+			return
 		}
-		rel, _ := filepath.Rel(coversDir, path)
-		rel = filepath.ToSlash(rel)
-		b, err := os.ReadFile(path)
+		var buf bytes.Buffer
+		if old, err := f.retr(home + "/setting/covers_added.txt"); err == nil {
+			buf.Write(old)
+		}
+		buf.WriteString(strings.Join(ids, "\n") + "\n")
+		if err := f.stor(home+"/setting/covers_added.txt", buf.Bytes()); err != nil {
+			fmt.Println("  (couldn't tell ManaGunZ :", err, ")")
+			return
+		}
+		ids = ids[:0]
+	}
+	total := len(r.files)
+	for _, rel := range r.files {
+		b, err := os.ReadFile(filepath.Join(coversDir, filepath.FromSlash(rel)))
 		if err == nil {
 			err = f.stor(home+"/covers/"+rel, b)
+			if err != nil { // the connection dropped : again, once
+				if !connect() {
+					fmt.Println("\nLost the connection to the PS3.")
+					break
+				}
+				err = f.stor(home+"/covers/"+rel, b)
+			}
 		}
 		if err != nil {
 			failed++
 			fmt.Printf("  not sent : %s (%v)\n", rel, err)
-			return nil
+			continue
 		}
 		sent++
-		ids[strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel))] = true
-		if sent%25 == 0 || sent == total {
+		ids = append(ids, strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel)))
+		if sent%50 == 0 || sent == total {
 			fmt.Printf("  %d/%d\n", sent, total)
 		}
-		return nil
-	})
-	// ManaGunZ looks at these games again next time it starts (USRDIR/setting/covers_added.txt)
-	var list []string
-	for id := range ids {
-		list = append(list, id)
+		if len(ids) >= 500 { // told now and then : a run stopped halfway isn't lost
+			tell()
+		}
 	}
-	sort.Strings(list)
-	var buf bytes.Buffer
-	if old, err := f.retr(home + "/setting/covers_added.txt"); err == nil {
-		buf.Write(old)
+	tell()
+	if f != nil {
+		f.close()
 	}
-	buf.WriteString(strings.Join(list, "\n") + "\n")
-	if err := f.stor(home+"/setting/covers_added.txt", buf.Bytes()); err != nil {
-		fmt.Println("  (couldn't tell ManaGunZ :", err, ")")
+	if failed > 0 {
+		fmt.Printf("\n%d covers put on the PS3, %d not sent (run it again : the ones already sent are kept).\n", sent, failed)
+	} else {
+		fmt.Printf("\n%d covers put on the PS3.\n", sent)
 	}
-	fmt.Printf("\n%d covers put on the PS3%s.\n", sent, map[bool]string{true: fmt.Sprintf(", %d failed", failed), false: ""}[failed > 0])
-	fmt.Println("They show the next time ManaGunZ starts (if it's open now : quit it and start it again).")
+	if sent > 0 {
+		fmt.Println("They show the next time ManaGunZ starts (if it's open now : quit it and start it again).")
+	}
 	return true
+}
+
+// ManaGunZ_covers/covers next to the program, else in the user's cache folder
+func coversCache() string {
+	exe, _ := os.Executable()
+	dirs := []string{filepath.Join(filepath.Dir(exe), "ManaGunZ_covers", "covers")}
+	if c, err := os.UserCacheDir(); err == nil {
+		dirs = append(dirs, filepath.Join(c, "ManaGunZ_covers", "covers"))
+	}
+	for _, d := range dirs {
+		if os.MkdirAll(filepath.Join(d, "3D"), 0755) == nil {
+			test := filepath.Join(d, ".w")
+			if os.WriteFile(test, nil, 0644) == nil {
+				os.Remove(test)
+				return d
+			}
+		}
+	}
+	return dirs[0]
 }

@@ -560,6 +560,7 @@ type options struct {
 type result struct {
 	got2, got3, notFound, noID int
 	missing                    []string
+	files                      []string // this run's covers, relative to coversDir (<ID>.JPG, 3D/<ID>.jpg)
 }
 
 func (r result) print() {
@@ -605,17 +606,37 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 			defer wg.Done()
 			for j := range ch {
 				var img image.Image
-				var src, path string
+				var src, rel string
+				if j.kind == 2 {
+					rel = j.g.id + ".JPG" // ManaGunZ : covers/<ID>.JPG
+				} else {
+					rel = "3D/" + j.g.id + ".jpg" // covers/3D/<ID>.jpg
+				}
+				path := filepath.Join(coversDir, filepath.FromSlash(rel))
+				// already downloaded (a run before) : not again
+				if st, err := os.Stat(path); err == nil && st.Size() > 0 {
+					mu.Lock()
+					done++
+					if j.kind == 2 {
+						r.got2++
+					} else {
+						r.got3++
+					}
+					r.files = append(r.files, rel)
+					if done%100 == 0 || done == len(work) {
+						fmt.Printf("[%d/%d] (already downloaded)\n", done, len(work))
+					}
+					mu.Unlock()
+					continue
+				}
 				if j.kind == 2 {
 					img, src = find2D(j.g)
-					path = filepath.Join(coversDir, j.g.id+".JPG") // ManaGunZ : covers/<ID>.JPG
 					if img != nil {
 						sz := size2D[j.g.system]
 						img = resize(img, sz[0], sz[1])
 					}
 				} else {
 					img, src = find3D(j.g.id)
-					path = filepath.Join(coversDir, "3D", j.g.id+".jpg") // covers/3D/<ID>.jpg
 					if img != nil {
 						img = resize(img, 950, 520)
 					}
@@ -628,6 +649,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 					} else {
 						r.got3++
 					}
+					r.files = append(r.files, rel)
 					fmt.Printf("[%d/%d] %dD  %s  (%s)\n", done, len(work), j.kind, j.g.title, src)
 				} else {
 					r.notFound++
