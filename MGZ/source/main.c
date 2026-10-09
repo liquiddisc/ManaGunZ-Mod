@@ -27870,6 +27870,7 @@ u8 rom_launch(char *path)
 #define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
 #define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jump"
 static void shortcut_title_id(char *path, char *out);
+static u8 wm_send_nowait(char *path);
 static void mgz_jump_set(char *list_path)
 {
 	char sid[10], jp[96];
@@ -27963,9 +27964,16 @@ u8 MountGame(char *GamePath)
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra && !psp_from_games) {
 		char enc[1100], req[1900];
 		url_encode_path(GamePath, enc, sizeof(enc));
-		// from ManaGunZ too : once on the XMB, the PSP launchers' folder (as from the Games folder)
-		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc,
-			psp_wm_after[0] ? psp_wm_after : ";/wait.ps3?xmb;/wait.ps3?2;" MGZ_PSP_JUMP);
+		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc, psp_wm_after);
+		// from ManaGunZ too : once on the XMB, the PSP launchers' folder, as from the Games folder :
+		// sent to webMAN's server now (its /wait.ps3?xmb waits there until the XMB is back). In
+		// wm_request after the mount, the jump never came.
+		if(!psp_wm_after[0]) {
+			char jreq[600];
+			snprintf(jreq, sizeof(jreq), "/wait.ps3?xmb;/wait.ps3?3;%s", MGZ_PSP_JUMP);
+			if(wm_send_nowait(jreq) == SUCCESS) flow_log("PSP : jump sent to webMAN : %s", jreq);
+			else flow_log("PSP : webMAN didn't answer, no jump");
+		}
 		Delete("/dev_hdd0/tmp/wm_request");
 		// (webMAN doesn't always read it : ManaGunZ's own set-up is done too, below, as in the
 		// version where the game launched)
