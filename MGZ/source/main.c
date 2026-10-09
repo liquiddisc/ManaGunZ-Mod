@@ -27364,7 +27364,7 @@ static const rom_cores_t ROM_CORES[] = {
 	{"ATARIST",   "hatari"},
 	{"LYNX",      "handy mednafen_lynx"},
 	{"JAGUAR",    "virtualjaguar"},
-	{"COLECO",    "bluemsx gearcoleco"},
+	{"COLECO",    "gearcoleco bluemsx"},
 	{"MSX",       "bluemsx fmsx"},
 	{"MSX2",      "bluemsx fmsx"},
 	{"INTV",      "freeintv"},
