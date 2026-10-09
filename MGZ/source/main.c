@@ -15729,11 +15729,13 @@ static void add_GAMELIST_as(char *path, u8 plat)
 	pause_Load_GAMEPIC();
 
 	game_number++;
-	list_game_path = (char **) realloc(list_game_path, (game_number+1) * sizeof(char *));
-	list_game_title = (char **) realloc(list_game_title, (game_number+1) * sizeof(char *));
-	list_game_ID = (char **) realloc(list_game_ID, (game_number+1) * sizeof(char *));
-	list_game_platform = (u8 *) realloc(list_game_platform, (game_number+1) * sizeof(u8) );
-	list_game_havepic = (u8 *) realloc(list_game_havepic, (game_number+1) * sizeof(u8) );
+	// room for 4096 games at a time : one more each time copied the whole list again (50000 ROMs)
+	s64 cap = ((game_number + 1 + 4095) / 4096) * 4096;
+	list_game_path = (char **) realloc(list_game_path, cap * sizeof(char *));
+	list_game_title = (char **) realloc(list_game_title, cap * sizeof(char *));
+	list_game_ID = (char **) realloc(list_game_ID, cap * sizeof(char *));
+	list_game_platform = (u8 *) realloc(list_game_platform, cap * sizeof(u8) );
+	list_game_havepic = (u8 *) realloc(list_game_havepic, cap * sizeof(u8) );
 	
 	list_game_path[game_number] = strcpy_malloc(path);
 	list_game_platform[game_number] = plat;
@@ -15973,8 +15975,12 @@ void scan_guard_file(char *game)
 // a game was added : save the list now and then, flagged as not finished
 void scan_guard_added()
 {
+	static u64 last_save = 0;
 	if(scan_guard_depth == 0) return;
 	if(++scan_added_since_save < SCAN_SAVE_EVERY) return;
+	u64 now = sysGetSystemTime();
+	if(last_save && now - last_save < 60000000ULL) return; // (the count goes on : saved at the next game past the minute)
+	last_save = now;
 	scan_added_since_save = 0;
 	char flag[128];
 	scan_setting_path(flag, "gamelist_incomplete");
@@ -16493,6 +16499,8 @@ void Save_GAMELIST_CACHE()
 	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/gamelist.tmp", ManaGunZ_id);
 
 	FILE *fp = fopen(path, "wb");
+	static char save_buf[256 * 1024];
+	if(fp) setvbuf(fp, save_buf, _IOFBF, sizeof(save_buf));
 	if(fp == NULL) {
 		cache_log(1, "save : can't create gamelist.bin");
 		bg_activity(NULL);
