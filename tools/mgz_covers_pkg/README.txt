@@ -1,6 +1,19 @@
 mgz_covers_pkg - the covers ManaGunZ couldn't download, from a PC
 ==================================================================
 
+Double-click the program (mgz_covers_pkg.exe on Windows) : its window opens in your web
+browser. Pick one of the two ways there, click the button and follow the progress bar :
+
+  Make a pkg (the PS3 can stay off) : it finds ManaGunZ_covers_list.txt by itself (next to
+  the program, on the desktop, in Downloads or on a USB drive plugged into the PC), downloads
+  the covers and makes ManaGunZ_covers.pkg next to the program. Copy it to a USB drive and
+  install it on the PS3 with Package Manager > Install Package Files.
+
+  Send to the PS3 : the PS3 on, with webMAN (or ManaGunZ open) : the covers go straight in.
+
+Press Quit on the page (or close the black window) when you're done.
+The same ways from a terminal are below.
+
 The easy way (PS3 and PC on the same home network)
 --------------------------------------------------
 

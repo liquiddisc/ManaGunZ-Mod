@@ -246,7 +246,7 @@ func findPS3s() []*ps3 {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 128)
 	for _, base := range localNets() {
-		fmt.Printf("Looking for the PS3 on %d.%d.%d.x ...\n", base[0], base[1], base[2])
+		logf("Looking for the PS3 on %d.%d.%d.x ...\n", base[0], base[1], base[2])
 		for h := 1; h < 255; h++ {
 			ip := net.IPv4(base[0], base[1], base[2], byte(h)).String()
 			for _, port := range []string{"21", "2121"} {
@@ -295,7 +295,7 @@ func findPS3s() []*ps3 {
 // ---------------------------------------------------------------- the network run
 
 func ask(q string) string {
-	fmt.Print(q)
+	logp(q)
 	s, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	return strings.TrimSpace(s)
 }
@@ -317,7 +317,7 @@ func networkRun(ps3Addr string, opt options) bool {
 			}
 		}
 		if p == nil {
-			fmt.Println("No PS3 answered at", ps3Addr, "(is it on, with webMAN, or ManaGunZ open ?)")
+			logln("No PS3 answered at", ps3Addr, "(is it on, with webMAN, or ManaGunZ open ?)")
 			return false
 		}
 	} else {
@@ -331,10 +331,13 @@ func networkRun(ps3Addr string, opt options) bool {
 		switch {
 		case len(withMGZ) == 1:
 			p = withMGZ[0]
+		case len(withMGZ) > 1 && guiMode:
+			p = withMGZ[0]
+			logln("\nSeveral PS3s with ManaGunZ : using", p.addr, "(type another one's address in the box to use it)")
 		case len(withMGZ) > 1:
-			fmt.Println("\nSeveral PS3s with ManaGunZ :")
+			logln("\nSeveral PS3s with ManaGunZ :")
 			for i, q := range withMGZ {
-				fmt.Printf("  %d : %s\n", i+1, q.addr)
+				logf("  %d : %s\n", i+1, q.addr)
 			}
 			n, _ := strconv.Atoi(ask("Which one (number) ? "))
 			if n < 1 || n > len(withMGZ) {
@@ -344,7 +347,13 @@ func networkRun(ps3Addr string, opt options) bool {
 		case len(list) > 0:
 			p = list[0]
 		default:
-			fmt.Println("\nNo PS3 found on the network.\n" +
+			if guiMode {
+				logln("\nNo PS3 found on the network.\n" +
+					"Check that the PS3 is on and connected, with webMAN running (or ManaGunZ open),\n" +
+					"or type its IP address in the box (ManaGunZ shows it : FTP ftp://<IP>).")
+				return true
+			}
+			logln("\nNo PS3 found on the network.\n" +
 				"Check that the PS3 is on and connected, with webMAN running (or ManaGunZ open),\n" +
 				"or type its IP address (ManaGunZ shows it : FTP ftp://<IP>), e.g. 192.168.1.20 :")
 			ip := ask("IP (Enter to stop) : ")
@@ -355,29 +364,29 @@ func networkRun(ps3Addr string, opt options) bool {
 		}
 	}
 	if p.mgz == "" {
-		fmt.Println("PS3 found at", p.addr, "but not ManaGunZ (no /dev_hdd0/game/*/USRDIR/ManaGunZ.self).")
+		logln("PS3 found at", p.addr, "but not ManaGunZ (no /dev_hdd0/game/*/USRDIR/ManaGunZ.self).")
 		return true
 	}
-	fmt.Printf("\nPS3 found : %s, ManaGunZ in /dev_hdd0/game/%s\n", p.addr, p.mgz)
+	logf("\nPS3 found : %s, ManaGunZ in /dev_hdd0/game/%s\n", p.addr, p.mgz)
 
 	// the list : a connection of its own (the PS3's FTP server closed one left idle during the
 	// downloads, and every cover then failed : "PASV refused")
 	home := "/dev_hdd0/game/" + p.mgz + "/USRDIR"
 	f, err := ftpDial(p.addr, 5*time.Second)
 	if err != nil {
-		fmt.Println("Can't connect :", err)
+		logln("Can't connect :", err)
 		return true
 	}
 	data, err := f.retr(home + "/setting/covers_list.txt")
 	f.close()
 	if err != nil || len(data) == 0 {
-		fmt.Println("\nManaGunZ hasn't made its covers list yet.\n" +
+		logln("\nManaGunZ hasn't made its covers list yet.\n" +
 			"Open ManaGunZ once and let it check the covers (it says \"Covers checked\"),\n" +
 			"or run Settings > Download covers, then start this again.")
 		return true
 	}
 	games := parseList(data)
-	fmt.Printf("%d games in ManaGunZ's list\n\n", len(games))
+	logf("%d games in ManaGunZ's list\n\n", len(games))
 	if opt.check {
 		n2, n3 := 0, 0
 		for _, g := range games {
@@ -388,23 +397,23 @@ func networkRun(ps3Addr string, opt options) bool {
 				n3++
 			}
 		}
-		fmt.Printf("Missing (or not checked yet) : %d 2D, %d 3D. (-check : nothing downloaded or sent)\n", n2, n3)
+		logf("Missing (or not checked yet) : %d 2D, %d 3D. (-check : nothing downloaded or sent)\n", n2, n3)
 		return true
 	}
 
 	// the covers are kept on the PC (ManaGunZ_covers next to the program) : a run stopped halfway
 	// doesn't download them again
 	coversDir := coversCache()
-	fmt.Println("Covers kept in", coversDir)
+	logln("Covers kept in", coversDir)
 	r := downloadCovers(games, coversDir, opt)
 	r.print()
 	if len(r.files) == 0 {
-		fmt.Println("\nNo new covers to put on the PS3.")
+		logln("\nNo new covers to put on the PS3.")
 		return true
 	}
 
 	// to the PS3 : covers/<ID>.JPG, covers/3D/<ID>.jpg ; a new connection, again when it drops
-	fmt.Println("\nPutting the covers on the PS3 ...")
+	logln("\nPutting the covers on the PS3 ...")
 	f = nil
 	connect := func() bool {
 		if f != nil {
@@ -421,7 +430,7 @@ func networkRun(ps3Addr string, opt options) bool {
 		return false
 	}
 	if !connect() {
-		fmt.Println("Can't connect to the PS3 any more : is it still on, with webMAN or ManaGunZ ?")
+		logln("Can't connect to the PS3 any more : is it still on, with webMAN or ManaGunZ ?")
 		return true
 	}
 	f.cmd("MKD " + home + "/covers")
@@ -439,7 +448,7 @@ func networkRun(ps3Addr string, opt options) bool {
 		}
 		buf.WriteString(strings.Join(ids, "\n") + "\n")
 		if err := f.stor(home+"/setting/covers_added.txt", buf.Bytes()); err != nil {
-			fmt.Println("  (couldn't tell ManaGunZ :", err, ")")
+			logln("  (couldn't tell ManaGunZ :", err, ")")
 			return
 		}
 		ids = ids[:0]
@@ -451,7 +460,7 @@ func networkRun(ps3Addr string, opt options) bool {
 			err = f.stor(home+"/covers/"+rel, b)
 			if err != nil { // the connection dropped : again, once
 				if !connect() {
-					fmt.Println("\nLost the connection to the PS3.")
+					logln("\nLost the connection to the PS3.")
 					break
 				}
 				err = f.stor(home+"/covers/"+rel, b)
@@ -459,13 +468,14 @@ func networkRun(ps3Addr string, opt options) bool {
 		}
 		if err != nil {
 			failed++
-			fmt.Printf("  not sent : %s (%v)\n", rel, err)
+			logf("  not sent : %s (%v)\n", rel, err)
 			continue
 		}
 		sent++
+		setProgress("Sending to the PS3", sent, total)
 		ids = append(ids, strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel)))
 		if sent%50 == 0 || sent == total {
-			fmt.Printf("  %d/%d\n", sent, total)
+			logf("  %d/%d\n", sent, total)
 		}
 		if len(ids) >= 500 { // told now and then : a run stopped halfway isn't lost
 			tell()
@@ -476,12 +486,12 @@ func networkRun(ps3Addr string, opt options) bool {
 		f.close()
 	}
 	if failed > 0 {
-		fmt.Printf("\n%d covers put on the PS3, %d not sent (run it again : the ones already sent are kept).\n", sent, failed)
+		logf("\n%d covers put on the PS3, %d not sent (run it again : the ones already sent are kept).\n", sent, failed)
 	} else {
-		fmt.Printf("\n%d covers put on the PS3.\n", sent)
+		logf("\n%d covers put on the PS3.\n", sent)
 	}
 	if sent > 0 {
-		fmt.Println("They show the next time ManaGunZ starts (if it's open now : quit it and start it again).")
+		logln("They show the next time ManaGunZ starts (if it's open now : quit it and start it again).")
 	}
 	return true
 }
