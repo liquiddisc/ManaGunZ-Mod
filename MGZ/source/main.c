@@ -27616,6 +27616,23 @@ static void bios_check_file(char *path)
 	}
 }
 
+// a file next to the ROMs worth checking : named like a BIOS (else every ROM of a BIOS's size would be read)
+static u8 bios_named(const char *n)
+{
+	char l[256];
+	int i;
+	for(i = 0; n[i] && i < (int) sizeof(l) - 1; i++) l[i] = tolower((unsigned char) n[i]);
+	l[i] = 0;
+	if(strstr(l, "bios") || strstr(l, "kick") || strstr(l, "syscard") || strstr(l, "disksys") || strstr(l, "boot")) return YES;
+	for(i = 0; i < BIOS_N; i++) {
+		const char *b = strrchr(BIOS_L[i].name, '/');
+		if(strcasecmp(b ? b + 1 : BIOS_L[i].name, n) == 0) return YES;
+	}
+	return NO;
+}
+
+static u8 bios_only_named = NO;
+
 // files : depth 0 = this folder's files only ; folders up to depth
 static void bios_scan(char *dir, int depth)
 {
@@ -27627,6 +27644,7 @@ static void bios_scan(char *dir, int depth)
 		char p[400];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
 		if(dirent_is_dir(e, p)) { if(depth > 0) bios_scan(p, depth - 1); continue; }
+		if(bios_only_named && !bios_named(e->d_name)) continue;
 		bios_check_file(p);
 	}
 	closedir(d);
@@ -27695,7 +27713,7 @@ int bios_place(char *report, int rlen)
 				if(e->d_name[0] == '.') continue;
 				char q[300];
 				snprintf(q, sizeof(q), "%s/%s", p, e->d_name);
-				if(dirent_is_dir(e, q)) bios_scan(q, 0);
+				if(dirent_is_dir(e, q)) { bios_only_named = YES; bios_scan(q, 0); bios_only_named = NO; }
 			}
 			closedir(dd);
 		}
@@ -44853,8 +44871,8 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
 		if(DrawDialogYesNo("Look for BIOS files on your drives and copy them to RetroArch's system folder ?\n\n"
-			"Searched : BIOS, bios and system folders at the root of each drive, ROMS/BIOS, and the files next to "
-			"your ROMs (ROMS/<system>/). Recognised by their MD5 (libretro's list), copied under the names the cores "
+			"Searched : BIOS, bios and system folders at the root of each drive, ROMS/BIOS, and the files named like "
+			"a BIOS next to your ROMs (ROMS/<system>/). Recognised by their MD5 (libretro's list), copied under the names the cores "
 			"need. Nothing is downloaded.\n\n"
 			"Copied to the RetroArch installed now (CE : game/RETROARCH/USRDIR/system, official : "
 			"game/SSNE10000/USRDIR/cores/system) : run it again after installing another RetroArch.") == YES) {
