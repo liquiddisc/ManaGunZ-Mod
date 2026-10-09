@@ -27644,7 +27644,6 @@ static const bios_need_t BIOS_NEED[] = {
 	{"LYNX", "lynxboot.img", "Atari Lynx"},
 	{"INTV", "exec.bin grom.bin", "Intellivision"},
 	{"ODYSSEY", "o2rom.bin", "Odyssey2"},
-	{"POKEMINI", "bios.min", "Pokemon Mini"},
 	{"COLECO", "colecovision.rom", "ColecoVision"},
 	{"NEOGEO", "neogeo.zip", "Neo Geo"},
 };
@@ -27709,7 +27708,8 @@ int bios_place(char *report, int rlen)
 	for(i = 0; i < (int) (sizeof(BIOS_NEED) / sizeof(BIOS_NEED[0])); i++) {
 		u8 have = NO;
 		for(k = 0; k < rom_sys_n; k++) if(strcasecmp(rom_sys[k], BIOS_NEED[i].sys) == 0) have = YES;
-		if(!have || strstr(need, BIOS_NEED[i].label)) continue;
+		// no core for it on the PS3 : its BIOS can't be used anyway
+		if(!have || strstr(need, BIOS_NEED[i].label) || !rom_sys_has_core(BIOS_NEED[i].sys)) continue;
 		char f[120];
 		strncpy(f, BIOS_NEED[i].files, sizeof(f) - 1); f[sizeof(f) - 1] = 0;
 		u8 ok;
