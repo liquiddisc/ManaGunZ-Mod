@@ -15638,6 +15638,86 @@ static const char *ROM_SKIP_EXT[] = {"txt", "nfo", "jpg", "jpeg", "png", "bmp", 
 	"cfg", "srm", "sav", "state", "cht", "bak", "log", "pdf", "db", "htm", "html", "url", "md", "rtc", "eep",
 	"fla", "mpk", "ips", "bps", "ups", "m3u8", "lnk", "ds_store", "sfv", "md5", "sha1", "crc"};
 
+static void rom_system(char *path, char *out, int len);
+// arcade ROMs are named by MAME's short names ("sf2.zip") : their full names (USRDIR/sys/arcade_names.txt,
+// "short<TAB>MAME name<TAB>FBNeo name", sorted ; libretro-database) for the titles and the covers
+// (libretro-thumbnails names arcade pictures by the full name)
+static char *arcade_txt = NULL;
+static char **arcade_line = NULL;
+static int arcade_n = -1;
+static void arcade_load()
+{
+	if(arcade_n >= 0) return;
+	arcade_n = 0;
+	char path[160];
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/sys/arcade_names.txt", ManaGunZ_id);
+	int sz = 0;
+	arcade_txt = LoadFile(path, &sz);
+	if(arcade_txt == NULL) return;
+	arcade_txt[sz] = 0;
+	int lines = 0;
+	char *c;
+	for(c = arcade_txt; *c; c++) if(*c == '\n') lines++;
+	arcade_line = (char **) malloc((lines + 1) * sizeof(char *));
+	if(arcade_line == NULL) return;
+	char *l = arcade_txt;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		if(*l && *l != '#') arcade_line[arcade_n++] = l;
+		if(!e) break;
+		l = e + 1;
+	}
+}
+static int arcade_cmp(const void *k, const void *e)
+{
+	const char *a = (const char *) k, *b = *(char * const *) e;
+	int i;
+	for(i = 0; a[i] && b[i] != '\t'; i++) if(a[i] != b[i]) return (u8) a[i] - (u8) b[i];
+	return (u8) a[i] - (u8) (b[i] == '\t' ? 0 : b[i]);
+}
+static u8 is_arcade_sys(const char *sys)
+{
+	return !strcasecmp(sys, "MAME") || !strcasecmp(sys, "FBNEO") || !strcasecmp(sys, "FBA") || !strcasecmp(sys, "ARCADE")
+		|| !strcasecmp(sys, "NEOGEO");
+}
+// a ROM's full names (MAME's, FBNeo's ; "" if none) from its path : YES if it's a known arcade game
+static u8 arcade_names(char *path, char *mame, char *fbneo, int len)
+{
+	mame[0] = fbneo[0] = 0;
+	char sys[64];
+	rom_system(path, sys, sizeof(sys));
+	if(!is_arcade_sys(sys)) return NO;
+	arcade_load();
+	if(arcade_n <= 0) return NO;
+	char key[128];
+	char *f = strrchr(path, '/');
+	f = f ? f + 1 : path;
+	int i;
+	for(i = 0; f[i] && f[i] != '.' && i < (int) sizeof(key) - 1; i++) key[i] = tolower((u8) f[i]);
+	key[i] = 0;
+	char **hit = (char **) bsearch(key, arcade_line, arcade_n, sizeof(char *), arcade_cmp);
+	if(hit == NULL) return NO;
+	char *t1 = strchr(*hit, '\t');
+	if(t1 == NULL) return NO;
+	char *t2 = strchr(t1 + 1, '\t');
+	int l1 = t2 ? (int) (t2 - t1 - 1) : (int) strlen(t1 + 1);
+	if(l1 > len - 1) l1 = len - 1;
+	memcpy(mame, t1 + 1, l1); mame[l1] = 0;
+	if(t2) { strncpy(fbneo, t2 + 1, len - 1); fbneo[len - 1] = 0; }
+	char *cr = strchr(fbneo, '\r'); if(cr) *cr = 0;
+	cr = strchr(mame, '\r'); if(cr) *cr = 0;
+	return (mame[0] || fbneo[0]) ? YES : NO;
+}
+// its title : the full name ("Street Fighter II: The World Warrior (World 910522)", not "sf2")
+static u8 arcade_title(char *path, char *title, int len)
+{
+	char m[256], fb[256];
+	if(arcade_names(path, m, fb, sizeof(m)) == NO) return NO;
+	strncpy(title, m[0] ? m : fb, len - 1); title[len - 1] = 0;
+	return YES;
+}
+
 // a BIOS next to the games (Settings "place the BIOS files" uses it) : not a game
 static const char *ROM_BIOS_NAMES[] = {"lynxboot.img", "5200.rom", "colecovision.rom", "coleco.rom", "o2rom.bin",
 	"exec.bin", "grom.bin", "neogeo.zip", "pgm.zip", "skns.zip", "decocass.zip", "atarixl.rom", "atarios", "ataribas.rom",
@@ -15758,6 +15838,7 @@ static void add_GAMELIST_as(char *path, u8 plat)
 			print_debug("Error : failed to get TITLE from %s", list_game_path[game_number]);	
 		}
 	}
+	if(plat == ROM_GAME) arcade_title(path, title, sizeof(title));
 	list_game_title[game_number] = strcpy_malloc(title);
 	
 	char ID[20]={0};
@@ -16800,6 +16881,9 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 		if(plat == ROM_GAME) {
 			char *fn = strrchr(gpath, '/');
 			if(!rom_file_ok(fn ? fn + 1 : gpath)) { FREE(gpath); FREE(gtitle); FREE(gid); continue; } // a BIOS
+			// an arcade ROM listed by its short name before : its full name
+			char full[256];
+			if(arcade_title(gpath, full, sizeof(full)) && strcmp(full, gtitle) != 0) { FREE(gtitle); gtitle = strcpy_malloc(full); }
 		}
 
 		if((i % 500) == 0) print_head("Loading the saved game list : %d / %d", i, (int) count);
@@ -21585,8 +21669,31 @@ static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
 	while((s = strstr(s, " (")) != NULL) { b = s; s += 2; }
 	if(b && b != names[0]) { strncpy(names[nn], names[0], b - names[0]); names[nn][b - names[0]] = 0; nn++; }
 	if(a && a != b) { strncpy(names[nn], names[0], a - names[0]); names[nn][a - names[0]] = 0; nn++; }
-	const char *kinds[2] = {"Named_Boxarts", "Named_Titles"};
+	const char *kinds[3] = {"Named_Boxarts", "Named_Titles", "Named_Snaps"};
 	int t;
+	// an arcade game : by its full names (MAME's in the MAME repo, FBNeo's in FBNeo's), screenshots last
+	char am[256], af[256];
+	if(arcade_names(list_game_path[i], am, af, sizeof(am))) {
+		const char *rp[3] = {"MAME", "FBNeo_-_Arcade_Games", "SNK_-_Neo_Geo"};
+		char *nm[3] = {am, af, af};
+		for(t = 0; t < 3; t++) {
+			int r;
+			for(r = 0; r < 3; r++) {
+				if(!nm[r][0]) continue;
+				if(r == 2 && strcasecmp(sys, "NEOGEO") != 0) continue;
+				char base[200];
+				snprintf(base, sizeof(base), "https://raw.githubusercontent.com/libretro-thumbnails/%s/master/%s/", rp[r], kinds[t]);
+				cover_step(t == 0 ? "libretro arcade" : t == 1 ? "libretro arcade (title screen)" : "libretro arcade (screenshot)");
+				libretro_name_url(base, nm[r], link, sizeof(link));
+				if(get_resized(link, tmp_png, out, 0, 256, NULL) == SUCCESS) {
+					snprintf(source, 128, "libretro %s %s", rp[r], t == 0 ? "box" : t == 1 ? "title" : "snap");
+					return SUCCESS;
+				}
+				if(cancel == YES) return FAILED;
+			}
+		}
+		return FAILED;
+	}
 	for(t = 0; t < 2; t++) {
 		char base[200];
 		snprintf(base, sizeof(base), "https://raw.githubusercontent.com/libretro-thumbnails/%s/master/%s/", repo, kinds[t]);
@@ -21732,6 +21839,9 @@ u32 Download_covers_v2(u8 auto_new)
 
 	sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers", ManaGunZ_id); mkdir(dir, 0777);
 	sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers/3D", ManaGunZ_id); mkdir(dir, 0777);
+	char arcade_mark[128];
+	sprintf(arcade_mark, "/dev_hdd0/game/%s/USRDIR/setting/covers_arcade_v1", ManaGunZ_id);
+	u8 arcade_retry = (path_info(arcade_mark) != _FILE);
 	sprintf(tmp_jpg, "/dev_hdd0/game/%s/USRDIR/covers/dl_temp.jpg", ManaGunZ_id);
 	sprintf(tmp_png, "/dev_hdd0/game/%s/USRDIR/covers/dl_temp.png", ManaGunZ_id);
 
@@ -21846,6 +21956,8 @@ u32 Download_covers_v2(u8 auto_new)
 
 		// checked before (found or not) : nothing to do in auto mode, not even a look at the drive
 		int st2 = covers_status_get(key, 2);
+		// an arcade ROM marked "not found" before its full names were known : looked for once more
+		if(st2 == 0 && arcade_retry && list_game_platform[i] == ROM_GAME) { char am_[256], af_[256]; if(arcade_names(list_game_path[i], am_, af_, sizeof(am_))) st2 = -1; }
 		if(auto_new && st2 != -1 && (!is_ps3(plat) || !idok || covers_status_get(key, 3) != -1)) { nb_skip++; continue; }
 
 		// ----- 2D -----
@@ -21979,6 +22091,7 @@ u32 Download_covers_v2(u8 auto_new)
 	bg_event("Covers : %u new, %u not found", nb_dl, auto_new ? nb_fail : nb_fail + nb_skip);
 
 	FREE(CS); CS_n = CS_max = 0;
+	if(cancel == NO && arcade_retry) SaveFile(arcade_mark, "1", 1); // (the arcade ROMs looked for again once)
 	return nb_dl;
 }
 
