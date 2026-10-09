@@ -27865,8 +27865,26 @@ u8 rom_launch(char *path)
 	return FAILED;
 }
 
+// "Jump to mounted game XMB listing" (Games MGZmod) : it runs MGZ_JUMP_BAT, mapped (Cobra) to the mounted
+// game's own jump script, MGZ_JUMP_DIR/<shortcut ID>.bat, made with the webMAN folders
+#define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
+#define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jump"
+static void shortcut_title_id(char *path, char *out);
+static void mgz_jump_set(char *list_path)
+{
+	char sid[10], jp[96];
+	shortcut_title_id(list_path, sid);
+	snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%s.bat", sid);
+	if(path_info(jp) != _FILE || path_info(MGZ_JUMP_BAT) != _FILE) return;
+	sys_map_path(MGZ_JUMP_BAT, NULL);
+	sys_map_path(MGZ_JUMP_BAT, jp);
+	flow_log("jump to mounted game : %s", jp);
+}
+
 u8 MountGame(char *GamePath)
 {
+	static char jump_key[1024];
+	strncpy(jump_key, GamePath, sizeof(jump_key) - 1); jump_key[sizeof(jump_key) - 1] = 0;
 	// the drives can come in another order (a hub : dev_usb002 one time, dev_usb000 the next) : a
 	// game not at its path is looked for at the same place on the other drives
 	static char moved_path[1024];
@@ -27925,6 +27943,7 @@ u8 MountGame(char *GamePath)
 	// copied to the internal HDD like PS2.
 	if(platform == ISO_PSP && (is_ntfs(GamePath) || is_exFAT(GamePath)) && cobra) {
 		webman_save_last_game(GamePath);
+		mgz_jump_set(jump_key);
 		psp_umd_ret = 0;
 		if(mount_psp_from_usb(GamePath) == SUCCESS) {
 			mount_time("mount PSP from the USB drive");
@@ -27968,6 +27987,7 @@ u8 MountGame(char *GamePath)
 	
 	// before mounting : a PS3 game with direct boot doesn't come back here
 	webman_save_last_game(GamePath);
+	mgz_jump_set(jump_key);
 	mount_time("webMAN last game");
 	
 	memset(GamPath, 0, 512);
@@ -29648,6 +29668,13 @@ static void xmb_psp_launcher_item(FILE *f)
 		"<P key=\"str_noitem\"><>msg_error_no_content</></P></T>", id);
 }
 
+// each game's place in Games MGZmod while the lists are written : the items' indexes, folder by
+// folder ("3,1,12" : the 4th folder, its 2nd, the game 13th) -> its jump script
+static char **xmb_jump = NULL;
+static char xmb_jp[96] = "";
+static void xmb_jump_push(int idx, char *save) { strcpy(save, xmb_jp); snprintf(xmb_jp + strlen(xmb_jp), sizeof(xmb_jp) - strlen(xmb_jp), "%d,", idx); }
+static void xmb_jump_pop(char *save) { strcpy(xmb_jp, save); }
+
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
@@ -29660,9 +29687,18 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 	else xput(f, "<V id=\"%s\"><A><T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>", view);
 	char *lh = proxy ? "" : "0";
 	int k;
-	if(n && xmb_console(games[0]) == 3) xmb_psp_launcher_item(f);
+	u8 has_launcher = (n && xmb_console(games[0]) == 3);
+	if(has_launcher) xmb_psp_launcher_item(f);
 	for(k = 0; k < n; k++) {
 		int i = games[k];
+		char sid[10];
+		shortcut_title_id(list_game_path[i], sid);
+		if(xmb_jump) {
+			char jj[128];
+			snprintf(jj, sizeof(jj), "%s%d", xmb_jp, k + (has_launcher ? 1 : 0));
+			FREE(xmb_jump[i]);
+			xmb_jump[i] = strcpy_malloc(jj);
+		}
 		xml_escape(list_game_title[i], t, sizeof(t));
 		if(icon[i]) { xml_escape(icon[i], e, sizeof(e)); snprintf(ic, sizeof(ic), "<P key=\"icon\"><>%s</></P>", e); }
 		else strcpy(ic, "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
@@ -29685,15 +29721,18 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s;/wait.ps3?1"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
+				";/mount.ps3%s;/wait.ps3?1"
 				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
-				i, ic, t, list_game_ID[i], lh, enc2);
+				i, ic, t, list_game_ID[i], lh, sid, enc2);
 			continue;
 		}
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
+		char pre[160] = "";
+		if(!is_script) snprintf(pre, sizeof(pre), "/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat;", sid);
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/%s%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, cmd, mount[i]);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s/%s%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, pre, cmd, mount[i]);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
@@ -29821,6 +29860,7 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 		fclose(f);
 		return;
 	}
+	int li = (c == 3) ? 1 : 0; // the letter folders' indexes (after the PSP launchers' folder)
 	// a folder per first letter (# = digits / others)
 	int start[28], len[28], fill[28], L, a2;
 	memset(len, 0, sizeof(len));
@@ -29857,10 +29897,12 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 	// each letter in its own file ; in pages when it's long
 	for(L = 0; L < 27; L++) {
 		if(!len[L]) continue;
+		char jsave[96];
+		xmb_jump_push(li++, jsave);
 		char lp[200];
 		sprintf(lp, "%s/mgz_%s_%02d.xml", MGZ_XML_DIR, base, L);
 		FILE *fl = fopen(lp, "wb");
-		if(fl == NULL) continue;
+		if(fl == NULL) { xmb_jump_pop(jsave); continue; }
 		xput(fl, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
 		if(len[L] <= XMB_PAGE) {
 			xmb_write_games(fl, "seg_mgz_l", grp + start[L], len[L], mount, icon);
@@ -29890,13 +29932,17 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 				int first = pg * XMB_PAGE, num = len[L] - first;
 				if(num > XMB_PAGE) num = XMB_PAGE;
 				xput(fp2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
+				char psave[96];
+				xmb_jump_push(pg, psave);
 				xmb_write_games(fp2, "seg_mgz_p", grp + start[L] + first, num, mount, icon);
+				xmb_jump_pop(psave);
 				xput(fp2, "</X>\r\n");
 				fclose(fp2);
 			}
 		}
 		xput(fl, "</X>\r\n");
 		fclose(fl);
+		xmb_jump_pop(jsave);
 	}
 	free(grp);
 }
@@ -29975,7 +30021,13 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 		for(a = 0; a < g; a++) if(gc[a] == k) grp[m++] = games[a];
 		char base[16];
 		sprintf(base, "psp_%s", gkey[k]);
+		// its folder's index in the PSP list : after the launchers' folder, in the shown order
+		int gi = 1, oo;
+		for(oo = 0; oo < 5 && ord[oo] != k; oo++) if(cnt[ord[oo]]) gi++;
+		char gsave[96];
+		xmb_jump_push(gi, gsave);
 		xmb_write_list(base, 3, grp, m, mount, icon);
+		xmb_jump_pop(gsave);
 	}
 	char path[200];
 	sprintf(path, "%s/mgz_psp.xml", MGZ_XML_DIR);
@@ -30143,6 +30195,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		int nb = 0;
 		// the startup remount (autoexec.bat) only when there's none or it's ManaGunZ's
 		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
+		// the scripts made before the jump : all made again once (they map the jump script now)
+		if(path_info(MGZ_JUMP_DIR "/.scripts_v1") != _FILE) new_scripts = YES;
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
 			if(list_game_platform[i] == ROM_GAME) continue; // (RetroArch's : mounted by webMAN's PKGLAUNCH, no script)
@@ -30153,6 +30207,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
 			sprintf(bat, MGZ_SCRIPT_PREFIX "%s.bat", sid);
+			if(strcmp(sid, "jump") == 0) continue;
 			sprintf(boot, "%s/%s.boot", bat_dir, sid);
 			if(xmb_console(i) == 3 && boot_ok) {
 				// what autoexec.bat gets when this game is mounted (copied by its script)
@@ -30194,10 +30249,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			else
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
-				len = snprintf(body, sizeof(body), "%s/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
+				len = snprintf(body, sizeof(body), "%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%s.bat\n"
+					"/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
-					boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mount[i]);
+					boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", sid, mount[i]);
 			if(SaveFile(bat, body, len) == SUCCESS) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
@@ -30235,14 +30291,20 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	// one file per console (the game list is sorted by title already). The XMB didn't open a big
 	// file (PS1 : 6441 games, the folder was empty) : no file has more than XMB_PAGE games ; past
 	// that, a folder per first letter, each in its own file, and a letter past XMB_PAGE in pages.
+	xmb_jump = (char **) calloc(n, sizeof(char *));
+	xmb_jp[0] = 0;
+	int ci = 0; // the consoles' indexes in Games MGZmod > Games
 	for(c = 0; c < 4; c++) {
 		int g = 0;
 		for(i = 0; i < n; i++) if(mount[i] && xmb_console(i) == c) games[g++] = i;
 		count[c] = g;
 		if(g == 0) continue;
 		hdd_copy_status("Folder lists and icons : %s", names[c]);
-		if(c != 3) { xmb_write_list(cons[c], c, games, g, mount, icon); continue; }
-		xmb_write_psp(games, g, mount, icon);
+		char csave[96];
+		xmb_jump_push(ci++, csave);
+		if(c != 3) xmb_write_list(cons[c], c, games, g, mount, icon);
+		else xmb_write_psp(games, g, mount, icon);
+		xmb_jump_pop(csave);
 	}
 
 	// RetroArch's games : ROMS, a folder per system (RetroArch's icon), its list as a console's
@@ -30267,7 +30329,12 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
 				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
+				char rsave[96];
+				xmb_jump_push(ci, rsave);      // ROMS : after the consoles
+				char rsave2[96];
+				xmb_jump_push(nq, rsave2);     // its system
 				xmb_write_list(base, 4, games, g, mount, icon);
+				xmb_jump_pop(rsave);
 				// the system's icon : RetroArch's, else its default
 				char ip[256], ie[300], te[160];
 				snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
@@ -30347,6 +30414,66 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		fclose(f);
 	}
 
+	// each game's jump script : the Game column, webMAN Games, My Games' Games MGZmod (its place in
+	// webMAN's list, read from webMAN's mygames.xml), then the folders down to the game
+	{
+		mkdir(MGZ_JUMP_DIR, 0777);
+		int wmi = 2; // webMAN : Setup, its PSP list, then ours
+		int sz = 0;
+		char *mg = LoadFile("/dev_hdd0/xmlhost/game_plugin/mygames.xml", &sz);
+		if(mg) {
+			mg[sz] = 0;
+			char *it = strstr(mg, "</A><I>");          // the first view's items, in order
+			char *ie = it ? strstr(it, "</I>") : NULL;
+			if(it && ie) {
+				*ie = 0;
+				int k2 = 0;
+				char *q = it;
+				while((q = strstr(q, " key=\"")) != NULL) {
+					q += 6;
+					if(strncmp(q, "wm_custom\"", 10) == 0) { wmi = k2; break; }
+					k2++;
+				}
+			}
+			free(mg);
+		}
+		static char jb[2400];
+		int nj = 0;
+		for(i = 0; i < n && cancel == NO; i++) {
+			if(xmb_jump == NULL || xmb_jump[i] == NULL || mount[i] == NULL) continue;
+			if(nj % 500 == 0) hdd_copy_status("Jump scripts : %d games", nj);
+			int l = snprintf(jb, sizeof(jb), "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+				"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
+				"/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
+				"/xmb.ps3$focus_index%%201\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", wmi);
+			char *pth = xmb_jump[i];
+			while(*pth && l < (int) sizeof(jb) - 100) {
+				int idx = atoi(pth);
+				char *cm = strchr(pth, ',');
+				if(cm) {
+					l += snprintf(jb + l, sizeof(jb) - l, "/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", idx);
+					pth = cm + 1;
+				} else {
+					l += snprintf(jb + l, sizeof(jb) - l, "/xmb.ps3$focus_index%%20%d\n", idx);
+					break;
+				}
+			}
+			char sid[10], jp[96];
+			shortcut_title_id(list_game_path[i], sid);
+			snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%s.bat", sid);
+			SaveFile(jp, jb, l);
+			nj++;
+		}
+		// nothing mounted from the folders yet : it says so (written only when there's none : once
+		// mapped to a game's script, writing it would write that one)
+		if(path_info(MGZ_JUMP_BAT) != _FILE) {
+			char *none = "/popup.ps3?Mount%20a%20game%20from%20Games%20MGZmod%20(or%20ManaGunZ)%20first\n";
+			SaveFile(MGZ_JUMP_BAT, none, strlen(none));
+		}
+		SaveFile(MGZ_JUMP_DIR "/.scripts_v1", "1", 1);
+		flow_log("webMAN folders : %d jump scripts (webMAN's list : ours at %d)", nj, wmi);
+	}
+
 	// webMAN's entry point (My Games > XML)
 	f = fopen(WM_CUSTOM_XML, "wb");
 	if(f == NULL) { snprintf(report, rlen, "webMAN folders : can't write %s.\n", WM_CUSTOM_XML); goto end; }
@@ -30356,21 +30483,31 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			for(i = 0; i < n; i++) if(icon[i] && xmb_console(i) == c) { top[nt++] = i; break; }
 		xmb_collage(top, nt, icon, MGZ_ICON_DIR "/games.png");
 	}
-	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"wm_root\"><A>"
-		"<T key=\"mgz_games\">%s<P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
+	{
+		u8 px = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE);
+		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"wm_root\"><A>");
+		if(px) xput(f, "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>");
+		else xput(f, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
+		xput(f, "<T key=\"mgz_jump\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
+			"<P key=\"title\"><>Jump to mounted game XMB listing</></P>"
+			"<P key=\"info\"><>The game mounted last, in these folders</></P>"
+			"<P key=\"module_action\"><>%s/play.ps3" MGZ_JUMP_BAT "</></P></T>", px ? "" : "0");
+	}
+	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games MGZmod</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs</></P></T>"
 		"</A><I>", xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
+	xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_jump\" attr=\"mgz_jump\"/>");
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_sc\" attr=\"mgz_sc\" src=\"xmb://localhost%s/mgz_shortcuts.xml#seg_mgz_sc\"/>", MGZ_XML_DIR);
 	xput(f, "</I></V></X>\r\n");
 	fclose(f);
-	webman_xml_label("Games"); // webMAN's "XML" entry
+	webman_xml_label("Games MGZmod"); // webMAN's "XML" entry
 
 	char absent_s[200] = "";
 	if(absent) snprintf(absent_s, sizeof(absent_s), "\n%d games on drives not connected now : NTFS / exFAT ones work once their "
 		"drive is plugged in and this is made again.", absent);
 	snprintf(report, rlen, "webMAN XMB folders : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d, ROMS %d), %d shortcuts, in %d s.%s%s\n"
-		"On the XMB : Game > webMAN's My Games > Games (called XML until webMAN refreshes or restarts).\n",
+		"On the XMB : Game > webMAN's My Games > Games MGZmod (called XML until webMAN refreshes or restarts).\n",
 		ok_n, count[0], count[1], count[2], count[3], rom_total, sc_count[0] + sc_count[1] + sc_count[2] + sc_count[3],
 		(int) ((sysGetSystemTime() - t0) / 1000000),
 		skip ? "\nLeft out : folders (not ISOs) on NTFS / exFAT, split ISOs, or ISOs that couldn't be mapped (see flow.log)." : "",
@@ -30378,6 +30515,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
+	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
 	if(icon) for(i = 0; i < n; i++) FREE(icon[i]);
 	FREE(mount);
