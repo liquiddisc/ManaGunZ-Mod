@@ -15574,35 +15574,31 @@ typedef struct {
 
 static char *rom_root(char *path);
 
-// a ROM's system folder compared with another's (case ignored), up to the "/"
-static int cmp_rom_sys(char *pa, char *pb)
-{
-	char *a = rom_root(pa), *b = rom_root(pb);
-	if(a == NULL || b == NULL) return (a == NULL) - (b == NULL);
-	for(;; a++, b++) {
-		int ca = (*a == '/' || *a == 0) ? 0 : toupper((u8) *a);
-		int cb = (*b == '/' || *b == 0) ? 0 : toupper((u8) *b);
-		if(ca != cb || ca == 0) return ca - cb;
-	}
-}
-
 static int cmp_sort_entry(const void *pa, const void *pb)
 {
 	const sort_entry_t *a = (const sort_entry_t *) pa;
 	const sort_entry_t *b = (const sort_entry_t *) pb;
-	// RetroArch's games after the others, by system (the cover flow shows a system's together)
-	u8 ra = (a->platform == ROM_GAME), rb = (b->platform == ROM_GAME);
-	if(ra != rb) return ra - rb;
-	if(ra) {
-		int c = cmp_rom_sys(a->path, b->path);
-		if(c) return c;
-	}
+	// (RetroArch's games by title with the others : after them, the flow's letters put them all in "Z" ;
+	// the XMB's ROMS column and the webMAN folders have a folder per system)
 	char ta[512], tb[512];
 	strcpy(ta, a->title);
 	strcpy(tb, b->title);
 	if(ta[0]>=97 && ta[0]<=123) ta[0]-=32;
 	if(tb[0]>=97 && tb[0]<=123) tb[0]-=32;
 	return strcmp(ta, tb);
+}
+
+// the list in today's order ? (a list saved by a version that sorted another way : sorted again once)
+u8 GAMELIST_in_order()
+{
+	s64 i;
+	for(i = 0; i < game_number; i++) {
+		sort_entry_t a, b;
+		a.title = list_game_title[i]; a.path = list_game_path[i]; a.platform = list_game_platform[i];
+		b.title = list_game_title[i+1]; b.path = list_game_path[i+1]; b.platform = list_game_platform[i+1];
+		if(cmp_sort_entry(&a, &b) > 0) return NO;
+	}
+	return YES;
 }
 
 void sort_GAMELIST()
@@ -49768,12 +49764,7 @@ void input_MAIN()
 	else Display_PIC1=NO;
 	
 	if(OldPad(BUTTON_L1)) {
-		if(NewPad(BUTTON_LEFT)) {
-			start_MemMonitor();
-		} else 
-		if(NewPad(BUTTON_RIGHT)) {
-			end_MemMonitor();
-		} else
+		// (L1 + LEFT / RIGHT turned the memory monitor on / off : taken out, L1 is the flow's letter jump)
 		if(NewPad(BUTTON_DOWN)) {
 			do_Refresh=YES;
 		}
@@ -51190,6 +51181,7 @@ int main(int argc, char *argv[])
 
 	if( cache_ret == SUCCESS ) {
 		print_load("Game list loaded from cache");
+		if(!GAMELIST_in_order()) sort_GAMELIST(); // (ROMs were after the other games before : by title now)
 		if( path_info("/dev_bdvd") != _NOT_EXIST ) {
 			add_GAMELIST("/dev_bdvd");
 			sort_GAMELIST();
