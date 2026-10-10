@@ -573,6 +573,7 @@ static u32 WAVES_COLOR = WHITE-0xFF+0x20;
 #define FILTER_Y_OLD_DEFAULT 300.0
 static float filter_x = FILTER_X_DEFAULT;
 static float filter_y = FILTER_Y_DEFAULT;
+static int wm_lastgame_shown; // (Settings : webMAN's last game at startup as shown, see update_SETTINGS)
 static u8 LOG = NO;
 u8 DEBUG = NO;
 
@@ -4961,6 +4962,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 
 // mgz_covers_pkg (the PC tool) put covers on the PS3 over the network and listed their games' IDs in
 // USRDIR/setting/covers_added.txt : those games are looked at again by the cover check
+static int cmp_str_ptr(const void *a, const void *b);
 static void covers_added_check()
 {
 	char p[160];
@@ -4969,14 +4971,30 @@ static void covers_added_check()
 	char *m = LoadFile(p, &sz);
 	if(m == NULL) return;
 	Delete(p);
-	int i, n = 0;
-	for(i = 0; i <= game_number; i++) {
-		if(list_game_ID[i] == NULL || !list_game_ID[i][0]) continue;
-		char *h = strstr(m, list_game_ID[i]);
-		// the whole line : not a longer ID holding this one
-		while(h && !((h == m || h[-1] == '\n') && (h[strlen(list_game_ID[i])] == '\n' || h[strlen(list_game_ID[i])] == '\r' || h[strlen(list_game_ID[i])] == 0)))
-			h = strstr(h + 1, list_game_ID[i]);
-		if(h) { list_game_havepic[i] |= GAMEPIC_UNCHECKED; n++; }
+	m[sz] = 0;
+	// its lines (an ID each), sorted : each game looked up, not the whole file searched per game
+	int nl = 0, cap = 1024, i, n = 0;
+	char **ids = (char **) malloc(cap * sizeof(char *));
+	char *l = m;
+	while(ids && *l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *cr = strchr(l, '\r'); if(cr) *cr = 0;
+		if(*l) {
+			if(nl == cap) { char **g = (char **) realloc(ids, (cap *= 2) * sizeof(char *)); if(g == NULL) break; ids = g; }
+			ids[nl++] = l;
+		}
+		if(!e) break;
+		l = e + 1;
+	}
+	if(ids) {
+		qsort(ids, nl, sizeof(char *), cmp_str_ptr);
+		for(i = 0; i <= game_number; i++) {
+			if(list_game_ID[i] == NULL || !list_game_ID[i][0]) continue;
+			char *k = list_game_ID[i];
+			if(bsearch(&k, ids, nl, sizeof(char *), cmp_str_ptr)) { list_game_havepic[i] |= GAMEPIC_UNCHECKED; n++; }
+		}
+		free(ids);
 	}
 	free(m);
 	flow_log("covers added from the PC : %d games to check", n);
@@ -16632,9 +16650,25 @@ static int cache_read(void *p, u32 n, FILE *fp)
 	return ((s64) fread(p, 1, n, fp)) == (s64) n;
 }
 
+// Save_GAMELIST_CACHE : everything goes in memory (cw_buf), written at once at the end
+static char *cw_buf = NULL;
+static u32 cw_len = 0, cw_cap = 0;
+static u8 cw_mem = NO;
 static int cache_write(void *p, u32 n, FILE *fp)
 {
 	if(n == 0) return 1;
+	if(cw_mem) {
+		if(cw_len + n > cw_cap) {
+			u32 nc = cw_cap ? cw_cap : 1024 * 1024;
+			while(cw_len + n > nc) nc *= 2;
+			char *g = (char *) realloc(cw_buf, nc);
+			if(g == NULL) return 0;
+			cw_buf = g; cw_cap = nc;
+		}
+		memcpy(cw_buf + cw_len, p, n);
+		cw_len += n;
+		return 1;
+	}
 	return ((s64) fwrite(p, 1, n, fp)) == (s64) n;
 }
 
@@ -16737,6 +16771,7 @@ void Save_GAMELIST_CACHE()
 	}
 
 	int ok = 1, i, j;
+	cw_mem = YES; cw_len = 0;
 	u32 magic = GAMELIST_CACHE_MAGIC, version = GAMELIST_CACHE_VERSION;
 	s32 n, count = 0;
 
@@ -16774,6 +16809,9 @@ void Save_GAMELIST_CACHE()
 		ok &= cache_put_str(fp, list_game_ID[i]);
 		ok &= cache_write(&list_game_havepic[i], sizeof(u8), fp);
 	}
+	cw_mem = NO;
+	if(ok && cw_len) ok = ((s64) fwrite(cw_buf, 1, cw_len, fp)) == (s64) cw_len;
+	FREE(cw_buf); cw_cap = cw_len = 0;
 	fclose(fp);
 
 	if(!ok) {
@@ -44615,6 +44653,7 @@ void init_SETTINGS()
 	if(0 <= wm_lastp) {
 		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
 		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
+		wm_lastgame_shown = wm_lastp;
 	}
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 #endif
@@ -45099,6 +45138,10 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = DEBUG;
 }
 
+// "Mount the last game at startup" as webMAN has it : update_SETTINGS runs at every button press (moving
+// through the list too), webMAN's setting is changed only when the toggle did change
+static int wm_lastgame_shown = -1;
+
 void update_SETTINGS()
 {
 	if(item_is("MGZ log")) {
@@ -45209,7 +45252,7 @@ void update_SETTINGS()
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		set_always_saved_list(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
-	if(item_is(STR_WM_LASTGAME)) {
+	if(item_is(STR_WM_LASTGAME) && (ITEMS_VALUE_POSITION[ITEMS_POSITION] ? 1 : 0) != wm_lastgame_shown) {
 		u8 on = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
 		start_loading();
 		print_head("webMAN MOD settings");
@@ -45227,6 +45270,7 @@ void update_SETTINGS()
 			ITEMS_VALUE_POSITION[ITEMS_POSITION] = !on;
 			show_msg("Couldn't change webMAN's setting");
 		} else {
+			wm_lastgame_shown = on ? 1 : 0;
 			char ab[256], msg[400];
 			if(on && webman_autoboot(ab)) {
 				snprintf(msg, sizeof(msg), "Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. "
@@ -51094,9 +51138,11 @@ int main(int argc, char *argv[])
 	lastgame_boot_report();
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	
+	print_load("Covers added from the PC");
+	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
+
 	end_loading();
-	
-	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again
+
 	start_Load_GAMEPIC();
 	
 	LoopBreak=1;
@@ -51135,7 +51181,10 @@ int main(int argc, char *argv[])
 			havepic_dirty = NO;
 			havepic_save_now = NO;
 			MAIN_STEP("Save_GAMELIST_CACHE");
+			u8 big = (game_number > 20000); // (seconds : the loading screen, not a still picture)
+			if(big) { start_loading(); print_load("Saving the game list (%d games)", (int) game_number + 1); }
 			Save_GAMELIST_CACHE();
+			if(big) end_loading();
 		}
 
 		MAIN_STEP("Draw_filter / MENU / viewers");
