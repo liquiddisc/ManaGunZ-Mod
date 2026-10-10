@@ -48664,6 +48664,16 @@ void Draw_PS1GAMECASE_3D()
 	}
 }
 
+// the flows move the games near the one shown, FLOW_WIN on each side (they draw 8 / a screen's worth) ;
+// a game coming into that range is put in its place at once (it had an old place : it flew in)
+#define FLOW_WIN 24
+static int flow_win_lo = 0, flow_win_hi = -1;
+static s64 flow_win_n = -2;
+static u8 flow_win_has(int i)
+{
+	return flow_win_n == game_number && flow_win_lo <= i && i <= flow_win_hi;
+}
+
 void update_3DFLOW()
 {
 
@@ -48677,9 +48687,15 @@ void update_3DFLOW()
 	int previous=-1;
 	int next=-1;
 	
+	int lo = position, hi = position, cnt;
 	e=170;
-	for(i=position+1; i<=game_number; i++) {
+	for(i=position+1, cnt=0; i<=game_number && cnt<FLOW_WIN; i++) {
 		if(Show_it(i) == NO) continue;
+		cnt++; hi = i;
+		if(!flow_win_has(i)) { // just came near : in its place
+			ITEM_moveX[i] = e; ITEM_moveY[i] = 0.0; ITEM_moveZ[i] = 700.0;
+			ITEM_angleX[i] = 0.0; ITEM_angleY[i] = -PI/2; ITEM_angleZ[i] = 0.0;
+		}
 		TranslateTo(&ITEM_moveX[i], e);
 		TranslateTo(&ITEM_moveY[i], 0.0);
 		TranslateTo(&ITEM_moveZ[i], 700.0);
@@ -48687,13 +48703,18 @@ void update_3DFLOW()
 		RotateTo(&ITEM_angleY[i], -PI/2);
 		RotateTo(&ITEM_angleZ[i], 0.0);
 		e+=30;
-		
+
 		if(next==-1) next=i;
 	}
-	
+
 	e=-170;
-	for(i=position-1; i>=0; i--) {
+	for(i=position-1, cnt=0; i>=0 && cnt<FLOW_WIN; i--) {
 		if(Show_it(i) == NO) continue;
+		cnt++; lo = i;
+		if(!flow_win_has(i)) {
+			ITEM_moveX[i] = e; ITEM_moveY[i] = 0.0; ITEM_moveZ[i] = 700.0;
+			ITEM_angleX[i] = 0.0; ITEM_angleY[i] = -PI/2; ITEM_angleZ[i] = 0.0;
+		}
 		TranslateTo(&ITEM_moveX[i], e);
 		TranslateTo(&ITEM_moveY[i], 0.0);
 		TranslateTo(&ITEM_moveZ[i], 700.0);
@@ -48701,9 +48722,10 @@ void update_3DFLOW()
 		RotateTo(&ITEM_angleY[i], -PI/2);
 		RotateTo(&ITEM_angleZ[i], 0.0);
 		e-=30;
-		
+
 		if(previous==-1) previous=i;
 	}
+	flow_win_lo = lo; flow_win_hi = hi; flow_win_n = game_number;
 	
 	TranslateTo(&ITEM_moveX[position], 0.0);
 	TranslateTo(&ITEM_moveY[position], 0.0);
@@ -49088,23 +49110,29 @@ void update_FLOW()
 	TranslateTo(&ITEM_moveY[position], y);
 	TranslateTo(&ITEM_moveZ[position], 10.0);
 	
+	int lo = position, hi = position, cnt;
 	e=x+160;
-	for(i=position+1; i<=game_number; i++) {	
+	for(i=position+1, cnt=0; i<=game_number && cnt<FLOW_WIN; i++) {
 		if(Show_it(i)==NO) continue;
+		cnt++; hi = i;
+		if(!flow_win_has(i)) { ITEM_moveX[i] = e; ITEM_moveY[i] = y; ITEM_moveZ[i] = 100.0; }
 		TranslateTo(&ITEM_moveX[i], e);
 		TranslateTo(&ITEM_moveY[i], y);
 		TranslateTo(&ITEM_moveZ[i], 100.0);
 		e+=FLOW_W * FLOW_FakeZoom(ITEM_moveZ[i]) + 10;
 	}
-	
+
 	e=x-160;
-	for(i=position-1; i>=0; i--) {
+	for(i=position-1, cnt=0; i>=0 && cnt<FLOW_WIN; i--) {
 		if(Show_it(i)==NO) continue;
+		cnt++; lo = i;
+		if(!flow_win_has(i)) { ITEM_moveX[i] = e; ITEM_moveY[i] = y; ITEM_moveZ[i] = 100.0; }
 		TranslateTo(&ITEM_moveX[i], e);
 		TranslateTo(&ITEM_moveY[i], y);
 		TranslateTo(&ITEM_moveZ[i], 100.0);
 		e-=FLOW_W * FLOW_FakeZoom(ITEM_moveZ[i]) + 10;
 	}
+	flow_win_lo = lo; flow_win_hi = hi; flow_win_n = game_number;
 	
 	MOVE_animated=YES;
 }
@@ -49112,9 +49140,11 @@ void update_FLOW()
 void Draw_FLOW()
 {
 	if(position == -1) return;
-	
+
 	int i;
-	for(i=0; i<=game_number; i++) {
+	// the games update_FLOW placed (the others have old places)
+	int from = (flow_win_n == game_number) ? flow_win_lo : 0, to = (flow_win_n == game_number) ? flow_win_hi : game_number;
+	for(i=from; i<=to; i++) {
 		if(Show_it(i)==NO) continue;
 		
 		float w_3D = FLOW_W * FLOW_FakeZoom(ITEM_moveZ[i]);
@@ -49573,8 +49603,11 @@ void update_GRID()
 	x1=x;
 	y1=y;
 	k=0;
+	// (two screens of icons on each side : the whole list was moved every frame)
+	int grid_cap = 2 * GRID_NB_LINES * GRID_NB_COLUMNS, grid_n = 0;
 	for(i = GRID_FIRST_ICON-1 ; i>=0 ; i--) {
 		if(Show_it(i)==NO) continue;
+		if(++grid_n > grid_cap) break;
 		k++;
 		
 		TranslateTo(&ITEM_moveX[i], x);
@@ -49602,8 +49635,10 @@ void update_GRID()
 	x1=x;
 	y1=y;
 	k=0;
+	grid_n = 0;
 	for(i = GRID_LAST_ICON+1 ; i<=game_number ; i++) {
 		if(Show_it(i)==NO) continue;
+		if(++grid_n > grid_cap) break;
 		k++;
 		
 		TranslateTo(&ITEM_moveX[i], x);
