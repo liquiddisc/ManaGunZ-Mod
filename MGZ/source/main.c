@@ -28410,6 +28410,46 @@ static void rom_map_retroarch(char *core)
 	flow_log("ROM : RetroArch's folders mapped (%s)", ra);
 }
 
+// A ROM in a .7z / .zip : RetroArch (1.10) reads a compressed file given as "archive#file inside" (as its menu
+// does when a file in an archive is picked) ; the archive alone : "Could not read content file". The first
+// file in it is named. Arcade sets (MAME, FBNeo, Neo Geo) are given as they are : their cores read the .zip.
+static char rom_inner[512];
+static void rom_7z_first(const char *name, unsigned long size, unsigned num, unsigned total)
+{
+	int l = strlen(name);
+	if(rom_inner[0] || l == 0 || name[l - 1] == '/' || name[l - 1] == '\\') return;
+	strncpy(rom_inner, name, sizeof(rom_inner) - 1);
+}
+static u8 rom_archive_member(char *path, char *out, int len)
+{
+	char *e = strrchr(path, '.');
+	if(e == NULL) return NO;
+	char sys[64];
+	rom_system(path, sys, sizeof(sys));
+	if(is_arcade_sys(sys)) return NO;
+	rom_inner[0] = 0;
+	if(strcasecmp(e, ".7z") == 0) {
+		List7zFile(path, rom_7z_first);
+	} else
+	if(strcasecmp(e, ".zip") == 0) {
+		// the local header of the first file : "PK\3\4", its name's length at 26, the name at 30
+		FILE *f = fopen(path, "rb");
+		if(f == NULL) return NO;
+		u8 h[30];
+		if(fread(h, 1, 30, f) == 30 && h[0] == 'P' && h[1] == 'K' && h[2] == 3 && h[3] == 4) {
+			int nl = h[26] | (h[27] << 8);
+			if(nl > 0 && nl < (int) sizeof(rom_inner)) {
+				if((int) fread(rom_inner, 1, nl, f) == nl) rom_inner[nl] = 0; else rom_inner[0] = 0;
+				if(rom_inner[0] && rom_inner[strlen(rom_inner) - 1] == '/') rom_inner[0] = 0; // (a folder first)
+			}
+		}
+		fclose(f);
+	} else return NO;
+	if(rom_inner[0] == 0) return NO;
+	snprintf(out, len, "%s#%s", path, rom_inner);
+	return YES;
+}
+
 u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
@@ -28441,7 +28481,10 @@ u8 rom_launch(char *path)
 		if(SaveFile("/dev_hdd0/tmp/wm_request", req, rl) == SUCCESS) flow_log("ROM : back to ManaGunZ after RetroArch (wm_request)");
 	}
 	rom_map_retroarch(core);
-	char *args[2] = {path, NULL};
+	static char content[1100];
+	if(rom_archive_member(path, content, sizeof(content))) flow_log("ROM : in the archive : %s", content);
+	else strncpy(content, path, sizeof(content) - 1);
+	char *args[2] = {content, NULL};
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
 	sysModuleUnload(SYSMODULE_JPGDEC);
