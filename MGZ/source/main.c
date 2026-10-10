@@ -28443,7 +28443,11 @@ u8 rom_launch(char *path)
 	sysModuleUnload(SYSMODULE_PNGDEC);
 	sysModuleUnload(SYSMODULE_JPGDEC);
 	ioPadEnd();
-	sysProcessExitSpawn2(core, (const char **) args, NULL, NULL, 0, 3071, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+	// as RetroArch starts its own cores (frontend_ps3_exec_exitspawn) : 256 bytes of data, priority 1000
+	// (3071, the lowest, and no data : the picture was a green mess)
+	static char spawn_data[256];
+	for(i = 0; i < (int) sizeof(spawn_data); i++) spawn_data[i] = i & 0xff;
+	sysProcessExitSpawn2(core, (const char **) args, NULL, spawn_data, sizeof(spawn_data), 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
 	snprintf(mount_error, sizeof(mount_error), "RetroArch didn't start (%s).", core);
 	Delete("/dev_hdd0/tmp/wm_request"); // (not started : ManaGunZ isn't started again later)
 	return FAILED;
