@@ -16663,9 +16663,8 @@ void Save_GAMELIST_CACHE()
 	sprintf(old_path, "/dev_hdd0/game/%s/USRDIR/setting/gamelist_old.bin", ManaGunZ_id);
 	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/gamelist.tmp", ManaGunZ_id);
 
+	// (no setvbuf : FILE is ManaGunZ's MGZ_FILE here, the C library's setvbuf on it hung the save)
 	FILE *fp = fopen(path, "wb");
-	static char save_buf[256 * 1024];
-	if(fp) setvbuf(fp, save_buf, _IOFBF, sizeof(save_buf));
 	if(fp == NULL) {
 		cache_log(1, "save : can't create gamelist.bin");
 		bg_activity(NULL);
