@@ -30587,6 +30587,75 @@ static void xmb_write_psp(int *games, int g, char **mount, char **icon)
 // webMAN XMB folders, for every game (made from the game list : seconds) ; a line for the report.
 // webMAN's My Games > XML > Games > PS3 / PS2 / PS1 / PSP (A..Z past 300 games), and
 // > Shortcuts > PS3 / PS2 / PS1 / PSP : the shortcut pkgs made by ManaGunZ, once installed.
+// the scripts the webMAN folders write (a mount script and a jump script per game, 50000 files : each
+// write took an open, a write, a close and a chmod) : their content's hash at the last write, in
+// MGZ_JUMP_DIR/manifest.bin ; a script whose content is the same isn't written again
+typedef struct { char key[12]; u32 h; } mf_entry_t;
+static mf_entry_t *mf_old = NULL, *mf_new = NULL;
+static int mf_old_n = 0, mf_new_n = 0, mf_new_cap = 0, mf_written = 0, mf_skipped = 0;
+static int mf_cmp(const void *a, const void *b) { return strcmp(((const mf_entry_t *) a)->key, ((const mf_entry_t *) b)->key); }
+static u32 mf_hash(char *m, int n)
+{
+	u32 h = 2166136261u;
+	int i;
+	for(i = 0; i < n; i++) { h ^= (u8) m[i]; h *= 16777619u; }
+	return h;
+}
+static void mf_begin()
+{
+	FREE(mf_old); FREE(mf_new);
+	mf_old_n = mf_new_n = mf_new_cap = mf_written = mf_skipped = 0;
+	int sz = 0;
+	char *m = LoadFile(MGZ_JUMP_DIR "/manifest.bin", &sz);
+	if(m && sz >= 4 && (sz - 4) % (int) sizeof(mf_entry_t) == 0) {
+		int n = (sz - 4) / sizeof(mf_entry_t);
+		mf_old = (mf_entry_t *) malloc(n * sizeof(mf_entry_t) + 1);
+		if(mf_old) { memcpy(mf_old, m + 4, n * sizeof(mf_entry_t)); mf_old_n = n; }
+	}
+	FREE(m);
+}
+// path written with mem (kind : 'B' a mount script, 'J' a jump script ; id : the game's shortcut ID).
+// force : written anyway. SUCCESS when the file has that content (written now, or before)
+static u8 mf_save(char kind, char *id, char *path, char *mem, int len, u8 force)
+{
+	mf_entry_t e;
+	memset(&e, 0, sizeof(e));
+	e.key[0] = kind;
+	strncpy(e.key + 1, id, sizeof(e.key) - 2);
+	e.h = mf_hash(mem, len);
+	mf_entry_t *o = mf_old_n ? (mf_entry_t *) bsearch(&e, mf_old, mf_old_n, sizeof(mf_entry_t), mf_cmp) : NULL;
+	u8 ok;
+	if(!force && o && o->h == e.h) { ok = SUCCESS; mf_skipped++; }
+	else { ok = SaveFile(path, mem, len); if(ok == SUCCESS) mf_written++; }
+	if(ok == SUCCESS) {
+		if(mf_new_n == mf_new_cap) {
+			int nc = mf_new_cap ? mf_new_cap * 2 : 16384;
+			mf_entry_t *g = (mf_entry_t *) realloc(mf_new, nc * sizeof(mf_entry_t));
+			if(g) { mf_new = g; mf_new_cap = nc; }
+		}
+		if(mf_new_n < mf_new_cap) mf_new[mf_new_n++] = e;
+	}
+	return ok;
+}
+static void mf_end()
+{
+	if(mf_new) {
+		qsort(mf_new, mf_new_n, sizeof(mf_entry_t), mf_cmp);
+		int sz = 4 + mf_new_n * sizeof(mf_entry_t);
+		char *m = (char *) malloc(sz);
+		if(m) {
+			memcpy(m, &mf_new_n, 4);
+			memcpy(m + 4, mf_new, mf_new_n * sizeof(mf_entry_t));
+			mkdir(MGZ_JUMP_DIR, 0777);
+			SaveFile(MGZ_JUMP_DIR "/manifest.bin", m, sz);
+			free(m);
+		}
+	}
+	flow_log("webMAN folders : scripts written %d, unchanged %d", mf_written, mf_skipped);
+	FREE(mf_old); FREE(mf_new);
+	mf_old_n = mf_new_n = mf_new_cap = 0;
+}
+
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u64 t0 = sysGetSystemTime();
@@ -30720,6 +30789,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		int nb = 0;
 		// the startup remount (autoexec.bat) only when there's none or it's ManaGunZ's
 		u8 boot_ok = NO; // (the startup PSP remount is off : see mgz_autoexec_set)
+		mkdir(MGZ_JUMP_DIR, 0777);
+		mf_begin();
 		// the scripts made before the jump : all made again once (they map the jump script now)
 		if(path_info(MGZ_JUMP_DIR "/.scripts_v1") != _FILE) new_scripts = YES;
 		for(i = 0; i < n && cancel == NO; i++) {
@@ -30741,12 +30812,6 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				if(new_scripts || path_info(boot) != _FILE) SaveFile(boot, bt, bl);
 			}
 			// (PSP always made again : flowfix110's scripts copied autoexec.bat, the startup remount)
-			if(!new_scripts && xmb_console(i) != 3 && path_info(bat) == _FILE) {
-				FREE(mount[i]);
-				mount[i] = strcpy_malloc(bat);
-				nb++;
-				continue;
-			}
 			int len;
 			if(xmb_console(i) == 3)
 				// the PSP list's first item is the launchers' folder : opened, its first launcher focused
@@ -30779,7 +30844,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
 					boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", sid, mount[i]);
-			if(SaveFile(bat, body, len) == SUCCESS) {
+			if(mf_save('B', sid, bat, body, len, new_scripts) == SUCCESS) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
 				nb++;
@@ -30913,6 +30978,22 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	f = fopen(MGZ_XML_DIR "/mgz_shortcuts.xml", "wb");
 	if(f) {
 		static char q[8192];
+		// ROMS : the systems with shortcut pkgs installed (a query of their IDs each), worked out first
+		static char rq[ROM_SYS_MAX][2048];
+		int rqn[ROM_SYS_MAX], k2, sc_roms = 0;
+		rom_sys_ensure();
+		for(k2 = 0; k2 < ROM_SYS_MAX; k2++) { rqn[k2] = 0; rq[k2][0] = 0; }
+		for(i = 0; i < n && list_rom_sys; i++) {
+			if(list_game_platform[i] != ROM_GAME) continue;
+			k2 = list_rom_sys[i];
+			if(k2 >= rom_sys_n || k2 >= ROM_SYS_MAX) continue;
+			char id[10];
+			shortcut_title_id(list_game_path[i], id);
+			if(!(nid && bsearch(id, ids, nid, 10, str9_cmp))) continue;
+			int l2 = strlen(rq[k2]);
+			if(l2 == 0) l2 = snprintf(rq[k2], sizeof(rq[k2]), "xcb://0/query?cond=AGL+Game:Game.titleId");
+			if(l2 < (int) sizeof(rq[k2]) - 12) { snprintf(rq[k2] + l2, sizeof(rq[k2]) - l2, " %s", id); rqn[k2]++; sc_roms++; }
+		}
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_sc\"><A>");
 		for(c = 0; c < 4; c++)
 		{
@@ -30920,9 +31001,33 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, cons[c]);
 			xput(f, "<T key=\"sc_%d%s\">%s<P key=\"title\"><>%s</></P></T>", c + 1, cons[c], xmb_icon_file(cpng, c), names[c]);
 		}
+		if(sc_roms) {
+			char rp[160];
+			sprintf(rp, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
+			xput(f, "<T key=\"sc_5roms\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>ROMS</></P>"
+				"<P key=\"info\"><>%d shortcuts (RetroArch)</></P></T>", rp, sc_roms);
+		}
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_%d%s\" attr=\"sc_%d%s\" src=\"#seg_mgz_sc_%s\"/>", c + 1, cons[c], c + 1, cons[c], cons[c]);
+		if(sc_roms) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_5roms\" attr=\"sc_5roms\" src=\"#seg_mgz_sc_roms\"/>");
 		xput(f, "</I></V>");
+		if(sc_roms) {
+			char roms_icons[128];
+			sprintf(roms_icons, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons", ManaGunZ_id);
+			xput(f, "<V id=\"seg_mgz_sc_roms\"><A>");
+			for(k2 = 0; k2 < rom_sys_n && k2 < ROM_SYS_MAX; k2++) if(rqn[k2]) {
+				char te[160], ip[256], ie[300];
+				xml_escape((char *) rom_sys_label(rom_sys[k2]), te, sizeof(te));
+				snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k2]));
+				if(path_info(ip) != _FILE) snprintf(ip, sizeof(ip), "%s/default.png", roms_icons);
+				xml_escape(ip, ie, sizeof(ie));
+				xput(f, "<T key=\"scr_%d\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>%s</></P><P key=\"info\"><>%d shortcuts</></P></T>", k2, ie, te, rqn[k2]);
+			}
+			xput(f, "</A><I>");
+			for(k2 = 0; k2 < rom_sys_n && k2 < ROM_SYS_MAX; k2++) if(rqn[k2])
+				xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"scr_%d\" attr=\"scr_%d\" src=\"%s\"/>", k2, k2, rq[k2]);
+			xput(f, "</I></V>");
+		}
 		for(c = 0; c < 4; c++) {
 			int ql = snprintf(q, sizeof(q), "xcb://0/query?cond=AGL+Game:Game.titleId");
 			for(i = 0; i < n && ql < (int) sizeof(q) - 12; i++) {
@@ -30986,7 +31091,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			char sid[10], jp[96];
 			shortcut_title_id(list_game_path[i], sid);
 			snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%s.bat", sid);
-			SaveFile(jp, jb, l);
+			mf_save('J', sid, jp, jb, l, new_scripts);
 			nj++;
 		}
 		// nothing mounted from the folders yet : it says so (written only when there's none : once
@@ -30996,6 +31101,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			SaveFile(MGZ_JUMP_BAT, none, strlen(none));
 		}
 		SaveFile(MGZ_JUMP_DIR "/.scripts_v1", "1", 1);
+		mf_end();
 		flow_log("webMAN folders : %d jump scripts (webMAN's list : ours at %d)", nj, wmi);
 	}
 
@@ -31081,7 +31187,7 @@ static void make_shortcut_pkgs(u8 *sel, char *report, int rlen)
 // console (again : unticks), START goes on, O cancels. Returns the number ticked, -1 : cancelled.
 static int game_picker(u8 *sel)
 {
-	char *tabs[5] = {"All", "PS3", "PS2", "PS1", "PSP"};
+	char *tabs[6] = {"All", "PS3", "PS2", "PS1", "PSP", "ROMS"};
 	int n = game_number + 1;
 	int *idx = (int *) malloc(n * sizeof(int));
 	if(idx == NULL) return -1;
@@ -31093,7 +31199,7 @@ static int game_picker(u8 *sel)
 			m = 0;
 			for(i = 0; i < n; i++) {
 				u8 pl = list_game_platform[i];
-				if(tab == 0 || (tab == 1 && is_ps3(pl)) || (tab == 2 && is_ps2(pl)) || (tab == 3 && is_ps1(pl)) || (tab == 4 && is_psp(pl))) idx[m++] = i;
+				if(tab == 0 || (tab == 1 && is_ps3(pl)) || (tab == 2 && is_ps2(pl)) || (tab == 3 && is_ps1(pl)) || (tab == 4 && is_psp(pl)) || (tab == 5 && is_rom(pl))) idx[m++] = i;
 			}
 			cur = top = 0;
 			rebuild = NO;
@@ -31114,7 +31220,7 @@ static int game_picker(u8 *sel)
 		// tabs
 		float tx = x + 20;
 		FontSize(17);
-		for(i = 0; i < 5; i++) {
+		for(i = 0; i < 6; i++) {
 			char t[32];
 			sprintf(t, " %s ", tabs[i]);
 			float tw = WidthFromStr(t);
@@ -31154,8 +31260,8 @@ static int game_picker(u8 *sel)
 		if(NewPad(BUTTON_DOWN) && m) cur = (cur + 1) % m;
 		if(NewPad(BUTTON_LEFT)) { cur -= rows; if(cur < 0) cur = 0; }
 		if(NewPad(BUTTON_RIGHT) && m) { cur += rows; if(cur >= m) cur = m - 1; }
-		if(NewPad(BUTTON_L1)) { tab = (tab + 4) % 5; rebuild = YES; }
-		if(NewPad(BUTTON_R1)) { tab = (tab + 1) % 5; rebuild = YES; }
+		if(NewPad(BUTTON_L1)) { tab = (tab + 5) % 6; rebuild = YES; }
+		if(NewPad(BUTTON_R1)) { tab = (tab + 1) % 6; rebuild = YES; }
 		if(NewPad(BUTTON_CROSS) && m) sel[idx[cur]] = !sel[idx[cur]];
 		if(NewPad(BUTTON_SQUARE) && m) {
 			u8 v = (ticked_tab == m) ? NO : YES;
