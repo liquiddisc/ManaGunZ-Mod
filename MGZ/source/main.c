@@ -16644,11 +16644,22 @@ void Load_GAMELIST()
 // NOTE : fopen/fread/fwrite are ManaGunZ's own wrappers (mgz_io.c). Unlike the C library
 // they return a number of BYTES (not of items) and a negative value on error.
 // So never test their result against 1 : always use these helpers.
+// Load_GAMELIST_CACHE_file : the file read at once (cr_buf), the small reads from memory
+static char *cr_buf = NULL;
+static u32 cr_len = 0, cr_pos = 0;
+static u8 cr_mem = NO;
 static int cache_read(void *p, u32 n, FILE *fp)
 {
 	if(n == 0) return 1;
+	if(cr_mem) {
+		if(cr_pos + n > cr_len) return 0;
+		memcpy(p, cr_buf + cr_pos, n);
+		cr_pos += n;
+		return 1;
+	}
 	return ((s64) fread(p, 1, n, fp)) == (s64) n;
 }
+static void cache_read_end() { cr_mem = NO; FREE(cr_buf); cr_len = cr_pos = 0; }
 
 // Save_GAMELIST_CACHE : everything goes in memory (cw_buf), written at once at the end
 static char *cw_buf = NULL;
@@ -16918,6 +16929,18 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 	free_GAMELIST();
 	game_number = -1;
 
+	// read at once ; the reads below come from memory (else from the file, as before)
+	{
+		fseek(fp, 0, SEEK_END);
+		s64 fsz = ftell(fp);
+		fseek(fp, 0, SEEK_SET);
+		if(fsz > 0 && fsz < 64 * 1024 * 1024) {
+			cr_buf = (char *) malloc(fsz);
+			if(cr_buf && (s64) fread(cr_buf, 1, fsz, fp) == fsz) { cr_len = fsz; cr_pos = 0; cr_mem = YES; }
+			else { FREE(cr_buf); fseek(fp, 0, SEEK_SET); }
+		}
+	}
+
 	if(!cache_read(&magic, sizeof(u32), fp)) CACHE_FAIL("file too short");
 	if(magic != GAMELIST_CACHE_MAGIC) CACHE_FAIL("bad file header");
 	if(!cache_read(&version, sizeof(u32), fp)) CACHE_FAIL("file too short");
@@ -17015,6 +17038,7 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 		list_game_havepic[game_number]  = havepic;
 	}
 
+	cache_read_end();
 	fclose(fp);
 	gamelist_known_count = game_number + 1;
 	if(force) sprintf(msg, "loaded %d games from the previous list", (int) (game_number + 1));
@@ -17023,6 +17047,7 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 	return SUCCESS;
 
 stale:
+	cache_read_end();
 	fclose(fp);
 	free_GAMELIST();
 	game_number = -1;
@@ -17032,6 +17057,7 @@ stale:
 	return GAMELIST_STALE;
 
 fail:
+	cache_read_end();
 	fclose(fp);
 	free_GAMELIST();
 	game_number = -1;
