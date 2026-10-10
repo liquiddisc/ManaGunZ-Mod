@@ -457,7 +457,7 @@ static u8 Load_CURPIC_flag=NO;
 //********** Backup LIST *****************
 
 
-#define MAX_GAME 		512*128	// the XMB lists are u16 : 65536 at most (games + ROMs)
+#define MAX_GAME 		512*256	// games + ROMs (the XMB lists' indexes are 32 bits)
 
 static s64 game_number=-1;
 static char **list_game_path=NULL;
@@ -606,7 +606,7 @@ static int last_line=0;
 
 //*************** GRID SETTINGS *******************
 
-static s16 GRID_FIRST_ICON = 0, GRID_LAST_ICON=-1;
+static s32 GRID_FIRST_ICON = 0, GRID_LAST_ICON=-1;
 static u8 GRID_NB_LINES = 5;
 static u8 GRID_NB_COLUMNS = 5;
 static u8 GRID_TYPE = SCROLL;
@@ -639,9 +639,9 @@ static u8 GRID_KEEP_PROP = YES;
 
 
 static u8 XMB_H_position = XMB_COLUMN_PS3;
-static s16 XMB_nb_line = -1;
-static u16 XMB_value_line[MAX_GAME] = {0};
-static u16 XMB_V_position[XMB_COLUMN_NUMBER] = {0};
+static s32 XMB_nb_line = -1;
+static u32 XMB_value_line[MAX_GAME] = {0};
+static s32 XMB_V_position[XMB_COLUMN_NUMBER] = {0};
 
 static char *XMB_COLUMN_NAME[XMB_COLUMN_NUMBER]={"SETTINGS", "FAVORITES", "PS3", "PS2", "PS1", "PSP", "ROMS"};
 static float XMB_columnX[XMB_COLUMN_NUMBER]={0.0};
@@ -15765,6 +15765,56 @@ static char **rom_known = NULL;
 static int rom_known_n = 0, rom_new = 0;
 static int cmp_str_ptr(const void *a, const void *b);
 
+// the ROMs' IDs listed (a hash set) : the same ROM on another drive (same system folder and file
+// name, so the same ID) isn't listed twice
+static void rom_id(char *path, char *out);
+static u32 *rom_set = NULL;
+static int rom_set_cap = 0, rom_set_dup = 0;
+static u8 rom_set_add(u32 h)
+{
+	if(h == 0) h = 1;
+	u32 m = rom_set_cap - 1, k = (h * 2654435761u) & m;
+	while(rom_set[k]) { if(rom_set[k] == h) return NO; k = (k + 1) & m; }
+	rom_set[k] = h;
+	return YES;
+}
+static void rom_set_begin()
+{
+	FREE(rom_set);
+	rom_set_cap = 262144;
+	rom_set_dup = 0;
+	rom_set = (u32 *) calloc(rom_set_cap, sizeof(u32));
+	if(rom_set == NULL) return;
+	s64 i;
+	for(i = 0; i <= game_number; i++)
+		if(list_game_platform[i] == ROM_GAME && list_game_ID[i] && list_game_ID[i][0] == 'R')
+			rom_set_add((u32) strtoul(list_game_ID[i] + 2, NULL, 16));
+}
+static void rom_set_end() { FREE(rom_set); rom_set_cap = 0; }
+// the list's own duplicates (listed before this) : the first kept
+static int remove_GAMELIST_many(u8 *del);
+static int rom_dups_remove()
+{
+	if(game_number < 0) return 0;
+	rom_set_cap = 262144;
+	FREE(rom_set);
+	rom_set = (u32 *) calloc(rom_set_cap, sizeof(u32));
+	u8 *del = (u8 *) calloc(game_number + 1, 1);
+	int n = 0;
+	if(rom_set && del) {
+		s64 i;
+		for(i = 0; i <= game_number; i++) {
+			if(list_game_platform[i] != ROM_GAME || !list_game_ID[i] || list_game_ID[i][0] != 'R') continue;
+			if(!rom_set_add((u32) strtoul(list_game_ID[i] + 2, NULL, 16))) { del[i] = 1; n++; }
+		}
+		if(n) remove_GAMELIST_many(del);
+	}
+	FREE(del);
+	rom_set_end();
+	if(n) flow_log("ROMS : %d ROMs listed twice (another drive) taken out", n);
+	return n;
+}
+
 // depth 0 : ROMS* (its folders are the systems) ; 1 : a system ; 2, 3 : folders in it
 static void get_ROMS(char *dir, int depth)
 {
@@ -15787,6 +15837,11 @@ static void get_ROMS(char *dir, int depth)
 			char **hit = (char **) bsearch(&k, rom_known, rom_known_n, sizeof(char *), cmp_str_ptr);
 			if(hit != NULL) { scan_seen_mark(hit); continue; }
 		}
+		if(rom_set) {
+			char rid[20];
+			rom_id(p, rid);
+			if(!rom_set_add((u32) strtoul(rid + 2, NULL, 16))) { rom_set_dup++; continue; } // (on another drive)
+		}
 		print_head("[%03d] %s", game_number + 1, e->d_name);
 		add_GAMELIST_as(p, ROM_GAME);
 		rom_new++;
@@ -15795,7 +15850,15 @@ static void get_ROMS(char *dir, int depth)
 	closedir(d);
 }
 
+static void get_ROMS_all_in();
 static void get_ROMS_all()
+{
+	u8 own = (rom_set == NULL);
+	if(own) rom_set_begin();
+	get_ROMS_all_in();
+	if(own) { if(rom_set_dup) flow_log("ROMS : %d ROMs already listed from another drive", rom_set_dup); rom_set_end(); }
+}
+static void get_ROMS_all_in()
 {
 	int i, k;
 	char *roots[5] = {"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"};
@@ -16402,7 +16465,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	if(cancel == NO) {
 		rom_known = known; rom_known_n = nk; rom_new = 0;
 		if(dirs == NULL) get_ROMS_all();
-		else for(j = 0; j < ndirs && cancel == NO; j++) {
+		else { rom_set_begin(); for(j = 0; j < ndirs && cancel == NO; j++) {
 			if(strncasecmp(dirs[j], "ROMS", 4) != 0) continue;
 			for(i = 0; i <= device_number && cancel == NO; i++) {
 				if(strncmp(list_device[i], "dev_usb", 7) != 0 && strcmp(list_device[i], "dev_hdd0") != 0) continue;
@@ -16413,7 +16476,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				scan_root_add(temp);
 				get_ROMS(temp, strchr(dirs[j], '/') ? 1 : 0); // ROMS/<system> : a system's folder
 			}
-		}
+		} rom_set_end(); }
 		added += rom_new;
 		rom_known = NULL; rom_known_n = 0;
 	}
@@ -16442,6 +16505,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	FREE(scan_seen);
 	scan_seen_base = NULL;
 	FREE(known);
+	if(cancel == NO) gone += rom_dups_remove();
 	skip_known_dirs = NO;
 	known_dirs_free();
 
