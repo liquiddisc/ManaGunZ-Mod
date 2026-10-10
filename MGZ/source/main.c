@@ -21332,6 +21332,12 @@ static size_t cover_curl_write(void *p, size_t s, size_t n, void *ud)
 	return s * n;
 }
 
+// O : the transfer stops now (libcurl 7.31 : the progress callback, called about every second and on data)
+static int cover_curl_progress(void *ud, double dt, double dn, double ut, double un)
+{
+	return cancel == YES ? 1 : 0;
+}
+
 // url -> dst : 1 an answer 200 (total : its size), 0 another answer (404...), -1 no answer
 static int curl_fetch(char *url, char *dst, u64 *total)
 {
@@ -21356,6 +21362,9 @@ static int curl_fetch(char *url, char *dst, u64 *total)
 	curl_easy_setopt(c, CURLOPT_TIMEOUT, 25L);
 	curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(c, CURLOPT_USERAGENT, "ManaGunZ");
+	curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+	curl_easy_setopt(c, CURLOPT_PROGRESSFUNCTION, cover_curl_progress);
+	curl_easy_setopt(c, CURLOPT_PROGRESSDATA, NULL);
 	CURLcode r = curl_easy_perform(c);
 	long code = 0;
 	curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
@@ -22553,7 +22562,7 @@ u32 Download_covers()
 // on unless USRDIR/setting/auto_covers.txt says 0
 static void auto_covers_path(char *out)
 {
-	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/auto_covers.txt", ManaGunZ_id);
+	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/auto_covers_v2.txt", ManaGunZ_id);
 }
 
 u8 get_auto_covers()
@@ -22561,10 +22570,10 @@ u8 get_auto_covers()
 	char path[128];
 	auto_covers_path(path);
 	FILE *fp = fopen(path, "rb");
-	if(fp == NULL) return YES;
+	if(fp == NULL) return NO; // (off by default : Settings > Download covers when wanted)
 	int c = fgetc(fp);
 	fclose(fp);
-	return c == '0' ? NO : YES;
+	return c == '1' ? YES : NO;
 }
 
 void set_auto_covers(u8 on)
@@ -37497,7 +37506,7 @@ void Draw_HELP()
 		DrawString(x, y, "New games (folders without games so far), or the folders you pick.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
-		DrawString(x, y, "After a scan adds games, their covers are downloaded (O cancels).");
+		DrawString(x, y, "Off : covers only when you pick Download covers. On : after a scan adds games, their covers are downloaded.");
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawString(x, y, "At startup, no question when the drives changed : the saved list is used.");
