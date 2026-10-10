@@ -18872,12 +18872,27 @@ int read_scan_dir()
 		//print_load("fgets %s", temp);
 		if(strstr(temp, "\n") != NULL ) strtok(temp, "\n");
 		if(strstr(temp, "\r") != NULL ) strtok(temp, "\r");
+		if(temp[0] == 0 || temp[0] == '\n' || temp[0] == '\r' || scan_dir_number + 1 >= MAX_SCANDIR) continue;
 		scan_dir_number++;
 		strcpy(scan_dir[scan_dir_number], temp);
 	}
-	
+
 	fclose(fp);
-	
+
+	// webMAN's game folders are always there (a pkg install puts back the default file : PSXGAMES, added
+	// by the user, was gone and its new games weren't found)
+	{
+		static const char *std_dirs[7] = {"PS3ISO", "PS2ISO", "PSXISO", "PSXGAMES", "PSPISO", "GAMES", "GAMEZ"};
+		int k, m;
+		u8 added = NO;
+		for(k = 0; k < 7; k++) {
+			u8 known = NO;
+			for(m = 0; m <= scan_dir_number; m++) if(strcasecmp(scan_dir[m], std_dirs[k]) == 0) known = YES;
+			if(!known && scan_dir_number + 1 < MAX_SCANDIR) { scan_dir_number++; strcpy(scan_dir[scan_dir_number], std_dirs[k]); added = YES; }
+		}
+		if(added) write_scan_dir();
+	}
+
 	if(scan_dir_number != -1) return SUCCESS; else return FAILED;
 
 }
