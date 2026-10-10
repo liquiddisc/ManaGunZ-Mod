@@ -28410,9 +28410,13 @@ static void rom_map_retroarch(char *core)
 	flow_log("ROM : RetroArch's folders mapped (%s)", ra);
 }
 
-// A ROM in a .7z / .zip : RetroArch (1.10) reads a compressed file given as "archive#file inside" (as its menu
-// does when a file in an archive is picked) ; the archive alone : "Could not read content file". The first
-// file in it is named. Arcade sets (MAME, FBNeo, Neo Geo) are given as they are : their cores read the .zip.
+// A ROM in a .7z / .zip : RetroArch (1.10) can't read the archive given alone ("Could not read content file"),
+// and given as "archive#file inside" it froze unpacking it (a black screen). ManaGunZ unpacks it in
+// ROM_TMP_DIR and gives the file. Arcade sets (MAME, FBNeo, Neo Geo) are given as they are : their cores
+// read the .zip.
+#define ROM_TMP_DIR "/dev_hdd0/tmp/mgz_rom"
+u8 Extract7z(char *src, char *dst);
+u8 ExtractZip(char* ZipFile, char *dstFolder);
 static char rom_inner[512];
 static void rom_7z_first(const char *name, unsigned long size, unsigned num, unsigned total)
 {
@@ -28446,7 +28450,16 @@ static u8 rom_archive_member(char *path, char *out, int len)
 		fclose(f);
 	} else return NO;
 	if(rom_inner[0] == 0) return NO;
-	snprintf(out, len, "%s#%s", path, rom_inner);
+	// unpacked here (the last one taken away first)
+	Delete(ROM_TMP_DIR);
+	mkdir("/dev_hdd0/tmp", 0777);
+	mkdir(ROM_TMP_DIR, 0777);
+	start_loading();
+	print_head("Unpacking %s", rom_inner);
+	u8 ok = (strcasecmp(e, ".7z") == 0) ? Extract7z(path, ROM_TMP_DIR) : ExtractZip(path, ROM_TMP_DIR);
+	end_loading();
+	snprintf(out, len, "%s/%s", ROM_TMP_DIR, rom_inner);
+	if(ok == FAILED || path_info(out) != _FILE) { flow_log("ROM : couldn't unpack %s", path); return NO; }
 	return YES;
 }
 
@@ -28482,7 +28495,7 @@ u8 rom_launch(char *path)
 	}
 	rom_map_retroarch(core);
 	static char content[1100];
-	if(rom_archive_member(path, content, sizeof(content))) flow_log("ROM : in the archive : %s", content);
+	if(rom_archive_member(path, content, sizeof(content))) flow_log("ROM : unpacked : %s", content);
 	else strncpy(content, path, sizeof(content) - 1);
 	char *args[2] = {content, NULL};
 	end_loading();
