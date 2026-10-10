@@ -34981,7 +34981,8 @@ void open_SFO_viewer(char *path)
 	es_header(&header);
 
 	if(header.magic != SFO_MAGIC) {
-		print_load("Error : wrong magic value");
+		print_load("Not a valid PARAM.SFO : %s", path);
+		fclose(sfo);
 		return;
 	}
 	
@@ -35059,7 +35060,9 @@ u8 GetParamSFO(const char *name, char *value, char *path)
 	es_header(&header);
 
 	if(header.magic != SFO_MAGIC) {
-		print_load("Error : wrong magic value");
+		// (the game stays listed, by its file name : its PARAM.SFO is damaged or not one)
+		print_load("No title in the game's PARAM.SFO (not a valid one) : %s", path);
+		flow_log("PARAM.SFO not valid (wrong magic) : %s", path);
 		fclose(sfo);
 		return FAILED;
 	}
