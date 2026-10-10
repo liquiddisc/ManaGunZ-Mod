@@ -5868,6 +5868,11 @@ void init_timer(u8 i)
 	time_n_e[i]=0;
 }
 			
+// a number in a byte buffer (any offset) : through memcpy, not a cast (strict aliasing)
+static inline void put_u32(void *p, u32 v) { memcpy(p, &v, 4); }
+static inline void put_u16(void *p, u16 v) { memcpy(p, &v, 2); }
+static inline u32 get_u32(const void *p) { u32 v; memcpy(&v, p, 4); return v; }
+
 u8 is_apng(char *file)
 {
 	FILE* f;
@@ -5986,9 +5991,9 @@ u8 Load_APNG(char* filename)
 		}
 		memcpy(&APNG_data[i], data+pos, ch.length); pos+=ch.length;
 		
-		*(u32 *) &Frame_Header[0x10] = APNG_data[i].width;
-		*(u32 *) &Frame_Header[0x14] = APNG_data[i].height;
-		*(u32 *) &Frame_Header[0x25] = IDAT;
+		put_u32(&Frame_Header[0x10], (u32) (APNG_data[i].width));
+		put_u32(&Frame_Header[0x14], (u32) (APNG_data[i].height));
+		put_u32(&Frame_Header[0x25], (u32) (IDAT));
 		
 		pos += 4; // ignore CRC
 		memcpy(&ch, data+pos, 8); pos+=8;
@@ -6028,7 +6033,7 @@ u8 Load_APNG(char* filename)
 			memcpy(&ch, data+first_pos, 8); pos = first_pos + 8;
 		}
 		
-		*(u32 *) &Frame_Header[0x21] = tot_size;
+		put_u32(&Frame_Header[0x21], (u32) (tot_size));
 		
 		u32 ihdr_crc = crc32(0L, Z_NULL, 0);
 		ihdr_crc = crc32(ihdr_crc, (const unsigned char*)Frame_Header+0xC, 0x11);
@@ -6162,9 +6167,9 @@ u8 Load_APNG(char* filename)
 		// }
 		// fread(&APNG_data[i], 1, ch.length, f);
 		
-		// *(u32 *) &Frame_Header[0x10] = APNG_data[i].width;
-		// *(u32 *) &Frame_Header[0x14] = APNG_data[i].height;
-		// *(u32 *) &Frame_Header[0x25] = IDAT;
+		// put_u32(&Frame_Header[0x10], (u32) (APNG_data[i].width));
+		// put_u32(&Frame_Header[0x14], (u32) (APNG_data[i].height));
+		// put_u32(&Frame_Header[0x25], (u32) (IDAT));
 		
 		// pos = ftell(f) + 4; // ignore CRC
 		// fseek(f, pos, SEEK_SET);
@@ -6210,7 +6215,7 @@ u8 Load_APNG(char* filename)
 			// fread(&ch, 1, 8, f);
 		// }
 		
-		// *(u32 *) &Frame_Header[0x21] = tot_size;
+		// put_u32(&Frame_Header[0x21], (u32) (tot_size));
 		
 		// u32 ihdr_crc = crc32(0L, Z_NULL, 0);
 		// ihdr_crc = crc32(ihdr_crc, (const unsigned char*)Frame_Header+0xC, 0x11);
@@ -6408,9 +6413,9 @@ void Load_ANIMATED_BG(char* filename)
 		}
 		fread(&BG_data[i], 1, ch.length, f);
 		
-		*(u32 *) &Frame_Header[0x10] = BG_data[i].width;
-		*(u32 *) &Frame_Header[0x14] = BG_data[i].height;
-		*(u32 *) &Frame_Header[0x25] = IDAT;
+		put_u32(&Frame_Header[0x10], (u32) (BG_data[i].width));
+		put_u32(&Frame_Header[0x14], (u32) (BG_data[i].height));
+		put_u32(&Frame_Header[0x25], (u32) (IDAT));
 		
 		pos = ftell(f) + 4; // ignore CRC
 		fseek(f, pos, SEEK_SET);
@@ -6456,7 +6461,7 @@ void Load_ANIMATED_BG(char* filename)
 			fread(&ch, 1, 8, f);
 		}
 		
-		*(u32 *) &Frame_Header[0x21] = tot_size;
+		put_u32(&Frame_Header[0x21], (u32) (tot_size));
 		
 		u32 ihdr_crc = crc32(0L, Z_NULL, 0);
 		ihdr_crc = crc32(ihdr_crc, (const unsigned char*)Frame_Header+0xC, 0x11);
@@ -6660,15 +6665,15 @@ int Build_APNG(char **pngs, uint32_t nb, char *apng, float time)
 
 		uint8_t FCTL[0x26];
 		FCTL[0] = 0; FCTL[1] = 0; FCTL[2] = 0; FCTL[3] = 0x1A;		// size
-		*(uint32_t *) &FCTL[0x4] = (uint32_t) fcTL;					// flag
-		if(i==0) *(uint32_t *) &FCTL[0x8] = (uint32_t) 0;
-		else *(uint32_t *) &FCTL[0x8] = (uint32_t) i*2-1; 			// sequence number
-		*(uint32_t *) &FCTL[0xC] = *(uint32_t *) &Header[0x10];		// w
-		*(uint32_t *) &FCTL[0x10] = *(uint32_t *) &Header[0x14];	// h
-		*(uint32_t *) &FCTL[0x14] = (uint32_t) 0;					// x
-		*(uint32_t *) &FCTL[0x18] = (uint32_t) 0;					// y
-		*(uint16_t *) &FCTL[0x1C] = (uint16_t) num;					// n
-		*(uint16_t *) &FCTL[0x1E] = (uint16_t) den;					// d : n/d = 100/1000 = 0.1s = 100 ms
+		put_u32(&FCTL[0x4], (u32) ((uint32_t) fcTL));					// flag
+		if(i==0) put_u32(&FCTL[0x8], (u32) ((uint32_t) 0));
+		else put_u32(&FCTL[0x8], (u32) ((uint32_t) i*2-1)); 			// sequence number
+		put_u32(&FCTL[0xC], (u32) (get_u32(&Header[0x10])));		// w
+		put_u32(&FCTL[0x10], (u32) (get_u32(&Header[0x14])));	// h
+		put_u32(&FCTL[0x14], (u32) ((uint32_t) 0));					// x
+		put_u32(&FCTL[0x18], (u32) ((uint32_t) 0));					// y
+		put_u16(&FCTL[0x1C], (u16) ((uint16_t) num));					// n
+		put_u16(&FCTL[0x1E], (u16) ((uint16_t) den));					// d : n/d = 100/1000 = 0.1s = 100 ms
 		FCTL[0x20] = APNG_DISPOSE_OP_NONE;
 		FCTL[0x21] = APNG_BLEND_OP_SOURCE;
 		
@@ -6693,15 +6698,15 @@ int Build_APNG(char **pngs, uint32_t nb, char *apng, float time)
 
 		if(i==0) {
 			data = malloc(4);
-			*(uint32_t *) &data[0x0] = IDAT;
+			put_u32(&data[0x0], (u32) (IDAT));
 		
 			crc = crc32(crc, (const unsigned char*) data, 4);
 			fwrite(data, 4, 1, out);
 			
 		} else {
 			data = malloc(8);
-			*(uint32_t *) &data[0x0] = fdAT;
-			*(uint32_t *) &data[0x4] = i*2;
+			put_u32(&data[0x0], (u32) (fdAT));
+			put_u32(&data[0x4], (u32) (i*2));
 		
 			crc = crc32(crc, (const unsigned char*) data, 8);
 			fwrite(data, 8, 1, out);
@@ -6809,8 +6814,8 @@ u8 make_ABG(char *dir_path, char *file_out)
 			
 			if( png_number == -1 ) {
 
-				u32 w = *(uint32_t *) &Header[0x10];	
-				u32 h = *(uint32_t *) &Header[0x14];
+				u32 w = get_u32(&Header[0x10]);	
+				u32 h = get_u32(&Header[0x14]);
 
 				if( w > 640 && h > 480) {
 
@@ -11233,6 +11238,7 @@ float get_fps()
 	// TimeVal	time = FWTime::getCurrentTime();
 	// float fFPS = 1.f / (float)(time - mLastTime);
 	// mLastTime = time;
+	return 0; // (not used : it returned nothing)
 }
 
 //*******************************************************
@@ -20584,7 +20590,8 @@ static u8 rom_sys_dirty = YES;
 static s64 rom_sys_built_for = -2;
 static char *rom_hidden_txt = NULL; // the file as read (hidden systems not in the list are kept)
 
-static void rom_sys_set_dirty() { rom_sys_dirty = YES; }
+static u32 list_gen = 1; // +1 when the list / what's shown changes (caches : the Flow scroll bar)
+static void rom_sys_set_dirty() { rom_sys_dirty = YES; list_gen++; }
 
 static void rom_hidden_path(char *p) { sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/roms_hidden.txt", ManaGunZ_id); }
 
@@ -20661,6 +20668,7 @@ static u8 rom_sys_shown(s64 pos)
 // the filter's ROMS list : a system shown / hidden, saved
 static void rom_sys_toggle(int k)
 {
+	list_gen++;
 	if(k < 0 || k >= rom_sys_n) return;
 	rom_sys_hidden[k] = !rom_sys_hidden[k];
 	// the file : the hidden systems of the list, and the ones hidden before that aren't in it
@@ -31825,8 +31833,10 @@ void write_game_setting(int pos)
 	read_game_setting(pos);
 }
 
+static u32 list_gen;
 void write_fav()
 {
+	list_gen++;
 	FILE* fp=NULL;
 	char favPath[128];
 	int i;
@@ -48793,35 +48803,44 @@ void Draw_FLOW_SCROLL(float x, float y, float z, float w)
 	float x_gpos = 0;
 	int i;
 	
-	int displayed_game_number = -1;
-	for(i=0; i<=game_number; i++) {
-		if(Show_it(i)) displayed_game_number++;
+	// the shown games (their rank) and where each letter starts : made once, again when the list, the
+	// filters or the favorites changed (two passes over the whole list each frame : 57000 games)
+	static int *rank = NULL, rank_n = -1, shown = 0, nruns = 0;
+	static int run_c[256], run_d[256];
+	static u32 key_gen = 0, key_flags = 0;
+	static s64 key_n = -2;
+	u32 flags = Show_PS3 | (Show_PS2 << 1) | (Show_PS1 << 2) | (Show_PSP << 3) | (Show_ROMS << 4) | (Only_FAV << 5) | ((UI_position == XMB) << 6);
+	if(key_n != game_number || key_gen != list_gen || key_flags != flags || rank == NULL) {
+		key_n = game_number; key_gen = list_gen; key_flags = flags;
+		if(rank_n < game_number + 1) { FREE(rank); rank = (int *) malloc((game_number + 1) * sizeof(int)); rank_n = rank ? game_number + 1 : -1; }
+		if(rank == NULL) return;
+		int d = -1, cl = 0;
+		nruns = 0;
+		for(i=0; i<=game_number; i++) {
+			if(Show_it(i) == NO) { rank[i] = -1; continue; }
+			rank[i] = ++d;
+			int ci = upit(list_game_title[i][0]);
+			if(cl < ci && nruns < 256) { cl = ci; run_c[nruns] = ci; run_d[nruns] = d; nruns++; }
+		}
+		shown = d + 1;
 	}
-	
-	if(displayed_game_number == -1) return;
-	
-	float wg = w / (displayed_game_number + 1);
-	
+	if(shown == 0) return;
+
+	float wg = w / shown;
+
 	Draw_Box(x, y-1, z, 0, w, 2, COLOR_1, NO);
-	
+
 	// Positions count the SHOWN games only : with a filter (e.g. only PS1) the game's place in
 	// the whole list ran past the bar (letters after M off screen).
-	int d = -1, pos_d = 0;
-	for(i=0; i<=game_number; i++) {
-		if(Show_it(i) == NO) continue;
-		d++;
-		if(i == position) pos_d = d;
-		
-		x_gpos = d*wg;
-		int ci = upit(list_game_title[i][0]);
-		if(c < ci) {
-			cp = c;
-			c = ci;
-			xp = xc;
-			xc = x + x_gpos;
-			if( xp == 0 || cp == 0) continue; // first letter : drawn when the next one starts
-			Draw_FLOW_SCROLL_letter(cp, cc, xp, xc, y, z, &xc1, &xc2);
-		}
+	int pos_d = (position <= game_number && rank[position] >= 0) ? rank[position] : 0;
+	int r;
+	for(r = 0; r < nruns; r++) {
+		cp = c;
+		c = run_c[r];
+		xp = xc;
+		xc = x + run_d[r] * wg;
+		if( xp == 0 || cp == 0) continue; // first letter : drawn when the next one starts
+		Draw_FLOW_SCROLL_letter(cp, cc, xp, xc, y, z, &xc1, &xc2);
 	}
 	// the last letter runs to the end of the bar
 	if(c != 0) Draw_FLOW_SCROLL_letter(c, cc, xc, x + w, y, z, &xc1, &xc2);
@@ -49478,21 +49497,29 @@ void update_XMB_LINES()
 	else 
 		TranslateTo(&ITEM_moveZ[XMB_V_position[XMB_H_position]], 10.0);
 	
+	#define XMB_WIN 10
+	static int xw_lo = 0, xw_hi = -1, xw_col = -1;
+	static s32 xw_nb = -2;
+	int v = XMB_V_position[XMB_H_position];
+	u8 same = (xw_col == XMB_H_position && xw_nb == XMB_nb_line);
 	e=y+120.0;
-	for(i=XMB_V_position[XMB_H_position]+1; i<=XMB_nb_line; i++) {
+	for(i=v+1; i<=XMB_nb_line && i<=v+XMB_WIN; i++) {
+		if(same && (i < xw_lo || xw_hi < i)) { ITEM_moveX[i] = x; ITEM_moveY[i] = e; ITEM_moveZ[i] = 100.0; }
 		TranslateTo(&ITEM_moveX[i], x);
 		TranslateTo(&ITEM_moveY[i], e);
 		TranslateTo(&ITEM_moveZ[i], 100.0);
 		e+=XMB_H+2;
 	}
-	
+
 	e=y-175.0;
-	for(i=XMB_V_position[XMB_H_position]-1; i>=0; i--) {
+	for(i=v-1; i>=0 && i>=v-XMB_WIN; i--) {
+		if(same && (i < xw_lo || xw_hi < i)) { ITEM_moveX[i] = x; ITEM_moveY[i] = e; ITEM_moveZ[i] = 100.0; }
 		TranslateTo(&ITEM_moveX[i], x);
 		TranslateTo(&ITEM_moveY[i], e);
 		TranslateTo(&ITEM_moveZ[i], 100.0);
 		e-=XMB_H+2;
 	}
+	xw_lo = v - XMB_WIN; xw_hi = v + XMB_WIN; xw_col = XMB_H_position; xw_nb = XMB_nb_line;
 	
 	MOVE_animated=YES;
 }
