@@ -1796,6 +1796,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
 #define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
+#define STR_RA_RETURN						"ROMS : back to ManaGunZ after RetroArch"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -28348,6 +28349,64 @@ int bios_place(char *report, int rlen)
 	return bios_placed;
 }
 
+// After RetroArch : back to ManaGunZ. RetroArch can't start anything when it quits (its PS3 code only
+// goes back to the XMB), but webMAN reads /dev_hdd0/tmp/wm_request on the XMB (not during a game) :
+// "start ManaGunZ" left there before RetroArch starts brings ManaGunZ back a few seconds after.
+static void ra_return_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_return.txt", ManaGunZ_id); }
+u8 get_ra_return()
+{
+	char p[128];
+	ra_return_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return YES;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '0' ? NO : YES;
+}
+void set_ra_return(u8 on)
+{
+	if(get_ra_return() == on) return;
+	char p[128];
+	ra_return_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+}
+
+// A core started by ManaGunZ takes ManaGunZ's folder for RetroArch's : the PS3 says ManaGunZ was booted
+// (cellGameBootCheck), RetroArch puts its settings, assets, BIOS (system), core infos and saves in
+// /dev_hdd0/game/<ManaGunZ>/USRDIR : none there, the game didn't load ("asset not found", a black screen).
+// Those names there are mapped to RetroArch's own folder (ManaGunZ doesn't use any of them ; the maps stay).
+// CE (RETROARCH) : the folders are in USRDIR ; the official one (SSNE1000x) : in USRDIR/cores.
+s32 sys_map_path(char *oldpath, char *newpath);
+static void rom_map_retroarch(char *core)
+{
+	char ra[128];
+	strncpy(ra, core, sizeof(ra) - 1); ra[sizeof(ra) - 1] = 0;
+	char *u = strstr(ra, "/USRDIR/");
+	if(u == NULL) return;
+	u[7] = 0; // "/dev_hdd0/game/<ID>/USRDIR"
+	u8 ce = (strstr(ra, "/RETROARCH/") != NULL);
+	char from[192], to[192];
+	snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+	snprintf(to, sizeof(to), "%s/retroarch.cfg", ra);
+	sys_map_path(from, to);
+	if(!ce) {
+		snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/cores", ManaGunZ_id);
+		snprintf(to, sizeof(to), "%s/cores", ra);
+		sys_map_path(from, to);
+		flow_log("ROM : RetroArch's folders mapped (%s/cores)", ra);
+		return;
+	}
+	static const char *dirs[11] = {"assets", "system", "info", "autoconfig", "config", "savefiles", "savestates",
+		"remaps", "shaders_cg", "overlays", "cheats"};
+	int k;
+	for(k = 0; k < 11; k++) {
+		snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, dirs[k]);
+		snprintf(to, sizeof(to), "%s/%s", ra, dirs[k]);
+		sys_map_path(from, to);
+	}
+	flow_log("ROM : RetroArch's folders mapped (%s)", ra);
+}
+
 u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
@@ -28372,6 +28431,13 @@ u8 rom_launch(char *path)
 		return FAILED;
 	}
 	flow_log("ROM : %s with %s", path, core);
+	if(get_ra_return()) {
+		char req[64];
+		int rl = snprintf(req, sizeof(req), "GET /play.ps3?%s", ManaGunZ_id);
+		Delete("/dev_hdd0/tmp/wm_request");
+		if(SaveFile("/dev_hdd0/tmp/wm_request", req, rl) == SUCCESS) flow_log("ROM : back to ManaGunZ after RetroArch (wm_request)");
+	}
+	rom_map_retroarch(core);
 	char *args[2] = {path, NULL};
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
@@ -28379,6 +28445,7 @@ u8 rom_launch(char *path)
 	ioPadEnd();
 	sysProcessExitSpawn2(core, (const char **) args, NULL, NULL, 0, 3071, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
 	snprintf(mount_error, sizeof(mount_error), "RetroArch didn't start (%s).", core);
+	Delete("/dev_hdd0/tmp/wm_request"); // (not started : ManaGunZ isn't started again later)
 	return FAILED;
 }
 
@@ -37661,6 +37728,9 @@ void Draw_HELP()
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawString(x, y, "Off : covers only when you pick Download covers. On : after a scan adds games, their covers are downloaded.");
 	} else
+	if(item_is(STR_RA_RETURN)) {
+		DrawString(x, y, "On : quitting RetroArch, webMAN starts ManaGunZ again (a few seconds on the XMB). Off : the XMB.");
+	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawString(x, y, "At startup, no question when the drives changed : the saved list is used.");
 	} else
@@ -44811,6 +44881,8 @@ void init_SETTINGS()
 	}
 	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
+	add_item_MENU(STR_RA_RETURN, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_return();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -45413,6 +45485,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		set_auto_covers(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_RA_RETURN)) {
+		set_ra_return(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		set_always_saved_list(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
