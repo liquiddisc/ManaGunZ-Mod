@@ -28386,9 +28386,12 @@ static void rom_map_retroarch(char *core)
 	u[7] = 0; // "/dev_hdd0/game/<ID>/USRDIR"
 	u8 ce = (strstr(ra, "/RETROARCH/") != NULL);
 	char from[192], to[192];
+	// retroarch.cfg isn't mapped : its screen mode is an index in the PS3's list of modes, and that list
+	// isn't the same when ManaGunZ is the app booted (RetroArch's own setting gave a green mess on the
+	// screen). RetroArch keeps its own file here ; its folders, below, are RetroArch's. (unmapped : an
+	// earlier version mapped it)
 	snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
-	snprintf(to, sizeof(to), "%s/retroarch.cfg", ra);
-	sys_map_path(from, to);
+	sys_map_path(from, NULL);
 	if(!ce) {
 		snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/cores", ManaGunZ_id);
 		snprintf(to, sizeof(to), "%s/cores", ra);
