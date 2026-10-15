@@ -13271,6 +13271,10 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 	mkdir(dstFolder, 0777);
 	
 	f_zip = zip_open(ZipFile, ZIP_CHECKCONS, &err);
+	if(err != ZIP_ER_OK || f_zip==NULL) { // (a ROM's zip refused by the strict check : opened without it)
+		err = 0;
+		f_zip = zip_open(ZipFile, 0, &err);
+	}
 	if(err != ZIP_ER_OK || f_zip==NULL)
 	{
 		print_load("Error : zip_open");
@@ -28350,8 +28354,10 @@ int bios_place(char *report, int rlen)
 }
 
 // After RetroArch : back to ManaGunZ. RetroArch can't start anything when it quits (its PS3 code only
-// goes back to the XMB), but webMAN reads /dev_hdd0/tmp/wm_request on the XMB (not during a game) :
-// "start ManaGunZ" left there before RetroArch starts brings ManaGunZ back a few seconds after.
+// goes back to the XMB) : webMAN is asked, before RetroArch starts, to wait for the XMB then start
+// ManaGunZ. Its /wait.ps3?xmb waits 30 s at most : chained, about an hour of game ; the XMB back, the
+// next ones go at once. (/dev_hdd0/tmp/wm_request : polled only by webMAN builds with PhotoGUI.)
+static u8 wm_send_nowait(char *path);
 static void ra_return_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_return.txt", ManaGunZ_id); }
 u8 get_ra_return()
 {
@@ -28371,11 +28377,16 @@ void set_ra_return(u8 on)
 	SaveFile(p, on ? "1" : "0", 1);
 }
 
+static u8 hit_newline_needed(char *t, int o) { return o > 0 && t[o - 1] != '\n'; }
+
 // A core started by ManaGunZ takes ManaGunZ's folder for RetroArch's : the PS3 says ManaGunZ was booted
-// (cellGameBootCheck), RetroArch puts its settings, assets, BIOS (system), core infos and saves in
-// /dev_hdd0/game/<ManaGunZ>/USRDIR : none there, the game didn't load ("asset not found", a black screen).
-// Those names there are mapped to RetroArch's own folder (ManaGunZ doesn't use any of them ; the maps stay).
-// CE (RETROARCH) : the folders are in USRDIR ; the official one (SSNE1000x) : in USRDIR/cores.
+// (cellGameBootCheck), RetroArch reads /dev_hdd0/game/<ManaGunZ>/USRDIR/retroarch.cfg and, by default, keeps
+// its assets, BIOS (system), core infos and saves there : none there, the game didn't load. That file's
+// folders are set to RetroArch's own (its screen mode stays : an index in the PS3's list of modes, not the
+// same list with ManaGunZ booted, RetroArch's own value gave a green mess). Folders mapped by earlier
+// versions are unmapped : Cobra's map table is small, they filled it and the games didn't mount any more.
+#define ROM_TMP_DIR "/dev_hdd0/tmp/mgz_rom"
+#define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
 s32 sys_map_path(char *oldpath, char *newpath);
 static void rom_map_retroarch(char *core)
 {
@@ -28386,35 +28397,73 @@ static void rom_map_retroarch(char *core)
 	u[7] = 0; // "/dev_hdd0/game/<ID>/USRDIR"
 	u8 ce = (strstr(ra, "/RETROARCH/") != NULL);
 	char from[192], to[192];
-	// retroarch.cfg isn't mapped : its screen mode is an index in the PS3's list of modes, and that list
-	// isn't the same when ManaGunZ is the app booted (RetroArch's own setting gave a green mess on the
-	// screen). RetroArch keeps its own file here ; its folders, below, are RetroArch's. (unmapped : an
-	// earlier version mapped it)
-	snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
-	sys_map_path(from, NULL);
-	if(!ce) {
-		snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/cores", ManaGunZ_id);
-		snprintf(to, sizeof(to), "%s/cores", ra);
-		sys_map_path(from, to);
-		flow_log("ROM : RetroArch's folders mapped (%s/cores)", ra);
-		return;
-	}
-	static const char *dirs[11] = {"assets", "system", "info", "autoconfig", "config", "savefiles", "savestates",
-		"remaps", "shaders_cg", "overlays", "cheats"};
+
+	// the maps of earlier versions, taken away
+	static const char *old[13] = {"retroarch.cfg", "cores", "assets", "system", "info", "autoconfig", "config", "savefiles",
+		"savestates", "remaps", "shaders_cg", "overlays", "cheats"};
 	int k;
-	for(k = 0; k < 11; k++) {
-		snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, dirs[k]);
-		snprintf(to, sizeof(to), "%s/%s", ra, dirs[k]);
-		sys_map_path(from, to);
+	for(k = 0; k < 13; k++) {
+		snprintf(from, sizeof(from), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, old[k]);
+		sys_map_path(from, NULL);
 	}
-	flow_log("ROM : RetroArch's folders mapped (%s)", ra);
+
+	// retroarch.cfg in ManaGunZ's folder : RetroArch's folders (CE : in USRDIR ; the official one : USRDIR/cores)
+	char base[160];
+	snprintf(base, sizeof(base), ce ? "%s" : "%s/cores", ra);
+	static const char *keys[17][2] = {
+		{"system_directory", "system"}, {"assets_directory", "assets"}, {"libretro_info_path", "info"},
+		{"joypad_autoconfig_dir", "autoconfig"}, {"rgui_config_directory", "config"}, {"savefile_directory", "savefiles"},
+		{"savestate_directory", "savestates"}, {"input_remapping_directory", "remaps"}, {"video_shader_dir", "shaders_cg"},
+		{"overlay_directory", "overlays"}, {"cheat_database_path", "cheats"}, {"content_database_path", "database/rdb"},
+		{"cursor_directory", "database/cursors"}, {"playlist_directory", "playlists"}, {"thumbnails_directory", "thumbnails"},
+		{"core_assets_directory", "downloads"}, {"libretro_directory", ""}};
+	char cfg[160];
+	snprintf(cfg, sizeof(cfg), "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+	int sz = 0;
+	char *old_cfg = LoadFile(cfg, &sz);
+	if(old_cfg) old_cfg[sz] = 0;
+	int cap = sz + 4096;
+	char *out = (char *) malloc(cap);
+	if(out == NULL) { FREE(old_cfg); return; }
+	int o = 0;
+	u8 done[17], changed = NO;
+	memset(done, 0, sizeof(done));
+	// each line kept, but a folder's set to RetroArch's
+	char *l = old_cfg;
+	while(l && *l) {
+		char *e = strchr(l, '\n');
+		int len = e ? (int) (e - l + 1) : (int) strlen(l);
+		int hit = -1;
+		for(k = 0; k < 17; k++) {
+			int kl = strlen(keys[k][0]);
+			if(strncmp(l, keys[k][0], kl) == 0 && (l[kl] == ' ' || l[kl] == '=')) { hit = k; break; }
+		}
+		if(hit >= 0) {
+			char want[300];
+			if(hit == 16) snprintf(want, sizeof(want), "%s = \"%s/cores\"\n", keys[hit][0], ra);
+			else snprintf(want, sizeof(want), "%s = \"%s/%s\"\n", keys[hit][0], base, keys[hit][1]);
+			if(len != (int) strlen(want) || strncmp(l, want, len) != 0) changed = YES;
+			o += snprintf(out + o, cap - o, "%s", want);
+			done[hit] = 1;
+		} else if(o + len < cap) { memcpy(out + o, l, len); o += len; }
+		l += len;
+	}
+	for(k = 0; k < 17; k++) if(!done[k]) {
+		if(hit_newline_needed(out, o)) out[o++] = '\n';
+		if(k == 16) o += snprintf(out + o, cap - o, "%s = \"%s/cores\"\n", keys[k][0], ra);
+		else o += snprintf(out + o, cap - o, "%s = \"%s/%s\"\n", keys[k][0], base, keys[k][1]);
+		changed = YES;
+	}
+	if(changed) SaveFile(cfg, out, o);
+	free(out);
+	FREE(old_cfg);
+	flow_log("ROM : RetroArch's folders in %s : %s%s", cfg, base, changed ? " (written)" : "");
 }
 
 // A ROM in a .7z / .zip : RetroArch (1.10) can't read the archive given alone ("Could not read content file"),
 // and given as "archive#file inside" it froze unpacking it (a black screen). ManaGunZ unpacks it in
 // ROM_TMP_DIR and gives the file. Arcade sets (MAME, FBNeo, Neo Geo) are given as they are : their cores
 // read the .zip.
-#define ROM_TMP_DIR "/dev_hdd0/tmp/mgz_rom"
 u8 Extract7z(char *src, char *dst);
 u8 ExtractZip(char* ZipFile, char *dstFolder);
 static char rom_inner[512];
@@ -28463,6 +28512,30 @@ static u8 rom_archive_member(char *path, char *out, int len)
 	return YES;
 }
 
+u8 rom_launch(char *path);
+// a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
+static void rom_request_launch()
+{
+	if(path_info(MGZ_ROM_REQUEST) != _FILE) return;
+	int sz = 0;
+	char *m = LoadFile(MGZ_ROM_REQUEST, &sz);
+	sys_map_path(MGZ_ROM_REQUEST, NULL); // (once)
+	if(m == NULL) return;
+	m[sz] = 0;
+	static char rp[1024];
+	rp[0] = 0;
+	if(strncmp(m, "#MGZROM ", 8) == 0) {
+		char *e = strchr(m + 8, '\n');
+		int l = e ? (int) (e - m - 8) : (int) strlen(m + 8);
+		if(l > 0 && l < (int) sizeof(rp)) { memcpy(rp, m + 8, l); rp[l] = 0; }
+		char *cr = strchr(rp, '\r'); if(cr) *cr = 0;
+	}
+	free(m);
+	if(rp[0] == 0) return;
+	flow_log("ROM from the XMB : %s", rp);
+	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
+}
+
 u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
@@ -28487,11 +28560,14 @@ u8 rom_launch(char *path)
 		return FAILED;
 	}
 	flow_log("ROM : %s with %s", path, core);
+	Delete("/dev_hdd0/tmp/wm_request"); // (an earlier version's, never read)
 	if(get_ra_return()) {
-		char req[64];
-		int rl = snprintf(req, sizeof(req), "GET /play.ps3?%s", ManaGunZ_id);
-		Delete("/dev_hdd0/tmp/wm_request");
-		if(SaveFile("/dev_hdd0/tmp/wm_request", req, rl) == SUCCESS) flow_log("ROM : back to ManaGunZ after RetroArch (wm_request)");
+		static char req[1900];
+		int rl = 0, k;
+		for(k = 0; k < 100 && rl < (int) sizeof(req) - 64; k++) rl += sprintf(req + rl, "%s/wait.ps3?xmb", k ? ";" : "");
+		snprintf(req + rl, sizeof(req) - rl, ";/wait.ps3?3;/play.ps3?%s", ManaGunZ_id);
+		if(wm_send_nowait(req) == SUCCESS) flow_log("ROM : back to ManaGunZ after RetroArch (webMAN waits for the XMB)");
+		else flow_log("ROM : webMAN didn't answer : no way back to ManaGunZ");
 	}
 	rom_map_retroarch(core);
 	static char content[1100];
@@ -28508,7 +28584,6 @@ u8 rom_launch(char *path)
 	for(i = 0; i < (int) sizeof(spawn_data); i++) spawn_data[i] = i & 0xff;
 	sysProcessExitSpawn2(core, (const char **) args, NULL, spawn_data, sizeof(spawn_data), 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
 	snprintf(mount_error, sizeof(mount_error), "RetroArch didn't start (%s).", core);
-	Delete("/dev_hdd0/tmp/wm_request"); // (not started : ManaGunZ isn't started again later)
 	return FAILED;
 }
 
@@ -28516,6 +28591,7 @@ u8 rom_launch(char *path)
 // game's own jump script, MGZ_JUMP_DIR/<shortcut ID>.bat, made with the webMAN folders
 #define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
 #define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jump"
+#define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
 static void shortcut_title_id(char *path, char *out);
 static u8 wm_send_nowait(char *path);
 static void mgz_jump_set(char *list_path)
@@ -30385,6 +30461,16 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
 		char pre[160] = "";
 		if(!is_script) snprintf(pre, sizeof(pre), "/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat;", sid);
+		// a ROM : ManaGunZ starts it (it unpacks a .7z / .zip, maps RetroArch's folders, comes back after) :
+		// MGZ_ROM_REQUEST mapped to the ROM's jump script (its first line : "#MGZROM <path>", a remark for
+		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
+		if(list_game_platform[i] == ROM_GAME) {
+			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
+				";/remap_ps3" MGZ_ROM_REQUEST "&amp;to=" MGZ_JUMP_DIR "/%s.bat;/play.ps3?%s</></P></T>",
+				i, ic, t, list_game_ID[i], lh, sid, sid, ManaGunZ_id);
+			continue;
+		}
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s/%s%s</></P></T>",
 			i, ic, t, list_game_ID[i], lh, pre, cmd, mount[i]);
@@ -31202,7 +31288,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(xmb_jump == NULL || xmb_jump[i] == NULL || mount[i] == NULL) continue;
 			if(nj % 500 == 0) hdd_copy_status("Jump scripts : %d games", nj);
-			int l = snprintf(jb, sizeof(jb), "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+			int l0 = (list_game_platform[i] == ROM_GAME) ? snprintf(jb, sizeof(jb), "#MGZROM %s\n", list_game_path[i]) : 0;
+			int l = l0 + snprintf(jb + l0, sizeof(jb) - l0, "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
 				"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
 				"/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
 				"/xmb.ps3$focus_index%%201\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", wmi);
@@ -31255,7 +31342,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			"<P key=\"module_action\"><>%s/play.ps3" MGZ_JUMP_BAT "</></P></T>", px ? "" : "0");
 	}
 	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games MGZmod</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
-		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs</></P></T>"
+		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Saved shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs : PS3, PS2, PS1, PSP, ROMS</></P></T>"
 		"</A><I>", xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
 	xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_jump\" attr=\"mgz_jump\"/>");
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
@@ -31448,9 +31535,9 @@ void XMB_shortcuts()
 {
 	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
 	// the webMAN folders first (the one used most) ; c is still 0 pkgs, 1 folders, 2 remove below
-	char *items[3] = {"webMAN XMB folders (all games)", "Shortcut pkgs (one per game)", "Remove the webMAN XMB folders"};
+	char *items[3] = {"webMAN XMB folders (all games)", "Saved shortcuts (a pkg per game)", "Remove the webMAN XMB folders"};
 	char *helps[3] = {
-		"webMAN's My Games > XML > Games / Shortcuts > PS3, PS2, PS1, PSP. Made in seconds.",
+		"webMAN's My Games > Games MGZmod / Saved shortcuts > PS3, PS2, PS1, PSP, ROMS. Made in seconds.",
 		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ.",
 		"Deletes the folders ManaGunZ made in webMAN's My Games."};
 	int c = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, have_webman_xml() ? 3 : 2, 0);
@@ -51089,7 +51176,7 @@ static u8 wm_send_nowait(char *path)
 	a.sin_addr.s_addr = htonl(0x7F000001);
 	u8 ret = FAILED;
 	if(connect(s, (struct sockaddr *) &a, sizeof(a)) == 0) {
-		char r[1000];
+		char r[2048]; // (a chain of XMB waits : 1.4 KB ; webMAN takes 2 KB)
 		int n = snprintf(r, sizeof(r), "GET %s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path);
 		if(send(s, r, n, 0) == n) ret = SUCCESS;
 		usleep(300000); // (read by webMAN before the connection goes)
@@ -51326,7 +51413,17 @@ int main(int argc, char *argv[])
 	}
 #endif	
 	
+	// RetroArch's folders mapped by flowfix167-171 (they stay until a restart, filled Cobra's map table : the
+	// games didn't mount any more) : taken away
+	{
+		static const char *old_maps[13] = {"retroarch.cfg", "cores", "assets", "system", "info", "autoconfig", "config",
+			"savefiles", "savestates", "remaps", "shaders_cg", "overlays", "cheats"};
+		char mp[192];
+		int k;
+		for(k = 0; k < 13; k++) { snprintf(mp, sizeof(mp), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, old_maps[k]); sys_map_path(mp, NULL); }
+	}
 	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
+	rom_request_launch(); // a ROM picked in webMAN's Games folder : started with RetroArch
 	if(AutoM) AutoMount();	
 
 	
@@ -51500,6 +51597,7 @@ int main(int argc, char *argv[])
 	main_loop_started = YES;
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
+	Delete(ROM_TMP_DIR); // the ROM unpacked for RetroArch last time
 	mgz_autoexec_drop_old(); // ManaGunZ's old startup PSP remount (autoexec.bat : it mounted the game itself)
 	{
 		sys_ppu_thread_t wd;
