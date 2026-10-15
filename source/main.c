@@ -4,6 +4,21 @@
 #include <ppu-lv2.h>
 #include <lv2/process.h>
 #include <sys/process.h>
+#include <lv2/sysfs.h>
+// how far a launch got, written with lv2's own calls (nothing of ManaGunZ's in between) :
+// /dev_hdd0/tmp/mgz_boot.txt, a line per step (a black screen at launch : the last line says where)
+static void boot_mark(const char *who, const char *what)
+{
+	s32 fd;
+	u64 w;
+	char line[300];
+	int n = snprintf(line, sizeof(line), "%s : %s\n", who, what);
+	if(sysLv2FsOpen("/dev_hdd0/tmp/mgz_boot.txt", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_APPEND, &fd, 0666, NULL, 0) == 0) {
+		sysLv2FsWrite(fd, line, n, &w);
+		sysLv2FsClose(fd);
+	}
+}
+
 
 // TITLE_ID of a PARAM.SFO (little endian) : 0 when found
 static int sfo_title_id(const char *sfo, char *id)
@@ -94,7 +109,13 @@ int main(int argc, char *argv[])
 		}
 	}
 
+	{
+		char m[256];
+		snprintf(m, sizeof(m), "id %s app_home %d psp %d -> %s %s", launcher_id, app_home, psp_request, self_path, args[0] ? args[0] : "");
+		boot_mark("loader", m);
+	}
 	sysProcessExitSpawn2(self_path, args[0] ? (const char **) args : NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+	boot_mark("loader", "the spawn came back : ManaGunZ.self didn't start");
 
 	return 0;
 

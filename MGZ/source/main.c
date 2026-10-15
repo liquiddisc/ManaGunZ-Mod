@@ -51260,9 +51260,25 @@ static void psp_request_mount()
 	exit(0);
 }
 
+
+// how far a launch got, written with lv2's own calls (nothing of ManaGunZ's in between) :
+// /dev_hdd0/tmp/mgz_boot.txt, a line per step (a black screen at launch : the last line says where)
+static void boot_mark(const char *who, const char *what)
+{
+	s32 fd;
+	u64 w;
+	char line[300];
+	int n = snprintf(line, sizeof(line), "%s : %s\n", who, what);
+	if(sysLv2FsOpen("/dev_hdd0/tmp/mgz_boot.txt", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_APPEND, &fd, 0666, NULL, 0) == 0) {
+		sysLv2FsWrite(fd, line, n, &w);
+		sysLv2FsClose(fd);
+	}
+}
+
 int main(int argc, char *argv[])
 {
 	u8 LoopBreak=1;
+	boot_mark("ManaGunZ", "main");
 	
 	// a shortcut's loader passes its title ID : 9 letters / digits, not a path ; "mgz_app_home" :
 	// started by webMAN (/play.ps3?<ID>, a PSP game from its Games folder : psp_request_mount)
@@ -51276,9 +51292,11 @@ int main(int argc, char *argv[])
 		}
 	}
 	AutoM = is_AutoMount(); // ManaGunZ_id
-	
+	boot_mark("ManaGunZ", ManaGunZ_id);
+
 	startup_stage_read_last();
 	startup_stage("graphics");
+	boot_mark("ManaGunZ", "graphics");
 	
 	// exFAT_init opens every USB storage device : a drive (on a hub...) that doesn't answer made
 	// it hang here, before the screen was set up (a black screen). It's done under the loading
@@ -51471,6 +51489,7 @@ int main(int argc, char *argv[])
 	
 	char cache_reason[400];
 	startup_stage("game list");
+	boot_mark("ManaGunZ", "game list");
 	int cache_ret = load_saved_list(NO, cache_reason);
 	u8 chose_rescan = NO; // "Rescan everything" picked at the question below
 
