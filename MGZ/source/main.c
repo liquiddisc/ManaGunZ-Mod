@@ -28358,13 +28358,13 @@ int bios_place(char *report, int rlen)
 // ManaGunZ. Its /wait.ps3?xmb waits 30 s at most : chained, about an hour of game ; the XMB back, the
 // next ones go at once. (/dev_hdd0/tmp/wm_request : polled only by webMAN builds with PhotoGUI.)
 static u8 wm_send_nowait(char *path);
-static void ra_return_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_return.txt", ManaGunZ_id); }
+static void ra_return_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_return_v2.txt", ManaGunZ_id); }
 u8 get_ra_return()
 {
 	char p[128];
 	ra_return_path(p);
 	FILE *fp = fopen(p, "rb");
-	if(fp == NULL) return YES;
+	if(fp == NULL) return NO; // (off unless turned on : started by webMAN too early after RetroArch, ManaGunZ froze on a black screen)
 	int c = fgetc(fp);
 	fclose(fp);
 	return c == '0' ? NO : YES;
@@ -28565,7 +28565,7 @@ u8 rom_launch(char *path)
 		static char req[1900];
 		int rl = 0, k;
 		for(k = 0; k < 100 && rl < (int) sizeof(req) - 64; k++) rl += sprintf(req + rl, "%s/wait.ps3?xmb", k ? ";" : "");
-		snprintf(req + rl, sizeof(req) - rl, ";/wait.ps3?3;/play.ps3?%s", ManaGunZ_id);
+		snprintf(req + rl, sizeof(req) - rl, ";/wait.ps3?12;/play.ps3?%s", ManaGunZ_id);
 		if(wm_send_nowait(req) == SUCCESS) flow_log("ROM : back to ManaGunZ after RetroArch (webMAN waits for the XMB)");
 		else flow_log("ROM : webMAN didn't answer : no way back to ManaGunZ");
 	}
