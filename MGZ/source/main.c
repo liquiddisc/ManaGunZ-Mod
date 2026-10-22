@@ -27918,11 +27918,40 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // (psp_request_mount).
 // Off too : that one (ManaGunZ mounting the last PSP game at startup) also left the PSP game it
 // mounted, and the next one, on a black screen. ManaGunZ's autoexec.bat is only removed now.
+// What's left : at startup the launchers get their own pictures and sound back (from ManaGunZ's
+// backup of them). Mounting a PSP game copies the game's PIC0 / PIC1 / SND0 / ICON1 into the
+// launchers' folders (Cobra's / webMAN's way) and they stayed after a restart : the XMB showed
+// the game's background and played its music on a launcher with no game mounted. Nothing is
+// mounted by this script (that's what gave the black screens).
 static void mgz_autoexec_set(char *psp_enc)
 {
 	(void) psp_enc;
 	if(!mgz_autoexec_ours()) return;
-	if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
+	char *ids[2] = {"PSPC66820", "PSPM66820"};
+	char *media[3] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3"};
+	char txt[3072], f[160];
+	int len = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n; (now : the PSP launchers' own pictures and sound put back, nothing mounted)\n");
+	int i, k, lines = 0;
+	for(i = 0; i < 2; i++) {
+		snprintf(f, sizeof(f), "/dev_hdd0/game/%s", ids[i]);
+		if(path_info(f) != _DIRECTORY) continue;
+		for(k = 0; k < 3; k++) {
+			snprintf(f, sizeof(f), "/dev_hdd0/game/%s/USRDIR/backup/%s/%s", ManaGunZ_id, ids[i], media[k]);
+			if(path_info(f) != _FILE) continue;
+			len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/%s\n", f, ids[i], media[k]);
+			lines++;
+		}
+		len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/ICON1.PAM\n", ids[i]);
+	}
+	if(lines == 0) {
+		if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
+		return;
+	}
+	int sz = 0;
+	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
+	u8 same = (old && sz == len && memcmp(old, txt, len) == 0);
+	FREE(old);
+	if(!same && SaveFile(MGZ_AUTOEXEC, txt, len) == SUCCESS) flow_log("autoexec.bat : the PSP launchers' look put back at startup");
 }
 static void mgz_autoexec_drop_old()
 {
@@ -28642,6 +28671,10 @@ u8 MountGame(char *GamePath)
 			GamePath = moved_path;
 		} else {
 			mount_step("The game isn't at %s (drive not connected ?)", GamePath);
+			// stopped here : it went on, mounted nothing and went back to the XMB without a word
+			snprintf(mount_error, sizeof(mount_error), "The game isn't there any more :\n%s\n\n"
+				"Its drive isn't connected (or the game was moved / deleted). Connect the drive and try again.", GamePath);
+			return FAILED;
 		}
 	}
 
@@ -28707,7 +28740,8 @@ u8 MountGame(char *GamePath)
 		// wm_request after the mount, the jump never came.
 		if(!psp_wm_after[0]) {
 			char jreq[600];
-			snprintf(jreq, sizeof(jreq), "/wait.ps3?xmb;/wait.ps3?3;%s", MGZ_PSP_JUMP);
+			// (1 s once the XMB is there : 3 s made the jump feel slow)
+			snprintf(jreq, sizeof(jreq), "/wait.ps3?xmb;/wait.ps3?1;%s", MGZ_PSP_JUMP);
 			if(wm_send_nowait(jreq) == SUCCESS) flow_log("PSP : jump sent to webMAN : %s", jreq);
 			else flow_log("PSP : webMAN didn't answer, no jump");
 		}
