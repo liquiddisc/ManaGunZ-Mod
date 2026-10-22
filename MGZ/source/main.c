@@ -4326,15 +4326,23 @@ char *GetPath_GAMEPIC_UNK(int game_pos, int n)
 }
 
 // USRDIR/setting/flow.log : what the cover thread is doing, to find where the game
-// list freezes. Rewritten at each launch, limited to FLOW_LOG_MAX lines.
+// list freezes. Rewritten at each launch ; at FLOW_LOG_MAX lines it becomes flow.old.log
+// and a new flow.log starts (it stopped there : a long scan hid the mount that followed)
 #define FLOW_LOG_MAX 1000
 static int flow_log_lines = -1;
 
 static void flow_log(char *format, ...)
 {
-	if(flow_log_lines >= FLOW_LOG_MAX) return;
-
 	char line[300], path[128];
+	if(flow_log_lines >= FLOW_LOG_MAX) {
+		char old[128];
+		sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/flow.log", ManaGunZ_id);
+		sprintf(old, "/dev_hdd0/game/%s/USRDIR/setting/flow.old.log", ManaGunZ_id);
+		unlink(old);
+		rename(path, old);
+		flow_log_lines = -1;
+	}
+
 	va_list opt;
 	va_start(opt, format);
 	int n = sprintf(line, "[%9.2f] ", (double) sysGetSystemTime() / 1000000.0);
@@ -16510,7 +16518,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	if(cancel == NO && scan_seen && nk > 0 && scan_roots_n > 0) {
 		u8 *del = (u8 *) calloc(game_number + 1, 1);
 		if(del) {
-			int a, r;
+			int a, r, gone_logged = 0;
 			for(a = 0; a < nk && a <= game_number; a++) {
 				char *gp = list_game_path[a]; // (the games found are after nk : the old ones kept their place)
 				if(list_game_platform[a] == BDVD) continue;
@@ -16521,8 +16529,10 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				if(r == scan_roots_n) continue;           // not in a folder this scan went through
 				if(path_info(gp) != _NOT_EXIST) continue; // there after all (another form of its path)
 				del[a] = 1;
-				flow_log("scan : gone, out of the list : %s", gp);
+				// the first ones only : a drive left out (on the PC) is hundreds of lines
+				if(++gone_logged <= 20) flow_log("scan : gone, out of the list : %s", gp);
 			}
+			if(gone_logged > 20) flow_log("scan : gone, out of the list : %d more", gone_logged - 20);
 			gone = remove_GAMELIST_many(del);
 			free(del);
 		}
@@ -26869,12 +26879,12 @@ void webman_save_last_game(char *mgz_path)
 	if(psp_last) {
 		if(lastp == 1 && webman_set_lastgame(NO) == SUCCESS)
 			bg_event("webMAN : last game at startup turned off (a PSP game mounted at startup black-screens)");
-	} else
-	if(lastp == 0 && !lastp_tried && !psp_from_games && path_info(WM_LASTGAME_OFF_FLAG) != _FILE) {
-		lastp_tried = YES;
-		if(webman_set_lastgame(YES) == SUCCESS) bg_event("webMAN : last game at startup turned on");
 	}
-	if(!psp_last && webman_lastgame_state() == 0) bg_event("webMAN's \"last game at startup\" is off (Settings)");
+	// webMAN's own "last game at startup" is left as set in webMAN : turning it on from here went
+	// through the network modules and an http request with no time limit, in the middle of the
+	// mount (a mount stayed on "Game type" for good), and undid it when it had been turned off
+	(void) lastp_tried;
+	if(!psp_last && lastp == 0) bg_event("webMAN's \"last game at startup\" is off (webMAN's setup)");
 
 	FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
 	if(fp == NULL) {
@@ -28716,15 +28726,37 @@ u8 MountGame(char *GamePath)
 		mount_time("copy to the internal HDD");
 	}
 	
+	// a PS3 ISO on NTFS / exFAT is read through sprx_iso from a list of its pieces on the drive,
+	// MAX_SECTIONS at most : over that, cobra_MountISO gave up without a word and the XMB came
+	// back without the disc
+	if(platform == ISO_PS3 && is_iso(GamePath) && is_splitted_iso(GamePath) == NO
+	&& (is_ntfs(GamePath) || is_exFAT(GamePath))) {
+		mount_step("Checking the ISO on the drive");
+		u32 *sec = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
+		u32 *sz = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
+		int parts = -1;
+		if(sec && sz) parts = is_ntfs(GamePath) ? ps3ntfs_file_to_sectors(GamePath, sec, sz, MAX_SECTIONS, 1)
+		                                        : fflib_file_to_sectors(GamePath, sec, sz, MAX_SECTIONS, 1);
+		FREE(sec); FREE(sz);
+		flow_log("mount : ISO in %d pieces on the drive (at most %d)", parts, (int) MAX_SECTIONS - 1);
+		if(parts <= 0 || parts >= (int) MAX_SECTIONS - 1) {
+			snprintf(mount_error, sizeof(mount_error), parts <= 0 ? "Couldn't map the ISO on the drive (%d)." :
+				"The ISO is too fragmented on the drive (%d pieces or more) : copy it again (or defragment the drive) and try again.", parts);
+			return FAILED;
+		}
+	}
+
 	// before mounting : a PS3 game with direct boot doesn't come back here
+	mount_step("Saving it as webMAN's last game");
 	webman_save_last_game(GamePath);
 	mgz_jump_set(jump_key);
 	mount_time("webMAN last game");
-	
+
 	memset(GamPath, 0, 512);
 	memset(GamID, 0, 20);
-		
-	strcpy(GamPath, GamePath);	
+
+	strcpy(GamPath, GamePath);
+	mount_step("Reading the game ID");
 	Get_ID(GamPath, platform, GamID);
 	mount_time("read the game ID");
 	
