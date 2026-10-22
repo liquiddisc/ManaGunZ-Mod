@@ -4845,6 +4845,9 @@ void Load_GAMEPIC()
 	{
 		// first thing : the list may change while the thread waits here
 		GAMEPIC_safe_point();
+		// stopped (a mount / exit waits for this thread) : not a whole batch of covers first
+		// (after a mount, more than 3 s of covers on a frozen screen before the XMB)
+		if(Load_GAMEPIC_flag != YES) break;
 		if(game_number < 0) break;
 
 		if(GAMEPIC_MAX<=texture_loaded_number) break;
@@ -5104,6 +5107,7 @@ void end_Load_GAMEPIC()
 	u64 ret;
 	if(Load_GAMEPIC_flag==YES) {
 		Load_GAMEPIC_flag = NO;
+		GAMEPIC_pause = NO; // a paused thread leaves its safe point and sees the flag
 		sysThreadJoin(Load_GAMEPIC_id, &ret);
 	}
 }
@@ -50174,9 +50178,20 @@ void input_MAIN()
 			
 			u8 mounted = MountGame(list_game_path[position]);
 			if(!mounted) resume_Load_GAMEPIC();
-			
-			end_loading();
-			
+
+			// mounted (not PSP : its dialogs below need the screen) : the loading screen stays
+			// up while ManaGunZ stops, and its last frame stays until the XMB comes back.
+			// Before, the screen froze then went black for 10 s or more : it looked stuck.
+			u8 keep_loading = (mounted && get_platform(list_game_path[position]) != ISO_PSP);
+#ifdef RPCS3
+			keep_loading = NO;
+#endif
+			if(keep_loading) {
+				print_load(" ");
+				print_load("Game mounted : going back to the XMB.");
+				print_load("The game will be there in a few seconds (the screen may stay black for a moment).");
+			} else end_loading();
+
 #ifdef RPCS3
 			if(mounted) show_msg("EXIT !");
 			else show_msg("FAILED : EXIT !");
@@ -50203,6 +50218,7 @@ void input_MAIN()
 				end_Load_GAMEPIC();
 				end_load_CURPIC();
 				mount_time("stop ManaGunZ's threads");
+				if(keep_loading) end_loading(); // its last frame stays on screen
 				sysModuleUnload(SYSMODULE_PNGDEC);
 				sysModuleUnload(SYSMODULE_JPGDEC);
 				ioPadEnd();
