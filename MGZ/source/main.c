@@ -22183,6 +22183,22 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 // auto_new = YES : after a scan added games. No questions, no network = nothing said,
 // and only the games never checked before (covers_status.txt) are looked at.
 static char covers_last_summary[800] = {0}; // shown after a Settings "Download covers"
+// "Download covers" step 3 : the game folders offered, the ticked ones ; cover_dirs_n 0 : every game
+static char *cover_dirs[MAX_SCANDIR + 8];
+static u8 cover_dirs_on[MAX_SCANDIR + 8];
+static int cover_dirs_n = 0;
+static u8 cover_in_dirs(char *path)
+{
+	if(cover_dirs_n == 0) return YES;
+	char seg[140];
+	int k;
+	for(k = 0; k < cover_dirs_n; k++) {
+		if(!cover_dirs_on[k]) continue;
+		snprintf(seg, sizeof(seg), "/%s/", cover_dirs[k]);
+		if(strstr(path, seg)) return YES;
+	}
+	return NO;
+}
 static u32 covers_last_missing = 0; // covers still missing after it (not found / no answer)
 
 // "Refresh" : ManaGunZ's own covers (USRDIR/covers and covers/3D) and the saved results are
@@ -22266,10 +22282,28 @@ u32 Download_covers_v2(u8 auto_new)
 			"3D boxes only (back + spine + front, PS3 games).",
 			"Nothing downloaded : the covers already there are checked again (for \"Scan all covers\")."};
 		int c2 = ChooseFromList("Download covers", "Which covers ?", items2, helps2, 4, 0);
-		start_loading();
-		if(c2 < 0) { FREE(CS); CS_n = CS_max = 0; return 0; }
+		if(c2 < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
 		want2 = (c2 == 0 || c2 == 1);
 		want3 = (c2 == 0 || c2 == 2);
+
+		// 3. which folders : the games in the ticked ones only (none ticked : every game)
+		if(want2 || want3) {
+			static char *base[8] = {"ROMS", "PS3ISO", "PS2ISO", "PSXISO", "PSXGAMES", "PSPISO", "GAMES", "GAMEZ"};
+			int k, m;
+			cover_dirs_n = 0;
+			for(k = 0; k < 8; k++) cover_dirs[cover_dirs_n++] = base[k];
+			for(k = 0; k <= scan_dir_number && cover_dirs_n < MAX_SCANDIR + 8; k++) {
+				u8 dup = NO;
+				for(m = 0; m < cover_dirs_n; m++) if(strcasecmp(cover_dirs[m], scan_dir[k]) == 0) dup = YES;
+				if(!dup) cover_dirs[cover_dirs_n++] = scan_dir[k];
+			}
+			memset(cover_dirs_on, 0, sizeof(cover_dirs_on));
+			int c3 = ChooseManyFromList("Download covers", "Which folders ? (none ticked : all of them)",
+				cover_dirs, cover_dirs_n, cover_dirs_on, "Download");
+			if(c3 < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
+			if(c3 == 0) cover_dirs_n = 0;
+		}
+		start_loading();
 
 		if(refresh) {
 			print_head("Deleting ManaGunZ's covers");
@@ -22322,6 +22356,9 @@ u32 Download_covers_v2(u8 auto_new)
 		prog_bar1_value = game_number > 0 ? (i * 100) / game_number : 0;
 		sprintf(head_title, "Covers %d / %d  -  %u new, %u already there, %u not found", i+1, (int) game_number+1, nb_dl, nb_have, nb_fail);
 		cv_i = i + 1; cv_n = (int) game_number + 1; cv_title = list_game_title[i];
+
+		// (step 3's folders ticked : a game in another folder is left out)
+		if(!auto_new && !cover_in_dirs(list_game_path[i])) continue;
 
 		u8 plat = list_game_platform[i];
 		memset(id, 0, sizeof(id));
