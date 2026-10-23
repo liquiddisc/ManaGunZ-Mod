@@ -16032,7 +16032,9 @@ static void get_ROMS_all_in()
 			if(path_info(p) != _DIRECTORY) continue;
 			print_load("Scanning : %s", p);
 			scan_root_add(p);
+			int before = rom_new;
 			get_ROMS(p, 0);
+			flow_log("scan : %s : %d new ROMs", p, rom_new - before);
 		}
 	}
 }
@@ -16610,6 +16612,11 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	scan_guard_begin();
 	int i, j;
 	int nd = dirs ? ndirs : scan_dir_number + 1;
+	{
+		char dl[400] = {0};
+		for(i = 0; i <= device_number && strlen(dl) < 360; i++) { strcat(dl, " "); strcat(dl, list_device[i]); }
+		flow_log("scan : %d games listed, drives :%s", nk, dl);
+	}
 	for(i=0; i<=device_number; i++) {
 		for(j=0; j<nd; j++) {
 			char temp[256];
@@ -16618,7 +16625,9 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			if(path_info(temp) != _DIRECTORY) continue;
 			print_load("Looking for new games : %s", temp);
 			if(!skip_known) scan_root_add(temp); // (skip_known : its files weren't all looked at)
+			int a0 = added, s0 = seen;
 			get_GAMELIST_new(temp, known, nk, &added, &seen);
+			flow_log("scan : %s : %d new, %d already listed", temp, added - a0, seen - s0);
 			if(cancel == YES) break;
 		}
 		if(cancel == YES) break;
