@@ -50920,9 +50920,8 @@ void input_MAIN()
 		
 	R2_SyncLeftJoystick();
 
-	// O held : ManaGunZ quits, not in the XMB (O there goes back out of a ROMS system's folder, and a
-	// press a bit long quit the whole app ; the PS button's Quit Game quits it)
-	if(UI_position != XMB && HoldCircleDelay()) {
+	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
+	if(HoldCircleDelay()) {
 		//end_PlugAndPlay();
 		//end_MemMonitor();
 		end_Load_GAMEPIC();
@@ -50948,10 +50947,10 @@ void input_MAIN()
 		}
 	}
 	
-	// the XMB's ROMS column : a folder per system (X opens it, O goes back to the systems)
+	// the XMB's ROMS column : a folder per system (X or right opens it, left goes back to the systems)
 	if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS) {
 		if(XMB_rom_folder < 0) {
-			if(NewPad(BUTTON_CROSS) && XMB_nb_line >= 0) {
+			if((NewPad(BUTTON_CROSS) || R2pad(BUTTON_RIGHT)) && XMB_nb_line >= 0) {
 				int v = XMB_V_position[XMB_COLUMN_ROMS];
 				if(0 <= v && v <= XMB_sys_nb) {
 					XMB_rom_folder = XMB_sys_line[v];
@@ -50963,7 +50962,7 @@ void input_MAIN()
 			}
 			if(NewPad(BUTTON_TRIANGLE)) return; // (a system : no game menu)
 		} else
-		if(NewPad(BUTTON_CIRCLE)) {
+		if(R2pad(BUTTON_LEFT)) { // (not the column on the left : back to the systems)
 			XMB_rom_folder = -1;
 			XMB_V_position[XMB_COLUMN_ROMS] = XMB_rom_folder_v;
 			MOVE_animated = NO; init_XMB(); update_XMB_LINES(); position_CURPIC = -1; MOVE_animated = YES;
@@ -51315,9 +51314,9 @@ void Draw_MAIN_input()
 	x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_SELECT);
 	
 	x=DrawSpam(x, y);
-	// the XMB : O doesn't quit (it goes back out of a ROMS system's folder)
-	if(UI_position != XMB) x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
-	else if(XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) x=DrawButton(x, y, STR_BACK, BUTTON_CIRCLE);
+	x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
+	// the XMB's ROMS : left goes back out of a system's folder
+	if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
 
 	if(UI_position==FLOW && Game_stuff) {
 		// L1 / R1 : jump to the previous / next letter. On the same line if there's
