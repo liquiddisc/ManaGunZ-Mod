@@ -27956,8 +27956,10 @@ static u8 mount_platform_hint = 0; // the game list's platform for the next Moun
 // webMAN commands added to the PSP mount's wm_request (";/..." : after its mount), or ""
 // webMAN's XMB : the Game column's top, the PSP launchers' folder opened (no game started)
 #define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;" \
-							"/pad.ps3?holddown;/wait.ps3?1;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
-							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
+							"/pad.ps3?holddown;/wait.ps3?1;/pad.ps3?release;/pad.ps3?up;" \
+							"/xmb.ps3$open_list%20nocheck;/xmb.ps3$focus_index%200"
+// (about 1 s : no wait after "up" nor after the folder opens. The bottom of the Game column can't be
+// asked for directly : an index past it, 9999 or -1, went to the top)
 static char psp_wm_after[700] = "";
 
 // Settings "PSP : jump to the launcher" : once back on the XMB (and after a restart, the last PSP
@@ -28016,7 +28018,7 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 		"/delete_ps3" WM_LAST_GAME_TXT "\n"
 		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
 		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
-		"/pad.ps3?up\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 1\n/xmb.ps3$focus_index%%200\n", enc);
+		"/pad.ps3?up\n/xmb.ps3$open_list%%20nocheck\n/xmb.ps3$focus_index%%200\n", enc);
 }
 // psp_enc : the last game is a PSP game (FAT32 / HDD) ; NULL : it isn't (ours removed).
 // webMAN mounting the PSP game itself at startup (its last game, or the old autoexec.bat above)
