@@ -567,9 +567,9 @@ static u8 Display_PIC1 = NO;
 static u8 Show_Waves = YES;
 static u32 WAVES_COLOR = WHITE-0xFF+0x20;
 // bottom left (on a CRT, the right and the bottom edges are cut : the ROMS list beside it stayed off screen)
-// the filter box : in the middle at the bottom (230 wide), a line every FILTER_LH (the bigger text)
-#define FILTER_X_DEFAULT 309.0
-#define FILTER_Y_DEFAULT 220.0
+// the filter box : on the left (230 wide), a line every FILTER_LH (the bigger text)
+#define FILTER_X_DEFAULT 40.0
+#define FILTER_Y_DEFAULT 240.0
 #define FILTER_LH 22
 #define FILTER_X_OLD_DEFAULT 700.0
 #define FILTER_Y_OLD_DEFAULT 300.0
@@ -33297,7 +33297,7 @@ void read_setting()
 		fread(&filter_x, sizeof(float), 1, fp);
 		fread(&filter_y, sizeof(float), 1, fp);
 		if((filter_x == FILTER_X_OLD_DEFAULT && filter_y == FILTER_Y_OLD_DEFAULT)
-		|| (filter_x == 40.0 && filter_y == 290.0)) { // never moved (an old default) : the new default
+		|| (filter_x == 40.0 && filter_y == 290.0) || (filter_x == 309.0 && filter_y == 220.0)) { // never moved (an old default) : the new default
 			filter_x = FILTER_X_DEFAULT;
 			filter_y = FILTER_Y_DEFAULT;
 		}
@@ -48030,10 +48030,20 @@ void input_filter()
 			rom_sys_toggle(filter_roms_pos);
 			filter_fix_position();
 		}
-		if(NewPad(BUTTON_TRIANGLE)) {
+		if(NewPad(BUTTON_SQUARE)) {
 			rom_sys_toggle_all();
 			filter_fix_position();
 		}
+		return;
+	}
+	// what's shown (the coverflow / list) : left / right go through All games, Only favorites, Recently played
+	if(filter_position == 0 && UI_position != XMB && (NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT))) {
+		int v = Only_RECENT ? 2 : Only_FAV ? 1 : 0;
+		v = NewPad(BUTTON_RIGHT) ? (v + 1) % 3 : (v + 2) % 3;
+		Only_FAV = (v == 1);
+		Only_RECENT = (v == 2);
+		if(Only_RECENT) flow_rec_n = -1;
+		filter_fix_position();
 		return;
 	}
 	if(filter_position == 5 && NewPad(BUTTON_RIGHT)) {
@@ -48101,8 +48111,14 @@ void input_filter()
 	filter_y += R2JoyStick_Y(BUTTON_L);
 	
 	if(NewPad(BUTTON_SQUARE)) {
-		filter_x = FILTER_X_DEFAULT;
-		filter_y = FILTER_Y_DEFAULT;
+		u8 all = (Show_PS3 && Show_PS2 && Show_PS1 && Show_PSP && Show_ROMS);
+		Show_PS3 = Show_PS2 = Show_PS1 = Show_PSP = Show_ROMS = all ? NO : YES;
+		show_roms_save();
+		if(UI_position == XMB) {
+			while(XMB_H_position > 0 && ((XMB_H_position==XMB_COLUMN_ROMS && !Show_ROMS) || (XMB_H_position==XMB_COLUMN_PSP && !Show_PSP)
+			|| (XMB_H_position==XMB_COLUMN_PS1 && !Show_PS1) || (XMB_H_position==XMB_COLUMN_PS2 && !Show_PS2)
+			|| (XMB_H_position==XMB_COLUMN_PS3 && !Show_PS3))) XMB_H_position--;
+		} else filter_fix_position();
 	}
 	
 	if(NewPad(BUTTON_UP)) {
@@ -48135,7 +48151,7 @@ void Draw_filter_input()
 		int k;
 		for(k = 0; k < rom_sys_n; k++) if(rom_sys_hidden[k]) any_hidden = YES;
 		x=DrawButton(x, y, shown ? STR_UNCHECK : STR_CHECK, BUTTON_CROSS);
-		x=DrawButton(x, y, any_hidden ? "Check all" : "Uncheck all", BUTTON_TRIANGLE);
+		x=DrawButton(x, y, any_hidden ? "Check all" : "Uncheck all", BUTTON_SQUARE);
 		x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
 		return;
 	}
@@ -48169,9 +48185,13 @@ void Draw_filter_input()
 		else x=DrawButton(x, y, STR_CHECK, BUTTON_CROSS);
 	}
 	if(filter_position==5) x=DrawButton(x, y, "Systems", BUTTON_RIGHT);
+	if(filter_position==0 && UI_position != XMB) x=DrawButton(x, y, "Change", BUTTON_RIGHT);
+	{
+		u8 all = (Show_PS3 && Show_PS2 && Show_PS1 && Show_PSP && Show_ROMS);
+		x=DrawButton(x, y, all ? "Uncheck all" : "Check all", BUTTON_SQUARE);
+	}
 
 	x=DrawButton(x, y, STR_MOVE, BUTTON_L);
-	x=DrawButton(x, y, STR_RESET, BUTTON_SQUARE);
 	x=DrawButton(x, y, STR_BACK, BUTTON_CIRCLE);
 }
 
