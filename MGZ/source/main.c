@@ -1806,6 +1806,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
+#define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -4461,8 +4462,31 @@ static void bg_event(char *format, ...)
 	flow_log("%s", line);
 }
 
+// Settings "Activity log (top right of the game list)" (on unless off) : setting/bg_log.txt, read once
+static int bg_log_on = -1;
+static void bg_log_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/bg_log.txt", ManaGunZ_id); }
+u8 get_bg_log()
+{
+	if(bg_log_on < 0) {
+		char p[128];
+		bg_log_path(p);
+		FILE *fp = fopen(p, "rb");
+		bg_log_on = YES;
+		if(fp) { if(fgetc(fp) == '0') bg_log_on = NO; fclose(fp); }
+	}
+	return bg_log_on;
+}
+void set_bg_log(u8 on)
+{
+	char p[128];
+	bg_log_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+	bg_log_on = on ? YES : NO;
+}
+
 void Draw_bg_log()
 {
+	if(!get_bg_log()) return;
 	u64 now = sysGetSystemTime();
 	float y = 8;
 	int i;
@@ -4605,11 +4629,50 @@ u8 Read_GAMEPIC_COVER3D(int game_pos, imgData *DataPic)
 }
 
 static volatile u8 havepic_dirty; // (below)
+
+// What the cover thread already did for a game this session (not saved ; cleared by init_Load_GAMEPIC, when
+// the list changes) : its cover looked for again, its drive not there, its picture not loading. Each was done
+// again at every pass : "Loading covers" / "Checking covers" never stopped (thousands of games on an
+// unplugged drive), and the coverflow was slow.
+#define COVER_SESS_RECHECKED	1
+#define COVER_SESS_NO_DRIVE		2
+#define COVER_SESS_LOAD_FAILED	4
+// (only the cover thread reads / writes it : init_Load_GAMEPIC, on the main thread, asks for it cleared)
+static u8 *cover_sess = NULL;
+static int cover_sess_n = 0;
+static volatile u32 cover_sess_gen = 0;
+static u32 cover_sess_seen = 0;
+static void cover_sess_clear() { cover_sess_gen++; }
+static void cover_sess_fresh()
+{
+	if(cover_sess_seen == cover_sess_gen) return;
+	cover_sess_seen = cover_sess_gen;
+	if(cover_sess) memset(cover_sess, 0, cover_sess_n);
+}
+static u8 cover_sess_has(int i, u8 what)
+{
+	cover_sess_fresh();
+	return (cover_sess && 0 <= i && i < cover_sess_n) ? (cover_sess[i] & what) : 0;
+}
+static void cover_sess_set(int i, u8 what)
+{
+	if(i < 0) return;
+	cover_sess_fresh();
+	if(cover_sess == NULL || cover_sess_n != game_number + 1) {
+		FREE(cover_sess);
+		cover_sess_n = game_number + 1;
+		cover_sess = (u8 *) calloc(cover_sess_n > 0 ? cover_sess_n : 1, 1);
+		if(cover_sess == NULL) { cover_sess_n = 0; return; }
+	}
+	if(i < cover_sess_n) cover_sess[i] |= what;
+}
+
 u8 Read_GAMEPIC_COVER2D(int game_pos, imgData *DataPic)
 {
-	// its cover not there at the last check : looked for again (a cover downloaded since : the coverflow
-	// showed the PS3 games' ICON0 though their covers were in USRDIR/covers)
-	if( !(list_game_havepic[game_pos] & GAMEPIC_COVER2D) && UI_position == FLOW) {
+	// its cover not there at the last check : looked for again, once a session (a cover downloaded since :
+	// the coverflow showed the PS3 games' ICON0 though their covers were in USRDIR/covers)
+	if( !(list_game_havepic[game_pos] & GAMEPIC_COVER2D) && UI_position == FLOW && !cover_sess_has(game_pos, COVER_SESS_RECHECKED)) {
+		cover_sess_set(game_pos, COVER_SESS_RECHECKED);
 		u8 hp = Have_GAMEPIC(game_pos);
 		if(hp & GAMEPIC_COVER2D) { list_game_havepic[game_pos] = hp; havepic_dirty = YES; }
 	}
@@ -4930,6 +4993,9 @@ void Load_GAMEPIC()
 		slot = VRAM_GetSlot(gamepos);
 		if(slot != -1) goto already_loaded;
 
+		// its picture didn't load this session : not read again (it was at every pass)
+		if(cover_sess_has(gamepos, COVER_SESS_LOAD_FAILED)) goto next;
+
 		slot = VRAM_NewSlot(gamepos);
 		if( slot == -1)  break;
 
@@ -4942,8 +5008,13 @@ void Load_GAMEPIC()
 			if(hp != GAMEPIC_UNCHECKED) havepic_dirty = YES;
 		}
 
-		flow_log("load #%d %s : %s", gamepos, list_game_ID[gamepos], list_game_path[gamepos]);
-		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) goto next;
+		// (no line per cover in flow.log : two writes on the HDD for each cover slowed the coverflow)
+		if( Read_GAMEPIC(gamepos, &GAMEPIC[slot]) == FAILED ) {
+			if((list_game_havepic[gamepos] & ~GAMEPIC_UNCHECKED) != GAMEPIC_NONE)
+				flow_log("no picture loaded : #%d %s : %s", gamepos, list_game_ID[gamepos], list_game_path[gamepos]);
+			cover_sess_set(gamepos, COVER_SESS_LOAD_FAILED);
+			goto next;
+		}
 
 		{
 			// A slot is TEXTURE_GAMEPIC_SIZE_MAX bytes. A picture that decodes bigger than
@@ -4967,11 +5038,11 @@ void Load_GAMEPIC()
 				}
 			}
 			if(front_need == 0 || front_need > TEXTURE_GAMEPIC_SIZE_MAX) {
-				flow_log("  %dx%d is too big for the slot, skipped", (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height);
+				flow_log("  #%d %s : %dx%d is too big for the slot, skipped", gamepos, list_game_ID[gamepos], (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height);
 				FREE(GAMEPIC[slot].bmp_out);
+				cover_sess_set(gamepos, COVER_SESS_LOAD_FAILED);
 				goto next;
 			}
-			flow_log("  ok %dx%d", (int) GAMEPIC[slot].width, (int) GAMEPIC[slot].height);
 		}
 		
 		GAMEPIC_SLOT_POS[slot] = gamepos;
@@ -5028,9 +5099,11 @@ void init_Load_GAMEPIC()
 	memset(GAMEPIC, 0, sizeof(GAMEPIC));
 	
 	if(position < 0) GAMEPIC_POSITION = position;
-	
+
 	int i;
 	for(i=0; i<GAMEPIC_MAX; i++) GAMEPIC_SLOT_POS[i] = -1;
+
+	cover_sess_clear(); // (a new pass : every game looked at again)
 	
 	Load_GAMEPIC_init = YES;
 }
@@ -5110,6 +5183,7 @@ void Load_GAMEPIC_thread(void *unused)
 			for(i=0; i<=game_number; i++) {
 				// the result is kept in the game list file : only games not checked yet are looked at
 				if(!(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
+				if(cover_sess_has(i, COVER_SESS_NO_DRIVE)) continue; // (its drive not there : once a session)
 				// on exit / mount the main thread waits for this thread : don't make it
 				// wait for thousands of games
 				if(Load_GAMEPIC_flag != YES) break;
@@ -5132,7 +5206,7 @@ void Load_GAMEPIC_thread(void *unused)
 				GAMEPIC_check_i = -1;
 				// "no cover" is remembered : not when the game's drive can't be reached right now
 				// (not ready yet, unplugged...), it's looked at again next time instead
-				if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) hp = GAMEPIC_UNCHECKED;
+				if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) { hp = GAMEPIC_UNCHECKED; cover_sess_set(i, COVER_SESS_NO_DRIVE); }
 				list_game_havepic[i] = hp;
 				checked++;
 			}
@@ -39240,6 +39314,9 @@ void Draw_HELP()
 	if(item_is(STR_RA_43)) {
 		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
+	if(item_is(STR_BG_LOG)) {
+		DrawStringWrap(x, y, 780, 20, "On : the small log in the top right corner of the game list (Loading covers, Checking covers, the game list saved...). Off : not shown (it all still runs).");
+	} else
 	if(item_is(STR_RA_PAD)) {
 		DrawStringWrap(x, y, 780, 20, "On : every core, the PS3 pad set up (its driver, found by itself) and the left stick works as the D-pad. Off : the D-pad only. Both RetroArch configs.");
 	} else
@@ -46409,6 +46486,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
 	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
+	add_item_MENU(STR_BG_LOG, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -46938,6 +47017,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RA_PAD)) {
 		set_ra_pad(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_BG_LOG)) {
+		set_bg_log(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
