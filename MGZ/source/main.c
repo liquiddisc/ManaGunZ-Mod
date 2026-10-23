@@ -1797,6 +1797,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_RA_RETURN						"ROMS : back to ManaGunZ after RetroArch"
+#define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -27959,6 +27960,28 @@ static u8 mount_platform_hint = 0; // the game list's platform for the next Moun
 							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
 static char psp_wm_after[700] = "";
 
+// Settings "PSP : jump to the launcher" : once back on the XMB (and after a restart, the last PSP
+// game), its launcher selected, not started. On unless turned off. (A PS1 / PS2 / PS3 disc : the
+// XMB goes to it itself ; ROMs start RetroArch.)
+static void jump_mounted_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/jump_mounted.txt", ManaGunZ_id); }
+u8 get_jump_mounted()
+{
+	char p[128];
+	jump_mounted_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return YES;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '0' ? NO : YES;
+}
+void set_jump_mounted(u8 on)
+{
+	if(get_jump_mounted() == on) return;
+	char p[128];
+	jump_mounted_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+}
+
 // The last PSP game after a restart : webMAN mounts the last game at startup, a PSP ISO that early
 // gave a black screen (no icon, no background). webMAN runs /dev_hdd0/autoexec.bat at startup :
 // ManaGunZ's (MGZ_AUTOEXEC_MARK on its 1st line) waits for the XMB and mounts the PSP game again
@@ -27985,6 +28008,10 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	// down held to the bottom, up, the folder opened, its first launcher. webMAN's mount writes
 	// its last_game.txt : removed again, webMAN mounting the PSP game early at the next startup
 	// black-screened. (The game's icon is on the launchers' ICON0.PNG already : MountGame.)
+	// (Settings "Jump to the mounted game" off : mounted, no jump)
+	if(!get_jump_mounted())
+		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
+			"/delete_ps3" WM_LAST_GAME_TXT "\n", enc);
 	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
 		"/delete_ps3" WM_LAST_GAME_TXT "\n"
 		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
@@ -28843,7 +28870,8 @@ u8 MountGame(char *GamePath)
 		if(!psp_wm_after[0]) {
 			// (its mount writes webMAN's last_game.txt : removed, webMAN would mount the PSP game early
 			// at the next startup ; ManaGunZ's autoexec.bat does it once the XMB is there)
-			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT ";%s", enc, MGZ_PSP_JUMP);
+			u8 jmp = get_jump_mounted();
+			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT "%s%s", enc, jmp ? ";" : "", jmp ? MGZ_PSP_JUMP : "");
 			if(wm_send_nowait(req) == SUCCESS) {
 				flow_log("PSP : webMAN mounts it on the XMB and jumps : %s", req);
 				mount_step("PSP : webMAN mounts it once the XMB is there");
@@ -28879,7 +28907,7 @@ u8 MountGame(char *GamePath)
 		// from ManaGunZ too : once on the XMB, the PSP launchers' folder, as from the Games folder :
 		// sent to webMAN's server now (its /wait.ps3?xmb waits there until the XMB is back). In
 		// wm_request after the mount, the jump never came.
-		if(!psp_wm_after[0]) {
+		if(!psp_wm_after[0] && get_jump_mounted()) {
 			char jreq[600];
 			// (1 s once the XMB is there : 3 s made the jump feel slow)
 			snprintf(jreq, sizeof(jreq), "/wait.ps3?xmb;/wait.ps3?1;%s", MGZ_PSP_JUMP);
@@ -29028,7 +29056,7 @@ u8 MountGame(char *GamePath)
 	}
 	
 	// todo : check if game mounted...
-	
+
 	return SUCCESS;
 }
 
@@ -38092,6 +38120,9 @@ void Draw_HELP()
 	if(item_is(STR_RA_RETURN)) {
 		DrawString(x, y, "On : quitting RetroArch, webMAN starts ManaGunZ again (a few seconds on the XMB). Off : the XMB.");
 	} else
+	if(item_is(STR_JUMP_MOUNTED)) {
+		DrawString(x, y, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump.");
+	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawString(x, y, "At startup, no question when the drives changed : the saved list is used.");
 	} else
@@ -45244,6 +45275,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
 	add_item_MENU(STR_RA_RETURN, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_return();
+	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -45849,6 +45882,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RA_RETURN)) {
 		set_ra_return(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_JUMP_MOUNTED)) {
+		set_jump_mounted(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		set_always_saved_list(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
