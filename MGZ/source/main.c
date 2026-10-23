@@ -1803,6 +1803,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RECENT_N						"Recently played games"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
+#define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -28800,6 +28801,38 @@ static void ra_cfg_aspect(char *file)
 	const char *v[3] = {on ? "0" : "1", on ? "1.333333" : "1.777800", "true"};
 	ra_cfg_force(file, k, v, 3);
 }
+// Settings "RetroArch : PS3 pad setup (left stick as D-pad)" (on unless off) : the PS3 pad's driver and its
+// autoconfig (always), the left stick as the D-pad for players 1-4 (on) or not (off)
+static void ra_pad_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_pad.txt", ManaGunZ_id); }
+u8 get_ra_pad()
+{
+	char p[128];
+	ra_pad_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return YES;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '0' ? NO : YES;
+}
+static void ra_cfg_pad(char *file)
+{
+	const char *on = get_ra_pad() ? "1" : "0";
+	const char *k[6] = {"input_joypad_driver", "input_autodetect_enable", "input_player1_analog_dpad_mode",
+		"input_player2_analog_dpad_mode", "input_player3_analog_dpad_mode", "input_player4_analog_dpad_mode"};
+	const char *v[6] = {"ps3", "true", on, on, on, on};
+	ra_cfg_force(file, k, v, 6);
+}
+void set_ra_pad(u8 on)
+{
+	char p[128];
+	ra_pad_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+	char c[128];
+	sprintf(c, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+	ra_cfg_pad(c);
+	ra_cfg_pad("/dev_hdd0/game/RETROARCH/USRDIR/retroarch.cfg");
+}
+
 void set_ra_43(u8 on)
 {
 	char p[128];
@@ -28884,8 +28917,6 @@ static void rom_map_retroarch(char *core)
 	{
 		static const struct { const char *k, *v; u8 force; } pad[] = {
 			{"input_joypad_driver", "ps3", YES}, {"input_autodetect_enable", "true", YES},
-			{"input_player1_analog_dpad_mode", "1", YES}, {"input_player2_analog_dpad_mode", "1", YES},
-			{"input_player3_analog_dpad_mode", "1", YES}, {"input_player4_analog_dpad_mode", "1", YES},
 			{"input_menu_toggle_gamepad_combo", "2", NO},
 			// RetroArch's own log, in its logs folder : why a core didn't load a game
 			{"log_verbosity", "true", YES}, {"log_to_file", "true", YES}, {"log_to_file_timestamp", "false", YES}};
@@ -28923,6 +28954,7 @@ static void rom_map_retroarch(char *core)
 	free(out);
 	FREE(old_cfg);
 	ra_cfg_aspect(cfg); // Settings "RetroArch : SD 4:3 output"
+	ra_cfg_pad(cfg);    // Settings "RetroArch : PS3 pad setup"
 	flow_log("ROM : RetroArch's folders in %s : %s%s", cfg, base, changed ? " (written)" : "");
 }
 
@@ -38709,6 +38741,9 @@ void Draw_HELP()
 	if(item_is(STR_RA_43)) {
 		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
+	if(item_is(STR_RA_PAD)) {
+		DrawStringWrap(x, y, 780, 20, "On : every core, the PS3 pad set up (its driver, found by itself) and the left stick works as the D-pad. Off : the D-pad only. Both RetroArch configs.");
+	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "At startup, no question when the drives changed : the saved list is used.");
 	} else
@@ -45873,6 +45908,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
 	add_item_MENU(STR_RA_43, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
+	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -46399,6 +46436,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RA_43)) {
 		set_ra_43(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_RA_PAD)) {
+		set_ra_pad(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
