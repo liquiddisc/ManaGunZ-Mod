@@ -2602,6 +2602,33 @@ char *get_ttf_name(char *ttf)
 	return ret;
 }
 
+// The fonts' names, read in each .ttf, kept in USRDIR/setting/fonts_cache.txt ("path<TAB>name" lines) :
+// reading them all (/dev_flash's fonts) took 7 s at each opening of the Settings. A font not in it is
+// read and added (GetFont writes the file again).
+static char *font_cache = NULL;	// the file's text, NULL : not loaded
+static u8 font_cache_new = NO;	// a name was read from a .ttf : the file is written again
+static void font_cache_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/fonts_cache.txt", ManaGunZ_id); }
+static char *font_cache_name(char *ttf)
+{
+	if(font_cache) {
+		int pl = strlen(ttf);
+		char *p = font_cache;
+		while(p && *p) {
+			if(strncmp(p, ttf, pl) == 0 && p[pl] == '\t') {
+				char *n = p + pl + 1, *e = strchr(n, '\n');
+				int nl = e ? (int) (e - n) : (int) strlen(n);
+				char *r = (char *) malloc(nl + 1);
+				if(r) { memcpy(r, n, nl); r[nl] = 0; }
+				return r;
+			}
+			p = strchr(p, '\n');
+			if(p) p++;
+		}
+	}
+	font_cache_new = YES;
+	return get_ttf_name(ttf);
+}
+
 void ScanFont(char *directory)
 {
 	char temp[255];
@@ -2627,10 +2654,10 @@ void ScanFont(char *directory)
 		if(dir->d_type & DT_DIR) {
 			ScanFont(temp);
 		}
-		if(strcasecmp(get_ext(temp), ".ttf")) continue;	
-				
+		if(strcasecmp(get_ext(temp), ".ttf")) continue;
+
 		FontNumber++;
-		FontName[FontNumber] = get_ttf_name(temp);
+		FontName[FontNumber] = font_cache_name(temp);
 		if(FontName[FontNumber] == NULL) {
 			FontName[FontNumber] = strcpy_malloc(dir->d_name);
 		}
@@ -2654,10 +2681,29 @@ void GetFont()
 	
 	sprintf(FontDir[0], "/dev_hdd0/game/%s/USRDIR/GUI",  ManaGunZ_id);
 	strcpy(FontDir[1], "/dev_flash/data/font");
-	
+
+	char cp[128];
+	int sz = 0;
+	font_cache_path(cp);
+	font_cache = LoadFile(cp, &sz);
+	if(font_cache) { char *t = realloc(font_cache, sz + 1); if(t) { font_cache = t; font_cache[sz] = 0; } else FREE(font_cache); }
+	font_cache_new = NO;
+
 	for(i=0; i<FontDirNumber; i++) {
 		ScanFont(FontDir[i]);
-		if(FontNumber+2 == MENU_MAX_ITEMS_VALUE) return;
+		if(FontNumber+2 == MENU_MAX_ITEMS_VALUE) break;
+	}
+	FREE(font_cache);
+
+	// a font read from its file : the list written again (the fonts there now, no more)
+	if(font_cache_new) {
+		FILE *f = fopen(cp, "wb");
+		if(f) {
+			for(i=0; i<=FontNumber; i++) if(FontPath[i] && FontName[i]) {
+				fputs(FontPath[i], f); fputs("\t", f); fputs(FontName[i], f); fputs("\n", f);
+			}
+			fclose(f);
+		}
 	}
 }
 
