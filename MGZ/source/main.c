@@ -1799,7 +1799,6 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
 #define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
-#define STR_RA_RETURN						"ROMS : back to ManaGunZ on RetroArch closure"
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_RECENT_N						"Recently played games"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
@@ -28724,29 +28723,9 @@ int bios_place(char *report, int rlen)
 	return bios_placed;
 }
 
-// After RetroArch : back to ManaGunZ. RetroArch can't start anything when it quits (its PS3 code only
-// goes back to the XMB) : webMAN is asked, before RetroArch starts, to wait for the XMB then start
-// ManaGunZ. Its /wait.ps3?xmb waits 30 s at most : chained, about an hour of game ; the XMB back, the
-// next ones go at once. (/dev_hdd0/tmp/wm_request : polled only by webMAN builds with PhotoGUI.)
+// (Settings "ROMS : back to ManaGunZ on RetroArch closure" taken out on request : quitting RetroArch goes
+// back to the XMB)
 static u8 wm_send_nowait(char *path);
-static void ra_return_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_return_v2.txt", ManaGunZ_id); }
-u8 get_ra_return()
-{
-	char p[128];
-	ra_return_path(p);
-	FILE *fp = fopen(p, "rb");
-	if(fp == NULL) return NO; // (off unless turned on : started by webMAN too early after RetroArch, ManaGunZ froze on a black screen)
-	int c = fgetc(fp);
-	fclose(fp);
-	return c == '0' ? NO : YES;
-}
-void set_ra_return(u8 on)
-{
-	if(get_ra_return() == on) return;
-	char p[128];
-	ra_return_path(p);
-	SaveFile(p, on ? "1" : "0", 1);
-}
 
 static u8 hit_newline_needed(char *t, int o) { return o > 0 && t[o - 1] != '\n'; }
 
@@ -29101,14 +29080,6 @@ u8 rom_launch(char *path)
 	}
 	flow_log("ROM : %s with %s", path, core);
 	Delete("/dev_hdd0/tmp/wm_request"); // (an earlier version's, never read)
-	if(get_ra_return()) {
-		static char req[1900];
-		int rl = 0, k;
-		for(k = 0; k < 100 && rl < (int) sizeof(req) - 64; k++) rl += sprintf(req + rl, "%s/wait.ps3?xmb", k ? ";" : "");
-		snprintf(req + rl, sizeof(req) - rl, ";/wait.ps3?12;/play.ps3?%s", ManaGunZ_id);
-		if(wm_send_nowait(req) == SUCCESS) flow_log("ROM : back to ManaGunZ after RetroArch (webMAN waits for the XMB)");
-		else flow_log("ROM : webMAN didn't answer : no way back to ManaGunZ");
-	}
 	rom_map_retroarch(core);
 	static char content[1100];
 	u8 unpacked = rom_archive_member(path, content, sizeof(content));
@@ -38650,9 +38621,6 @@ void Draw_HELP()
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawStringWrap(x, y, 780, 20, "Off : covers only when you pick Download covers. On : after a scan adds games, their covers are downloaded.");
 	} else
-	if(item_is(STR_RA_RETURN)) {
-		DrawStringWrap(x, y, 780, 20, "On : quitting RetroArch, webMAN starts ManaGunZ again (a few seconds on the XMB). Off : the XMB.");
-	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
 		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. "
 			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
@@ -45817,8 +45785,6 @@ void init_SETTINGS()
 	}
 	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
-	add_item_MENU(STR_RA_RETURN, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_return();
 	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
 	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
@@ -46435,9 +46401,6 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		set_auto_covers(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
-	} else
-	if(item_is(STR_RA_RETURN)) {
-		set_ra_return(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
 		set_jump_mounted(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
