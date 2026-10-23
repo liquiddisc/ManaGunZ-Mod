@@ -125,6 +125,7 @@ void DrawChar(float x, float y, float z, u8 chr);
 // function to draw one string. It return X incremented
 
 float DrawString(float x, float y, char *str);
+float DrawStringWrap(float x, float y, float max_w, float line_h, char *str);
 
 // function to draw with fomat string similar to printf. It return X incremented
 

@@ -2731,6 +2731,12 @@ float new_line(float nb)
 
 void FontSize(float size)
 {
+	// the small text (Settings, descriptions, the buttons' legend) a quarter bigger, up to 19 : it
+	// was hard to read at 15 and under. 20 and over (titles) as they are.
+	if(size < 19) {
+		float s = size * 1.25f;
+		size = s < 19 ? s : 19;
+	}
 	SetFontSize((float) (3 * size / 4),  size );
 }
 
@@ -13709,7 +13715,7 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
 
 		float lh = 30, w = 640;
-		float h = 60 + (subtitle ? 24 : 0) + n * lh + 30 + 45;
+		float h = 60 + (subtitle ? 24 : 0) + n * lh + 52 + 45; // (52 : the description on 2 lines)
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
 		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
 		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
@@ -13738,7 +13744,7 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 		yy += n * lh + 4;
 		if(helps && helps[sel]) {
 			FontSize(15); FontColor(0xD0D0D0FF);
-			DrawString(x + 20, yy, helps[sel]);
+			DrawStringWrap(x + 20, yy, w - 40, 22, helps[sel]);
 		}
 		FontSize(17); FontColor(0xFFFFFFFF);
 		float bx = x + 20, by = y + h - 32;
@@ -38225,285 +38231,285 @@ void Draw_HELP()
 	FontSize(13);
 	
 	if(item_is(STR_DUMP_DEC)) {
-		DrawString(x, y, STR_DUMP_DEC_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_DUMP_DEC_DESC);
 	} else
 	if(item_is(STR_BT_AUDIO)) {
-		DrawString(x, y, STR_BT_AUDIO_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_BT_AUDIO_DESC);
 	} else
 	if(item_is(STR_3D)) {
-		DrawString(x, y, STR_3D_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_3D_DESC);
 	} else
 	if(item_is(STR_INVERSE)) {
-		DrawString(x, y, STR_INVERSE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_INVERSE_DESC);
 	} else
 	if(item_is(STR_NB_LINE)) {
-		DrawString(x, y, STR_NB_LINE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_NB_LINE_DESC);
 	} else
 	if(item_is(STR_NB_COL)) {
-		DrawString(x, y, STR_NB_COL_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_NB_COL_DESC);
 	} else
 	if(item_is(STR_KEEP_PROP)) {
-		DrawString(x, y, STR_KEEP_PROP_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_KEEP_PROP_DESC);
 	} else
 	if(item_is(STR_ANIMATED)) {
-		DrawString(x, y, STR_ANIMATED_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_ANIMATED_DESC);
 	} else
 	if(item_is(STR_DIRECTION)) {
-		DrawString(x, y, STR_DIRECTION_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_DIRECTION_DESC);
 	} else
 	if(item_is(STR_GRID_TYPE)) {
-		DrawString(x, y, STR_GRID_TYPE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_GRID_TYPE_DESC);
 	} else
 	if(item_is(STR_SHOW_ICON0)) {
-		DrawString(x, y, STR_SHOW_ICON0_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_SHOW_ICON0_DESC);
 	} else
 	if(item_is(STR_SHOW_GAMECASE)) {
-		DrawString(x, y, STR_SHOW_GAMECASE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_SHOW_GAMECASE_DESC);
 	} else
 	if(item_is(STR_SHOW_COVER)) {
-		DrawString(x, y, STR_SHOW_COVER_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_SHOW_COVER_DESC);
 	} else
 	if(item_is(STR_SHOW_PIC1)) {
-		DrawString(x, y, STR_SHOW_PIC1_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_SHOW_PIC1_DESC);
 	} else
 	if(item_is(STR_SIDE_MENU)) {
-		DrawString(x, y, STR_SIDE_MENU_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_SIDE_MENU_DESC);
 	} else
 	if(item_is(STR_UI)) {
-		DrawString(x, y, STR_UI_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_UI_DESC);
 	} else
 	if(item_is(STR_COLOR_1) || item_is(STR_COLOR_2) || item_is(STR_COLOR_3) || item_is(STR_COLOR_4)
 	|| item_is(STR_COLOR_NOTIF) || item_is(STR_COLOR_BOXHEAD) || item_is(STR_COLOR_BOXBODY) || item_is(STR_COLOR_SIDEBAR)
 	|| item_is(STR_COLOR_BGS) || item_is(STR_COLOR_BG) )
 	{
-		DrawString(x, y, STR_COLOR_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_COLOR_DESC);
 	} else
 	if(item_is(STR_SHOW_WAVES)) {
-		DrawString(x, y, STR_SHOW_WAVES_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_SHOW_WAVES_DESC);
 	} else
 	if(item_is(STR_WAVES_COLOR)) {
-		DrawString(x, y, STR_WAVES_COLOR_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_WAVES_COLOR_DESC);
 	} else
 	if(item_is(STR_XMB_PRIO)) {
-		DrawString(x, y, STR_XMB_PRIO_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_XMB_PRIO_DESC);
 	} else
 	if(item_is(STR_HELP)) {
-		DrawString(x, y, STR_HELP_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_HELP_DESC);
 	} else
 	if(item_is(STR_GAME_PATHS)) {
-		DrawString(x, y, STR_GAME_PATHS_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_GAME_PATHS_DESC);
 	} else
 	if(item_is(STR_FLOW3D_WIDTH)) {
-		DrawString(x, y, "Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).");
+		DrawStringWrap(x, y, 780, 20, "Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).");
 	} else
 	if(item_is(STR_COVERS_LIST)) {
-		DrawString(x, y, "Writes a list of your games with links to their covers, to open on a PC.");
+		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawString(x, y, "Copies your BIOS files (a BIOS folder at a drive's root, ROMS) to the installed RetroArch's system folder.");
+		DrawStringWrap(x, y, 780, 20, "Copies your BIOS files (a BIOS folder at a drive's root, ROMS) to the installed RetroArch's system folder.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
-		DrawString(x, y, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game (WARNING : that removes the webMAN folders).");
+		DrawStringWrap(x, y, 780, 20, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game (WARNING : that removes the webMAN folders).");
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
-		DrawString(x, y, "WARNING : replaces the game list with the one saved before it lost many games (e.g. a drive wasn't ready).");
+		DrawStringWrap(x, y, 780, 20, "WARNING : replaces the game list with the one saved before it lost many games (e.g. a drive wasn't ready).");
 	} else
 	if(item_is(STR_RECHECK_COVERS)) {
-		DrawString(x, y, "Looks for every game's cover files again (after adding or deleting covers yourself).");
+		DrawStringWrap(x, y, 780, 20, "Looks for every game's cover files again (after adding or deleting covers yourself).");
 	} else
 	if(item_is(STR_WM_CHECK)) {
-		DrawString(x, y, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
+		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawString(x, y, "New games (folders without games so far), or the folders you pick.");
+		DrawStringWrap(x, y, 780, 20, "New games (folders without games so far), or the folders you pick.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
-		DrawString(x, y, "Off : covers only when you pick Download covers. On : after a scan adds games, their covers are downloaded.");
+		DrawStringWrap(x, y, 780, 20, "Off : covers only when you pick Download covers. On : after a scan adds games, their covers are downloaded.");
 	} else
 	if(item_is(STR_RA_RETURN)) {
-		DrawString(x, y, "On : quitting RetroArch, webMAN starts ManaGunZ again (a few seconds on the XMB). Off : the XMB.");
+		DrawStringWrap(x, y, 780, 20, "On : quitting RetroArch, webMAN starts ManaGunZ again (a few seconds on the XMB). Off : the XMB.");
 	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
-		DrawString(x, y, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump.");
+		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump.");
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
-		DrawString(x, y, "At startup, no question when the drives changed : the saved list is used.");
+		DrawStringWrap(x, y, 780, 20, "At startup, no question when the drives changed : the saved list is used.");
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
-		DrawString(x, y, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
+		DrawStringWrap(x, y, 780, 20, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
 	} else
 	if(item_is(STR_WM_LASTGAME)) {
-		DrawString(x, y, "webMAN MOD mounts the last game mounted here at every start of the PS3 (hold L2+R2 at start to skip).");
+		DrawStringWrap(x, y, 780, 20, "webMAN MOD mounts the last game mounted here at every start of the PS3 (hold L2+R2 at start to skip).");
 	} else
 	if(item_is(STR_UPD_MGZ)) {
-		DrawString(x, y, STR_UPD_MGZ_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_UPD_MGZ_DESC);
 	} else
 	if(item_is(STR_PLUGIN_MANAGER)) {
-		DrawString(x, y, STR_PLUGIN_MANAGER_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PLUGIN_MANAGER_DESC);
 	} else
 	if(item_is(STR_DL_COVER)) {
-		DrawString(x, y, STR_DL_COVER_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_DL_COVER_DESC);
 	} else
 	if(item_is(STR_ADJUST)) {
-		DrawString(x, y, STR_ADJUST_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_ADJUST_DESC);
 	} else
 	if(item_is(STR_DL_UPDATE)) {
-		DrawString(x, y, STR_DL_UPDATE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_DL_UPDATE_DESC);
 	} else
 	if(item_is(STR_CHECK_IRD) || item_is(STR_CHECK_CRC32) || item_is(STR_CHECK_MD5)) {
-		DrawString(x, y, STR_CHECK_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_CHECK_DESC);
 	} else
 	if(item_is(STR_FIX_PERMS)) {
-		DrawString(x, y, STR_FIX_PERMS_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_FIX_PERMS_DESC);
 	} else
 	if(item_is(STR_CONVERT_ISO)) {
-		DrawString(x, y, STR_CONVERT_ISO_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_CONVERT_ISO_DESC);
 	} else
 	if(item_is(STR_EXTRACT_ISO)) {
-		DrawString(x, y, STR_EXTRACT_ISO_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_EXTRACT_ISO_DESC);
 	} else
 	if(item_is(STR_RESTORE)) {
-		DrawString(x, y, STR_RESTORE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_RESTORE_DESC);
 	} else
 	if(item_is(STR_RESIGN)) {
-		DrawString(x, y, STR_RESIGN_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_RESIGN_DESC);
 	} else
 	if(item_is(STR_PATCH_EBOOT)) {
-		DrawString(x, y, STR_PATCH_EBOOT_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PATCH_EBOOT_DESC);
 	} else
 	if(item_is(STR_MAKE_SHTCUT_PKG)) {
-		DrawString(x, y, STR_MAKE_SHTCUT_PKG_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_MAKE_SHTCUT_PKG_DESC);
 	} else
 	if(item_is(STR_PATCH_EXP)) {
-		DrawString(x, y, STR_PATCH_EXP_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PATCH_EXP_DESC);
 	} else
 	if(item_is(STR_MOUNT_APPHOME)) {
-		DrawString(x, y, STR_MOUNT_APPHOME_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_MOUNT_APPHOME_DESC);
 	} else
 	if(item_is(STR_PATCH_LIBFS)) {
-		DrawString(x, y, STR_PATCH_LIBFS_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PATCH_LIBFS_DESC);
 	} else
 	if(item_is(STR_BDEMU)) {
-		DrawString(x, y, STR_BDEMU_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_BDEMU_DESC);
 	} else
 	if(item_is(STR_PRIM_USB)) {
-		DrawString(x, y, STR_PRIM_USB_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PRIM_USB_DESC);
 	} else
 	if(item_is(STR_PAYLOAD)) {
-		DrawString(x, y, STR_PAYLOAD_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PAYLOAD_DESC);
 	} else
 	if(item_is(STR_EXT_GAME_DATA)) {
-		DrawString(x, y, STR_EXT_GAME_DATA_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_EXT_GAME_DATA_DESC);
 	} else
 	if(item_is(STR_CHANGE_IDPS)) {
-		DrawString(x, y, STR_CHANGE_IDPS_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_CHANGE_IDPS_DESC);
 	} else
 	if(item_is(STR_CLEAN_SYSCALL)) {
-		DrawString(x, y, STR_CLEAN_SYSCALL_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_CLEAN_SYSCALL_DESC);
 	} else
 	if(item_is(STR_DIRECT_BOOT)) {
-		DrawString(x, y, STR_DIRECT_BOOT_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_DIRECT_BOOT_DESC);
 	} else
 	if(item_is(STR_CONFIG)) {
-		DrawString(x, y, STR_CONFIG_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_CONFIG_DESC);
 	} else
 	if(item_is(STR_PROPS)) {
-		DrawString(x, y, STR_PROPS_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_PROPS_DESC);
 	} else
 	if(item_is(STR_ENABLE_NETEMU) || item_is(STR_DISABLE_NETEMU)) {
-		DrawString(x, y, STR_NETEMU_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_NETEMU_DESC);
 	} else
 	if(item_is(STR_ENABLE_YFIX) || item_is(STR_DISABLE_YFIX)) {
-		DrawString(x, y, STR_YFIX_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_YFIX_DESC);
 	} else
 	if(item_is(STR_ENABLE_FMVSKIP) || item_is(STR_DISABLE_FMVSKIP)) {
-		DrawString(x, y, STR_FMVSKIP_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_FMVSKIP_DESC);
 	} else
 	if(item_is(STR_ENABLE_480P) || item_is(STR_DISABLE_480P)) {
-		DrawString(x, y, STR_480P_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_480P_DESC);
 	} else
 	if(item_is(STR_ENABLE_WS) || item_is(STR_DISABLE_WS)) {
-		DrawString(x, y, STR_WS_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_WS_DESC);
 	} else
 	if(item_is(STR_APPLY_PNACH)) {
-		DrawString(x, y, STR_APPLY_PNACH_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_APPLY_PNACH_DESC);
 	} else
 	if(item_is(STR_REST_PNACH)) {
-		DrawString(x, y, STR_REST_PNACH_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_REST_PNACH_DESC);
 	} else
 	if(item_is(STR_CREATE_ICON0)) {
-		DrawString(x, y, STR_CREATE_ICON0_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_CREATE_ICON0_DESC);
 	} else
 	if(item_is(STR_COPY)) {
-		DrawString(x, y, STR_COPY_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_COPY_DESC);
 	} else
 	if(item_is(STR_JOIN)) {
-		DrawString(x, y, STR_JOIN_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_JOIN_DESC);
 	} else
 	if(item_is(STR_DELETE)) {
-		DrawString(x, y, STR_DELETE_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_DELETE_DESC);
 	} else
 	if(item_is(STR_RENAME)) {
-		DrawString(x, y, STR_RENAME_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_RENAME_DESC);
 	} else
 	if(item_is(STR_ADD_FAV) || item_is(STR_REM_FAV)) {
-		DrawString(x, y, STR_FAV_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_FAV_DESC);
 	} else
 	if(item_is(STR_THM)) {
-		DrawString(x, y, STR_THM_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_THM_DESC);
 	} else
 	if(item_is(STR_LANG)) {
-		DrawString(x, y, STR_LANG_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_LANG_DESC);
 	} else
 	if(item_is(STR_ADD_LIMG) || item_is(STR_REMOVE_LIMG)) {
-		DrawString(x, y, STR_LIMG_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_LIMG_DESC);
 	} else
 	if(item_is(STR_FONT)) {
-		DrawString(x, y, STR_FONT_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_FONT_DESC);
 	} else
 	if(item_is(STR_COLORSET)) {
-		DrawString(x, y, STR_COLORSET_DESC);
+		DrawStringWrap(x, y, 780, 20, STR_COLORSET_DESC);
 	} else
 /*
 	if(item_is("Tri-Ace Hack")) {
-		DrawString(x, y, "Fixes Tri-Ace games boot crash. VU Add/Sub hack.");
+		DrawStringWrap(x, y, 780, 20, "Fixes Tri-Ace games boot crash. VU Add/Sub hack.");
 	} else
 */
 	if(item_is("0x0F")) {
-		DrawString(x, y, "FPU/VU Improved calculations result. ADD/SUB");
+		DrawStringWrap(x, y, 780, 20, "FPU/VU Improved calculations result. ADD/SUB");
 	} else
 	if(item_is("0x10")) {
-		DrawString(x, y, "COP2? Improved calculations result. ADD?/SUB?/MUL?/DIV?");
+		DrawStringWrap(x, y, 780, 20, "COP2? Improved calculations result. ADD?/SUB?/MUL?/DIV?");
 	} else
 	if(item_is("0x26")) {
-		DrawString(x, y, "FPU/VU Improved calculations result. ADD?/SUB?/MUL?/DIV?");
+		DrawStringWrap(x, y, 780, 20, "FPU/VU Improved calculations result. ADD?/SUB?/MUL?/DIV?");
 	} else
 	if(item_is("0x27")) {
-		DrawString(x, y, "COP2 Improved calculations result. ADD?/SUB?/MUL?/DIV?");
+		DrawStringWrap(x, y, 780, 20, "COP2 Improved calculations result. ADD?/SUB?/MUL?/DIV?");
 	} else
 	if(item_is("0x2B")) {
-		DrawString(x, y, "Setting mecha HACK to show GODZCD as GODZCDDA. So, it fake cd to be cdda");
+		DrawStringWrap(x, y, 780, 20, "Setting mecha HACK to show GODZCD as GODZCDDA. So, it fake cd to be cdda");
 	} else
 	if(item_is("0x2F")) {
-		DrawString(x, y, "Set new SPU2 param");
+		DrawStringWrap(x, y, 780, 20, "Set new SPU2 param");
 	} else
 	if(item_is("0x35")) {
-		DrawString(x, y, "Enable Force Flip Field  - Fix for '[Hang] For soft-lock'");
+		DrawStringWrap(x, y, 780, 20, "Enable Force Flip Field  - Fix for '[Hang] For soft-lock'");
 	} else
 	if(item_is("0x41")) {
-		DrawString(x, y, "(?) Speedhack (?)");
+		DrawStringWrap(x, y, 780, 20, "(?) Speedhack (?)");
 	} else
 	if(item_is("0x44")) {
-		DrawString(x, y, "Disable smoothing");
+		DrawStringWrap(x, y, 780, 20, "Disable smoothing");
 	} else
 	if(item_is("0x46")) {
-		DrawString(x, y, "Enable L2H Improvement - Fix screen shakes - Dedicated to 2D games");
+		DrawStringWrap(x, y, 780, 20, "Enable L2H Improvement - Fix screen shakes - Dedicated to 2D games");
 	} else
 	if(item_is("0x47")) {
-		DrawString(x, y, "Enable XOR CSR - Fix fullscreen line corruption");
+		DrawStringWrap(x, y, 780, 20, "Enable XOR CSR - Fix fullscreen line corruption");
 	} else
 	if(item_is("0x50")) {
-		DrawString(x, y, "(?) Switch to default gamepad config (?)");
+		DrawStringWrap(x, y, 780, 20, "(?) Switch to default gamepad config (?)");
 	}
 
 	FontSize(15);
@@ -38514,7 +38520,9 @@ void Draw_MENU()
 	if(MENU == NO) return;
 	if(txt_viewer_activ) return;
 	
-	int x1, x2, x3, y=40, y1, i, j;
+	// (the help at the top takes 2 lines now : the items start under it)
+	int menu_top = Show_Help ? 64 : 40;
+	int x1, x2, x3, y=menu_top, y1, i, j;
 	u32 color;
 	
 	y1=y;
@@ -38620,7 +38628,7 @@ void Draw_MENU()
 		
 		if( USE_TITLE_MENU ) {
 			if( !(TITLE_MENU_FIRST_ITEM<=i && i<=TITLE_MENU_LAST_ITEM) ) continue;
-			if( i == TITLE_MENU_FIRST_ITEM ) y = 40;
+			if( i == TITLE_MENU_FIRST_ITEM ) y = menu_top;
 		}
 		
 		if(ITEMS_TYPE[i] == ITEM_TOGGLE) {

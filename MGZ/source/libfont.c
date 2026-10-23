@@ -572,6 +572,39 @@ float DrawString(float x, float y, char *str)
     return x;
 }
 
+// a string's width as DrawString would draw it (the TrueType font measured, nothing drawn)
+static float StringWidth(char *str)
+{
+    if(font_datas.current_font == 8) {
+        set_ttf_window(0, 0, 848, 512, 0);
+        return (float) display_ttf_string(0, 0, str, 0, 0, font_datas.sx, font_datas.sy);
+    }
+    return WidthFromStr(str);
+}
+
+// DrawString on as many lines as needed to stay within max_w (cut at the spaces) ; line_h : the
+// space between the lines. Returns the y under the last line.
+float DrawStringWrap(float x, float y, float max_w, float line_h, char *str)
+{
+    char line[512];
+    char *s = str;
+    while(*s) {
+        int n = 0, cut = -1;
+        while(s[n] && s[n] != '\n' && n < (int) sizeof(line) - 1) {
+            line[n] = s[n]; line[n + 1] = 0;
+            if(s[n] == ' ') cut = n;
+            if(n > 0 && StringWidth(line) > max_w && cut > 0) { n = cut; break; }
+            n++;
+        }
+        memcpy(line, s, n); line[n] = 0;
+        DrawString(x, y, line);
+        y += line_h;
+        s += n;
+        while(*s == ' ' || *s == '\n') s++;
+    }
+    return y;
+}
+
 static char buff[4096];
 
 float DrawFormatString(float x, float y, char *format, ...)
