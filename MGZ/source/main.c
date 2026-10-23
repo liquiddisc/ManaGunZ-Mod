@@ -28019,6 +28019,10 @@ static void mgz_autoexec_set(char *psp_enc)
 			else len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/%s\n", f, ids[i], media[k]);
 			lines++;
 		}
+		// the launcher's own icon (a PSP mount from ManaGunZ writes the game's : MountGame) ; never
+		// deleted, only put back from the backup
+		snprintf(f, sizeof(f), "/dev_hdd0/game/%s/USRDIR/backup/%s/ICON0.PNG", ManaGunZ_id, ids[i]);
+		if(path_info(f) == _FILE) len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/ICON0.PNG\n", f, ids[i]);
 		len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/ICON1.PAM\n", ids[i]);
 	}
 	if(lines == 0) {
@@ -28821,6 +28825,24 @@ u8 MountGame(char *GamePath)
 			if(wm_send_nowait(req) == SUCCESS) {
 				flow_log("PSP : webMAN mounts it on the XMB and jumps : %s", req);
 				mount_step("PSP : webMAN mounts it once the XMB is there");
+				// the game's icon on the launchers : Cobra's redirect of their ICON0 wasn't there (the
+				// XMB showed the launcher's own). Written before the XMB loads the Game column ; the
+				// launcher's own comes back at startup (autoexec.bat). Only a launcher whose icon is in
+				// ManaGunZ's backup.
+				{
+					int n = 0;
+					char *ic = psp_icon0(GamePath, &n);
+					char *ids[2] = {"PSPC66820", "PSPM66820"};
+					char bk[160], dst[96];
+					int i;
+					for(i = 0; ic && n > 0 && i < 2; i++) {
+						snprintf(bk, sizeof(bk), "/dev_hdd0/game/%s/USRDIR/backup/%s/ICON0.PNG", ManaGunZ_id, ids[i]);
+						if(path_info(bk) != _FILE) continue;
+						snprintf(dst, sizeof(dst), "/dev_hdd0/game/%s/ICON0.PNG", ids[i]);
+						if(SaveFile(dst, ic, n) == SUCCESS) flow_log("PSP : the game's icon on %s (%d bytes)", ids[i], n);
+					}
+					FREE(ic);
+				}
 				webman_save_last_game(GamePath);
 				mgz_jump_set(jump_key);
 				return SUCCESS;
