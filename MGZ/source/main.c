@@ -48004,8 +48004,14 @@ void close_filter()
 // the shown game : moved to the nearest shown one when a filter hid it (not in the XMB)
 static void filter_fix_position()
 {
-	if(UI_position == XMB || position < 0 || Show_it(position) == YES) return;
+	if(UI_position == XMB) return;
 	int i;
+	// no game shown (a view that had none, e.g. Only favorites without any) : the first one shown now
+	if(position < 0) {
+		for(i = 0; i <= game_number; i++) if(Show_it(i) == YES) { position = i; break; }
+		return;
+	}
+	if(Show_it(position) == YES) return;
 	int old_position = position;
 	for(i=0; i<=game_number; i++) {
 		if(position-i<0 && game_number<position+i) break;
