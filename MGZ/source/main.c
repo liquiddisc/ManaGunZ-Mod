@@ -17801,7 +17801,9 @@ uint16_t convert16(char * bytes) {
 	return (uint16_t) bytes[0]<<8 | (uint16_t) bytes[1];
 }
 
-FILE* openSFO(char *path, u32 *start_offset, u32 *size, char *mode)
+// start_offset : 64-bit, the PARAM.SFO can be past 4 GB in an ISO (a kiosk disc has 5 GB of
+// demo pkgs before PS3_GAME) : cut to 32 bits, its title was read from the wrong place
+FILE* openSFO(char *path, u64 *start_offset, u32 *size, char *mode)
 {
 	FILE* sfo=NULL;
 	
@@ -17924,7 +17926,7 @@ u8 SetParamSFO(const char *name, char *value, char *path)
 	int c, i;
 	
 	FILE* sfo=NULL;
-	u32 sfo_start=0;
+	u64 sfo_start=0;
 	u32 sfo_size=0;
 	
 	if(path==NULL) return FAILED;
@@ -35486,7 +35488,7 @@ void open_SFO_viewer(char *path)
 u8 GetParamSFO(const char *name, char *value, char *path)
 {	
 	FILE* sfo=NULL;
-	u32 sfo_start=0;
+	u64 sfo_start=0;
 	u32 sfo_size=0;
 	
 	if(path == NULL) {
