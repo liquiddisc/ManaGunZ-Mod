@@ -28825,7 +28825,9 @@ u8 MountGame(char *GamePath)
 
 	mount_error[0] = 0;
 
-	// RetroArch's games : started with the system's core (no webMAN last game : PKGLAUNCH's)
+	// RetroArch's games : started with the system's core (no webMAN last game : PKGLAUNCH's). (Not
+	// mounted by webMAN : its PKG Launcher opened RetroArch CE without the game, even with the core
+	// named in its retroarch.cfg.)
 	if(platform == ROM_GAME) return rom_launch(GamePath);
 
 	if(can_be_mounted(platform)==NO || is_66600(GamePath)) {
