@@ -567,8 +567,10 @@ static u8 Display_PIC1 = NO;
 static u8 Show_Waves = YES;
 static u32 WAVES_COLOR = WHITE-0xFF+0x20;
 // bottom left (on a CRT, the right and the bottom edges are cut : the ROMS list beside it stayed off screen)
-#define FILTER_X_DEFAULT 40.0
-#define FILTER_Y_DEFAULT 290.0
+// the filter box : in the middle at the bottom (230 wide), a line every FILTER_LH (the bigger text)
+#define FILTER_X_DEFAULT 309.0
+#define FILTER_Y_DEFAULT 220.0
+#define FILTER_LH 22
 #define FILTER_X_OLD_DEFAULT 700.0
 #define FILTER_Y_OLD_DEFAULT 300.0
 static float filter_x = FILTER_X_DEFAULT;
@@ -20869,15 +20871,13 @@ static u8 rom_sys_shown(s64 pos)
 	return (k >= rom_sys_n) ? YES : !rom_sys_hidden[k];
 }
 
-// the filter's ROMS list : a system shown / hidden, saved
-static void rom_sys_toggle(int k)
+// the filter's ROMS list : the hidden systems saved
+static void rom_sys_save()
 {
-	list_gen++;
-	if(k < 0 || k >= rom_sys_n) return;
-	rom_sys_hidden[k] = !rom_sys_hidden[k];
+	int i;
 	// the file : the hidden systems of the list, and the ones hidden before that aren't in it
 	char out[4096] = {0};
-	int o = 0, i;
+	int o = 0;
 	for(i = 0; i < rom_sys_n; i++) if(rom_sys_hidden[i]) o += snprintf(out + o, sizeof(out) - o, "%s\n", rom_sys[i]);
 	if(rom_hidden_txt) {
 		char *s = rom_hidden_txt;
@@ -20898,6 +20898,41 @@ static void rom_sys_toggle(int k)
 	SaveFile(p, out, o);
 	FREE(rom_hidden_txt);
 	rom_hidden_txt = strcpy_malloc(out);
+}
+
+// the filter's ROMS list : a system shown / hidden, saved
+static void rom_sys_toggle(int k)
+{
+	list_gen++;
+	if(k < 0 || k >= rom_sys_n) return;
+	rom_sys_hidden[k] = !rom_sys_hidden[k];
+	rom_sys_save();
+}
+
+// the filter's ROMS list (triangle) : all shown when one is hidden, else all hidden ; saved
+static void rom_sys_toggle_all()
+{
+	list_gen++;
+	if(rom_sys_n <= 0) return;
+	int k;
+	u8 any_hidden = NO;
+	for(k = 0; k < rom_sys_n; k++) if(rom_sys_hidden[k]) any_hidden = YES;
+	for(k = 0; k < rom_sys_n; k++) rom_sys_hidden[k] = !any_hidden;
+	rom_sys_save();
+}
+
+// a game's system, for the coverflow (PS3, PS2, PS1, PSP, or the ROM's system)
+static void flow_system_name(int pos, char *out, int len)
+{
+	out[0] = 0;
+	switch(list_game_platform[pos]) {
+		case JB_PS3: case ISO_PS3: case BDVD: strncpy(out, "PS3", len); break;
+		case JB_PS2: case ISO_PS2: strncpy(out, "PS2", len); break;
+		case JB_PS1: case ISO_PS1: strncpy(out, "PS1", len); break;
+		case JB_PSP: case ISO_PSP: strncpy(out, "PSP", len); break;
+		case ROM_GAME: rom_system(list_game_path[pos], out, len); break;
+	}
+	out[len-1] = 0;
 }
 
 u8 Get_ID(char *gpath, u8 platform, char *game_ID)
@@ -29255,6 +29290,15 @@ u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
 	rom_system(path, sys, sizeof(sys));
+	// 32X : RetroArch CE's PicoDrive (PS3) has no 32X (tried : not even with the file on the HDD), not started
+	{
+		char *e32 = strrchr(path, '.');
+		if(strcmp(sys, "32X") == 0 || (e32 && strcasecmp(e32, ".32x") == 0)) {
+			snprintf(mount_error, sizeof(mount_error), "32X games don't run in RetroArch on the PS3: its PicoDrive core has no 32X.");
+			flow_log("ROM : %s", mount_error);
+			return FAILED;
+		}
+	}
 	const char *cores = rom_sys_cores(sys);
 	int i;
 	u8 found = rom_sys_core(sys, core, sizeof(core));
@@ -32902,7 +32946,8 @@ void read_setting()
 		fread(&Font, sizeof(char), 0x40, fp);
 		fread(&filter_x, sizeof(float), 1, fp);
 		fread(&filter_y, sizeof(float), 1, fp);
-		if(filter_x == FILTER_X_OLD_DEFAULT && filter_y == FILTER_Y_OLD_DEFAULT) { // never moved : the new default
+		if((filter_x == FILTER_X_OLD_DEFAULT && filter_y == FILTER_Y_OLD_DEFAULT)
+		|| (filter_x == 40.0 && filter_y == 290.0)) { // never moved (an old default) : the new default
 			filter_x = FILTER_X_DEFAULT;
 			filter_y = FILTER_Y_DEFAULT;
 		}
@@ -47635,6 +47680,10 @@ void input_filter()
 			rom_sys_toggle(filter_roms_pos);
 			filter_fix_position();
 		}
+		if(NewPad(BUTTON_TRIANGLE)) {
+			rom_sys_toggle_all();
+			filter_fix_position();
+		}
 		return;
 	}
 	if(filter_position == 5 && NewPad(BUTTON_RIGHT)) {
@@ -47732,7 +47781,11 @@ void Draw_filter_input()
 
 	if(filter_roms) {
 		u8 shown = (filter_roms_pos < rom_sys_n) ? !rom_sys_hidden[filter_roms_pos] : NO;
+		u8 any_hidden = NO;
+		int k;
+		for(k = 0; k < rom_sys_n; k++) if(rom_sys_hidden[k]) any_hidden = YES;
 		x=DrawButton(x, y, shown ? STR_UNCHECK : STR_CHECK, BUTTON_CROSS);
+		x=DrawButton(x, y, any_hidden ? "Check all" : "Uncheck all", BUTTON_TRIANGLE);
 		x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
 		return;
 	}
@@ -47779,11 +47832,12 @@ void Draw_filter()
 	SetFontZ(0);
 	float x=filter_x;
 	float y=filter_y;
-	float w=120;
-	float h=130;
+	// (made for the bigger text : 230 wide, a line every FILTER_LH)
+	float w=230;
+	float h=25 + 6*FILTER_LH + 12;
 	u32 color = COLOR_BOXBODY_DEFAULT;
-	
-	if(UI_position!=XMB) h=175;
+
+	if(UI_position!=XMB) h=25 + FILTER_LH + 4 + 25 + 6*FILTER_LH + 12;
 	
 	if(PICTURE_offset[BOXBODY]) {
 		if(FILTER_BOXBODY == ENABLED) color = COLOR_BOXBODY;
@@ -47806,23 +47860,17 @@ void Draw_filter()
 		
 		tiny3d_SetTexture(0, PICTURE_offset[BOXHEAD], PICTURE[BOXHEAD].width, PICTURE[BOXHEAD].height, PICTURE[BOXHEAD].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
 		Draw_Box(x, y, 0, 0, w, 25, color, YES);
-		
-		if(UI_position != XMB) {
-			tiny3d_SetTexture(0, PICTURE_offset[BOXHEAD], PICTURE[BOXHEAD].width, PICTURE[BOXHEAD].height, PICTURE[BOXHEAD].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
-			Draw_Box(x, y+25+30, 0, 0, w, 25, color, YES);		
-		}
 	} else {
 		if(FILTER_BOXHEAD == ENABLED) {
 			Draw_Box(x, y, 0, 0, w, 25, COLOR_BOXHEAD, NO);
-			if(UI_position != XMB) {
-				Draw_Box(x, y+25+30, 0, 0, w, 25, COLOR_BOXHEAD, NO);
-			}
 		} else {
 			Draw_BoxGradiant(VERTICAL, x, y, 0, w, 25,  COLOR_BOXHEAD_DEFAULT, 0x101010FF, NO);
-			if(UI_position != XMB) {
-				Draw_BoxGradiant(VERTICAL, x, y+25+30, 0, w, 25,  COLOR_BOXHEAD_DEFAULT, 0x101010FF, NO);
-			}
 		}
+	}
+	// between Display and Filter : a dotted line
+	if(UI_position != XMB) {
+		float dx, dy = y + 25 + FILTER_LH + 4 + 2;
+		for(dx = x + 8; dx + 3 <= x + w - 8; dx += 7) Draw_Box(dx, dy, 0, 0, 3, 2, COLOR_3, NO);
 	}
 	
 	
@@ -47837,38 +47885,40 @@ void Draw_filter()
 	x+=8;
 	y+=30;
 	if( UI_position != XMB) {
-		if(filter_position==0) FontColor(COLOR_2);
-		else FontColor(COLOR_1);
-		
-		if( Only_RECENT ) DrawString(x+5, y, "Recently played");
-		else if( Only_FAV ) DrawString(x+5, y, STR_ONLY_FAV);
-		else DrawString(x+5, y, STR_ALL_GAMES);
-		
-		y+=25;
+		// what's shown : X goes to the next one (the arrows say it changes)
+		u32 c = (filter_position==0) ? COLOR_2 : COLOR_1;
+		FontColor(c);
+		FontSize(15);
+		const char *what = Only_RECENT ? "Recently played" : Only_FAV ? STR_ONLY_FAV : STR_ALL_GAMES;
+		Draw_Triangle(x+4, y+4, x+4, y+15, x-4, y+9.5, 0, c);
+		DrawStringFromCenterX(filter_x + w/2, y, (char *) what);
+		Draw_Triangle(filter_x+w-12, y+4, filter_x+w-12, y+15, filter_x+w-4, y+9.5, 0, c);
+
+		y+=FILTER_LH+4;
 		x-=8;
-		
+
 		FontSize(18);
 		FontColor(COLOR_3);
 		DrawStringFromCenterX(x+w/2, y+5, STR_FILTER);
-		
+
 		FontSize(15);
 		x+=8;
-		y+=15;
+		y+=30-FILTER_LH;
 	} else {
 		FontSize(15);
-		
+
 		Draw_checkbox(x+5, y, 0, STR_FAVORITE, Only_FAV, filter_position==0);
 	}
-	
-	y+=15;
+
+	y+=FILTER_LH;
 	Draw_checkbox(x+5, y, 0, "PS3", Show_PS3, filter_position==1);
-	y+=15;
+	y+=FILTER_LH;
 	Draw_checkbox(x+5, y, 0, "PS2", Show_PS2, filter_position==2);
-	y+=15;
+	y+=FILTER_LH;
 	Draw_checkbox(x+5, y, 0, "PS1", Show_PS1, filter_position==3);
-	y+=15;
+	y+=FILTER_LH;
 	Draw_checkbox(x+5, y, 0, "PSP", Show_PSP, filter_position==4);
-	y+=15;
+	y+=FILTER_LH;
 	Draw_checkbox(x+5, y, 0, "ROMS", Show_ROMS, filter_position==5);
 	// right on ROMS : its systems (a triangle says so)
 	{
@@ -47877,11 +47927,11 @@ void Draw_filter()
 		Draw_Triangle(tx, ty, tx, ty + 11, tx + 8, ty + 5.5, 0, tc);
 	}
 
-	// the ROMS list : a box on the right, a checkbox per system
+	// the ROMS list : a box beside it, a checkbox per system
 	if(filter_roms) {
 		rom_sys_ensure();
-		int rows = rom_sys_n < 16 ? rom_sys_n : 16;
-		float bx = filter_x + w + 8, by = filter_y, bw = 270, bh = 35 + rows * 15 + 8;
+		int rows = rom_sys_n < 12 ? rom_sys_n : 12;
+		float bx = filter_x + w + 8, by = filter_y, bw = 260, bh = 35 + rows * FILTER_LH + 8;
 		// on screen, inside the edges a TV cuts : else on the left of the box, and higher
 		if(bx + bw > X_MAX - 40) bx = filter_x - bw - 8;
 		if(bx < 40) bx = 40;
@@ -47904,7 +47954,7 @@ void Draw_filter()
 			char t[64];
 			snprintf(t, sizeof(t), "%s  (%d)%s", rom_sys[k], rom_sys_games[k], rom_sys_nocore[k] ? "  no core" : "");
 			Draw_checkbox(bx + 13, ry, 0, t, !rom_sys_hidden[k], k == filter_roms_pos);
-			ry += 15;
+			ry += FILTER_LH;
 		}
 		if(top > 0) DrawString(bx + bw - 18, by + 28, "^");
 		if(top + rows < rom_sys_n) DrawString(bx + bw - 18, ry - 12, "v");
@@ -51694,6 +51744,14 @@ void Draw_MAIN()
 		Draw_GRID();
 	} else
 	if(UI_position==FLOW) {
+		// the game's system above its title
+		if(0 <= position && position <= game_number) {
+			char sys_name[64];
+			flow_system_name(position, sys_name, sizeof(sys_name));
+			FontSize(15);
+			FontColor(WHITE);
+			DrawStringFromCenterX(X_MAX/2, FLOW_3D ? 30 : 55, sys_name);
+		}
 		if(FLOW_3D) {
 			FontSize(20);
 			DrawTXTInBoxFromCenter(0, 50, 10, X_MAX, 60, list_game_title[position], 0, WHITE);
