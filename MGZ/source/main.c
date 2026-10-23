@@ -28014,11 +28014,14 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	if(!get_jump_mounted())
 		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
 			"/delete_ps3" WM_LAST_GAME_TXT "\n", enc);
-	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
-		"/delete_ps3" WM_LAST_GAME_TXT "\n"
-		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+	// the jump first, then the mount (the launchers' icon, background and music stay from the
+	// last mount : MountGame)
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\n"
+		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\n"
 		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
-		"/pad.ps3?up\n/xmb.ps3$open_list%%20nocheck\n/xmb.ps3$focus_index%%200\n", enc);
+		"/pad.ps3?up\n/xmb.ps3$open_list%%20nocheck\n/xmb.ps3$focus_index%%200\n"
+		"while mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
+		"/delete_ps3" WM_LAST_GAME_TXT "\n", enc);
 }
 // psp_enc : the last game is a PSP game (FAT32 / HDD) ; NULL : it isn't (ours removed).
 // webMAN mounting the PSP game itself at startup (its last game, or the old autoexec.bat above)
@@ -28874,8 +28877,11 @@ u8 MountGame(char *GamePath)
 		if(!psp_wm_after[0]) {
 			// (its mount writes webMAN's last_game.txt : removed, webMAN would mount the PSP game early
 			// at the next startup ; ManaGunZ's autoexec.bat does it once the XMB is there)
+			// the jump first, then the mount : webMAN's mount (the launchers' set-up, the game's pictures
+			// copied) took a few seconds before the jump (4 s or more in all). Done before X can be
+			// pressed ; the launchers' look is ManaGunZ's, below.
 			u8 jmp = get_jump_mounted();
-			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT "%s%s", enc, jmp ? ";" : "", jmp ? MGZ_PSP_JUMP : "");
+			snprintf(req, sizeof(req), "/wait.ps3?xmb;%s%s/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT, jmp ? MGZ_PSP_JUMP : "", jmp ? ";" : "", enc);
 			if(wm_send_nowait(req) == SUCCESS) {
 				flow_log("PSP : webMAN mounts it on the XMB and jumps : %s", req);
 				mount_step("PSP : webMAN mounts it once the XMB is there");
@@ -28900,6 +28906,19 @@ u8 MountGame(char *GamePath)
 						SaveFile(dst, ic, n);
 					}
 					FREE(ic);
+					// its background and music too (the jump comes before webMAN's mount, which copies them)
+					char *media[3] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3"};
+					char in_iso[48];
+					int k;
+					for(k = 0; k < 3; k++) {
+						snprintf(in_iso, sizeof(in_iso), "/PSP_GAME/%s", media[k]);
+						char *md = LoadFileFromISO(NO, GamePath, in_iso, &n);
+						for(i = 0; i < 2; i++) {
+							snprintf(dst, sizeof(dst), "/dev_hdd0/game/%s/%s", ids[i], media[k]);
+							if(md && n > 0) SaveFile(dst, md, n); else unlink(dst);
+						}
+						FREE(md);
+					}
 				}
 				webman_save_last_game(GamePath);
 				mgz_jump_set(jump_key);
