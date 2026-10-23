@@ -1796,7 +1796,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
 #define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
-#define STR_RA_RETURN						"ROMS : back to ManaGunZ after RetroArch"
+#define STR_RA_RETURN						"ROMS : back to ManaGunZ on RetroArch closure"
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
@@ -38455,14 +38455,16 @@ void Draw_MENU()
 				//active=NO;
 			}
 			
+			float end_x;
 			if( strcmp(ITEMS[i], STR_PATCH_EXP) == 0 ) {
 				DrawChildArrow(x1+5, y, 9, 10, 7, color);
-				DrawFormatString(x1+20, y, ITEMS[i]);
+				end_x = DrawFormatString(x1+20, y, ITEMS[i]);
 			} else {
-				DrawFormatString(x1, y, ITEMS[i]);
+				end_x = DrawFormatString(x1, y, ITEMS[i]);
 			}
-			
-			Draw_toggle(x2, y, 9, 12, ITEMS_VALUE_POSITION[i], active);
+
+			// after a long name (it was drawn over its end)
+			Draw_toggle(end_x + 15 > x2 ? end_x + 15 : x2, y, 9, 12, ITEMS_VALUE_POSITION[i], active);
 			
 			y+=new_line(1);
 			
@@ -46725,24 +46727,31 @@ void Draw_SETTINGS_input()
 
 void open_SETTINGS()
 {
+	// (each step's time in flow.log : the Settings took long to open)
+	u64 t0 = sysGetSystemTime();
 	start_loading();
 	MENU_SIDE=NO;
 	USE_TITLE_MENU=YES;
 	new_MENU();
+	u64 t1 = sysGetSystemTime();
 #ifndef FILEMANAGER
 	read_scan_dir();
 #endif
 	update_RootDisplay();
 	read_setting();
-	
-	
+	u64 t2 = sysGetSystemTime();
+
+
 	REC_UI_position=UI_position;
 	REC_Show_COVER=Show_COVER;
 	REC_Show_ICON0=Show_ICON0;
 	REC_FLOW_3D=FLOW_3D;
-	
+
 	GetFont();
+	u64 t3 = sysGetSystemTime();
 	init_SETTINGS();
+	flow_log("Settings opened : loading screen %d ms, settings files %d ms, fonts %d ms, menu %d ms",
+		(int) ((t1 - t0) / 1000), (int) ((t2 - t1) / 1000), (int) ((t3 - t2) / 1000), (int) ((sysGetSystemTime() - t3) / 1000));
 	Draw_MENU_input = &Draw_SETTINGS_input;
 	input_MENU = &input_SETTINGS;
 	end_loading();
