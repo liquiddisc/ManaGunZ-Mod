@@ -29121,9 +29121,12 @@ u8 rom_launch(char *path)
 		if(get_size(lp) > 200000) unlink(lp);
 		FILE *lf = fopen(lp, "ab");
 		if(lf) {
-			fprintf(lf, "ROM %s\n  core %s\n  given %s%s (%llu bytes)\n", path, core, content,
+			// (fputs : fprintf isn't ManaGunZ's file function, it wrote nothing)
+			char line[2600];
+			snprintf(line, sizeof(line), "ROM %s\n  core %s\n  given %s%s (%llu bytes)\n", path, core, content,
 				unpacked ? " (unpacked)" : (strcasecmp(get_ext(path), ".zip") == 0 || strcasecmp(get_ext(path), ".7z") == 0) ? " (the archive : NOT unpacked)" : "",
 				(unsigned long long) get_size(content));
+			fputs(line, lf);
 			fclose(lf);
 		}
 	}
@@ -30938,7 +30941,9 @@ static void xmb_item_keep(int i)
 	int c = (list_game_platform[i] == ROM_GAME) ? 4 : xmb_console(i);
 	if(c < 0) return;
 	fputs(list_game_path[i], xmb_items_f);
-	fprintf(xmb_items_f, "\t%d\t", c);
+	char cs[8];
+	snprintf(cs, sizeof(cs), "\t%d\t", c); // (fputs : fprintf isn't ManaGunZ's file function)
+	fputs(cs, xmb_items_f);
 	fputs(xput_last, xmb_items_f);
 	fputs("\n", xmb_items_f);
 }
