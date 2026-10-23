@@ -1802,6 +1802,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_RECENT_N						"Recently played games"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
+#define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -28738,6 +28739,79 @@ static u8 hit_newline_needed(char *t, int o) { return o > 0 && t[o - 1] != '\n';
 #define ROM_TMP_DIR "/dev_hdd0/tmp/mgz_rom"
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
 s32 sys_map_path(char *oldpath, char *newpath);
+// a RetroArch config file : these lines set to "key = "value"" (replaced, or put at the end) ; written
+// only when something changed
+static void ra_cfg_force(char *file, const char **keys, const char **vals, int n)
+{
+	int sz = 0;
+	char *old = LoadFile(file, &sz);
+	if(old == NULL) return;
+	int cap = sz + 128 * n + 16;
+	char *out = (char *) malloc(cap);
+	if(out == NULL) { free(old); return; }
+	memcpy(out, old, sz); out[sz] = 0;
+	free(old);
+	int o = sz, k;
+	u8 changed = NO;
+	for(k = 0; k < n; k++) {
+		char want[160];
+		snprintf(want, sizeof(want), "%s = \"%s\"\n", keys[k], vals[k]);
+		int kl = strlen(keys[k]), wl = strlen(want);
+		char *at = NULL, *s = out;
+		while((s = strstr(s, keys[k])) != NULL) {
+			if((s == out || s[-1] == '\n') && (s[kl] == ' ' || s[kl] == '=')) { at = s; break; }
+			s += kl;
+		}
+		if(at == NULL) {
+			if(o > 0 && out[o - 1] != '\n') out[o++] = '\n';
+			memcpy(out + o, want, wl); o += wl; out[o] = 0;
+			changed = YES;
+			continue;
+		}
+		char *e = strchr(at, '\n');
+		int len = e ? (int) (e - at + 1) : (int) strlen(at);
+		if(len == wl && strncmp(at, want, wl) == 0) continue;
+		memmove(at + wl, at + len, o - (int) (at - out) - len + 1);
+		memcpy(at, want, wl);
+		o += wl - len;
+		changed = YES;
+	}
+	if(changed) SaveFile(file, out, o);
+	free(out);
+}
+
+// Settings "RetroArch : SD 4:3 output" (off unless on) : the picture 4:3 (an SD TV), else 16:9
+static void ra_43_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_43.txt", ManaGunZ_id); }
+u8 get_ra_43()
+{
+	char p[128];
+	ra_43_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return NO;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '1' ? YES : NO;
+}
+// the picture's shape in a RetroArch config
+static void ra_cfg_aspect(char *file)
+{
+	u8 on = get_ra_43();
+	const char *k[3] = {"aspect_ratio_index", "video_aspect_ratio", "video_force_aspect"};
+	const char *v[3] = {on ? "0" : "1", on ? "1.333333" : "1.777800", "true"};
+	ra_cfg_force(file, k, v, 3);
+}
+void set_ra_43(u8 on)
+{
+	char p[128];
+	ra_43_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+	// both configs at once : ManaGunZ's (the ROMs it starts) and RetroArch CE's own (started from the XMB)
+	char c[128];
+	sprintf(c, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+	ra_cfg_aspect(c);
+	ra_cfg_aspect("/dev_hdd0/game/RETROARCH/USRDIR/retroarch.cfg");
+}
+
 static void rom_map_retroarch(char *core)
 {
 	char ra[128];
@@ -28848,6 +28922,7 @@ static void rom_map_retroarch(char *core)
 	if(changed) SaveFile(cfg, out, o);
 	free(out);
 	FREE(old_cfg);
+	ra_cfg_aspect(cfg); // Settings "RetroArch : SD 4:3 output"
 	flow_log("ROM : RetroArch's folders in %s : %s%s", cfg, base, changed ? " (written)" : "");
 }
 
@@ -38631,6 +38706,9 @@ void Draw_HELP()
 	if(item_is(STR_JUMP_LAST)) {
 		DrawStringWrap(x, y, 780, 20, "On : when ManaGunZ starts, the game played last is selected in the list (the XMB : in its column).");
 	} else
+	if(item_is(STR_RA_43)) {
+		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
+	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "At startup, no question when the drives changed : the saved list is used.");
 	} else
@@ -45793,6 +45871,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
+	add_item_MENU(STR_RA_43, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -46316,6 +46396,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_JUMP_LAST)) {
 		set_jump_last(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_RA_43)) {
+		set_ra_43(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
