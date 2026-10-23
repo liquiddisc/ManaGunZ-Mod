@@ -27951,7 +27951,7 @@ static u8 mount_platform_hint = 0; // the game list's platform for the next Moun
 // webMAN commands added to the PSP mount's wm_request (";/..." : after its mount), or ""
 // webMAN's XMB : the Game column's top, the PSP launchers' folder opened (no game started)
 #define MGZ_PSP_JUMP		"/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;" \
-							"/pad.ps3?holddown;/wait.ps3?2;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
+							"/pad.ps3?holddown;/wait.ps3?1;/pad.ps3?release;/pad.ps3?up;/wait.ps3?1;" \
 							"/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200"
 static char psp_wm_after[700] = "";
 
@@ -28013,8 +28013,10 @@ static void mgz_autoexec_set(char *psp_enc)
 		if(path_info(f) != _DIRECTORY) continue;
 		for(k = 0; k < 3; k++) {
 			snprintf(f, sizeof(f), "/dev_hdd0/game/%s/USRDIR/backup/%s/%s", ManaGunZ_id, ids[i], media[k]);
-			if(path_info(f) != _FILE) continue;
-			len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/%s\n", f, ids[i], media[k]);
+			// the stock launchers have none (not in the backup) : the last game's copy is deleted,
+			// else the script was never made and the game's look stayed on an empty launcher
+			if(path_info(f) != _FILE) len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/%s\n", ids[i], media[k]);
+			else len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/%s\n", f, ids[i], media[k]);
 			lines++;
 		}
 		len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/ICON1.PAM\n", ids[i]);
@@ -28810,6 +28812,21 @@ u8 MountGame(char *GamePath)
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath) && cobra && !psp_from_games) {
 		char enc[1100], req[1900];
 		url_encode_path(GamePath, enc, sizeof(enc));
+		// webMAN alone mounts it once the XMB is there, then jumps to the launcher (one request) :
+		// ManaGunZ's own Cobra set-up froze in the hand-off (not even its 20 s time-out came back),
+		// webMAN's mount ran the game. (Was : ManaGunZ's mount, then webMAN's again from wm_request,
+		// read every few seconds : the jump came before it.)
+		if(!psp_wm_after[0]) {
+			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;%s", enc, MGZ_PSP_JUMP);
+			if(wm_send_nowait(req) == SUCCESS) {
+				flow_log("PSP : webMAN mounts it on the XMB and jumps : %s", req);
+				mount_step("PSP : webMAN mounts it once the XMB is there");
+				webman_save_last_game(GamePath);
+				mgz_jump_set(jump_key);
+				return SUCCESS;
+			}
+			flow_log("PSP : webMAN didn't answer : ManaGunZ mounts it");
+		}
 		snprintf(req, sizeof(req), "GET /mount.ps3%s%s", enc, psp_wm_after);
 		// from ManaGunZ too : once on the XMB, the PSP launchers' folder, as from the Games folder :
 		// sent to webMAN's server now (its /wait.ps3?xmb waits there until the XMB is back). In
