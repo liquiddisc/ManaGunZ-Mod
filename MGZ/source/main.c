@@ -29114,6 +29114,28 @@ u8 rom_launch(char *path)
 	u8 unpacked = rom_archive_member(path, content, sizeof(content));
 	if(unpacked) flow_log("ROM : unpacked : %s", content);
 	else strncpy(content, path, sizeof(content) - 1);
+	// a ROM that isn't in an archive, on a USB drive : RetroArch "Could not read" it there (the unpacked
+	// ones, on the HDD, ran) : copied to ROM_TMP_DIR first. Not the big ones (CD images : their tracks)
+	// nor the arcade sets (their cores read the .zip)
+	if(!unpacked && strncmp(path, "/dev_usb", 8) == 0) {
+		char sys[64];
+		rom_system(path, sys, sizeof(sys));
+		u64 rs = get_size(path);
+		char *nm = strrchr(path, '/');
+		if(nm && !is_arcade_sys(sys) && 0 < rs && rs < 64ULL * 1024 * 1024) {
+			char dst[1100];
+			Delete(ROM_TMP_DIR);
+			mkdir("/dev_hdd0/tmp", 0777);
+			mkdir(ROM_TMP_DIR, 0777);
+			snprintf(dst, sizeof(dst), "%s%s", ROM_TMP_DIR, nm);
+			copy_cancel = NO;
+			if(Copy(path, dst) == SUCCESS && get_size(dst) == rs) {
+				strncpy(content, dst, sizeof(content) - 1);
+				unpacked = YES;
+				flow_log("ROM : copied to the HDD : %s", content);
+			} else flow_log("ROM : couldn't copy %s to the HDD : given from the USB drive", path);
+		}
+	}
 	// setting/rom_launch.log : every launch, kept (flow.log is made again when ManaGunZ comes back)
 	{
 		char lp[128];
@@ -50934,8 +50956,10 @@ void input_MAIN()
 	int i,j,k;
 		
 	R2_SyncLeftJoystick();
-		
-	if(HoldCircleDelay()) {
+
+	// O held : ManaGunZ quits, not in the XMB (O there goes back out of a ROMS system's folder, and a
+	// press a bit long quit the whole app ; the PS button's Quit Game quits it)
+	if(UI_position != XMB && HoldCircleDelay()) {
 		//end_PlugAndPlay();
 		//end_MemMonitor();
 		end_Load_GAMEPIC();
@@ -51328,7 +51352,9 @@ void Draw_MAIN_input()
 	x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_SELECT);
 	
 	x=DrawSpam(x, y);
-	x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
+	// the XMB : O doesn't quit (it goes back out of a ROMS system's folder)
+	if(UI_position != XMB) x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
+	else if(XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) x=DrawButton(x, y, STR_BACK, BUTTON_CIRCLE);
 
 	if(UI_position==FLOW && Game_stuff) {
 		// L1 / R1 : jump to the previous / next letter. On the same line if there's
