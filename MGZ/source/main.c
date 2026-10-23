@@ -1516,7 +1516,7 @@ static char *STR_RENAME_DESC=NULL;
 static char *STR_DELETE=NULL;
 #define STR_DELETE_DEFAULT					"Delete"
 static char *STR_DELETE_DESC=NULL;
-#define STR_DELETE_DESC_DEFAULT				"Delete your backup."
+#define STR_DELETE_DESC_DEFAULT				"WARNING : erases the game's files from the drive."
 static char *STR_COPY=NULL;
 #define STR_COPY_DEFAULT					"Copy"
 static char *STR_COPY_DESC=NULL;
@@ -1578,7 +1578,7 @@ static char *STR_PROPS=NULL;
 static char *STR_PROPS_DESC=NULL;
 #define STR_PROPS_DESC_DEFAULT				"Show the properties of your backup."
 static char *STR_ASK_DEL=NULL;
-#define STR_ASK_DEL_DEFAULT					"Do you realy want to delete"
+#define STR_ASK_DEL_DEFAULT					"WARNING : this erases the files. Do you really want to delete"
 static char *STR_GAME_SETTINGS=NULL;
 #define STR_GAME_SETTINGS_DEFAULT			"Game Settings"
 static char *STR_DIRECT_BOOT=NULL;
@@ -22304,12 +22304,12 @@ u32 Download_covers_v2(u8 auto_new)
 		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time  -  O : cancel", misses, misses > 1 ? "s" : "");
 		else strcpy(sub, "O : cancel");
 		char *items[4] = {"Update : new games only", "Scan all : check the drives again, then download",
-			"Use the saved check : no look at the drives", "Refresh : delete all covers, download again"};
+			"Use the saved check : no look at the drives", "WARNING Refresh : erases all old covers, downloads new ones"};
 		char *helps[4] = {
 			"New games only ; covers not found before are skipped. Fast.",
 			"Looks for every cover on the drives again, downloads the missing. Slow.",
 			"Trusts the last check, downloads what it marked missing. Fastest.",
-			"Deletes ManaGunZ's 2D and 3D covers, downloads them all again. Slowest."};
+			"WARNING : erases ManaGunZ's 2D and 3D covers (USRDIR/covers), then downloads them all again. Slowest."};
 		end_loading();
 		int c = ChooseFromList("Download covers", sub, items, helps, 4, 0);
 		if(c < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
@@ -31288,8 +31288,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		FREE(old);
 		if(!ours) {
 			end_loading();
-			u8 ok = DrawDialogYesNo("/dev_hdd0/wm_custom.xml already exists (made by you or another program).\n\n"
-				"Replace it with ManaGunZ's game folders ?");
+			u8 ok = DrawDialogYesNo("WARNING : /dev_hdd0/wm_custom.xml already exists (made by you or another program).\n\n"
+				"Replace it with ManaGunZ's game folders ? (the old one is erased)");
 			start_loading();
 			if(ok != YES) { snprintf(report, rlen, "webMAN folders : not made (wm_custom.xml kept).\n"); goto end; }
 		}
@@ -31929,11 +31929,11 @@ void XMB_shortcuts()
 {
 	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
 	// the webMAN folders first (the one used most) ; c is still 0 pkgs, 1 folders, 2 remove below
-	char *items[3] = {"webMAN XMB folders (all games)", "Saved shortcuts (a pkg per game)", "Remove the webMAN XMB folders"};
+	char *items[3] = {"webMAN XMB folders (all games)", "Saved shortcuts (a pkg per game)", "WARNING Remove the webMAN XMB folders"};
 	char *helps[3] = {
 		"webMAN's My Games > Games MGZmod / Saved shortcuts > PS3, PS2, PS1, PSP, ROMS. Made in seconds.",
-		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ.",
-		"Deletes the folders ManaGunZ made in webMAN's My Games."};
+		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ. WARNING : removes the old webMAN folders.",
+		"WARNING : erases the folders ManaGunZ made in webMAN's My Games (your games aren't touched)."};
 	int c = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, have_webman_xml() ? 3 : 2, 0);
 	if(c < 0) return;
 	if(c < 2) c = 1 - c;
@@ -38255,10 +38255,10 @@ void Draw_HELP()
 		DrawString(x, y, "Copies your BIOS files (a BIOS folder at a drive's root, ROMS) to the installed RetroArch's system folder.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
-		DrawString(x, y, "Puts games on the XMB : a small shortcut pkg per game (and removes the old webMAN folders).");
+		DrawString(x, y, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game (WARNING : that removes the webMAN folders).");
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
-		DrawString(x, y, "Puts back the game list saved before it lost many games (e.g. a drive wasn't ready).");
+		DrawString(x, y, "WARNING : replaces the game list with the one saved before it lost many games (e.g. a drive wasn't ready).");
 	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		DrawString(x, y, "Looks for every game's cover files again (after adding or deleting covers yourself).");
