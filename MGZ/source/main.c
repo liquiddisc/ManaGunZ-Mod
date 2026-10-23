@@ -28905,6 +28905,117 @@ static void rom_cache_mkdir(const char *base, const char *slot)
 	SetDirPerms((char *) base);
 	SetDirPerms((char *) slot);
 }
+
+// the Atari 5200 carts' CRC32 and kind (0 standard, 1 Bounty Bob 40K, 2 two-chip 16K) : from the
+// libretro Atari800 core's atari5200_hash.h (2026), sorted for bsearch
+static const u32 A5200_CART[][2] = {
+	{0x00b9a3f4,0},{0x015e08b0,0},{0x01ff6c85,0},{0x0244c402,0},{0x02c9abc6,0},{0x02cdfc70,0},{0x02d9b87a,0},
+	{0x04807705,2},{0x04b299a4,2},{0x04eb6f41,0},{0x057b0342,0},{0x0624e6e7,0},{0x063ec2c4,0},{0x0675f0a5,0},
+	{0x0851d277,0},{0x08c8ed8a,0},{0x09fc7648,0},{0x0a4ddb1e,0},{0x0adfa450,0},{0x0af19345,2},{0x0b5b6fbb,0},
+	{0x0b7e77fc,0},{0x0ba22ece,0},{0x0ce7a6e6,0},{0x0d9ee13e,0},{0x0dafa507,0},{0x0dd8c1a0,0},{0x0de2db48,0},
+	{0x0f24243c,0},{0x0f6c1af4,0},{0x0f77eb0d,0},{0x0f996184,2},{0x0fe438b3,2},{0x1062ef6a,0},{0x10f33c90,2},
+	{0x110d6fbc,0},{0x1187342f,0},{0x1273a5d1,0},{0x12cc298f,0},{0x13734e17,0},{0x13c459d5,0},{0x1418c44a,0},
+	{0x14db6854,0},{0x15b7b5ef,0},{0x15cafede,0},{0x15d0cfc2,0},{0x17c7708d,0},{0x18417ada,0},{0x18a73af3,0},
+	{0x1ab5e425,0},{0x1af6982c,0},{0x1b38dac0,0},{0x1b809acc,0},{0x1d02a598,0},{0x1d161671,0},{0x1d1cee27,2},
+	{0x1f6730ba,0},{0x1f9ed238,0},{0x203d9cde,0},{0x20b68254,0},{0x20df4927,2},{0x2174730e,0},{0x218e1be4,0},
+	{0x219615d9,0},{0x21966b5c,0},{0x21d19c8f,0},{0x240a1e1a,0},{0x246651b1,0},{0x2619c4f2,0},{0x271fdab5,0},
+	{0x28210510,0},{0x28278cd6,0},{0x28ec3d93,0},{0x29178296,2},{0x295435b6,0},{0x2959d827,0},{0x2a640143,2},
+	{0x2ad24e49,0},{0x2af2aa4b,0},{0x2b760c6e,0},{0x2c1615d0,0},{0x2c676662,2},{0x2d2a2807,0},{0x2e0b4c50,0},
+	{0x2f02d826,0},{0x2fb8412a,0},{0x2fdb70c1,0},{0x301a76b7,0},{0x31498fe6,0},{0x3229c915,0},{0x327633db,0},
+	{0x33b70206,0},{0x34928a3f,0},{0x35484751,0},{0x366c9c2a,0},{0x3761527f,0},{0x37622411,0},{0x382634dc,0},
+	{0x383a9157,0},{0x38480891,0},{0x387365dc,0},{0x38ec4bfe,0},{0x38f4a6a4,0},{0x39eb84a0,0},{0x3a6e6133,0},
+	{0x3aa7bc0e,0},{0x3bd5fdd6,0},{0x3c311303,0},{0x3c33f26e,0},{0x3cd986c5,0},{0x3d75d4dc,2},{0x3e382e45,0},
+	{0x3ef4a23f,0},{0x3f26a60c,0},{0x3f7f9bd9,0},{0x3fe4a401,0},{0x3ffeea23,0},{0x4019ecec,2},{0x404aedac,0},
+	{0x40d08988,0},{0x41e48cff,0},{0x420f5d0b,0},{0x4241582d,2},{0x4252abd9,0},{0x4336c2cc,2},{0x44166592,0},
+	{0x44d3ff6f,0},{0x457fb9b3,0},{0x460def2d,0},{0x47dc1314,0},{0x48a43bae,0},{0x4992f047,0},{0x4a2056d5,0},
+	{0x4ad9e737,0},{0x4b098ebc,0},{0x4b910461,0},{0x4bac5dd9,2},{0x4c5f1847,0},{0x4cc139d0,0},{0x4ccb6886,0},
+	{0x4e35e0fc,0},{0x4e4bf0bd,0},{0x4e75738a,0},{0x4eff1e32,0},{0x519a9574,0},{0x536a70fe,2},{0x538a852e,0},
+	{0x53c6c68a,0},{0x54238bca,0},{0x55545848,0},{0x57e7945e,1},{0x58a0d074,0},{0x596f61d1,0},{0x59983c40,2},
+	{0x59ec9114,0},{0x5ae93e04,0},{0x5b3ceac8,0},{0x5b7303ed,0},{0x5e82a934,0},{0x613b9379,0},{0x621f8e89,0},
+	{0x624cf75c,0},{0x6287fd9b,0},{0x63a5dc8f,0},{0x646bbe82,0},{0x6483d20c,0},{0x67261f79,0},{0x673c989f,2},
+	{0x69584e01,0},{0x69cc2cd6,0},{0x69f23548,2},{0x6a687f9c,2},{0x6ab5db54,0},{0x6b3f1179,0},{0x6b9b16dc,0},
+	{0x6bd0efea,0},{0x6e32458b,0},{0x6f4a78f6,0},{0x719ba5cf,0},{0x71fa5a79,0},{0x72066f45,0},{0x7226fee6,0},
+	{0x73a3f5f4,0},{0x73b5b6fb,2},{0x74163d4b,0},{0x741746d1,0},{0x746c3b89,0},{0x752f5efd,2},{0x75f566df,2},
+	{0x762c591b,0},{0x762ec09c,0},{0x7882a1c0,0},{0x78861424,0},{0x78cd4061,0},{0x790a8be1,0},{0x7936aa92,0},
+	{0x7a10c551,0},{0x7a182f89,0},{0x7a9d9f85,0},{0x7bef7c2d,0},{0x7c30592c,2},{0x7c988054,0},{0x7d32a6ca,0},
+	{0x7d819a9f,2},{0x7df1adfb,0},{0x7ea86e87,0},{0x7f732dc9,0},{0x803808cf,0},{0x821f0d97,0},{0x82b91800,2},
+	{0x82e14ae9,0},{0x8304aefc,0},{0x83517703,0},{0x83b5a291,0},{0x84acbf42,0},{0x84df4925,2},{0x8591be3d,0},
+	{0x85f750d4,0},{0x8716e7c8,0},{0x873742f1,0},{0x8772e3e8,0},{0x8790deff,0},{0x87c94e0b,0},{0x8873ef51,2},
+	{0x89b2d7e5,0},{0x89fde0da,0},{0x8bc856cc,0},{0x8cabcad2,0},{0x8d2aaab5,0},{0x8deefa2f,0},{0x8eee62a0,0},
+	{0x8f546594,0},{0x8fe3bb2c,0},{0x915d6952,0},{0x917be656,0},{0x93067bf4,0},{0x931a454a,2},{0x93707c56,0},
+	{0x94d97d14,0},{0x960ce5e2,0},{0x969cfe1a,0},{0x971027bd,0},{0x97a1898a,0},{0x97a9e3f7,0},{0x97b15243,0},
+	{0x97debcd2,0},{0x97e75867,0},{0x99dc4f40,0},{0x9a4f1056,0},{0x9ad53bbc,0},{0x9af4db28,0},{0x9bae58dc,0},
+	{0x9c34cc76,0},{0x9dbf341f,0},{0x9dd7776a,0},{0x9fb13411,0},{0xa0642110,0},{0xa0e29983,0},{0xa18a9a40,2},
+	{0xa3a16596,0},{0xa3ba0993,0},{0xa4bf0093,0},{0xa6400e17,0},{0xa6dfa355,0},{0xa84e68b9,0},{0xa87c92e0,0},
+	{0xa8c7d41e,0},{0xa97606ab,2},{0xa993c86e,0},{0xaa55f9be,0},{0xaa600fac,0},{0xaaf3d843,0},{0xab8e035b,0},
+	{0xabc2d1e4,2},{0xad95c112,0},{0xae7e3444,0},{0xaea6d2c2,2},{0xaf210f8e,0},{0xaf796cfc,0},{0xb00eaf87,0},
+	{0xb0553a77,0},{0xb08ca999,0},{0xb10338f5,0},{0xb132a38d,0},{0xb136c3f5,0},{0xb1cec23f,0},{0xb2887833,0},
+	{0xb2d018b1,0},{0xb3351c89,0},{0xb3b8e314,2},{0xb3f352f2,0},{0xb506352f,0},{0xb5f3402b,0},{0xb6150460,0},
+	{0xb68d61e8,2},{0xb8faaec3,2},{0xb975d952,0},{0xb9a9a96b,0},{0xbc0d17bd,0},{0xbce9e1c2,0},{0xbcf677fb,0},
+	{0xbd52623b,2},{0xbddfd255,0},{0xbe3cd348,0},{0xbf574b31,0},{0xbfd30c01,2},{0xc05ff97c,0},{0xc15a1d9d,0},
+	{0xc18d30fa,0},{0xc1f458e6,0},{0xc23d81f5,0},{0xc49f3fa9,0},{0xc597c087,2},{0xc5aae92b,0},{0xc790a3a0,0},
+	{0xc8f9c094,0},{0xc90196fa,0},{0xc99db95f,0},{0xca1a962a,0},{0xcaaea0a4,0},{0xcb5355b9,0},{0xcc740e26,0},
+	{0xce07d9ad,2},{0xcfd4a7f9,2},{0xcfe4aa0c,0},{0xd0b2f285,0},{0xd0fe471b,0},{0xd1425786,0},{0xd1b64581,0},
+	{0xd1c6f325,0},{0xd1d31e79,0},{0xd29bb9a9,0},{0xd3363d1c,0},{0xd3b10b5d,0},{0xd3bd3221,0},{0xd3f15631,0},
+	{0xd4977e3b,0},{0xd50e4061,0},{0xd56be4bc,0},{0xd6f7ddfd,0},{0xd7047701,0},{0xd7237961,0},{0xd7e15040,0},
+	{0xd801446e,0},{0xd9ae4518,2},{0xd9e3fb4d,0},{0xda228530,0},{0xda25c34a,0},{0xdaeae9ad,0},{0xdb292060,0},
+	{0xdb834f88,0},{0xdb982c2f,0},{0xdc1437d0,2},{0xdd217276,0},{0xdd5ecbaa,0},{0xde0fa87c,0},{0xde5c354a,0},
+	{0xdef2a207,0},{0xe3ae4170,0},{0xe4f8ba8c,0},{0xe5c152d4,0},{0xe64eb7f1,0},{0xe76a0fb6,0},{0xe7952627,0},
+	{0xe8b130c4,2},{0xe902c79e,0},{0xe905ed94,0},{0xe955db74,0},{0xe9e2c34b,0},{0xeb925e18,0},{0xebad58ba,0},
+	{0xec6aa2f7,0},{0xec80b709,0},{0xecbd1853,2},{0xecda2354,0},{0xecfa624f,2},{0xed47b0d8,0},{0xede41a3f,0},
+	{0xee702214,0},{0xf03d6b06,0},{0xf0a99787,0},{0xf145a21c,0},{0xf1f42bbd,2},{0xf43e7cd0,0},{0xf47bc091,0},
+	{0xf6c6feaa,0},{0xf8583e78,0},{0xf92da5f7,0},{0xf9addb80,0},{0xfa0648ef,0},{0xfb1429b4,0},{0xfb35d43b,0},
+	{0xfcb208a3,0},{0xfd541c80,2},{0xfd8f0cd4,2},{0xfdccde25,0},{0xfdf0f296,0},{0xfe9abd19,0},{0xfecb2a41,0},
+	{0xff93b2db,0}
+};
+static int a5200_cart_cmp(const void *k, const void *e) { u32 a = *(const u32 *) k, b = ((const u32 *) e)[0]; return a < b ? -1 : a > b; }
+// An Atari 5200 ROM given to RetroArch's Atari800 (2022) : it found a .a52's cart type from its own CRC list (older
+// dumps : No-Intro's weren't in it), else it couldn't choose between a size's types ("The Atari computer has
+// crashed"). A .car (Atari800's cart file : "CART", its type, a checksum, the ROM) made in the game's folder :
+// its type from A5200_CART (else from its size). YES : out is the .car
+static u8 a5200_make_car(char *rom, const char *slot, const char *base, char *out, int len)
+{
+	int sz = 0;
+	u8 *d = (u8 *) LoadFile(rom, &sz);
+	if(d == NULL) return NO;
+	int kb = sz / 1024;
+	if(sz % 1024 || (kb != 4 && kb != 8 && kb != 16 && kb != 32 && kb != 40)) { free(d); return NO; }
+	u32 crc = crc32(0L, Z_NULL, 0);
+	crc = crc32(crc, d, sz);
+	const u32 *hit = (const u32 *) bsearch(&crc, A5200_CART, sizeof(A5200_CART) / sizeof(A5200_CART[0]), sizeof(A5200_CART[0]), a5200_cart_cmp);
+	int kind = hit ? (int) hit[1] : -1;
+	// atari800's CARTRIDGE_5200_* : 32K 4, two-chip 16K 6, Bounty Bob 40K 7, one-chip 16K 16, 8K 19, 4K 20
+	int type;
+	if(kind == 1 || kb == 40) type = 7;
+	else if(kb == 32) type = 4;
+	else if(kb == 16) type = (kind == 0) ? 16 : 6; // (not listed : two-chip, the most usual)
+	else if(kb == 8) type = 19;
+	else type = 20;
+	char *nm = strrchr(rom, '/');
+	nm = nm ? nm + 1 : rom;
+	char stem[512];
+	strncpy(stem, nm, sizeof(stem) - 1); stem[sizeof(stem) - 1] = 0;
+	char *dot = strrchr(stem, '.');
+	if(dot) *dot = 0;
+	rom_cache_mkdir(base, slot);
+	snprintf(out, len, "%s/%s.car", slot, stem);
+	u32 sum = 0;
+	int i;
+	for(i = 0; i < sz; i++) sum += d[i];
+	u8 *car = (u8 *) malloc(sz + 16);
+	if(car == NULL) { free(d); return NO; }
+	memcpy(car, "CART", 4);
+	car[4] = type >> 24; car[5] = type >> 16; car[6] = type >> 8; car[7] = type;
+	car[8] = sum >> 24; car[9] = sum >> 16; car[10] = sum >> 8; car[11] = sum;
+	memset(car + 12, 0, 4);
+	memcpy(car + 16, d, sz);
+	free(d);
+	u8 ok = (SaveFile(out, (char *) car, sz + 16) == SUCCESS && get_size(out) == (u64) (sz + 16));
+	free(car);
+	if(ok) SetFilePerms(out);
+	flow_log("ROM : 5200 : %s : crc %08x %s, cart type %d", out, crc, hit ? "listed" : "not listed", type);
+	return ok;
+}
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
 s32 sys_map_path(char *oldpath, char *newpath);
 // a RetroArch config file : these lines set to "key = "value"" (replaced, or put at the end) ; written
@@ -29517,6 +29628,14 @@ u8 rom_launch(char *path)
 				strncpy(content, dst, sizeof(content) - 1);
 				flow_log("ROM : 32X : in the PSL1GHT RetroArch's folder : %s", content);
 			} else flow_log("ROM : 32X : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
+		}
+	}
+	// Atari 5200 : a .car with its cart type (a5200_make_car)
+	if(strstr(core, "/atari800_libretro")) {
+		char *e5 = strrchr(path, '.');
+		if(strcmp(sys, "ATARI5200") == 0 || (e5 && strcasecmp(e5, ".a52") == 0)) {
+			char car[1100];
+			if(a5200_make_car(content, slot, cache_base, car, sizeof(car))) strncpy(content, car, sizeof(content) - 1);
 		}
 	}
 	if(strncmp(content, slot, strlen(slot)) == 0) rom_cache_use(cache_base, slot); // (the last ROM_CACHE_KEEP kept)
