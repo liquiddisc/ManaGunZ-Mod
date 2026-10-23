@@ -628,15 +628,16 @@ static u8 GRID_KEEP_PROP = YES;
 #define XMB_W 72.0f
 #define XMB_H 40.0f
 
-#define XMB_COLUMN_SETTINGS		0
-#define XMB_COLUMN_FAVORITES	1
-#define XMB_COLUMN_PS3			2
-#define XMB_COLUMN_PS2			3
-#define XMB_COLUMN_PS1			4
-#define XMB_COLUMN_PSP			5
-#define XMB_COLUMN_ROMS			6
+#define XMB_COLUMN_RECENT		0	// the games played last, newest first (Settings : how many, 0 : no column)
+#define XMB_COLUMN_SETTINGS		1
+#define XMB_COLUMN_FAVORITES	2
+#define XMB_COLUMN_PS3			3
+#define XMB_COLUMN_PS2			4
+#define XMB_COLUMN_PS1			5
+#define XMB_COLUMN_PSP			6
+#define XMB_COLUMN_ROMS			7
 
-#define XMB_COLUMN_NUMBER		7
+#define XMB_COLUMN_NUMBER		8
 
 
 static u8 XMB_H_position = XMB_COLUMN_PS3;
@@ -644,7 +645,8 @@ static s32 XMB_nb_line = -1;
 static u32 XMB_value_line[MAX_GAME] = {0};
 static s32 XMB_V_position[XMB_COLUMN_NUMBER] = {0};
 
-static char *XMB_COLUMN_NAME[XMB_COLUMN_NUMBER]={"SETTINGS", "FAVORITES", "PS3", "PS2", "PS1", "PSP", "ROMS"};
+// (the names : the theme's pictures, <name>.PNG ; RECENT.PNG none in most themes : its name is shown)
+static char *XMB_COLUMN_NAME[XMB_COLUMN_NUMBER]={"RECENT", "SETTINGS", "FAVORITES", "PS3", "PS2", "PS1", "PSP", "ROMS"};
 static float XMB_columnX[XMB_COLUMN_NUMBER]={0.0};
 static float XMB_columnY[XMB_COLUMN_NUMBER]={0.0};
 static float XMB_columnZ[XMB_COLUMN_NUMBER]={0.0};
@@ -672,6 +674,7 @@ static u8 Show_PS1 = YES;
 static u8 Show_PSP = YES;
 static u8 Show_ROMS = YES; // USRDIR/setting/show_roms.txt (not in the settings file : its layout is fixed)
 static u8 Only_FAV = NO;
+static u8 Only_RECENT = NO; // the coverflow / list : only the Recently played games (the filter's first line)
 
 //*************** AutoMount *******************
 
@@ -1798,6 +1801,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_RA_RETURN						"ROMS : back to ManaGunZ on RetroArch closure"
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
+#define STR_RECENT_N						"Recently played games"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -1805,7 +1809,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RESTORE_GAMELIST				"Restore the previous game list"
 #define STR_COVERS_LIST						"Make a covers download list"
 #define STR_BIOS_PLACE						"ROMS : place the BIOS files"
-#define STR_XMB_SHORTCUTS					"XMB shortcuts (pkgs)"
+#define STR_XMB_SHORTCUTS					"XMB shortcuts"
 void XMB_shortcuts();
 void settings_scan_games();
 #define FLOW3D_WIDTH_MIN	60
@@ -8276,23 +8280,26 @@ u8 InstallTheme()
 		char dst[255];
 		if(UI_position == XMB) {
 					
-			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[0]);
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_SETTINGS]);
 			ret=GetFromP3T(tmp, "icon_setting", dst);
-			
-			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[1]);
+
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_FAVORITES]);
 			ret=GetFromP3T(tmp, "icon_playermet", dst);
-			
-			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[2]);
+
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_PS3]);
 			ret=GetFromP3T(tmp, "icon_game", dst);
-			
-			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[3]);
+
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_PS2]);
 			ret=GetFromP3T(tmp, "icon_game", dst);
-			
-			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[4]);
+
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_PS1]);
 			ret=GetFromP3T(tmp, "icon_game", dst);
-			
-			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[5]);
+
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_PSP]);
 			ret=GetFromP3T(tmp, "icon_remoteplay", dst);
+
+			sprintf(dst, "%s/%s.PNG", folder, XMB_COLUMN_NAME[XMB_COLUMN_RECENT]);
+			ret=GetFromP3T(tmp, "icon_game", dst);
 			
 			sprintf(dst, "%s/BG.JPG", folder);
 			GetFromP3T(tmp, "background", dst); // pas de ret car facultatif
@@ -28817,6 +28824,45 @@ static void rom_map_retroarch(char *core)
 		else o += snprintf(out + o, cap - o, "%s = \"%s/%s\"\n", keys[k][0], base, keys[k][1]);
 		changed = YES;
 	}
+	// the PS3 pads for every core (this file is RetroArch's own config) : found by the PS3 driver and its
+	// autoconfig profiles, the left stick as the D-pad too (systems with a D-pad only). force : set each
+	// time ; else only put in when the line isn't there (the menu combo : one chosen in RetroArch is kept)
+	{
+		static const struct { const char *k, *v; u8 force; } pad[] = {
+			{"input_joypad_driver", "ps3", YES}, {"input_autodetect_enable", "true", YES},
+			{"input_player1_analog_dpad_mode", "1", YES}, {"input_player2_analog_dpad_mode", "1", YES},
+			{"input_player3_analog_dpad_mode", "1", YES}, {"input_player4_analog_dpad_mode", "1", YES},
+			{"input_menu_toggle_gamepad_combo", "2", NO}};
+		int p, np = sizeof(pad) / sizeof(pad[0]);
+		for(p = 0; p < np; p++) {
+			char want[128];
+			snprintf(want, sizeof(want), "%s = \"%s\"\n", pad[p].k, pad[p].v);
+			int kl = strlen(pad[p].k);
+			char *at = NULL, *s = out;
+			out[o] = 0;
+			while((s = strstr(s, pad[p].k)) != NULL) {
+				if((s == out || s[-1] == '\n') && (s[kl] == ' ' || s[kl] == '=')) { at = s; break; }
+				s += kl;
+			}
+			if(at == NULL) {
+				if(o + (int) strlen(want) + 2 >= cap) continue;
+				if(hit_newline_needed(out, o)) out[o++] = '\n';
+				o += snprintf(out + o, cap - o, "%s", want);
+				changed = YES;
+				continue;
+			}
+			if(!pad[p].force) continue;
+			char *e = strchr(at, '\n');
+			int len = e ? (int) (e - at + 1) : (int) strlen(at);
+			int wl = strlen(want);
+			if(len == wl && strncmp(at, want, wl) == 0) continue;
+			if(o - len + wl >= cap) continue;
+			memmove(at + wl, at + len, o - (int) (at - out) - len);
+			memcpy(at, want, wl);
+			o += wl - len;
+			changed = YES;
+		}
+	}
 	if(changed) SaveFile(cfg, out, o);
 	free(out);
 	FREE(old_cfg);
@@ -28875,6 +28921,90 @@ static u8 rom_archive_member(char *path, char *out, int len)
 	return YES;
 }
 
+//*******************************************************
+// Recently played : setting/recent.txt, a game's path per line, newest first (RECENT_KEEP at most).
+// Settings "Recently played games" : how many are shown (the XMB's first column, the coverflow's filter).
+//*******************************************************
+#define RECENT_KEEP		500
+static char *recent_txt = NULL;		// the file's text, NULL : not loaded
+static char *recent_line[RECENT_KEEP];
+static int recent_n = -1;			// -1 : not loaded
+static const int RECENT_CHOICES[7] = {0, 5, 10, 15, 20, 25, RECENT_KEEP};
+static const char *RECENT_LABELS[7] = {"0 (off)", "5", "10", "15", "20", "25", "Unlimited"};
+static void recent_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/recent.txt", ManaGunZ_id); }
+static void recent_choice_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/recent_n.txt", ManaGunZ_id); }
+// the Settings choice : an index in RECENT_CHOICES (10 unless set). Read once (the XMB asks at each frame)
+static int recent_choice = -1;
+int get_recent_choice()
+{
+	if(recent_choice >= 0) return recent_choice;
+	char p[128];
+	recent_choice_path(p);
+	FILE *fp = fopen(p, "rb");
+	int c = fp ? fgetc(fp) : -1;
+	if(fp) fclose(fp);
+	recent_choice = ('0' <= c && c <= '6') ? c - '0' : 2;
+	return recent_choice;
+}
+void set_recent_choice(int c)
+{
+	if(c < 0 || c > 6) return;
+	char p[128], v = '0' + c;
+	recent_choice_path(p);
+	SaveFile(p, &v, 1);
+	recent_choice = c;
+}
+static int recent_shown_max() { return RECENT_CHOICES[get_recent_choice()]; }
+static void recent_load()
+{
+	if(recent_n >= 0) return;
+	recent_n = 0;
+	char p[128];
+	int sz = 0;
+	recent_path(p);
+	recent_txt = LoadFile(p, &sz);
+	if(recent_txt == NULL) return;
+	char *t = realloc(recent_txt, sz + 1);
+	if(t == NULL) { FREE(recent_txt); return; }
+	recent_txt = t; recent_txt[sz] = 0;
+	char *l = recent_txt;
+	while(*l && recent_n < RECENT_KEEP) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		if(*l) recent_line[recent_n++] = l;
+		if(!e) break;
+		l = e + 1;
+	}
+}
+// a game played : first in the list (taken out of its old place)
+void recent_add(char *path)
+{
+	if(path == NULL || path[0] != '/') return;
+	recent_load();
+	char p[128];
+	recent_path(p);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) return;
+	fputs(path, f); fputs("\n", f);
+	int i, n = 1;
+	for(i = 0; i < recent_n && n < RECENT_KEEP; i++) {
+		if(strcmp(recent_line[i], path) == 0) continue;
+		fputs(recent_line[i], f); fputs("\n", f); n++;
+	}
+	fclose(f);
+	FREE(recent_txt); recent_n = -1; // read again when needed
+}
+// its place in the shown recent games (0 : the last one played), -1 : not in them
+int recent_rank(char *path)
+{
+	int max = recent_shown_max();
+	if(max <= 0 || path == NULL) return -1;
+	recent_load();
+	int i;
+	for(i = 0; i < recent_n && i < max; i++) if(strcmp(recent_line[i], path) == 0) return i;
+	return -1;
+}
+
 u8 rom_launch(char *path);
 // a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
 static void rom_request_launch()
@@ -28896,6 +29026,7 @@ static void rom_request_launch()
 	free(m);
 	if(rp[0] == 0) return;
 	flow_log("ROM from the XMB : %s", rp);
+	recent_add(rp);
 	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
 }
 
@@ -28972,6 +29103,7 @@ u8 MountGame(char *GamePath)
 {
 	static char jump_key[1024];
 	strncpy(jump_key, GamePath, sizeof(jump_key) - 1); jump_key[sizeof(jump_key) - 1] = 0;
+	recent_add(jump_key); // (the game list's path : the Recently played column finds it there)
 	// the drives can come in another order (a hub : dev_usb002 one time, dev_usb000 the next) : a
 	// game not at its path is looked for at the same place on the other drives
 	static char moved_path[1024];
@@ -31784,15 +31916,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"wm_root\"><A>");
 		if(px) xput(f, "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>");
 		else xput(f, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
-		xput(f, "<T key=\"mgz_jump\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
-			"<P key=\"title\"><>Jump to mounted game XMB listing</></P>"
-			"<P key=\"info\"><>The game mounted last, in these folders</></P>"
-			"<P key=\"module_action\"><>%s/play.ps3" MGZ_JUMP_BAT "</></P></T>", px ? "" : "0");
+		// (no "Jump to mounted game XMB listing" entry any more : taken out on request)
 	}
 	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games MGZmod</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Saved shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs : PS3, PS2, PS1, PSP, ROMS</></P></T>"
 		"</A><I>", xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
-	xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_jump\" attr=\"mgz_jump\"/>");
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_sc\" attr=\"mgz_sc\" src=\"xmb://localhost%s/mgz_shortcuts.xml#seg_mgz_sc\"/>", MGZ_XML_DIR);
 	xput(f, "</I></V></X>\r\n");
@@ -31983,22 +32111,16 @@ void XMB_shortcuts()
 {
 	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
 	// the webMAN folders first (the one used most) ; c is still 0 pkgs, 1 folders, 2 remove below
-	char *items[3] = {"webMAN XMB folders (all games)", "Saved shortcuts (a pkg per game)", "WARNING Remove the webMAN XMB folders"};
+	char *items[3] = {"webMAN XMB folders (all games)", "Make shortcut pkg files", "WARNING Remove the webMAN XMB folders"};
 	char *helps[3] = {
 		"webMAN's My Games > Games MGZmod / Saved shortcuts > PS3, PS2, PS1, PSP, ROMS. Made in seconds.",
-		"A small pkg per game to install : its own XMB icon, starts it with ManaGunZ. WARNING : removes the old webMAN folders.",
+		"Pick which games to make a small pkg per game to install. The pkgs will be in the XMB's Install Package Files.",
 		"WARNING : erases the folders ManaGunZ made in webMAN's My Games (your games aren't touched)."};
 	int c = ChooseFromList("XMB shortcuts", "O : cancel", items, helps, have_webman_xml() ? 3 : 2, 0);
 	if(c < 0) return;
 	if(c < 2) c = 1 - c;
 	if(c == 1) {
-		char *it2[2] = {"Use the current game list", "Scan games first"};
-		char *he2[2] = {
-			"The games ManaGunZ lists now (games on drives not plugged in are put in too).",
-			"Scan for new games / folders / everything first, then make the folders."};
-		int sc = ChooseFromList("webMAN XMB folders", "O : cancel", it2, he2, 2, 0);
-		if(sc < 0) return;
-		if(sc == 1) settings_scan_games();
+		// made from the current game list (no "Scan games first" question : Settings > Scan games does that)
 		char *it3[2] = {"Keep the scripts made before", "Make all new scripts"};
 		char *he3[2] = {
 			"Faster : only games without a script get one.",
@@ -38309,7 +38431,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Copies your BIOS files (a BIOS folder at a drive's root, ROMS) to the installed RetroArch's system folder.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
-		DrawStringWrap(x, y, 780, 20, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game (WARNING : that removes the webMAN folders).");
+		DrawStringWrap(x, y, 780, 20, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game.");
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
 		DrawStringWrap(x, y, 780, 20, "WARNING : replaces the game list with the one saved before it lost many games (e.g. a drive wasn't ready).");
@@ -38331,6 +38453,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
 		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump.");
+	} else
+	if(item_is(STR_RECENT_N)) {
+		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : the XMB's first column, the coverflow's filter (Square). 0 : none.");
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "At startup, no question when the drives changed : the saved list is used.");
@@ -45490,6 +45615,10 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_return();
 	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
+	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
+	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
+	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -46007,6 +46136,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_FLOW3D_WIDTH)) {
 		set_flow3d_width(FLOW3D_WIDTH_MIN + ITEMS_VALUE_POSITION[ITEMS_POSITION] * FLOW3D_WIDTH_STEP);
+	} else
+	if(item_is(STR_RECENT_N)) {
+		set_recent_choice(ITEMS_VALUE_POSITION[ITEMS_POSITION]);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
@@ -47122,6 +47254,13 @@ void input_filter()
 	if(NewPad(BUTTON_CROSS)) {
 
 		if(filter_position==0) {
+			// (the coverflow / list : All games -> Only favorites -> Recently played -> All games ; the
+			// XMB : its Favorites column on / off, Recently played is its first column)
+			if(UI_position != XMB) {
+				if(Only_RECENT) { Only_RECENT = NO; Only_FAV = NO; }
+				else if(Only_FAV) { Only_FAV = NO; Only_RECENT = YES; }
+				else Only_FAV = YES;
+			} else
 			if(Only_FAV==YES) Only_FAV=NO;
 			else Only_FAV=YES;
 		} else
@@ -47308,7 +47447,8 @@ void Draw_filter()
 		if(filter_position==0) FontColor(COLOR_2);
 		else FontColor(COLOR_1);
 		
-		if( Only_FAV ) DrawString(x+5, y, STR_ONLY_FAV);
+		if( Only_RECENT ) DrawString(x+5, y, "Recently played");
+		else if( Only_FAV ) DrawString(x+5, y, STR_ONLY_FAV);
 		else DrawString(x+5, y, STR_ALL_GAMES);
 		
 		y+=25;
@@ -49995,8 +50135,25 @@ void init_XMB()
 		if(Only_FAV) XMB_H_position=XMB_COLUMN_FAVORITES; else
 		XMB_H_position=XMB_COLUMN_SETTINGS;
 	}
+	if(XMB_H_position==XMB_COLUMN_RECENT && recent_shown_max() <= 0) XMB_H_position = XMB_COLUMN_SETTINGS;
 
 	int i;
+	// Recently played : the games in the order they were played (newest first), the ones still listed
+	if(XMB_H_position == XMB_COLUMN_RECENT) {
+		recent_load();
+		int max = recent_shown_max(), r, g;
+		for(r = 0; r < recent_n && r < max; r++) {
+			for(g = 0; g <= game_number; g++) if(strcmp(list_game_path[g], recent_line[r]) == 0) break;
+			if(g > game_number || Show_it(g) == NO) continue;
+			XMB_nb_line++;
+			XMB_value_line[XMB_nb_line] = g;
+			if(XMB_V_position[XMB_H_position] == XMB_nb_line) position = g;
+		}
+		if(XMB_V_position[XMB_H_position] > XMB_nb_line) XMB_V_position[XMB_H_position] = XMB_nb_line < 0 ? 0 : XMB_nb_line;
+		if(XMB_nb_line >= 0) position = XMB_value_line[XMB_V_position[XMB_H_position]];
+		else Game_stuff = NO;
+		return;
+	}
 	// the ROMS column : its systems first (a line each, the line's game : the system's first one,
 	// so that "position" is always a game) ; a system open : its games
 	if(XMB_H_position != XMB_COLUMN_ROMS) XMB_rom_folder = -1;
@@ -50058,6 +50215,7 @@ void Draw_XMB_COLUMNS()
 	
 	for(i=0; i<XMB_COLUMN_NUMBER; i++) {
 		if(i==XMB_COLUMN_FAVORITES && !Only_FAV) continue;
+		if(i==XMB_COLUMN_RECENT && recent_shown_max() <= 0) continue;
 		if(i==XMB_COLUMN_PS3 && !Show_PS3) continue;
 		if(i==XMB_COLUMN_PS2 && !Show_PS2) continue;
 		if(i==XMB_COLUMN_PS1 && !Show_PS1) continue;
@@ -50077,13 +50235,14 @@ void Draw_XMB_COLUMNS()
 		} else
 		if(XMB_MMTHM_XMB_offset != 0 && XMB_MMTHM_XMB2_offset != 0) { 
 			u8 ico=6;
-			if(i==0) ico=2 ;else
-			if(i==1) ico=12;else
-			if(i==2) ico=6 ;else
-			if(i==3) ico=29;else
-			if(i==4) ico=28;else
-			if(i==5) ico=30;else
-			if(i==6) ico=6;
+			if(i==XMB_COLUMN_SETTINGS) ico=2 ;else
+			if(i==XMB_COLUMN_FAVORITES) ico=12;else
+			if(i==XMB_COLUMN_PS3) ico=6 ;else
+			if(i==XMB_COLUMN_PS2) ico=29;else
+			if(i==XMB_COLUMN_PS1) ico=28;else
+			if(i==XMB_COLUMN_PSP) ico=30;else
+			if(i==XMB_COLUMN_ROMS) ico=6;else
+			if(i==XMB_COLUMN_RECENT) ico=6;
 			Draw_MMTHM_XMB(XMB_columnX[i]-l/2, XMB_columnY[i]-l, XMB_columnZ[i], l, l, ico);
 		} 
 		else {
@@ -50101,6 +50260,9 @@ void Draw_XMB_COLUMNS()
 		} else 
 		if(XMB_H_position==XMB_COLUMN_FAVORITES) {
 			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, STR_FAVORITE);
+		} else
+		if(XMB_H_position==XMB_COLUMN_RECENT) {
+			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, "Recently played");
 		} else {
 			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, XMB_COLUMN_NAME[XMB_H_position]);
 		}
@@ -50238,6 +50400,7 @@ void update_XMB_COLUMNS()
 	e=x+e2;
 	for(i=XMB_H_position+1; i<XMB_COLUMN_NUMBER; i++) {
 		if(i==XMB_COLUMN_FAVORITES && !Only_FAV) continue;
+		if(i==XMB_COLUMN_RECENT && recent_shown_max() <= 0) continue;
 		if(i==XMB_COLUMN_PS3 && !Show_PS3) continue;
 		if(i==XMB_COLUMN_PS2 && !Show_PS2) continue;
 		if(i==XMB_COLUMN_PS1 && !Show_PS1) continue;
@@ -50256,6 +50419,7 @@ void update_XMB_COLUMNS()
 	e=x-e2;
 	for(i=XMB_H_position-1; i>=0; i--) {
 		if(i==XMB_COLUMN_FAVORITES && !Only_FAV) continue;
+		if(i==XMB_COLUMN_RECENT && recent_shown_max() <= 0) continue;
 		if(i==XMB_COLUMN_PS3 && !Show_PS3) continue;
 		if(i==XMB_COLUMN_PS2 && !Show_PS2) continue;
 		if(i==XMB_COLUMN_PS1 && !Show_PS1) continue;
@@ -50692,7 +50856,8 @@ void input_MAIN()
 				if(XMB_H_position==XMB_COLUMN_PS2 && !Show_PS2) XMB_H_position--;
 				if(XMB_H_position==XMB_COLUMN_PS3 && !Show_PS3) XMB_H_position--;
 				if(XMB_H_position==XMB_COLUMN_FAVORITES && !Only_FAV) XMB_H_position--;
-				
+				if(XMB_H_position==XMB_COLUMN_RECENT && recent_shown_max() <= 0) XMB_H_position++; // (no such column)
+
 				MOVE_animated=NO; 
 				init_XMB(); 
 				update_XMB_LINES();
@@ -51108,6 +51273,7 @@ u8 Show_it(int pos)
 	
 	if( UI_position != XMB) {
 		if( Only_FAV && is_favorite(list_game_path[pos])==NO) return NO;
+		if( Only_RECENT && recent_rank(list_game_path[pos]) < 0) return NO;
 	}
 	
 	return YES;
