@@ -28836,6 +28836,75 @@ static u8 hit_newline_needed(char *t, int o) { return o > 0 && t[o - 1] != '\n';
 // same list with ManaGunZ booted, RetroArch's own value gave a green mess). Folders mapped by earlier
 // versions are unmapped : Cobra's map table is small, they filled it and the games didn't mount any more.
 #define ROM_TMP_DIR "/dev_hdd0/tmp/mgz_rom"
+// the ROMs copied / unpacked for RetroArch : a folder per game (its ID) in ROM_TMP_DIR (32X : the PSL1GHT
+// RetroArch's folder), the last ROM_CACHE_KEEP played kept (played again : not copied again), newest first
+// in <base>/order.txt
+#define ROM_CACHE_KEEP 3
+static void rom_cache_slot(const char *base, char *path, char *slot, int len)
+{
+	char id[16];
+	rom_id(path, id);
+	snprintf(slot, len, "%s/%s", base, id);
+}
+// the game's folder made the newest ; the folders past ROM_CACHE_KEEP (and anything else in base) deleted
+static void rom_cache_use(const char *base, const char *slot)
+{
+	const char *id = strrchr(slot, '/');
+	id = id ? id + 1 : slot;
+	char op[160], keep[ROM_CACHE_KEEP][16];
+	int nk = 0;
+	snprintf(op, sizeof(op), "%s/order.txt", base);
+	strncpy(keep[nk++], id, 15); keep[0][15] = 0;
+	int sz = 0;
+	char *old = LoadFile(op, &sz);
+	if(old) {
+		char *t = realloc(old, sz + 1);
+		if(t) { old = t; old[sz] = 0; }
+		char *l = old;
+		while(old[sz] == 0 && *l && nk < ROM_CACHE_KEEP) {
+			char *e = strchr(l, '\n');
+			if(e) *e = 0;
+			if(l[0] && strcmp(l, id) != 0 && strlen(l) < 16) strcpy(keep[nk++], l);
+			if(!e) break;
+			l = e + 1;
+		}
+		free(old);
+	}
+	char out[ROM_CACHE_KEEP * 17 + 1];
+	int o = 0, k;
+	for(k = 0; k < nk; k++) o += sprintf(out + o, "%s\n", keep[k]);
+	SaveFile(op, out, o);
+	DIR *d = opendir((char *) base);
+	if(d == NULL) return;
+	struct dirent *de;
+	char gone[16][64];
+	int ng = 0;
+	while((de = readdir(d)) && ng < 16) {
+		if(!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..") || !strcmp(de->d_name, "order.txt")) continue;
+		u8 kept = NO;
+		for(k = 0; k < nk; k++) if(strcmp(de->d_name, keep[k]) == 0) kept = YES;
+		if(!kept && strlen(de->d_name) < 64) strcpy(gone[ng++], de->d_name);
+	}
+	closedir(d);
+	for(k = 0; k < ng; k++) {
+		char g[256];
+		snprintf(g, sizeof(g), "%s/%s", base, gone[k]);
+		Delete(g);
+	}
+}
+// the game's folder made (with its parents) and readable by everyone
+static void rom_cache_mkdir(const char *base, const char *slot)
+{
+	if(strncmp(base, "/dev_hdd0/tmp", 13) == 0) mkdir("/dev_hdd0/tmp", 0777);
+	else {
+		mkdir("/dev_hdd0/game/SSNE10001", 0777);
+		mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
+	}
+	mkdir((char *) base, 0777);
+	mkdir((char *) slot, 0777);
+	SetDirPerms((char *) base);
+	SetDirPerms((char *) slot);
+}
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
 s32 sys_map_path(char *oldpath, char *newpath);
 // a RetroArch config file : these lines set to "key = "value"" (replaced, or put at the end) ; written
@@ -29069,7 +29138,7 @@ static void rom_7z_first(const char *name, unsigned long size, unsigned num, uns
 	if(rom_inner[0] || l == 0 || name[l - 1] == '/' || name[l - 1] == '\\') return;
 	strncpy(rom_inner, name, sizeof(rom_inner) - 1);
 }
-static u8 rom_archive_member(char *path, char *out, int len)
+static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 {
 	char *e = strrchr(path, '.');
 	if(e == NULL) return NO;
@@ -29095,16 +29164,24 @@ static u8 rom_archive_member(char *path, char *out, int len)
 		fclose(f);
 	} else return NO;
 	if(rom_inner[0] == 0) return NO;
-	// unpacked here (the last one taken away first)
-	Delete(ROM_TMP_DIR);
-	mkdir("/dev_hdd0/tmp", 0777);
-	mkdir(ROM_TMP_DIR, 0777);
+	// unpacked in the game's folder ; done before (its .ok) : used again
+	char okf[600];
+	snprintf(out, len, "%s/%s", slot, rom_inner);
+	snprintf(okf, sizeof(okf), "%s/.ok", slot);
+	if(path_info(okf) == _FILE && path_info(out) == _FILE) { flow_log("ROM : unpacked before : %s", out); return YES; }
+	Delete((char *) slot);
+	char base[600];
+	strncpy(base, slot, sizeof(base) - 1); base[sizeof(base) - 1] = 0;
+	char *bs = strrchr(base, '/');
+	if(bs) *bs = 0;
+	rom_cache_mkdir(base, slot);
 	start_loading();
 	print_head("Unpacking %s", rom_inner);
-	u8 ok = (strcasecmp(e, ".7z") == 0) ? Extract7z(path, ROM_TMP_DIR) : ExtractZip(path, ROM_TMP_DIR);
+	u8 ok = (strcasecmp(e, ".7z") == 0) ? Extract7z(path, (char *) slot) : ExtractZip(path, (char *) slot);
 	end_loading();
-	snprintf(out, len, "%s/%s", ROM_TMP_DIR, rom_inner);
 	if(ok == FAILED || path_info(out) != _FILE) { flow_log("ROM : couldn't unpack %s", path); return NO; }
+	SetFilePerms(out);
+	SaveFile(okf, "1", 1);
 	return YES;
 }
 
@@ -29365,7 +29442,10 @@ u8 rom_launch(char *path)
 	} else
 	rom_map_retroarch(core);
 	static char content[1100];
-	u8 unpacked = rom_archive_member(path, content, sizeof(content));
+	const char *cache_base = is_32x ? PICO_32X_ROM_DIR : ROM_TMP_DIR;
+	char slot[600];
+	rom_cache_slot(cache_base, path, slot, sizeof(slot));
+	u8 unpacked = rom_archive_member(path, content, sizeof(content), slot);
 	if(unpacked) flow_log("ROM : unpacked : %s", content);
 	else strncpy(content, path, sizeof(content) - 1);
 	// a ROM that isn't in an archive, on a USB drive : RetroArch "Could not read" it there (the unpacked
@@ -29378,38 +29458,41 @@ u8 rom_launch(char *path)
 		char *nm = strrchr(path, '/');
 		if(nm && !is_arcade_sys(sys) && 0 < rs && rs < 64ULL * 1024 * 1024) {
 			char dst[1100];
-			Delete(ROM_TMP_DIR);
-			mkdir("/dev_hdd0/tmp", 0777);
-			mkdir(ROM_TMP_DIR, 0777);
-			snprintf(dst, sizeof(dst), "%s%s", ROM_TMP_DIR, nm);
+			snprintf(dst, sizeof(dst), "%s%s", slot, nm);
+			if(path_info(dst) == _FILE && get_size(dst) == rs) {
+				strncpy(content, dst, sizeof(content) - 1);
+				unpacked = YES;
+				flow_log("ROM : copied before : %s", content);
+			} else {
+			rom_cache_mkdir(cache_base, slot);
 			copy_cancel = NO;
 			if(Copy(path, dst) == SUCCESS && get_size(dst) == rs) {
+				SetFilePerms(dst);
 				strncpy(content, dst, sizeof(content) - 1);
 				unpacked = YES;
 				flow_log("ROM : copied to the HDD : %s", content);
 			} else flow_log("ROM : couldn't copy %s to the HDD : given from the USB drive", path);
+			}
 		}
 	}
 	// 32X : the PSL1GHT RetroArch can't open files in /dev_hdd0/tmp (drwx------ : "Could not read content
 	// file") : the ROM in its own folder (it writes its log there)
-	if(is_32x) {
+	if(is_32x && strncmp(content, slot, strlen(slot)) != 0) {
 		char *nm = strrchr(content, '/');
 		char dst[1100];
 		if(nm) {
-			Delete(PICO_32X_ROM_DIR);
-			mkdir("/dev_hdd0/game/SSNE10001", 0777);
-			mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
-			mkdir(PICO_32X_ROM_DIR, 0777);
-			snprintf(dst, sizeof(dst), "%s%s", PICO_32X_ROM_DIR, nm);
+			snprintf(dst, sizeof(dst), "%s%s", slot, nm);
+			rom_cache_mkdir(cache_base, slot);
 			copy_cancel = NO;
-			if(Copy(content, dst) == SUCCESS && get_size(dst) == get_size(content)) {
-				SetDirPerms(PICO_32X_ROM_DIR);
+			if((path_info(dst) == _FILE && get_size(dst) == get_size(content))
+			|| (Copy(content, dst) == SUCCESS && get_size(dst) == get_size(content))) {
 				SetFilePerms(dst);
 				strncpy(content, dst, sizeof(content) - 1);
 				flow_log("ROM : 32X : in the PSL1GHT RetroArch's folder : %s", content);
 			} else flow_log("ROM : 32X : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
 		}
 	}
+	if(strncmp(content, slot, strlen(slot)) == 0) rom_cache_use(cache_base, slot); // (the last ROM_CACHE_KEEP kept)
 	// setting/rom_launch.log : every launch, kept (flow.log is made again when ManaGunZ comes back)
 	{
 		char lp[128];
@@ -52923,7 +53006,7 @@ int main(int argc, char *argv[])
 	main_loop_started = YES;
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
-	Delete(ROM_TMP_DIR); // the ROM unpacked for RetroArch last time
+	// (ROM_TMP_DIR : the last ROMs played kept, rom_cache_use)
 	mgz_autoexec_drop_old(); // ManaGunZ's old startup PSP remount (autoexec.bat : it mounted the game itself)
 	{
 		sys_ppu_thread_t wd;
