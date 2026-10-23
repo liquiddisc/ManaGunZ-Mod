@@ -15948,7 +15948,36 @@ static int rom_dups_remove()
 	return n;
 }
 
-// depth 0 : ROMS* (its folders are the systems) ; 1 : a system ; 2, 3 : folders in it
+// the same path listed twice : the later ones out (a scan went through a drive twice, it was in
+// the drive list twice after being plugged in again : 2461 PS1 / PSP / PS2 games shown twice)
+typedef struct { char *p; s64 i; } path_ix_t;
+static int path_ix_cmp(const void *a, const void *b)
+{
+	const path_ix_t *x = (const path_ix_t *) a, *y = (const path_ix_t *) b;
+	int c = strcmp(x->p, y->p);
+	if(c) return c;
+	return x->i < y->i ? -1 : x->i > y->i;
+}
+static int path_dups_remove()
+{
+	if(game_number < 1) return 0;
+	s64 i, n = game_number + 1;
+	path_ix_t *ix = (path_ix_t *) malloc(n * sizeof(path_ix_t));
+	u8 *del = (u8 *) calloc(n, 1);
+	int d = 0;
+	if(ix && del) {
+		for(i = 0; i < n; i++) { ix[i].p = list_game_path[i] ? list_game_path[i] : ""; ix[i].i = i; }
+		qsort(ix, n, sizeof(path_ix_t), path_ix_cmp);
+		for(i = 1; i < n; i++) if(ix[i].p[0] && strcmp(ix[i].p, ix[i-1].p) == 0) { del[ix[i].i] = 1; d++; }
+		if(d) { remove_GAMELIST_many(del); flow_log("game list : %d games listed twice (same path) taken out", d); }
+	}
+	FREE(ix); FREE(del);
+	return d;
+}
+
+// depth 0 : ROMS* (its folders are the systems) ; 1 : a system ; 2 to 7 : folders in it (an
+// archive extracted in it nests its own folders : 2 levels missed them all)
+#define ROMS_MAX_DEPTH	7
 static void get_ROMS(char *dir, int depth)
 {
 	DIR *d = opendir(dir);
@@ -15961,7 +15990,7 @@ static void get_ROMS(char *dir, int depth)
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
 		if(dirent_is_dir(e, p)) {
 			if(depth == 0 && (!strcasecmp(e->d_name, "BIOS") || !strcasecmp(e->d_name, "system"))) continue;
-			if(depth < 3) get_ROMS(p, depth + 1);
+			if(depth < ROMS_MAX_DEPTH) get_ROMS(p, depth + 1);
 			continue;
 		}
 		if(depth == 0 || !rom_file_ok(e->d_name)) continue;
@@ -16641,6 +16670,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	scan_seen_base = NULL;
 	FREE(known);
 	if(cancel == NO) gone += rom_dups_remove();
+	gone += path_dups_remove();
 	skip_known_dirs = NO;
 	known_dirs_free();
 
@@ -16998,7 +17028,7 @@ int load_saved_list(u8 force, char *reason)
 {
 	char path[256], why[400];
 	int r = Load_GAMELIST_CACHE(force, reason);
-	if(r != FAILED) return r;
+	if(r != FAILED) { path_dups_remove(); return r; }
 	u8 none = gamelist_none;
 	char *copies[2] = {"gamelist_old.bin", "gamelist_prev.bin"};
 	int k;
@@ -17011,6 +17041,7 @@ int load_saved_list(u8 force, char *reason)
 			bg_event("Game list : %s used (the saved one couldn't be read)", copies[k]);
 			strcpy(reason, why);
 			gamelist_none = NO;
+			path_dups_remove();
 			return r;
 		}
 	}
@@ -19369,8 +19400,13 @@ void getDevices()
 		||  strstr(dir->d_name, "dev_sd")
 		||  strstr(dir->d_name, "dev_ms")
 		||  strstr(dir->d_name, "dev_cf")
-		  ) 
+		  )
 		{
+			// (once : a drive listed twice was scanned twice, its new games listed twice)
+			int k;
+			u8 dup = NO;
+			for(k = 0; k <= device_number; k++) if(strcmp(list_device[k], dir->d_name) == 0) dup = YES;
+			if(dup) continue;
 			device_number++;
 			strcpy(list_device[device_number], dir->d_name);
 		}
