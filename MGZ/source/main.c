@@ -29346,6 +29346,9 @@ u8 rom_launch(char *path)
 		mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
 		copy_cancel = NO;
 		Copy(mgz_cfg, "/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
+		// (its video driver is "rsx" : RetroArch CE's "gl" isn't in it, an error shown each start)
+		const char *vk[1] = {"video_driver"}, *vv[1] = {"rsx"};
+		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 1);
 	} else
 	rom_map_retroarch(core);
 	static char content[1100];

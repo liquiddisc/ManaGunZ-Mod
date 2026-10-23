@@ -7,7 +7,8 @@ Cobra's PS3MAPI) linked in the PSL1GHT RetroArch. It reads its settings from
 
 Built from :
   PicoDrive  libretro/picodrive master (1890c29322, 2026-09-26) - its license : COPYING in its source
-  RetroArch  libretro/RetroArch master (01fc649014, 2026-10-23) - GPLv3
+  RetroArch  libretro/RetroArch v1.22.2 (69a4f0ea1e) - GPLv3 (master, 2026-10 : its new file
+             code couldn't read the game on the PS3, "Could not read content file")
   make -f Makefile.libretro platform=psl1ght (CC with -D__PSL1GHT__ -mcpu=cell), then
   make -f Makefile.psl1ght with it as libretro_psl1ght.a ; libretro's PSL1GHT build image toolchain
   (reallibretroretroarch/libretro-build-psl1ght) ; signed with scetool (--self-type=APP).
