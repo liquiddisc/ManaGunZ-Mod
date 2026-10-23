@@ -28484,6 +28484,7 @@ static const rom_ext_t ROM_EXT_CORES[] = {
 // 32X : today's PicoDrive in the PSL1GHT RetroArch (RetroArch CE's can't run the 32X) : in ManaGunZ's pkg
 // (USRDIR/cores), else one put in the PSL1GHT RetroArch's folder
 #define PICO_32X_SELF "picodrive_libretro_psl1ght.SELF"
+#define PICO_32X_ROM_DIR "/dev_hdd0/game/SSNE10001/USRDIR/rom"
 static u8 pico_32x_core(char *out, int len)
 {
 	snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/" PICO_32X_SELF, ManaGunZ_id);
@@ -29375,6 +29376,26 @@ u8 rom_launch(char *path)
 				unpacked = YES;
 				flow_log("ROM : copied to the HDD : %s", content);
 			} else flow_log("ROM : couldn't copy %s to the HDD : given from the USB drive", path);
+		}
+	}
+	// 32X : the PSL1GHT RetroArch can't open files in /dev_hdd0/tmp (drwx------ : "Could not read content
+	// file") : the ROM in its own folder (it writes its log there)
+	if(is_32x) {
+		char *nm = strrchr(content, '/');
+		char dst[1100];
+		if(nm) {
+			Delete(PICO_32X_ROM_DIR);
+			mkdir("/dev_hdd0/game/SSNE10001", 0777);
+			mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
+			mkdir(PICO_32X_ROM_DIR, 0777);
+			snprintf(dst, sizeof(dst), "%s%s", PICO_32X_ROM_DIR, nm);
+			copy_cancel = NO;
+			if(Copy(content, dst) == SUCCESS && get_size(dst) == get_size(content)) {
+				SetDirPerms(PICO_32X_ROM_DIR);
+				SetFilePerms(dst);
+				strncpy(content, dst, sizeof(content) - 1);
+				flow_log("ROM : 32X : in the PSL1GHT RetroArch's folder : %s", content);
+			} else flow_log("ROM : 32X : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
 		}
 	}
 	// setting/rom_launch.log : every launch, kept (flow.log is made again when ManaGunZ comes back)
@@ -31417,6 +31438,63 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 // made with (mgz_items.txt). Made again at each game played.
 typedef struct { char *path, *item; int c; } recent_item_t;
 static int recent_item_cmp(const void *a, const void *b) { return strcmp(((const recent_item_t *) a)->path, ((const recent_item_t *) b)->path); }
+// an item's own key (g<number>)
+static void recent_item_key(const char *item, char *key)
+{
+	key[0] = 0;
+	const char *kp = strstr(item, "key=\"");
+	if(kp) { kp += 5; int a = 0; while(kp[a] && kp[a] != '"' && a < 15) { key[a] = kp[a]; a++; } key[a] = 0; }
+}
+
+// Recently played's ROMS : a folder per system (RetroArch's icon), the system played last first, its games
+// newest first
+static void recent_roms_xml(FILE *f, recent_item_t *it, int *rom, int n, const char *inc)
+{
+	char sys[ROM_SYS_MAX][64];
+	int ns = 0, i, k;
+	int *of = (int *) malloc((n > 0 ? n : 1) * sizeof(int)); // each game's system
+	if(of == NULL) return;
+	for(i = 0; i < n; i++) {
+		char s1[64];
+		rom_system(it[rom[i]].path, s1, sizeof(s1));
+		if(s1[0] == 0) strcpy(s1, "ROMS");
+		for(k = 0; k < ns; k++) if(strcmp(sys[k], s1) == 0) break;
+		if(k == ns && ns < ROM_SYS_MAX) strcpy(sys[ns++], s1);
+		of[i] = (k < ns) ? k : ns - 1;
+	}
+	char roms_icons[128];
+	sprintf(roms_icons, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons", ManaGunZ_id);
+	xput(f, "<V id=\"seg_mgz_rc4\"><A>");
+	for(k = 0; k < ns; k++) {
+		int g = 0;
+		for(i = 0; i < n; i++) if(of[i] == k) g++;
+		char ip[256], ie[300], te[160];
+		snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(sys[k]));
+		if(path_info(ip) != _FILE) snprintf(ip, sizeof(ip), "%s/default.png", roms_icons);
+		xml_escape(ip, ie, sizeof(ie));
+		xml_escape((char *) rom_sys_label(sys[k]), te, sizeof(te));
+		xput(f, "<T key=\"mgz_rcs%d\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>%s</></P>"
+			"<P key=\"info\"><>%s : %d game%s</></P></T>", k, ie, te, sys[k], g, g == 1 ? "" : "s");
+	}
+	xput(f, "</A><I>");
+	for(k = 0; k < ns; k++)
+		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rcs%d\" attr=\"mgz_rcs%d\" src=\"xmb://localhost%s/mgz_recent.xml#seg_mgz_rcs%d\"/>",
+			k, k, MGZ_XML_DIR, k);
+	xput(f, "</I></V>");
+	for(k = 0; k < ns; k++) {
+		xput(f, "<V id=\"seg_mgz_rcs%d\"><A>%s", k, inc);
+		for(i = 0; i < n; i++) if(of[i] == k) fputs(it[rom[i]].item, f);
+		xput(f, "</A><I>");
+		for(i = 0; i < n; i++) if(of[i] == k) {
+			char key[16];
+			recent_item_key(it[rom[i]].item, key);
+			if(key[0]) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"%s\" attr=\"%s\"/>", key, key);
+		}
+		xput(f, "</I></V>");
+	}
+	free(of);
+}
+
 void make_recent_xml()
 {
 	int sz = 0;
@@ -31485,6 +31563,7 @@ void make_recent_xml()
 		xput(f, "</I></V>");
 		for(k = 0; k < no; k++) {
 			c = order[k];
+			if(c == 4) { recent_roms_xml(f, it, per[4], pn[4], inc); continue; }
 			xput(f, "<V id=\"seg_mgz_rc%d\"><A>%s", c, inc);
 			if(c == 3) xmb_psp_launcher_item(f);
 			for(i = 0; i < pn[c]; i++) fputs(it[per[c][i]].item, f);
