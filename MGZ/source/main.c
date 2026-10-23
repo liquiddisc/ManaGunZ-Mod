@@ -28926,6 +28926,7 @@ static u8 rom_archive_member(char *path, char *out, int len)
 // Settings "Recently played games" : how many are shown (the XMB's first column, the coverflow's filter).
 //*******************************************************
 #define RECENT_KEEP		500
+void make_recent_xml();
 static char *recent_txt = NULL;		// the file's text, NULL : not loaded
 static char *recent_line[RECENT_KEEP];
 static int recent_n = -1;			// -1 : not loaded
@@ -28993,6 +28994,7 @@ void recent_add(char *path)
 	}
 	fclose(f);
 	FREE(recent_txt); recent_n = -1; // read again when needed
+	make_recent_xml(); // webMAN's Recently played folders
 }
 // its place in the shown recent games (0 : the last one played), -1 : not in them
 int recent_rank(char *path)
@@ -30856,6 +30858,7 @@ static int xmb_letter(char *title)
 
 // written with fputs : fprintf isn't ManaGunZ's (NTFS / exFAT) file function and wrote nothing
 // in these files (the XML folder was empty)
+static char *xput_last = NULL; // the last thing xput wrote (a game's item : kept for Recently played)
 static void xput(FILE *f, char *format, ...)
 {
 	static char b[4096];
@@ -30864,9 +30867,23 @@ static void xput(FILE *f, char *format, ...)
 	vsnprintf(b, sizeof(b), format, opt);
 	va_end(opt);
 	fputs(b, f);
+	xput_last = b;
 }
 
 static int xmb_console(int i);
+// the webMAN folders' items, kept for the Recently played folders (made at each game played, without
+// making the folders again) : MGZ_XML_DIR/mgz_items.txt, "path<TAB>console<TAB>item" lines
+static FILE *xmb_items_f = NULL;
+static void xmb_item_keep(int i)
+{
+	if(xmb_items_f == NULL || xput_last == NULL) return;
+	int c = (list_game_platform[i] == ROM_GAME) ? 4 : xmb_console(i);
+	if(c < 0) return;
+	fputs(list_game_path[i], xmb_items_f);
+	fprintf(xmb_items_f, "\t%d\t", c);
+	fputs(xput_last, xmb_items_f);
+	fputs("\n", xmb_items_f);
+}
 
 // a folder's icon : webMAN's own (wm_icons : the console's album, its root's) when it's there,
 // else the plain one. 0 PS3, 1 PS2, 2 PS1, 3 PSP, -1 the top folders.
@@ -31036,6 +31053,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				";/mount.ps3%s;/wait.ps3?1"
 				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
 				i, ic, t, list_game_ID[i], lh, sid, enc2);
+			xmb_item_keep(i);
 			continue;
 		}
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
@@ -31049,11 +31067,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
 				";/remap_ps3" MGZ_ROM_REQUEST "&amp;to=" MGZ_JUMP_DIR "/%s.bat;/play.ps3?%s</></P></T>",
 				i, ic, t, list_game_ID[i], lh, sid, sid, ManaGunZ_id);
+			xmb_item_keep(i);
 			continue;
 		}
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s/%s%s</></P></T>",
 			i, ic, t, list_game_ID[i], lh, pre, cmd, mount[i]);
+		xmb_item_keep(i);
 	}
 	xput(f, "</A><I>");
 	// PSP : the PSP launchers first, as in webMAN's PSP list : with webMAN's autoplay (or X held),
@@ -31063,6 +31083,96 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
 	for(k = 0; k < n; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"g%05d\" attr=\"g%05d\"/>", games[k], games[k]);
 	xput(f, "</I></V>");
+}
+
+// webMAN's Recently played folders (MGZ_XML_DIR/mgz_recent.xml) : a folder per console, the console played
+// last first, its games newest first (as many as the Settings say), from the items the webMAN folders were
+// made with (mgz_items.txt). Made again at each game played.
+typedef struct { char *path, *item; int c; } recent_item_t;
+static int recent_item_cmp(const void *a, const void *b) { return strcmp(((const recent_item_t *) a)->path, ((const recent_item_t *) b)->path); }
+void make_recent_xml()
+{
+	int sz = 0;
+	char *m = LoadFile(MGZ_XML_DIR "/mgz_items.txt", &sz);
+	if(m == NULL) return; // (the webMAN folders not made yet)
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	int lines = 0, i, k, c;
+	for(i = 0; i < sz; i++) if(m[i] == '\n') lines++;
+	recent_item_t *it = (recent_item_t *) malloc((lines + 1) * sizeof(recent_item_t));
+	if(it == NULL) { free(m); return; }
+	int ni = 0;
+	char *l = m;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *t1 = strchr(l, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
+		if(t1 && t2) { *t1 = 0; *t2 = 0; it[ni].path = l; it[ni].c = atoi(t1 + 1); it[ni].item = t2 + 1; ni++; }
+		if(!e) break;
+		l = e + 1;
+	}
+	qsort(it, ni, sizeof(recent_item_t), recent_item_cmp);
+
+	// the recent games, per console, newest first ; the consoles in the order they were last played
+	static const char *cname[5] = {"PS3", "PS2", "PS1", "PSP", "ROMS"};
+	int *per[5], pn[5] = {0, 0, 0, 0, 0}, order[5], no = 0;
+	recent_load();
+	int max = recent_shown_max();
+	for(c = 0; c < 5; c++) per[c] = (int *) malloc((max > 0 ? max : 1) * sizeof(int));
+	int shown = 0;
+	for(k = 0; k < recent_n && shown < max; k++) {
+		recent_item_t key = {recent_line[k], NULL, 0};
+		recent_item_t *h = (recent_item_t *) bsearch(&key, it, ni, sizeof(recent_item_t), recent_item_cmp);
+		if(h == NULL || h->c < 0 || h->c > 4 || per[h->c] == NULL) continue;
+		if(pn[h->c] == 0) order[no++] = h->c;
+		per[h->c][pn[h->c]++] = (int) (h - it);
+		shown++;
+	}
+
+	FILE *f = fopen(MGZ_XML_DIR "/mgz_recent.xml", "wb");
+	if(f) {
+		u8 px = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE);
+		char inc[200];
+		if(px) strcpy(inc, "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>");
+		else strcpy(inc, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
+		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>");
+		for(k = 0; k < no; k++) {
+			c = order[k];
+			char rp[160] = "";
+			if(c == 4) sprintf(rp, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
+			if(c == 4 && path_info(rp) == _FILE) xput(f, "<T key=\"mgz_rc%d\"><P key=\"icon\"><>%s</></P>", c, rp);
+			else xput(f, "<T key=\"mgz_rc%d\">%s", c, c < 4 ? xmb_folder_icon(c) : "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
+			xput(f, "<P key=\"title\"><>%s</></P><P key=\"info\"><>%d game%s</></P></T>", cname[c], pn[c], pn[c] == 1 ? "" : "s");
+		}
+		xput(f, "</A><I>");
+		for(k = 0; k < no; k++)
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rc%d\" attr=\"mgz_rc%d\" src=\"xmb://localhost%s/mgz_recent.xml#seg_mgz_rc%d\"/>",
+				order[k], order[k], MGZ_XML_DIR, order[k]);
+		xput(f, "</I></V>");
+		for(k = 0; k < no; k++) {
+			c = order[k];
+			xput(f, "<V id=\"seg_mgz_rc%d\"><A>%s", c, inc);
+			if(c == 3) xmb_psp_launcher_item(f);
+			for(i = 0; i < pn[c]; i++) fputs(it[per[c][i]].item, f);
+			xput(f, "</A><I>");
+			if(c == 3) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"cobra_psp_launcher\" attr=\"cobra_psp_launcher\" "
+				"src=\"xcb://0/query?cond=AGL+Game:Game.titleId PSPC66820 PSPM66820\"/>");
+			for(i = 0; i < pn[c]; i++) {
+				// the item's own key (g<number>)
+				char key[16] = "";
+				char *kp = strstr(it[per[c][i]].item, "key=\"");
+				if(kp) { kp += 5; int a = 0; while(kp[a] && kp[a] != '"' && a < 15) { key[a] = kp[a]; a++; } key[a] = 0; }
+				if(key[0]) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"%s\" attr=\"%s\"/>", key, key);
+			}
+			xput(f, "</I></V>");
+		}
+		xput(f, "</X>\r\n");
+		fclose(f);
+	}
+	for(c = 0; c < 5; c++) FREE(per[c]);
+	free(it);
+	free(m);
 }
 
 // 0 PS3, 1 PS2, 2 PS1, 3 PSP, -1 other
@@ -31480,6 +31590,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			if(ok != YES) { snprintf(report, rlen, "webMAN folders : not made (wm_custom.xml kept).\n"); goto end; }
 		}
 	}
+	// every game's item kept for the Recently played folders (made_recent_xml)
+	mkdir(MGZ_XML_DIR, 0777);
+	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
@@ -31919,9 +32032,12 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		// (no "Jump to mounted game XMB listing" entry any more : taken out on request)
 	}
 	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games MGZmod</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
+		"<T key=\"mgz_recent\">%s<P key=\"title\"><>Recently played</></P><P key=\"info\"><>The games played last : the console played last first</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Saved shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs : PS3, PS2, PS1, PSP, ROMS</></P></T>"
-		"</A><I>", xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
+		"</A><I>", xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
+		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
+	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_recent\" attr=\"mgz_recent\" src=\"xmb://localhost%s/mgz_recent.xml#seg_mgz_recent\"/>", MGZ_XML_DIR);
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_sc\" attr=\"mgz_sc\" src=\"xmb://localhost%s/mgz_shortcuts.xml#seg_mgz_sc\"/>", MGZ_XML_DIR);
 	xput(f, "</I></V></X>\r\n");
 	fclose(f);
@@ -31939,6 +32055,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
+	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
 	if(icon) for(i = 0; i < n; i++) FREE(icon[i]);
@@ -38452,7 +38569,8 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : quitting RetroArch, webMAN starts ManaGunZ again (a few seconds on the XMB). Off : the XMB.");
 	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
-		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump.");
+		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. "
+			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
 	} else
 	if(item_is(STR_RECENT_N)) {
 		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : the XMB's first column, the coverflow's filter (Square). 0 : none.");
