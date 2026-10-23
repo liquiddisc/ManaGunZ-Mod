@@ -29413,6 +29413,33 @@ u8 rom_launch(char *path)
 		return FAILED;
 	}
 	flow_log("ROM : %s with %s", path, core);
+	// Atari800 : one core for the Atari 5200 and the 8-bit computers, the machine from its option (the 400/800
+	// one : a 5200 game went to its blue "MEMO PAD") : 5200 for ATARI5200's games, back to the 800XL after
+	if(strstr(core, "/atari800_libretro")) {
+		char *e5 = strrchr(path, '.');
+		u8 a5200 = (strcmp(sys, "ATARI5200") == 0 || (e5 && strcasecmp(e5, ".a52") == 0));
+		char opt[160];
+		if(strstr(core, "/RETROARCH/")) strcpy(opt, "/dev_hdd0/game/RETROARCH/USRDIR/config/Atari800/Atari800.opt");
+		else strcpy(opt, "/dev_hdd0/game/SSNE10000/USRDIR/cores/config/Atari800/Atari800.opt");
+		if(path_info(opt) != _FILE) {
+			char d[160];
+			strcpy(d, opt);
+			char *s1 = strrchr(d, '/'); *s1 = 0; // .../config/Atari800
+			char *s2 = strrchr(d, '/'); *s2 = 0; mkdir(d, 0777); *s2 = '/'; // .../config
+			mkdir(d, 0777);
+			SaveFile(opt, "\n", 1);
+		}
+		int osz = 0;
+		char *ot = LoadFile(opt, &osz);
+		u8 was5200 = NO;
+		if(ot) {
+			char *t2 = realloc(ot, osz + 1);
+			if(t2) { ot = t2; ot[osz] = 0; was5200 = (strstr(ot, "atari800_system = \"5200\"") != NULL); }
+			free(ot);
+		}
+		const char *ak[1] = {"atari800_system"}, *av[1] = {a5200 ? "5200" : "800XL (64K)"};
+		if(a5200 || was5200) ra_cfg_force(opt, ak, av, 1);
+	}
 	Delete("/dev_hdd0/tmp/wm_request"); // (an earlier version's, never read)
 	if(is_32x) {
 		// the PSL1GHT RetroArch reads only /dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg : ManaGunZ's, with
