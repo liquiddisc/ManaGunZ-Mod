@@ -15968,26 +15968,54 @@ static int rom_dups_remove()
 
 // the same path listed twice : the later ones out (a scan went through a drive twice, it was in
 // the drive list twice after being plugged in again : 2461 PS1 / PSP / PS2 games shown twice)
+// The same game on a USB drive whose number changed (the drives are numbered in the order they're found :
+// /dev_usb006/PSPISO/x.iso, then /dev_usb007/PSPISO/x.iso, both listed) : the same too, the one on a drive
+// connected now kept.
 typedef struct { char *p; s64 i; } path_ix_t;
+// the path without its USB drive's number ("/dev_usb007/PSPISO/x" -> "/PSPISO/x")
+static const char *path_no_usb(const char *p)
+{
+	if(strncmp(p, "/dev_usb", 8) == 0 && isdigit((u8) p[8]) && isdigit((u8) p[9]) && isdigit((u8) p[10]) && p[11] == '/') return p + 11;
+	return p;
+}
 static int path_ix_cmp(const void *a, const void *b)
 {
 	const path_ix_t *x = (const path_ix_t *) a, *y = (const path_ix_t *) b;
-	int c = strcmp(x->p, y->p);
+	u8 ux = (path_no_usb(x->p) != x->p), uy = (path_no_usb(y->p) != y->p);
+	if(ux != uy) return ux ? 1 : -1;
+	int c = strcmp(path_no_usb(x->p), path_no_usb(y->p));
 	if(c) return c;
 	return x->i < y->i ? -1 : x->i > y->i;
+}
+// the game's drive is in the drive list now
+static u8 path_drive_here(const char *p)
+{
+	int k;
+	for(k = 0; k <= device_number; k++) {
+		int l = strlen(list_device[k]);
+		if(strncmp(p + 1, list_device[k], l) == 0 && p[1 + l] == '/') return YES;
+	}
+	return NO;
 }
 static int path_dups_remove()
 {
 	if(game_number < 1) return 0;
-	s64 i, n = game_number + 1;
+	s64 i, j, n = game_number + 1;
 	path_ix_t *ix = (path_ix_t *) malloc(n * sizeof(path_ix_t));
 	u8 *del = (u8 *) calloc(n, 1);
 	int d = 0;
 	if(ix && del) {
 		for(i = 0; i < n; i++) { ix[i].p = list_game_path[i] ? list_game_path[i] : ""; ix[i].i = i; }
 		qsort(ix, n, sizeof(path_ix_t), path_ix_cmp);
-		for(i = 1; i < n; i++) if(ix[i].p[0] && strcmp(ix[i].p, ix[i-1].p) == 0) { del[ix[i].i] = 1; d++; }
-		if(d) { remove_GAMELIST_many(del); flow_log("game list : %d games listed twice (same path) taken out", d); }
+		for(i = 0; i < n; i = j) {
+			// a group : the same path (or the same but for the USB drive's number)
+			for(j = i + 1; j < n && ix[i].p[0] && path_ix_cmp(&(path_ix_t){ix[i].p, 0}, &(path_ix_t){ix[j].p, 0}) == 0; j++);
+			if(j - i < 2) continue;
+			s64 keep = i, k;
+			for(k = i; k < j; k++) if(path_drive_here(ix[k].p)) { keep = k; break; }
+			for(k = i; k < j; k++) if(k != keep) { del[ix[k].i] = 1; d++; }
+		}
+		if(d) { remove_GAMELIST_many(del); flow_log("game list : %d games listed twice (the same path, or another USB number) taken out", d); }
 	}
 	FREE(ix); FREE(del);
 	return d;
