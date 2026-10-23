@@ -25993,6 +25993,80 @@ static void psp_launcher_clear_media()
 	}
 }
 
+// PS1 : the disc's tracks from its .cue (data + CD audio : the games' music). Without it Cobra got one
+// data track and the CD-audio music was missing. Next to the image, <name>.cue :
+//  - read (Cobra's parser) : its tracks when its FILE is this image ;
+//  - its FILE missing from the folder (a renamed .bin : "Game - Copy.bin") : the .cue is repaired to name
+//    this image, the original kept as <name>.cue.bak ;
+//  - no .cue at all : one is made for this image (one data track : where audio would start can't be known).
+// A few ms (a small text file). Returns the number of tracks (1 : data only).
+void mount_step(char *format, ...);
+#define PSX_MAX_TRACKS 99
+static unsigned int psx_cue_tracks(char *img, TrackDef *tracks)
+{
+	tracks[0].lba = 0; tracks[0].is_audio = 0;
+	char *ext = strrchr(img, '.');
+	char *slash = strrchr(img, '/');
+	if(ext == NULL || slash == NULL || ext < slash) return 1;
+	if(strcasecmp(ext, ".bin") && strcasecmp(ext, ".img")) return 1; // (.iso : 2048-byte sectors, data only)
+	char cue[512], bak[520], dir[512];
+	snprintf(cue, sizeof(cue), "%.*s.cue", (int) (ext - img), img);
+	snprintf(dir, sizeof(dir), "%.*s", (int) (slash - img), img);
+	char *img_name = slash + 1;
+
+	if(path_info(cue) != _FILE) {
+		snprintf(cue, sizeof(cue), "%.*s.CUE", (int) (ext - img), img);
+		if(path_info(cue) != _FILE) {
+			snprintf(cue, sizeof(cue), "%.*s.cue", (int) (ext - img), img);
+			if(cobra_create_cue(cue, img_name, tracks, 1) == 0) {
+				mount_step("PS1 : no .cue, one made (one data track)");
+				flow_log("PS1 cue created : %s", cue);
+			}
+			return 1;
+		}
+	}
+	int size = 0;
+	char *mem = LoadFile(cue, &size);
+	if(mem == NULL || size <= 0 || size > 65536) { FREE(mem); return 1; }
+	char fn[256] = {0};
+	unsigned int n = 0;
+	int ret = cobra_parse_cue(mem, size, tracks, PSX_MAX_TRACKS, &n, fn, sizeof(fn) - 1);
+	if(ret != 0 || n == 0) {
+		FREE(mem);
+		tracks[0].lba = 0; tracks[0].is_audio = 0;
+		flow_log("PS1 cue not readable (%d) : %s", ret, cue);
+		return 1;
+	}
+	if(strcasecmp(fn, img_name) == 0) { FREE(mem); return n; }
+
+	char named[800];
+	snprintf(named, sizeof(named), "%s/%s", dir, fn);
+	if(path_info(named) == _FILE) {
+		// it names another file that's there : that one's tracks aren't this image's
+		FREE(mem);
+		tracks[0].lba = 0; tracks[0].is_audio = 0;
+		flow_log("PS1 cue names another image (%s), data track only : %s", fn, cue);
+		return 1;
+	}
+	// its file isn't there : repaired to name this image (first FILE line, the rest kept)
+	char *q1 = strchr(mem, '"');
+	char *q2 = q1 ? strchr(q1 + 1, '"') : NULL;
+	if(q1 == NULL || q2 == NULL) { FREE(mem); return n; }
+	snprintf(bak, sizeof(bak), "%s.bak", cue);
+	if(path_info(bak) != _FILE) SaveFile(bak, mem, size);
+	FILE *fo = fopen(cue, "wb");
+	if(fo) {
+		fwrite(mem, 1, q1 + 1 - mem, fo);
+		fwrite(img_name, 1, strlen(img_name), fo);
+		fwrite(q2, 1, size - (q2 - mem), fo);
+		fclose(fo);
+		mount_step("PS1 : .cue repaired (it named \"%s\", not there) : %s", fn, img_name);
+		flow_log("PS1 cue repaired : %s : \"%s\" -> \"%s\" (original : %s)", cue, fn, img_name, bak);
+	}
+	FREE(mem);
+	return n;
+}
+
 void cobra_MountISO(int EMU)
 {
 	int i;
@@ -26087,10 +26161,10 @@ void cobra_MountISO(int EMU)
 			cobra_mount_ps2_disc_image(iso_path, nb_iso, tracks, 1);
 		} else 
 		if(EMU == EMU_PSX) {
-			TrackDef tracks[1];
-			tracks[0].lba = 0;
-			tracks[0].is_audio = 0;
-			cobra_mount_psx_disc_image(iso_path[0], tracks, 1);
+			TrackDef tracks[PSX_MAX_TRACKS];
+			unsigned int nt = psx_cue_tracks(iso_path[0], tracks);
+			if(nt > 1) flow_log("PS1 : %u tracks from the .cue (%u audio)", nt, nt - 1);
+			cobra_mount_psx_disc_image(iso_path[0], tracks, nt);
 		} else
 		if(EMU == EMU_PSP) {
 			// EMU_AUTO (0) : Cobra picks the emulator per game, like webMAN does. It was 2 (EMU_400,
