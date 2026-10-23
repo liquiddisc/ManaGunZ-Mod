@@ -5165,7 +5165,10 @@ void start_Load_GAMEPIC()
 		Load_GAMEPIC_flag = YES;
 		flow_log("start : %d games", (int) game_number+1);
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
-		sysThreadCreate(&Load_GAMEPIC_id, Load_GAMEPIC_thread, NULL, 999, 0x20000, THREAD_JOINABLE, "Load_GAMEPIC");
+		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
+		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
+		// the main thread waits for the screen
+		sysThreadCreate(&Load_GAMEPIC_id, Load_GAMEPIC_thread, NULL, 1300, 0x20000, THREAD_JOINABLE, "Load_GAMEPIC");
 	}
 }
 
