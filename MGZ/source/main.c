@@ -13753,14 +13753,16 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 
 // Tick-list : up / down, X ticks / unticks, START (or X on the last line) goes on, O cancels.
 // Returns the number ticked (checked[] updated), -1 : cancelled.
-int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label)
+// top_label : a first row (selected at the start), X on it returns -2 ; NULL : none
+int ChooseManyFromListTop(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label, char *top_label)
 {
 	int sel = 0, i;
+	int t = top_label ? 1 : 0;
 	ps3pad_read();
 	while(1) {
 		cls();
 		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
-		int rows = n + 1;
+		int rows = t + n + 1;
 		float lh = 26, w = 520;
 		float h = 60 + (subtitle ? 24 : 0) + rows * lh + 50;
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
@@ -13778,7 +13780,8 @@ int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *che
 			float yi = yy + i * lh;
 			if(i == sel) Draw_Box(x + 12, yi - 3, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
 			FontColor(0xFFFFFFFF);
-			if(i < n) DrawFormatString(x + 30, yi, "[%s]  %s", checked[i] ? "X" : "  ", items[i]);
+			if(i < t) DrawFormatString(x + 30, yi, "+ %s", top_label);
+			else if(i < t + n) DrawFormatString(x + 30, yi, "[%s]  %s", checked[i - t] ? "X" : "  ", items[i - t]);
 			else DrawFormatString(x + 30, yi, "> %s", go_label);
 		}
 		FontSize(15); FontColor(0xFFFFFFFF);
@@ -13791,12 +13794,57 @@ int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *che
 		if(NewPad(BUTTON_UP))   sel = (sel + rows - 1) % rows;
 		if(NewPad(BUTTON_DOWN)) sel = (sel + 1) % rows;
 		if(NewPad(BUTTON_CIRCLE)) return -1;
-		if(NewPad(BUTTON_START) || (NewPad(BUTTON_CROSS) && sel == n)) {
+		if(NewPad(BUTTON_CROSS) && sel < t) return -2;
+		if(NewPad(BUTTON_START) || (NewPad(BUTTON_CROSS) && sel == t + n)) {
 			int c = 0;
 			for(i = 0; i < n; i++) if(checked[i]) c++;
 			return c;
 		}
-		if(NewPad(BUTTON_CROSS) && sel < n) checked[sel] = !checked[sel];
+		if(NewPad(BUTTON_CROSS) && t <= sel && sel < t + n) checked[sel - t] = !checked[sel - t];
+	}
+}
+int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label)
+{
+	return ChooseManyFromListTop(title, subtitle, items, n, checked, go_label, NULL);
+}
+
+// The folder tick-lists (Scan specific folders, Download covers) : "Enter new folders" first (selected
+// at the start) : typed names ("PS2ISO, ROMS") are added to the list, ticked. Returns as
+// ChooseManyFromList ; *nn grows (max : the room in names / ticked).
+int Get_OSK_String(char *title, char *str, int len);
+int ChooseFoldersFromList(char *title, char *subtitle, char **names, int *nn, int max, u8 *ticked, char *go_label)
+{
+	static char typed[16][64];
+	static int typed_n = 0;
+	while(1) {
+		int c = ChooseManyFromListTop(title, subtitle, names, *nn, ticked, go_label, "Enter new folders...");
+		if(c != -2) return c;
+		char in[256];
+		memset(in, 0, sizeof(in));
+		u8 old_scene = scene;
+		scene = 0xFF;
+		int r = Get_OSK_String("Folders at the root of the drives, e.g. PS2ISO, ROMS", in, 255);
+		scene = old_scene;
+		if(r != SUCCESS) continue;
+		char *tok = in;
+		while(tok && *tok) {
+			char *comma = strchr(tok, ',');
+			if(comma) *comma = 0;
+			while(*tok == ' ' || *tok == '/') tok++;
+			int l = strlen(tok);
+			while(l > 0 && (tok[l - 1] == ' ' || tok[l - 1] == '/')) tok[--l] = 0;
+			if(l > 0 && l < 64) {
+				int k, found = -1;
+				for(k = 0; k < *nn; k++) if(strcasecmp(names[k], tok) == 0) found = k;
+				if(found >= 0) ticked[found] = 1;
+				else if(*nn < max) {
+					char *s = typed[typed_n++ & 15];
+					strcpy(s, tok);
+					names[*nn] = s; ticked[*nn] = 1; (*nn)++;
+				}
+			}
+			tok = comma ? comma + 1 : NULL;
+		}
 	}
 }
 
@@ -13840,9 +13888,10 @@ int pick_scan_folders(char **chosen)
 		for(m = 0; m < nn; m++) if(strcasecmp(names[m], scan_dir[k]) == 0) dup = YES;
 		if(!dup && nn < MAX_SCANDIR + 8) names[nn++] = scan_dir[k];
 	}
-	memset(ticked, 0, sizeof(ticked));
-	int c = ChooseManyFromList("Scan specific folders", "Tick the folders at the root of the drives to scan",
-		names, nn, ticked, "Scan them");
+	// the folders a scan looks in, ticked to start with ; folders typed in are added, ticked
+	memset(ticked, 1, sizeof(ticked));
+	int c = ChooseFoldersFromList("Scan specific folders", "Tick the folders at the root of the drives to scan",
+		names, &nn, MAX_SCANDIR + 8, ticked, "Scan them");
 	if(c <= 0) return 0;
 	int nc = 0;
 	for(k = 0; k < nn; k++) {
@@ -22297,9 +22346,9 @@ u32 Download_covers_v2(u8 auto_new)
 				for(m = 0; m < cover_dirs_n; m++) if(strcasecmp(cover_dirs[m], scan_dir[k]) == 0) dup = YES;
 				if(!dup) cover_dirs[cover_dirs_n++] = scan_dir[k];
 			}
-			memset(cover_dirs_on, 0, sizeof(cover_dirs_on));
-			int c3 = ChooseManyFromList("Download covers", "Which folders ? (none ticked : all of them)",
-				cover_dirs, cover_dirs_n, cover_dirs_on, "Download");
+			memset(cover_dirs_on, 1, sizeof(cover_dirs_on)); // all of them to start with
+			int c3 = ChooseFoldersFromList("Download covers", "Which folders ? (none ticked : all of them)",
+				cover_dirs, &cover_dirs_n, MAX_SCANDIR + 8, cover_dirs_on, "Download");
 			if(c3 < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
 			if(c3 == 0) cover_dirs_n = 0;
 		}
