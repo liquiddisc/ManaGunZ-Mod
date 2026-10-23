@@ -28481,6 +28481,8 @@ static const rom_ext_t ROM_EXT_CORES[] = {
 	{"zip",  "fbneo mame2003_plus mame2003 fbalpha2012 mame2000"}, {"7z", "fbneo"},
 };
 
+// 32X : today's PicoDrive in the PSL1GHT RetroArch (RetroArch CE's can't run the 32X)
+#define PICO_32X_CORE "/dev_hdd0/game/SSNE10001/USRDIR/cores/picodrive_libretro_psl1ght.SELF"
 static const char *RA_DIRS[3]    = {"/dev_hdd0/game/RETROARCH/USRDIR/cores", "/dev_hdd0/game/SSNE10000/USRDIR/cores", "/dev_hdd0/game/SSNE10001/USRDIR/cores"};
 static const char *RA_SUFFIX[3]  = {"_libretro_ps3.SELF", "_libretro_ps3.SELF", "_libretro_psl1ght.SELF"};
 
@@ -29290,18 +29292,24 @@ u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
 	rom_system(path, sys, sizeof(sys));
-	// 32X : RetroArch CE's PicoDrive (PS3) has no 32X (tried : not even with the file on the HDD), not started
+	// 32X : RetroArch CE's PicoDrive (2022) runs the 32X's SH2s without its dynarec (too slow, the games
+	// didn't run) : the PSL1GHT RetroArch with today's PicoDrive (its PS3 dynarec, PS3MAPI's memory) is used
+	u8 is_32x = NO;
 	{
 		char *e32 = strrchr(path, '.');
-		if(strcmp(sys, "32X") == 0 || (e32 && strcasecmp(e32, ".32x") == 0)) {
-			snprintf(mount_error, sizeof(mount_error), "32X games don't run in RetroArch on the PS3: its PicoDrive core has no 32X.");
-			flow_log("ROM : %s", mount_error);
-			return FAILED;
-		}
+		if(strcmp(sys, "32X") == 0 || (e32 && strcasecmp(e32, ".32x") == 0)) is_32x = YES;
+	}
+	if(is_32x && path_info(PICO_32X_CORE) != _FILE) {
+		snprintf(mount_error, sizeof(mount_error), "32X games need the newer PicoDrive core: put picodrive_libretro_psl1ght.SELF "
+			"in /dev_hdd0/game/SSNE10001/USRDIR/cores (RetroArch CE's PicoDrive can't run the 32X).");
+		flow_log("ROM : %s", mount_error);
+		return FAILED;
 	}
 	const char *cores = rom_sys_cores(sys);
 	int i;
-	u8 found = rom_sys_core(sys, core, sizeof(core));
+	u8 found = NO;
+	if(is_32x) { strncpy(core, PICO_32X_CORE, sizeof(core) - 1); core[sizeof(core) - 1] = 0; found = YES; }
+	else found = rom_sys_core(sys, core, sizeof(core));
 	if(!found) {
 		char *e = strrchr(path, '.');
 		if(e) {
@@ -29320,6 +29328,17 @@ u8 rom_launch(char *path)
 	}
 	flow_log("ROM : %s with %s", path, core);
 	Delete("/dev_hdd0/tmp/wm_request"); // (an earlier version's, never read)
+	if(strstr(core, "/SSNE10001/")) {
+		// the PSL1GHT RetroArch reads only /dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg : ManaGunZ's, with
+		// RetroArch CE's folders (its saves, pad profiles, system files) when it's there
+		char ce_core[128], mgz_cfg[128];
+		strcpy(ce_core, "/dev_hdd0/game/RETROARCH/USRDIR/cores/x");
+		rom_map_retroarch(path_info("/dev_hdd0/game/RETROARCH/USRDIR") == _DIRECTORY ? ce_core : core);
+		sprintf(mgz_cfg, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+		mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
+		copy_cancel = NO;
+		Copy(mgz_cfg, "/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
+	} else
 	rom_map_retroarch(core);
 	static char content[1100];
 	u8 unpacked = rom_archive_member(path, content, sizeof(content));
