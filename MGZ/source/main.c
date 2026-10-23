@@ -1802,6 +1802,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RA_RETURN						"ROMS : back to ManaGunZ on RetroArch closure"
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_RECENT_N						"Recently played games"
+#define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -29007,6 +29008,47 @@ int recent_rank(char *path)
 	return -1;
 }
 
+// The coverflow's Recently played (L2, or the filter's first line) : the games in the order played,
+// newest first. flow_rec[] : their places in the game list ; -1 : to make again.
+static int flow_rec[RECENT_KEEP];
+static int flow_rec_n = -1;
+static void flow_rec_build()
+{
+	flow_rec_n = 0;
+	recent_load();
+	int max = recent_shown_max(), r, g;
+	for(r = 0; r < recent_n && r < max && flow_rec_n < RECENT_KEEP; r++) {
+		for(g = 0; g <= game_number; g++) if(strcmp(list_game_path[g], recent_line[r]) == 0) break;
+		if(g <= game_number) flow_rec[flow_rec_n++] = g;
+	}
+}
+static int flow_rec_find(int pos)
+{
+	int k;
+	for(k = 0; k < flow_rec_n; k++) if(flow_rec[k] == pos) return k;
+	return -1;
+}
+
+// Settings "Jump to last played game on MGZmod boot" (off unless turned on) : ManaGunZ starts on it
+static void jump_last_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/jump_last.txt", ManaGunZ_id); }
+u8 get_jump_last()
+{
+	char p[128];
+	jump_last_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return NO;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '1' ? YES : NO;
+}
+void set_jump_last(u8 on)
+{
+	if(get_jump_last() == on) return;
+	char p[128];
+	jump_last_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+}
+
 u8 rom_launch(char *path);
 // a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
 static void rom_request_launch()
@@ -38573,7 +38615,10 @@ void Draw_HELP()
 			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
 	} else
 	if(item_is(STR_RECENT_N)) {
-		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : the XMB's first column, the coverflow's filter (Square). 0 : none.");
+		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : the XMB's first column, the coverflow (L2), the webMAN folders. 0 : none.");
+	} else
+	if(item_is(STR_JUMP_LAST)) {
+		DrawStringWrap(x, y, 780, 20, "On : when ManaGunZ starts, the game played last is selected in the list (the XMB : in its column).");
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "At startup, no question when the drives changed : the saved list is used.");
@@ -45737,6 +45782,8 @@ void init_SETTINGS()
 	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
+	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -46257,6 +46304,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RECENT_N)) {
 		set_recent_choice(ITEMS_VALUE_POSITION[ITEMS_POSITION]);
+	} else
+	if(item_is(STR_JUMP_LAST)) {
+		set_jump_last(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
@@ -47376,7 +47426,7 @@ void input_filter()
 			// XMB : its Favorites column on / off, Recently played is its first column)
 			if(UI_position != XMB) {
 				if(Only_RECENT) { Only_RECENT = NO; Only_FAV = NO; }
-				else if(Only_FAV) { Only_FAV = NO; Only_RECENT = YES; }
+				else if(Only_FAV) { Only_FAV = NO; Only_RECENT = YES; flow_rec_n = -1; }
 				else Only_FAV = YES;
 			} else
 			if(Only_FAV==YES) Only_FAV=NO;
@@ -50168,19 +50218,47 @@ void Draw_FLOW_3D()
 void update_FLOW()
 {
 	if( position == -1) return;
-	
+
 	int i;
 	float x=848/2;
 	float y=512/2;
 	float e;
-	
+
+	// Recently played : the games in the order played (flow_rec), not the list's
+	if(Only_RECENT) {
+		if(flow_rec_n < 0) flow_rec_build();
+		if(flow_rec_n > 0) {
+			int p = flow_rec_find(position), k;
+			if(p < 0) { p = 0; position = flow_rec[0]; }
+			if(ITEM_moveX[position]==0 && ITEM_moveY[position]==0) MOVE_animated=NO;
+			TranslateTo(&ITEM_moveX[position], x);
+			TranslateTo(&ITEM_moveY[position], y);
+			TranslateTo(&ITEM_moveZ[position], 10.0);
+			e = x + 160;
+			for(k = p + 1; k < flow_rec_n && k <= p + FLOW_WIN; k++) {
+				i = flow_rec[k];
+				TranslateTo(&ITEM_moveX[i], e); TranslateTo(&ITEM_moveY[i], y); TranslateTo(&ITEM_moveZ[i], 100.0);
+				e += FLOW_W * FLOW_FakeZoom(ITEM_moveZ[i]) + 10;
+			}
+			e = x - 160;
+			for(k = p - 1; k >= 0 && k >= p - FLOW_WIN; k--) {
+				i = flow_rec[k];
+				TranslateTo(&ITEM_moveX[i], e); TranslateTo(&ITEM_moveY[i], y); TranslateTo(&ITEM_moveZ[i], 100.0);
+				e -= FLOW_W * FLOW_FakeZoom(ITEM_moveZ[i]) + 10;
+			}
+			flow_win_n = -2; // (Draw_FLOW : flow_rec's)
+			MOVE_animated=YES;
+			return;
+		}
+	}
+
 	// Init
 	if(ITEM_moveX[position]==0 && ITEM_moveY[position]==0) MOVE_animated=NO;
-	
+
 	TranslateTo(&ITEM_moveX[position], x);
 	TranslateTo(&ITEM_moveY[position], y);
 	TranslateTo(&ITEM_moveZ[position], 10.0);
-	
+
 	int lo = position, hi = position, cnt;
 	e=x+160;
 	for(i=position+1, cnt=0; i<=game_number && cnt<FLOW_WIN; i++) {
@@ -50213,6 +50291,18 @@ void Draw_FLOW()
 	if(position == -1) return;
 
 	int i;
+	// Recently played : the games around the shown one, in the order played
+	if(Only_RECENT && flow_rec_n > 0 && flow_win_n == -2) {
+		int p = flow_rec_find(position), k;
+		if(p < 0) p = 0;
+		for(k = (p - FLOW_WIN > 0 ? p - FLOW_WIN : 0); k < flow_rec_n && k <= p + FLOW_WIN; k++) {
+			i = flow_rec[k];
+			float w_3D = FLOW_W * FLOW_FakeZoom(ITEM_moveZ[i]);
+			if(ITEM_moveX[i] < -w_3D || X_MAX + w_3D < ITEM_moveX[i]) continue;
+			Draw_GAMEPIC(i, GAMEPIC_COVER2D | GAMEPIC_ICON0 | GAMEPIC_ICON0_DEFAULT, ITEM_moveX[i], ITEM_moveY[i], ITEM_moveZ[i], w_3D, 0, YES, WHITE);
+		}
+		return;
+	}
 	// the games update_FLOW placed (the others have old places)
 	int from = (flow_win_n == game_number) ? flow_win_lo : 0, to = (flow_win_n == game_number) ? flow_win_hi : game_number;
 	for(i=from; i<=to; i++) {
@@ -51088,9 +51178,21 @@ void input_MAIN()
 			}
 		}
 	} else
+	if(UI_position==FLOW && Only_RECENT && flow_rec_n > 0) {
+		// Recently played : one step in the order played (wraps around)
+		int p = flow_rec_find(position);
+		if(p < 0) p = 0;
+		if( (FLOW_inverse_button==NO  && R2pad(BUTTON_RIGHT)) || (FLOW_inverse_button==YES && R2pad(BUTTON_LEFT)) ) {
+			p = (p + flow_rec_n - 1) % flow_rec_n; FLOW_ShowBack=NO;
+		}
+		if( (FLOW_inverse_button==NO  && R2pad(BUTTON_LEFT)) || (FLOW_inverse_button==YES && R2pad(BUTTON_RIGHT)) ) {
+			p = (p + 1) % flow_rec_n; FLOW_ShowBack=NO;
+		}
+		position = flow_rec[p];
+	} else
 	if(UI_position==FLOW) {
 		if( (FLOW_inverse_button==NO  && R2pad(BUTTON_RIGHT)) ||
-			(FLOW_inverse_button==YES && R2pad(BUTTON_LEFT))   ) 
+			(FLOW_inverse_button==YES && R2pad(BUTTON_LEFT))   )
 		{
 			for(i=0; i<game_number;i++) {
 				position--;
@@ -51143,6 +51245,17 @@ void input_MAIN()
 			Flow_JumpLetter(-1);
 		}
 		if(NewPad(BUTTON_R1)) Flow_JumpLetter(1);
+
+		// L2 : Recently played on / off (the games in the order played, newest first)
+		if(NewPad(BUTTON_L2)) {
+			if(Only_RECENT) { Only_RECENT = NO; filter_fix_position(); }
+			else {
+				flow_rec_build();
+				if(flow_rec_n > 0) { Only_RECENT = YES; Only_FAV = NO; position = flow_rec[0]; }
+				else show_msg("No game played yet (or Settings : Recently played games is 0).");
+			}
+			MOVE_animated = NO;
+		}
 
 	}
 
@@ -51204,6 +51317,8 @@ void Draw_MAIN_input()
 		float need = 16*2 + 5 + WidthFromStr("A-Z") + 10;
 		if(x + need <= tags_x) x=DrawButton(x, y, "A-Z", BUTTON_L1 | BUTTON_R1);
 		else DrawButton(tags_x, y - INPUT_SIZE - 6, "A-Z", BUTTON_L1 | BUTTON_R1);
+		float need2 = 16 + 5 + WidthFromStr(Only_RECENT ? "All games" : "Recent") + 10;
+		if(x + need2 <= tags_x) x=DrawButton(x, y, Only_RECENT ? "All games" : "Recent", BUTTON_L2);
 	}
 
 	x=X_MAX-10-4*tagbox_min_width;
@@ -52354,7 +52469,28 @@ int main(int argc, char *argv[])
 	for(i=0; i<=game_number; i++) {
 		if(Show_it(i)==YES) {position=i; break;}
 	}
-	
+	// Settings "Jump to last played game on MGZmod boot" : the list starts on it (the XMB : in its column)
+	if(get_jump_last()) {
+		recent_load();
+		int g = -1;
+		if(recent_n > 0) for(i = 0; i <= game_number; i++) if(strcmp(list_game_path[i], recent_line[0]) == 0) { g = i; break; }
+		if(g >= 0 && Show_it(g) == YES) {
+			position = g;
+			if(UI_position == XMB) {
+				u8 pl = list_game_platform[g];
+				XMB_H_position = (pl == ROM_GAME) ? XMB_COLUMN_ROMS : is_ps2(pl) ? XMB_COLUMN_PS2 : is_ps1(pl) ? XMB_COLUMN_PS1
+					: is_psp(pl) ? XMB_COLUMN_PSP : XMB_COLUMN_PS3;
+				if(pl == ROM_GAME && list_rom_sys) XMB_rom_folder = list_rom_sys[g];
+				XMB_V_position[XMB_H_position] = 0;
+				init_XMB();
+				int l;
+				for(l = 0; l <= XMB_nb_line; l++) if((int) XMB_value_line[l] == g) { XMB_V_position[XMB_H_position] = l; break; }
+				position = g;
+			}
+			flow_log("start : on the last played game : %s", list_game_path[g]);
+		}
+	}
+
 	// still on the loading screen : these can wait on a drive / webMAN, and nothing else is drawn
 	// before the main loop (a black screen)
 	print_load("Last game / PSP launcher checks");
