@@ -26954,11 +26954,15 @@ void webman_save_last_game(char *mgz_path)
 	static u8 lastp_tried = NO;
 	int lastp = webman_lastgame_state();
 	// not for a PSP game : mounted by webMAN at startup, PSP games stayed on a black screen until
-	// the PS3 was switched off (a restart wasn't enough) ; turned off when it's on
+	// the PS3 was switched off. webMAN's setting is left on (it was turned off here, and no game came
+	// back at startup any more) : its last_game.txt is removed instead, ManaGunZ's autoexec.bat
+	// mounts the PSP game once the XMB is there (mgz_autoexec_set)
 	u8 psp_last = (strstr(wm_path, "PSPISO") != NULL);
 	if(psp_last) {
-		if(lastp == 1 && webman_set_lastgame(NO) == SUCCESS)
-			bg_event("webMAN : last game at startup turned off (a PSP game mounted at startup black-screens)");
+		unlink(WM_LAST_GAME_TXT);
+		snprintf(status, sizeof(status), "%s\nPSP : not in webMAN's last_game.txt (autoexec.bat mounts it)", mgz_path);
+		SaveFile(status_path, status, strlen(status));
+		return;
 	}
 	// webMAN's own "last game at startup" is left as set in webMAN : turning it on from here went
 	// through the network modules and an http request with no time limit, in the middle of the
@@ -27978,12 +27982,13 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	// while it's mounting ; not in the folder scripts : they run inside webMAN's mount of the
 	// script, it'd never end). No /mount.ps3/unmount first : it left PSP games on a black screen.
 	// Then the Game column's PSP launchers' folder (sorted by format : the one before the last) :
-	// down held to the bottom (~1.5 s), up, the folder opened, its first launcher.
-	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 5\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
-		"map /dev_hdd0/game/PSPC66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
-		"map /dev_hdd0/game/PSPM66820/ICON0.PNG=/dev_hdd0/tmp/wm_icons/psp_icon.png\n"
+	// down held to the bottom, up, the folder opened, its first launcher. webMAN's mount writes
+	// its last_game.txt : removed again, webMAN mounting the PSP game early at the next startup
+	// black-screened. (The game's icon is on the launchers' ICON0.PNG already : MountGame.)
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
+		"/delete_ps3" WM_LAST_GAME_TXT "\n"
 		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
-		"/pad.ps3?holddown\nwait 2\n/pad.ps3?release\n"
+		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
 		"/pad.ps3?up\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 1\n/xmb.ps3$focus_index%%200\n", enc);
 }
 // psp_enc : the last game is a PSP game (FAT32 / HDD) ; NULL : it isn't (ours removed).
@@ -27997,12 +28002,20 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // What's left : at startup the launchers get their own pictures and sound back (from ManaGunZ's
 // backup of them). Mounting a PSP game copies the game's PIC0 / PIC1 / SND0 / ICON1 into the
 // launchers' folders (Cobra's / webMAN's way) and they stayed after a restart : the XMB showed
-// the game's background and played its music on a launcher with no game mounted. Nothing is
-// mounted by this script (that's what gave the black screens).
+// the game's background and played its music on a launcher with no game mounted. When the last
+// game is a PSP game, the script mounts it again instead (the black screens were a USB port).
 static void mgz_autoexec_set(char *psp_enc)
 {
-	(void) psp_enc;
 	if(!mgz_autoexec_ours()) return;
+	// the last game is a PSP game : mounted once the XMB is there (webMAN's way, as from ManaGunZ :
+	// it ran the game) and the jump to its launcher ; its icon, background and music stay
+	if(psp_enc) {
+		char t[2048];
+		int l = mgz_autoexec_text(psp_enc, t, sizeof(t));
+		if(l > 0 && l < (int) sizeof(t) && SaveFile(MGZ_AUTOEXEC, t, l) == SUCCESS)
+			flow_log("autoexec.bat : the last PSP game mounted at startup, then the launcher");
+		return;
+	}
 	char *ids[2] = {"PSPC66820", "PSPM66820"};
 	char *media[3] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3"};
 	char txt[3072], f[160];
@@ -28022,7 +28035,8 @@ static void mgz_autoexec_set(char *psp_enc)
 		// the launcher's own icon (a PSP mount from ManaGunZ writes the game's : MountGame) ; never
 		// deleted, only put back from the backup
 		snprintf(f, sizeof(f), "/dev_hdd0/game/%s/USRDIR/backup/%s/ICON0.PNG", ManaGunZ_id, ids[i]);
-		if(path_info(f) == _FILE) len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/ICON0.PNG\n", f, ids[i]);
+		if(path_info(f) == _FILE) len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/ICON0.PNG\n"
+			"fcopy %s=/dev_hdd0/game/%s/ICON0.PNG.bak\n", f, ids[i], f, ids[i]); // (webMAN's copy : it puts it back)
 		len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/ICON1.PAM\n", ids[i]);
 	}
 	if(lines == 0) {
@@ -28037,6 +28051,12 @@ static void mgz_autoexec_set(char *psp_enc)
 }
 static void mgz_autoexec_drop_old()
 {
+	// (at ManaGunZ's start) the last PSP game's script stays : only the next mount changes it
+	int sz = 0;
+	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
+	u8 psp = (m && sz > 0 && strstr(m, MGZ_AUTOEXEC_MARK) && strstr(m, "/mount.ps3"));
+	FREE(m);
+	if(psp) return;
 	mgz_autoexec_set(NULL);
 }
 
@@ -28821,7 +28841,9 @@ u8 MountGame(char *GamePath)
 		// webMAN's mount ran the game. (Was : ManaGunZ's mount, then webMAN's again from wm_request,
 		// read every few seconds : the jump came before it.)
 		if(!psp_wm_after[0]) {
-			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;%s", enc, MGZ_PSP_JUMP);
+			// (its mount writes webMAN's last_game.txt : removed, webMAN would mount the PSP game early
+			// at the next startup ; ManaGunZ's autoexec.bat does it once the XMB is there)
+			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT ";%s", enc, MGZ_PSP_JUMP);
 			if(wm_send_nowait(req) == SUCCESS) {
 				flow_log("PSP : webMAN mounts it on the XMB and jumps : %s", req);
 				mount_step("PSP : webMAN mounts it once the XMB is there");
@@ -28840,6 +28862,10 @@ u8 MountGame(char *GamePath)
 						if(path_info(bk) != _FILE) continue;
 						snprintf(dst, sizeof(dst), "/dev_hdd0/game/%s/ICON0.PNG", ids[i]);
 						if(SaveFile(dst, ic, n) == SUCCESS) flow_log("PSP : the game's icon on %s (%d bytes)", ids[i], n);
+						// and in webMAN's ICON0.PNG.bak : webMAN's PSP mount copies it back over ICON0.PNG
+						// first (the launcher's own icon came back, at startup too)
+						snprintf(dst, sizeof(dst), "/dev_hdd0/game/%s/ICON0.PNG.bak", ids[i]);
+						SaveFile(dst, ic, n);
 					}
 					FREE(ic);
 				}
