@@ -4604,8 +4604,15 @@ u8 Read_GAMEPIC_COVER3D(int game_pos, imgData *DataPic)
 	return FAILED;
 }
 
+static volatile u8 havepic_dirty; // (below)
 u8 Read_GAMEPIC_COVER2D(int game_pos, imgData *DataPic)
 {
+	// its cover not there at the last check : looked for again (a cover downloaded since : the coverflow
+	// showed the PS3 games' ICON0 though their covers were in USRDIR/covers)
+	if( !(list_game_havepic[game_pos] & GAMEPIC_COVER2D) && UI_position == FLOW) {
+		u8 hp = Have_GAMEPIC(game_pos);
+		if(hp & GAMEPIC_COVER2D) { list_game_havepic[game_pos] = hp; havepic_dirty = YES; }
+	}
 	if( !(list_game_havepic[game_pos] & GAMEPIC_COVER2D) ) return FAILED;
 	
 	int n = 0;
@@ -4713,12 +4720,12 @@ u8 Read_GAMEPIC(int game_pos, imgData *DataPic)
 			if( Read_GAMEPIC_COVER3D(game_pos, DataPic) == SUCCESS) return SUCCESS;
 		} 
 			
-		if(FLOW_3D || Show_COVER) {
-			if( Read_GAMEPIC_COVER2D(game_pos, DataPic) == SUCCESS) return SUCCESS;
-		}
-		
+		// the coverflow : its cover first (the 2D flow too, whatever "Show covers" says : PS3 / PSP games
+		// showed only their ICON0), else the ICON0
+		if( Read_GAMEPIC_COVER2D(game_pos, DataPic) == SUCCESS) return SUCCESS;
+
 		if( Read_GAMEPIC_ICON0(game_pos, DataPic) == SUCCESS) return SUCCESS;
-		
+
 	} else
 	if(UI_position==LIST) {
 		if(Show_ICON0) {
@@ -29820,6 +29827,7 @@ u8 MountGame(char *GamePath)
 					for(k = 0; k < 3; k++) {
 						snprintf(in_iso, sizeof(in_iso), "/PSP_GAME/%s", media[k]);
 						char *md = LoadFileFromISO(NO, GamePath, in_iso, &n);
+						flow_log("PSP : the game's %s : %s (%d bytes)", media[k], (md && n > 0) ? "on the launchers" : "not in the ISO / not read : the launchers' taken away", md ? n : 0);
 						for(i = 0; i < 2; i++) {
 							snprintf(dst, sizeof(dst), "/dev_hdd0/game/%s/%s", ids[i], media[k]);
 							if(md && n > 0) SaveFile(dst, md, n); else unlink(dst);
