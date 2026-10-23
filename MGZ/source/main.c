@@ -28195,9 +28195,31 @@ static u8 mgz_autoexec_ours()
 	FREE(m);
 	return ours;
 }
+// the PSP game's path as it is (enc's, not %XX) : set before mgz_autoexec_set
+static char mgz_autoexec_raw[1100] = "";
+// the startup script's mount : on a USB drive, the game looked for on dev_usb000 to dev_usb010 (the
+// drives' numbers change with the order they're found at startup : dev_usb006 one time, 007 the next,
+// and the remount failed), mounted from the one that has it. Else the path as it is.
+static void mgz_autoexec_mount(char *enc, char *out, int len)
+{
+	char *raw = mgz_autoexec_raw;
+	if(strncmp(raw, "/dev_usb", 8) != 0 || strncmp(enc, "/dev_usb", 8) != 0 || strlen(raw) < 12 || strlen(enc) < 12) {
+		snprintf(out, len, "/mount.ps3%s\n", enc);
+		return;
+	}
+	char *rest = raw + 11, *erest = enc + 11; // after "/dev_usbNNN"
+	int o = 0, n;
+	for(n = 0; n <= 10 && o < len - 1; n++) {
+		o += snprintf(out + o, len - o, "%s exist /dev_usb%03d%s\n/mount.ps3/dev_usb%03d%s\n", n ? "else if" : "if", n, rest, n, erest);
+	}
+	if(o < len - 1) snprintf(out + o, len - o, "end if\n");
+}
+
 // the startup script's text for a PSP game (enc : its path as webMAN takes it, %XX)
 static int mgz_autoexec_text(char *enc, char *out, int len)
 {
+	static char mnt[6000];
+	mgz_autoexec_mount(enc, mnt, sizeof(mnt));
 	// It waits for webMAN to be done mounting first ("while mounting" : webMAN ignores a mount
 	// while it's mounting ; not in the folder scripts : they run inside webMAN's mount of the
 	// script, it'd never end). No /mount.ps3/unmount first : it left PSP games on a black screen.
@@ -28209,16 +28231,16 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	// abort if exist last_game.txt : a game mounted since (webMAN, from the XMB, writes it ; ManaGunZ's PSP
 	// mount removes it) : webMAN brings that one back at startup, not the PSP game
 	if(!get_jump_mounted())
-		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
-			"/delete_ps3" WM_LAST_GAME_TXT "\n", enc);
+		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n%swait 2\n"
+			"/delete_ps3" WM_LAST_GAME_TXT "\n", mnt);
 	// the jump first, then the mount (the launchers' icon, background and music stay from the
 	// last mount : MountGame)
 	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\n"
 		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\n"
 		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
 		"/pad.ps3?up\n/xmb.ps3$open_list%%20nocheck\n/xmb.ps3$focus_index%%200\n"
-		"while mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
-		"/delete_ps3" WM_LAST_GAME_TXT "\n", enc);
+		"while mounting\nwait 1\nloop\n%swait 2\n"
+		"/delete_ps3" WM_LAST_GAME_TXT "\n", mnt);
 }
 // psp_enc : the last game is a PSP game (FAT32 / HDD) ; NULL : it isn't (ours removed).
 // webMAN mounting the PSP game itself at startup (its last game, or the old autoexec.bat above)
@@ -28239,7 +28261,7 @@ static void mgz_autoexec_set(char *psp_enc)
 	// the last game is a PSP game : mounted once the XMB is there (webMAN's way, as from ManaGunZ :
 	// it ran the game) and the jump to its launcher ; its icon, background and music stay
 	if(psp_enc) {
-		char t[2048];
+		static char t[8192];
 		int l = mgz_autoexec_text(psp_enc, t, sizeof(t));
 		if(l > 0 && l < (int) sizeof(t) && SaveFile(MGZ_AUTOEXEC, t, l) == SUCCESS)
 			flow_log("autoexec.bat : the last PSP game mounted at startup, then the launcher");
@@ -29337,6 +29359,7 @@ u8 MountGame(char *GamePath)
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath)) {
 		char enc0[1100];
 		url_encode_path(GamePath, enc0, sizeof(enc0));
+		strncpy(mgz_autoexec_raw, GamePath, sizeof(mgz_autoexec_raw) - 1);
 		mgz_autoexec_set(enc0);
 	} else mgz_autoexec_set(NULL);
 	mount_platform_hint = 0;
