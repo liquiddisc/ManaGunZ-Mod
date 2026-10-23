@@ -28833,7 +28833,9 @@ static void rom_map_retroarch(char *core)
 			{"input_joypad_driver", "ps3", YES}, {"input_autodetect_enable", "true", YES},
 			{"input_player1_analog_dpad_mode", "1", YES}, {"input_player2_analog_dpad_mode", "1", YES},
 			{"input_player3_analog_dpad_mode", "1", YES}, {"input_player4_analog_dpad_mode", "1", YES},
-			{"input_menu_toggle_gamepad_combo", "2", NO}};
+			{"input_menu_toggle_gamepad_combo", "2", NO},
+			// RetroArch's own log, in its logs folder : why a core didn't load a game
+			{"log_verbosity", "true", YES}, {"log_to_file", "true", YES}, {"log_to_file_timestamp", "false", YES}};
 		int p, np = sizeof(pad) / sizeof(pad[0]);
 		for(p = 0; p < np; p++) {
 			char want[128];
@@ -29109,8 +29111,22 @@ u8 rom_launch(char *path)
 	}
 	rom_map_retroarch(core);
 	static char content[1100];
-	if(rom_archive_member(path, content, sizeof(content))) flow_log("ROM : unpacked : %s", content);
+	u8 unpacked = rom_archive_member(path, content, sizeof(content));
+	if(unpacked) flow_log("ROM : unpacked : %s", content);
 	else strncpy(content, path, sizeof(content) - 1);
+	// setting/rom_launch.log : every launch, kept (flow.log is made again when ManaGunZ comes back)
+	{
+		char lp[128];
+		sprintf(lp, "/dev_hdd0/game/%s/USRDIR/setting/rom_launch.log", ManaGunZ_id);
+		if(get_size(lp) > 200000) unlink(lp);
+		FILE *lf = fopen(lp, "ab");
+		if(lf) {
+			fprintf(lf, "ROM %s\n  core %s\n  given %s%s (%llu bytes)\n", path, core, content,
+				unpacked ? " (unpacked)" : (strcasecmp(get_ext(path), ".zip") == 0 || strcasecmp(get_ext(path), ".7z") == 0) ? " (the archive : NOT unpacked)" : "",
+				(unsigned long long) get_size(content));
+			fclose(lf);
+		}
+	}
 	char *args[2] = {content, NULL};
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
