@@ -28206,12 +28206,14 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	// its last_game.txt : removed again, webMAN mounting the PSP game early at the next startup
 	// black-screened. (The game's icon is on the launchers' ICON0.PNG already : MountGame.)
 	// (Settings "Jump to the mounted game" off : mounted, no jump)
+	// abort if exist last_game.txt : a game mounted since (webMAN, from the XMB, writes it ; ManaGunZ's PSP
+	// mount removes it) : webMAN brings that one back at startup, not the PSP game
 	if(!get_jump_mounted())
-		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
+		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n/mount.ps3%s\nwait 2\n"
 			"/delete_ps3" WM_LAST_GAME_TXT "\n", enc);
 	// the jump first, then the mount (the launchers' icon, background and music stay from the
 	// last mount : MountGame)
-	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nwait xmb\nwait 2\n"
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\n"
 		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\n"
 		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
 		"/pad.ps3?up\n/xmb.ps3$open_list%%20nocheck\n/xmb.ps3$focus_index%%200\n"
@@ -29084,6 +29086,43 @@ void recent_add(char *path)
 	fclose(f);
 	FREE(recent_txt); recent_n = -1; // read again when needed
 	make_recent_xml(); // webMAN's Recently played folders
+}
+// A game started from the XMB (webMAN mounted it, ManaGunZ wasn't there to put it in the list) : webMAN's
+// last_game.txt, its game in ManaGunZ's list (an NTFS one : webMAN's <name>.ntfs[<folder>]), first in
+// Recently played. At ManaGunZ's start.
+void recent_from_webman()
+{
+	int sz = 0;
+	char *m = LoadFile(WM_LAST_GAME_TXT, &sz);
+	if(m == NULL) return;
+	char wp[1024];
+	int l = (sz < (int) sizeof(wp) - 1) ? sz : (int) sizeof(wp) - 1;
+	memcpy(wp, m, l); wp[l] = 0;
+	free(m);
+	char *e = strpbrk(wp, "\r\n");
+	if(e) *e = 0;
+	if(wp[0] != '/') return;
+	int g = -1, i;
+	for(i = 0; i <= game_number; i++) if(strcmp(list_game_path[i], wp) == 0) { g = i; break; }
+	char *nt = (g < 0) ? strstr(wp, ".ntfs[") : NULL;
+	if(nt) {
+		char *b = strchr(nt, '['), *c = b ? strchr(b, ']') : NULL;
+		if(b && c && c - b - 1 > 0 && c - b - 1 < 16) {
+			char tag[16];
+			memcpy(tag, b + 1, c - b - 1); tag[c - b - 1] = 0;
+			*nt = 0;
+			char *nm = strrchr(wp, '/');
+			nm = nm ? nm + 1 : wp;
+			char want[700];
+			snprintf(want, sizeof(want), "/%s/%s.", tag, nm);
+			for(i = 0; i <= game_number; i++) if(strstr(list_game_path[i], want)) { g = i; break; }
+		}
+	}
+	if(g < 0) return;
+	recent_load();
+	if(recent_n > 0 && strcmp(recent_line[0], list_game_path[g]) == 0) return;
+	flow_log("recent : the last game webMAN mounted : %s", list_game_path[g]);
+	recent_add(list_game_path[g]);
 }
 // its place in the shown recent games (0 : the last one played), -1 : not in them
 int recent_rank(char *path)
@@ -31291,6 +31330,12 @@ void make_recent_xml()
 		if(pn[h->c] == 0) order[no++] = h->c;
 		per[h->c][pn[h->c]++] = (int) (h - it);
 		shown++;
+	}
+	// every console's folder is there : the ones not played yet after, in their usual order
+	for(c = 0; c < 5; c++) {
+		u8 in = NO;
+		for(k = 0; k < no; k++) if(order[k] == c) in = YES;
+		if(!in) order[no++] = c;
 	}
 
 	FILE *f = fopen(MGZ_XML_DIR "/mgz_recent.xml", "wb");
@@ -52595,6 +52640,7 @@ int main(int argc, char *argv[])
 
 	print_load("Get Favorite game list");
 	read_fav();
+	recent_from_webman(); // a game started from the XMB since : in Recently played
 
 	position=-1;
 	int i;
