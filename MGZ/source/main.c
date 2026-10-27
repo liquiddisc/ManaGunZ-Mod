@@ -1803,6 +1803,8 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_RECENT_N						"Recently played games"
+#define STR_RECENT_CLEAR					"Clear recently played..."
+#define STR_XMB_BIGCOVER					"XMB : big cover on the right"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
@@ -9260,11 +9262,33 @@ to_texture:
 }
 
 
+// Settings "XMB : big cover on the right" (on unless off) : setting/xmb_bigcover.txt, read once
+static int xmb_bigcover = -1;
+static void xmb_bigcover_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/xmb_bigcover.txt", ManaGunZ_id); }
+u8 get_xmb_bigcover()
+{
+	if(xmb_bigcover < 0) {
+		char p[128];
+		xmb_bigcover_path(p);
+		FILE *fp = fopen(p, "rb");
+		xmb_bigcover = YES;
+		if(fp) { if(fgetc(fp) == '0') xmb_bigcover = NO; fclose(fp); }
+	}
+	return xmb_bigcover;
+}
+void set_xmb_bigcover(u8 on)
+{
+	char p[128];
+	xmb_bigcover_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+	xmb_bigcover = on ? YES : NO;
+}
+
 void LOAD_COVER() 
 {	
 	COVER_offset = 0;
 	
-	if(Show_COVER == NO) return;
+	if(Show_COVER == NO && !(UI_position == XMB && get_xmb_bigcover())) return;
 	if(position_CURPIC<0) return;
 
 	if(Read_GAMEPIC_COVER2D(position, &COVER) == SUCCESS) {
@@ -9285,7 +9309,7 @@ void Draw_CURPIC()
 {
 	if(position == -1) return;
 	
-	if( Show_PIC1==YES || (Show_COVER==YES && (UI_position==LIST || UI_position==XMB)) ) 
+	if( Show_PIC1==YES || (Show_COVER==YES && (UI_position==LIST || UI_position==XMB)) || (UI_position==XMB && get_xmb_bigcover()) ) 
 		start_load_CURPIC(); 
 	else {
 		end_load_CURPIC(); 
@@ -30210,11 +30234,22 @@ void recent_add(char *path)
 // A game started from the XMB (webMAN mounted it, ManaGunZ wasn't there to put it in the list) : webMAN's
 // last_game.txt, its game in ManaGunZ's list (an NTFS one : webMAN's <name>.ntfs[<folder>]), first in
 // Recently played. At ManaGunZ's start.
+static void recent_wm_skip_path(char *out);
 void recent_from_webman()
 {
 	int sz = 0;
 	char *m = LoadFile(WM_LAST_GAME_TXT, &sz);
 	if(m == NULL) return;
+	// (taken out by Clear recently played : not put back while it's still webMAN's last game)
+	{
+		char sk[128];
+		recent_wm_skip_path(sk);
+		int ssz = 0;
+		char *skm = LoadFile(sk, &ssz);
+		u8 same = (skm && ssz == sz && memcmp(skm, m, sz) == 0);
+		FREE(skm);
+		if(same) { free(m); return; }
+	}
 	char wp[1024];
 	int l = (sz < (int) sizeof(wp) - 1) ? sz : (int) sizeof(wp) - 1;
 	memcpy(wp, m, l); wp[l] = 0;
@@ -32591,6 +32626,99 @@ static void recent_roms_xml(FILE *f, recent_item_t *it, int *rom, int n, const c
 	free(of);
 }
 
+// Clear recently played (Settings, or the first item of webMAN's Recently played folder) : a tick list,
+// PS3 / PS2 / PS1 / PSP / all ROMS / each ROMS system (all ticked) ; the ticked ones taken out of the list
+#define MGZ_CLEAR_REQ	"/dev_hdd0/tmp/mgz_clear_recent.req"		// (only ever a map : the XMB's clear item)
+#define MGZ_CLEAR_FLAG	"/dev_hdd0/tmp/mgz_clear_recent.flag"	// (what it's mapped to)
+static void recent_wm_skip_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/recent_wm_skip.txt", ManaGunZ_id); }
+void recent_clear_menu()
+{
+	recent_load();
+	if(recent_n <= 0) { show_msg("Recently played is empty."); return; }
+	// each game's category : 0-3 the consoles, 4 + k a ROMS system, -1 another
+	static int cat[RECENT_KEEP];
+	static char rsys[64][32];
+	int nrs = 0, i, k, g;
+	int cnt[5] = {0, 0, 0, 0, 0}, rcnt[64], other = 0;
+	memset(rcnt, 0, sizeof(rcnt));
+	for(i = 0; i < recent_n; i++) {
+		cat[i] = -1;
+		u8 pl = UNK;
+		for(g = 0; g <= game_number; g++) if(strcmp(list_game_path[g], recent_line[i]) == 0) { pl = list_game_platform[g]; break; }
+		if(pl == UNK && strstr(recent_line[i], "/ROMS")) pl = ROM_GAME;
+		if(is_ps3(pl)) cat[i] = 0; else
+		if(is_ps2(pl)) cat[i] = 1; else
+		if(is_ps1(pl)) cat[i] = 2; else
+		if(is_psp(pl)) cat[i] = 3; else
+		if(pl == ROM_GAME) {
+			char sname[64];
+			rom_system(recent_line[i], sname, sizeof(sname));
+			for(k = 0; k < nrs; k++) if(strcmp(rsys[k], sname) == 0) break;
+			if(k == nrs && nrs < 64) { strncpy(rsys[nrs], sname, 31); rsys[nrs][31] = 0; nrs++; }
+			if(k < 64) { cat[i] = 4 + k; rcnt[k]++; cnt[4]++; }
+		}
+		if(0 <= cat[i] && cat[i] < 4) cnt[cat[i]]++;
+		if(cat[i] < 0) other++;
+	}
+	static char txt[72][64];
+	char *items[72];
+	int what[72], n = 0;
+	static const char *cn[4] = {"PS3", "PS2", "PS1", "PSP"};
+	for(k = 0; k < 4; k++) { snprintf(txt[n], 64, "%s  (%d)", cn[k], cnt[k]); what[n] = k; items[n] = txt[n]; n++; }
+	snprintf(txt[n], 64, "All ROMS  (%d)", cnt[4]); what[n] = 100; items[n] = txt[n]; n++;
+	for(k = 0; k < nrs && n < 70; k++) {
+		snprintf(txt[n], 64, "ROMS : %s  (%d)", rom_sys_label(rsys[k]), rcnt[k]); what[n] = 4 + k; items[n] = txt[n]; n++;
+	}
+	if(other) { snprintf(txt[n], 64, "Other  (%d)", other); what[n] = -1; items[n] = txt[n]; n++; }
+	u8 ticked[72];
+	memset(ticked, 1, sizeof(ticked));
+	int c = ChooseManyFromList("Clear recently played", "The ticked ones are taken out of Recently played (the games stay)",
+		items, n, ticked, "Clear them");
+	if(c <= 0) return;
+	u8 all_roms = NO, on[4 + 64], on_other = NO;
+	memset(on, 0, sizeof(on));
+	for(k = 0; k < n; k++) {
+		if(!ticked[k]) continue;
+		if(what[k] == 100) all_roms = YES; else
+		if(what[k] < 0) on_other = YES; else on[what[k]] = YES;
+	}
+	char p[128];
+	recent_path(p);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) return;
+	int gone = 0;
+	for(i = 0; i < recent_n; i++) {
+		u8 out = (cat[i] < 0) ? on_other : (cat[i] >= 4 && all_roms) ? YES : on[cat[i]];
+		if(out) { gone++; continue; }
+		fputs(recent_line[i], f); fputs("\n", f);
+	}
+	fclose(f);
+	// webMAN's last game : not put back in the list at the next start (recent_from_webman)
+	int sz = 0;
+	char *m = LoadFile(WM_LAST_GAME_TXT, &sz);
+	if(m) { char sk[128]; recent_wm_skip_path(sk); SaveFile(sk, m, sz); free(m); }
+	FREE(recent_txt); recent_n = -1; flow_rec_n = -1;
+	make_recent_xml();
+	char msg[96];
+	snprintf(msg, sizeof(msg), "%d game%s taken out of Recently played.", gone, gone == 1 ? "" : "s");
+	show_msg(msg);
+}
+// the XMB's clear item : ManaGunZ started with MGZ_CLEAR_REQ mapped : the tick list, then back to the XMB
+void end_Load_GAMEPIC();
+void end_load_CURPIC();
+void recent_clear_request()
+{
+	if(path_info(MGZ_CLEAR_REQ) != _FILE) return;
+	sys_map_path(MGZ_CLEAR_REQ, NULL); // (once)
+	recent_clear_menu();
+	end_Load_GAMEPIC();
+	end_load_CURPIC();
+	sysModuleUnload(SYSMODULE_PNGDEC);
+	sysModuleUnload(SYSMODULE_JPGDEC);
+	ioPadEnd();
+	exit(0);
+}
+
 void make_recent_xml()
 {
 	int sz = 0;
@@ -32673,8 +32801,9 @@ void make_recent_xml()
 		else strcpy(inc, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>%s", inc);
 		xput(f, "<T key=\"mgz_rclear\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
-			"<P key=\"title\"><>Clear recently played</></P><P key=\"info\"><>Empties these folders</></P>"
-			"<P key=\"module_action\"><>/play.ps3%s</></P></T>", clear_bat);
+			"<P key=\"title\"><>Clear recently played</></P><P key=\"info\"><>Choose which (ManaGunZ opens)</></P>"
+			"<P key=\"module_action\"><>/remap_ps3" MGZ_CLEAR_REQ "&amp;to=" MGZ_CLEAR_FLAG ";/play.ps3?%s</></P></T>", ManaGunZ_id);
+		SaveFile(MGZ_CLEAR_FLAG, "1", 1); // (what the item maps MGZ_CLEAR_REQ to : ManaGunZ shows the tick list)
 		for(k = 0; k < no; k++) {
 			c = order[k];
 			char rp[160] = "";
@@ -40113,6 +40242,12 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. "
 			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
 	} else
+	if(item_is(STR_RECENT_CLEAR)) {
+		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of Recently played : PS3, PS2, PS1, PSP, all ROMS or each ROMS system (all ticked to start). The games themselves stay.");
+	} else
+	if(item_is(STR_XMB_BIGCOVER)) {
+		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
+	} else
 	if(item_is(STR_RECENT_N)) {
 		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : the XMB's first column, the coverflow (L2), the webMAN folders. 0 : none.");
 	} else
@@ -47292,6 +47427,9 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
 	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
+	add_item_MENU(STR_RECENT_CLEAR, ITEM_TEXTBOX);
+	add_item_MENU(STR_XMB_BIGCOVER, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_bigcover();
 	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
 	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
@@ -47853,6 +47991,9 @@ void update_SETTINGS()
 	if(item_is(STR_ROM_NOCOPY)) {
 		set_rom_nocopy(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
+	if(item_is(STR_XMB_BIGCOVER)) {
+		set_xmb_bigcover(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
 		lang_code = LANGCODE[lang];
@@ -48316,6 +48457,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
 		settings_scan_games();
+	} else
+	if(item_is(STR_RECENT_CLEAR)) {
+		recent_clear_menu();
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
@@ -52158,6 +52302,11 @@ void Draw_XMB_LINES()
 			Draw_GAMEPIC(XMB_value_line[i], GAMEPIC_ICON0 | GAMEPIC_ICON0_DEFAULT, ITEM_moveX[i], ITEM_moveY[i], ITEM_moveZ[i], w, h, YES, color);			
 		}
 		
+		// the game's cover : big on the right (Settings "XMB : big cover on the right"), else small on the left
+		u8 big = get_xmb_bigcover() && COVER_offset != 0 && !MENU;
+		if(big) {
+			Draw_COVER(position, X_MAX - 270, 130, 10, 240, 0, COVER_offset, COVER, NO, WHITE);
+		} else
 		if(Show_COVER) {
 			int slot;
 			if(Get_GAMEPIC_TYPE(position, &slot) == GAMEPIC_COVER2D) {
@@ -52176,7 +52325,12 @@ void Draw_XMB_LINES()
 					w, h, YES, WHITE);
 		
 		if(w<XMB_W*2) w = XMB_W*2;
-		DrawTXTInBox(XMB_X_LINE+w/2+20, XMB_Y_LINE - 20, 10, X_MAX-XMB_X_LINE+w/2+20, Y_MAX-XMB_Y_LINE - 20, list_game_title[position], 0, color);
+		{
+			// (the big cover on the right : the title stops before it)
+			float tx = XMB_X_LINE+w/2+20, tw = X_MAX-XMB_X_LINE+w/2+20;
+			if(big && tw > X_MAX - 285 - tx) tw = X_MAX - 285 - tx;
+			DrawTXTInBox(tx, XMB_Y_LINE - 20, 10, tw, Y_MAX-XMB_Y_LINE - 20, list_game_title[position], 0, color);
+		}
 		//DrawString(XMB_X_LINE+w/2+20, XMB_Y_LINE - 20, list_game_title[position]);
 	}
 
@@ -54125,6 +54279,7 @@ int main(int argc, char *argv[])
 	
 	LoopBreak=1;
 	main_loop_started = YES;
+	recent_clear_request(); // (the XMB's Clear recently played : the tick list, then back to the XMB)
 	FLOW_Zoom = get_flow_zoom(); // (Settings "Coverflow (3D) : zoomed in (L3)")
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
@@ -54156,8 +54311,18 @@ int main(int argc, char *argv[])
 		Draw_Load_GAMEPIC();
 		Draw_bg_log();
 
-		// the cover check results go in the game list file : no check at the next start
-		if((havepic_dirty && Load_GAMEPIC_busy == NO) || havepic_save_now) {
+		// the cover check results go in the game list file : no check at the next start. Not while the games
+		// are scrolled through : 20000+ games take a loading screen to save, it came every few games in the
+		// coverflow (a cover found again) : saved once the game shown hasn't changed for 10 s, at least 30 s
+		// after the first change not saved
+		static u64 hp_since = 0, hp_moved = 0;
+		static s64 hp_pos = -2;
+		u64 hp_now = sysGetSystemTime();
+		if(position != hp_pos) { hp_pos = position; hp_moved = hp_now; }
+		if(havepic_dirty && hp_since == 0) hp_since = hp_now;
+		u8 hp_quiet = (hp_now - hp_moved > 10000000ULL && hp_now - hp_since > 30000000ULL);
+		if((havepic_dirty && Load_GAMEPIC_busy == NO && hp_quiet) || havepic_save_now) {
+			hp_since = 0;
 			havepic_dirty = NO;
 			havepic_save_now = NO;
 			MAIN_STEP("Save_GAMELIST_CACHE");
