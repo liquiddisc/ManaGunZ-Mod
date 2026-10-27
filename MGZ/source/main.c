@@ -231,6 +231,7 @@ char *PictureViewerSupport[] = {
 #define BLUE		0x0070FFFF
 #define DARKBLUE	0x0040A0FF
 #define GREEN		0x00A000FF
+#define LIGHT_GREEN	0x00D400FF // (the highlighted text : the old GREEN was hard to see)
 #define RED			0xFF0000FF
 #define PURPLE		0x7D00FFFF
 #define YELLOW		0xFFFF00FF
@@ -560,7 +561,7 @@ static u8 Show_GameCase = NO;
 static int8_t videoscale_x = 0;
 static int8_t videoscale_y = 0;
 static u32 COLOR_1 = WHITE;
-static u32 COLOR_2 = GREEN;
+static u32 COLOR_2 = LIGHT_GREEN;
 static u32 COLOR_3 = ORANGE;
 static u32 COLOR_4 = RED;
 static u8 Display_PIC1 = NO;
@@ -1805,6 +1806,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RECENT_N						"Recently played games"
 #define STR_RECENT_CLEAR					"Clear recently played..."
 #define STR_TOGGLES_TITLE					"Toggles"
+#define STR_QUIET_START						"Hide startup warnings"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
@@ -8499,7 +8501,7 @@ void LoadColorSet(char *ColorSetName)
 				COLOR_1 = loc;
 			} else
 			if(strstr(line, "COLOR_2")!=NULL) {
-				COLOR_2 = loc;
+				COLOR_2 = (loc == GREEN) ? LIGHT_GREEN : loc; // (the old default : lighter)
 			} else
 			if(strstr(line, "COLOR_3")!=NULL) {
 				COLOR_3 = loc;
@@ -8861,7 +8863,7 @@ void LoadThemeColorSet()
 			COLOR_1 = loc;
 		} else
 		if(strstr(line, "COLOR_2")!=NULL) {
-			COLOR_2 = loc;
+			COLOR_2 = (loc == GREEN) ? LIGHT_GREEN : loc; // (the old default : lighter)
 		} else
 		if(strstr(line, "COLOR_3")!=NULL) {
 			COLOR_3 = loc;
@@ -14071,20 +14073,29 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 	}
 }
 
-// Tick-list : up / down, X ticks / unticks, START (or X on the last line) goes on, O cancels.
-// Returns the number ticked (checked[] updated), -1 : cancelled.
+// Tick-list : up / down, X ticks / unticks, Square ticks / unticks all, START (or X on the last line)
+// goes on, O cancels. Returns the number ticked (checked[] updated), -1 : cancelled.
 // top_label : a first row (selected at the start), X on it returns -2 ; NULL : none
-int ChooseManyFromListTop(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label, char *top_label)
+// opens : rows that open a list (no box, X returns -(10 + the item)) ; NULL : none. *selp : the
+// highlighted row kept between calls (NULL : the first)
+// Longer than the screen : it scrolls (arrows above / below)
+int ChooseManyCore(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label, char *top_label, u8 *opens, int *selp)
 {
-	int sel = 0, i;
+	int sel = selp ? *selp : 0, i, first = 0;
 	int t = top_label ? 1 : 0;
+	int rows = t + n + 1;
+	if(sel < 0 || rows <= sel) sel = 0;
 	ps3pad_read();
 	while(1) {
 		cls();
 		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
-		int rows = t + n + 1;
 		float lh = 26, w = 520;
-		float h = 60 + (subtitle ? 24 : 0) + rows * lh + 50;
+		float head = 60 + (subtitle ? 24 : 0) + 50;
+		int vis = (int) ((Y_MAX - 40 - head) / lh);
+		if(vis > rows) vis = rows;
+		if(sel < first) first = sel;
+		if(sel >= first + vis) first = sel - vis + 1;
+		float h = head + vis * lh;
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
 		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
 		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
@@ -14096,25 +14107,38 @@ int ChooseManyFromListTop(char *title, char *subtitle, char **items, int n, u8 *
 		yy += 32;
 		if(subtitle) { FontSize(15); FontColor(0xB0B0B0FF); DrawString(x + 20, yy, subtitle); yy += 24; }
 		FontSize(17);
-		for(i = 0; i < rows; i++) {
-			float yi = yy + i * lh;
-			if(i == sel) Draw_Box(x + 12, yi - 3, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
+		if(first > 0) DrawUp(x + w - 24, yy);
+		if(first + vis < rows) DrawDown(x + w - 24, yy + vis * lh - 12);
+		for(i = first; i < first + vis; i++) {
+			float yi = yy + (i - first) * lh;
+			if(i == sel) Draw_Box(x + 12, yi - 3, 0, 0, w - 36, lh - 2, 0x3060C0FF, NO);
 			FontColor(0xFFFFFFFF);
 			if(i < t) DrawFormatString(x + 30, yi, "+ %s", top_label);
+			else if(i < t + n && opens && opens[i - t]) DrawFormatString(x + 30, yi, ">    %s", items[i - t]);
 			else if(i < t + n) DrawFormatString(x + 30, yi, "[%s]  %s", checked[i - t] ? "X" : "  ", items[i - t]);
 			else DrawFormatString(x + 30, yi, "> %s", go_label);
 		}
+		u8 all = YES;
+		for(i = 0; i < n; i++) if(!(opens && opens[i]) && !checked[i]) all = NO;
 		FontSize(15); FontColor(0xFFFFFFFF);
 		float bx = x + 20, by = y + h - 30;
-		bx = DrawButton(bx, by, "Tick", BUTTON_CROSS);
+		u8 on_open = (t <= sel && sel < t + n && opens && opens[sel - t]);
+		bx = DrawButton(bx, by, on_open ? "Open" : "Tick", BUTTON_CROSS);
+		bx = DrawButton(bx + 10, by, all ? "Untick all" : "Tick all", BUTTON_SQUARE);
 		bx = DrawButton(bx + 10, by, go_label, BUTTON_START);
 		DrawButton(bx + 10, by, "Cancel", BUTTON_CIRCLE);
 		tiny3d_Flip();
 		ps3pad_read();
 		if(NewPad(BUTTON_UP))   sel = (sel + rows - 1) % rows;
 		if(NewPad(BUTTON_DOWN)) sel = (sel + 1) % rows;
+		if(selp) *selp = sel;
 		if(NewPad(BUTTON_CIRCLE)) return -1;
+		if(NewPad(BUTTON_SQUARE)) {
+			for(i = 0; i < n; i++) if(!(opens && opens[i])) checked[i] = all ? NO : YES;
+		}
+		on_open = (t <= sel && sel < t + n && opens && opens[sel - t]);
 		if(NewPad(BUTTON_CROSS) && sel < t) return -2;
+		if(NewPad(BUTTON_CROSS) && on_open) return -(10 + sel - t);
 		if(NewPad(BUTTON_START) || (NewPad(BUTTON_CROSS) && sel == t + n)) {
 			int c = 0;
 			for(i = 0; i < n; i++) if(checked[i]) c++;
@@ -14122,6 +14146,10 @@ int ChooseManyFromListTop(char *title, char *subtitle, char **items, int n, u8 *
 		}
 		if(NewPad(BUTTON_CROSS) && t <= sel && sel < t + n) checked[sel - t] = !checked[sel - t];
 	}
+}
+int ChooseManyFromListTop(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label, char *top_label)
+{
+	return ChooseManyCore(title, subtitle, items, n, checked, go_label, top_label, NULL, NULL);
 }
 int ChooseManyFromList(char *title, char *subtitle, char **items, int n, u8 *checked, char *go_label)
 {
@@ -27884,6 +27912,7 @@ u8 webman_set_lastgame(u8 on)
 
 // First start after a reboot, when a game was mounted here before it : was it mounted again at
 // startup (by webMAN) ? Said once, then forgotten until the next mount.
+u8 get_quiet_start();
 void lastgame_boot_report()
 {
 	int size = 0;
@@ -27935,6 +27964,8 @@ void lastgame_boot_report()
 
 	char head[300];
 	// it worked : nothing to say. It didn't : why, and the usual cause first
+	if(boot_disc_mounted != YES && get_quiet_start()) flow_log("start : the last game wasn't mounted at startup (not shown : Hide startup warnings) : %s", name);
+	else
 	if(boot_disc_mounted != YES) {
 		snprintf(head, sizeof(head), "The last game you mounted wasn't mounted at startup :\n%.80s\n\n"
 			"Make sure \"Load last-played game on startup\" is checked in webMAN Setup.\n\n", name);
@@ -30313,6 +30344,26 @@ static int flow_rec_find(int pos)
 }
 
 // Settings "Jump to last played game on MGZmod boot" (off unless turned on) : ManaGunZ starts on it
+// Settings "Hide startup warnings" : the start-up dialogs (the last game wasn't mounted at startup,
+// ManaGunZ didn't finish starting last time / a USB drive) not shown ; still in flow.log. setting/quiet_start.txt
+static int quiet_start = -1;
+static void quiet_start_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/quiet_start.txt", ManaGunZ_id); }
+u8 get_quiet_start()
+{
+	if(quiet_start < 0) {
+		char p[128];
+		quiet_start_path(p);
+		quiet_start = (path_info(p) == _FILE) ? YES : NO;
+	}
+	return quiet_start;
+}
+void set_quiet_start(u8 on)
+{
+	char p[128];
+	quiet_start_path(p);
+	if(on) SaveFile(p, "1", 1); else Delete(p);
+	quiet_start = on ? YES : NO;
+}
 static void jump_last_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/jump_last.txt", ManaGunZ_id); }
 u8 get_jump_last()
 {
@@ -32661,35 +32712,56 @@ void recent_clear_menu()
 		if(0 <= cat[i] && cat[i] < 4) cnt[cat[i]]++;
 		if(cat[i] < 0) other++;
 	}
-	static char txt[72][64];
-	char *items[72];
-	int what[72], n = 0;
+	// the list : PS3 / PS2 / PS1 / PSP ticked, ROMS a row that opens its systems' list (all ticked), Other
+	static char txt[8][64];
+	char *items[8];
+	int what[8], n = 0;
 	static const char *cn[4] = {"PS3", "PS2", "PS1", "PSP"};
-	for(k = 0; k < 4; k++) { snprintf(txt[n], 64, "%s  (%d)", cn[k], cnt[k]); what[n] = k; items[n] = txt[n]; n++; }
-	snprintf(txt[n], 64, "All ROMS  (%d)", cnt[4]); what[n] = 100; items[n] = txt[n]; n++;
-	for(k = 0; k < nrs && n < 70; k++) {
-		snprintf(txt[n], 64, "ROMS : %s  (%d)", rom_sys_label(rsys[k]), rcnt[k]); what[n] = 4 + k; items[n] = txt[n]; n++;
-	}
-	if(other) { snprintf(txt[n], 64, "Other  (%d)", other); what[n] = -1; items[n] = txt[n]; n++; }
-	u8 ticked[72];
+	u8 ticked[8], opens[8], sys_on[64];
 	memset(ticked, 1, sizeof(ticked));
-	int c = ChooseManyFromList("Clear recently played", "The ticked ones are taken out of Recently played (the games stay)",
-		items, n, ticked, "Clear them");
-	if(c <= 0) return;
-	u8 all_roms = NO, on[4 + 64], on_other = NO;
+	memset(opens, 0, sizeof(opens));
+	memset(sys_on, 1, sizeof(sys_on));
+	static char stxt[64][64];
+	char *sitems[64];
+	for(k = 0; k < nrs; k++) { snprintf(stxt[k], 64, "%s  (%d)", rom_sys_label(rsys[k]), rcnt[k]); sitems[k] = stxt[k]; }
+	int sel = 0, c, roms_row = -1;
+	while(1) {
+		n = 0;
+		for(k = 0; k < 4; k++) { snprintf(txt[n], 64, "%s  (%d)", cn[k], cnt[k]); what[n] = k; items[n] = txt[n]; n++; }
+		if(nrs) {
+			int son = 0, sg = 0;
+			for(k = 0; k < nrs; k++) if(sys_on[k]) { son++; sg += rcnt[k]; }
+			snprintf(txt[n], 64, "ROMS : %d / %d systems  (%d of %d)", son, nrs, sg, cnt[4]);
+			what[n] = 100; opens[n] = YES; roms_row = n; items[n] = txt[n]; n++;
+		}
+		if(other) { snprintf(txt[n], 64, "Other  (%d)", other); what[n] = -1; items[n] = txt[n]; n++; }
+		c = ChooseManyCore("Clear recently played", "The ticked ones are taken out of Recently played (the games stay)",
+			items, n, ticked, "Clear them", NULL, opens, &sel);
+		if(roms_row >= 0 && c == -(10 + roms_row)) {
+			u8 keep[64];
+			memcpy(keep, sys_on, sizeof(keep));
+			if(ChooseManyFromList("Clear recently played : ROMS", "The ticked systems are taken out (Square : all / none)",
+				sitems, nrs, sys_on, "Done") < 0) memcpy(sys_on, keep, sizeof(keep)); // (O : as it was)
+			continue;
+		}
+		break;
+	}
+	if(c < 0) return;
+	u8 on[4 + 64], on_other = NO;
 	memset(on, 0, sizeof(on));
 	for(k = 0; k < n; k++) {
+		if(what[k] == 100) continue;
 		if(!ticked[k]) continue;
-		if(what[k] == 100) all_roms = YES; else
 		if(what[k] < 0) on_other = YES; else on[what[k]] = YES;
 	}
+	for(k = 0; k < nrs; k++) on[4 + k] = sys_on[k];
 	char p[128];
 	recent_path(p);
 	FILE *f = fopen(p, "wb");
 	if(f == NULL) return;
 	int gone = 0;
 	for(i = 0; i < recent_n; i++) {
-		u8 out = (cat[i] < 0) ? on_other : (cat[i] >= 4 && all_roms) ? YES : on[cat[i]];
+		u8 out = (cat[i] < 0) ? on_other : on[cat[i]];
 		if(out) { gone++; continue; }
 		fputs(recent_line[i], f); fputs("\n", f);
 	}
@@ -32711,7 +32783,9 @@ void recent_clear_request()
 {
 	if(path_info(MGZ_CLEAR_REQ) != _FILE) return;
 	sys_map_path(MGZ_CLEAR_REQ, NULL); // (once)
+	flow_log("Clear recently played : from the XMB");
 	recent_clear_menu();
+	flow_log("Clear recently played : done, back to the XMB");
 	end_Load_GAMEPIC();
 	end_load_CURPIC();
 	sysModuleUnload(SYSMODULE_PNGDEC);
@@ -40246,6 +40320,9 @@ void Draw_HELP()
 	if(item_is(STR_RECENT_CLEAR)) {
 		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of Recently played : PS3, PS2, PS1, PSP, all ROMS or each ROMS system (all ticked to start). The games themselves stay.");
 	} else
+	if(item_is(STR_QUIET_START)) {
+		DrawStringWrap(x, y, 780, 20, "On : the start-up warnings aren't shown (the last game wasn't mounted at startup, ManaGunZ didn't finish starting last time / a USB drive). They're still written in flow.log.");
+	} else
 	if(item_is(STR_XMB_BIGCOVER)) {
 		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
 	} else
@@ -47491,6 +47568,10 @@ void init_SETTINGS()
 	}
 #endif
 	
+#ifndef FILEMANAGER
+	add_item_MENU(STR_QUIET_START, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_quiet_start();
+#endif
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
 	
@@ -48017,6 +48098,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_XMB_BIGCOVER)) {
 		set_xmb_bigcover(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_QUIET_START)) {
+		set_quiet_start(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
@@ -48589,7 +48673,7 @@ u8 SETTINGS_SQUARE()
 		COLOR_1 = WHITE;
 	} else 
 	if(item_is(STR_COLOR_2)) {
-		COLOR_2 = GREEN;
+		COLOR_2 = LIGHT_GREEN;
 	} else 
 	if(item_is(STR_COLOR_3)) {
 		COLOR_3 = ORANGE;
@@ -54285,6 +54369,8 @@ int main(int argc, char *argv[])
 	// before the main loop (a black screen)
 	print_load("Last game / PSP launcher checks");
 	startup_stage("last game / PSP launcher checks");
+	if(last_start_stopped[0] && get_quiet_start()) flow_log("start : didn't finish starting last time, stopped at \"%s\" (not shown : Hide startup warnings)", last_start_stopped);
+	else
 	if(last_start_stopped[0]) {
 		char m[200];
 		snprintf(m, sizeof(m), "ManaGunZ didn't finish starting last time : it stopped at \"%s\".\n\n"
