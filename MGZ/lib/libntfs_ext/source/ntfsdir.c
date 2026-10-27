@@ -379,6 +379,17 @@ int ntfs_statvfs_r (struct _reent *r, const char *path, struct statvfs *buf)
 /**
  * PRIVATE: Callback for directory walking
  */
+// where a directory's reading is (a freeze : ManaGunZ's watchdog logs it) : stage 1 opening (its entries
+// read), 2 opened, 3 read by readdir, 0 closed ; count : its entries so far ; name : the last one
+volatile int ntfs_dir_stage = 0, ntfs_dir_count = 0;
+static char ntfs_dir_name[128] = "";
+const char *ntfs_dir_progress(int *stage, int *count)
+{
+    if (stage) *stage = ntfs_dir_stage;
+    if (count) *count = ntfs_dir_count;
+    return ntfs_dir_name;
+}
+
 int ntfs_readdir_filler (DIR_ITER *dirState, const ntfschar *name, const int name_len, const int name_type,
                          const s64 pos, const MFT_REF mref, const unsigned dt_type)
 {
@@ -404,6 +415,9 @@ int ntfs_readdir_filler (DIR_ITER *dirState, const ntfschar *name, const int nam
         if (ntfsUnicodeToLocal(name, name_len, &entry_name, 0) < 0) {
             return -1;
         }
+        ntfs_dir_count++;
+        strncpy(ntfs_dir_name, entry_name, sizeof(ntfs_dir_name) - 1);
+        ntfs_dir_name[sizeof(ntfs_dir_name) - 1] = 0;
 
         if(dir->first && dir->first->mref == FILE_root &&
            MREF(mref) == FILE_root && strcmp(entry_name, "..") == 0)
@@ -479,6 +493,7 @@ DIR_ITER *ntfs_diropen_r (struct _reent *r, DIR_ITER *dirState, const char *path
 
     ntfs_dir_state* dir = STATE(dirState);
     s64 position = 0;
+    ntfs_dir_stage = 1; ntfs_dir_count = 0; ntfs_dir_name[0] = 0;
 
     // Get the volume descriptor for this path (new from Estwald)
 
@@ -616,6 +631,7 @@ int ntfs_dirnext_r (struct _reent *r, DIR_ITER *dirState, char *filename, struct
 
     // Fetch the current entry
     //strcpy(filename, dir->current->name);
+    ntfs_dir_stage = 3;
 
     strcpy(filename, dir->current->name);
 
@@ -677,6 +693,7 @@ int ntfs_dirclose_r (struct _reent *r, DIR_ITER *dirState)
     ntfsLock(dir->vd);
 
     //dir->vd->cwd_ni = dir->ni = NULL; // Estwald: Little hack to avoid PS3 hang
+    ntfs_dir_stage = 0;
 
     // Close the directory
     ntfsCloseDir(dir);

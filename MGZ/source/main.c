@@ -37203,6 +37203,7 @@ void RefreshWindow(window_id)
 	DIR *d;
 	struct dirent *dir;
 	
+	if(is_ntfs(window_path[window_id])) flow_log("file manager : opening %s", window_path[window_id]);
 	d = opendir(window_path[window_id]);
 	if(d==NULL) return;
 	// (NTFS : each file's size comes with readdir ; a stat each took minutes in a folder of thousands)
@@ -54026,6 +54027,9 @@ static void main_watchdog(void *unused)
 			t_stuck = now;
 			flow_log("main : no frame for %d s, at \"%s\" (game %d) ; covers : %.100s",
 				(int) ((now - t_frame) / 1000000), main_step, position, GAMEPIC_LOG);
+			int nst = 0, ncn = 0;
+			const char *nnm = ntfs_dir_progress(&nst, &ncn);
+			if(nst) flow_log("  NTFS folder : stage %d (1 opening, 3 readdir), %d entries, last \"%.100s\"", nst, ncn, nnm);
 		}
 	}
 }
