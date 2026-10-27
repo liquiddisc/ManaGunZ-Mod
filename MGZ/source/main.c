@@ -2893,7 +2893,7 @@ void Draw_LineBoxInside(float x, float y, float z, float e, float w, float h, u3
 void DrawCapacityBar(float x, float y, float z, float w, float h, u64 TotalSpace, u64 FreeSpace)
 {
 	if( TotalSpace == 0) return;
-	if( FreeSpace == (u64) -1) return; // (an NTFS drive's free space not read yet)
+	if( FreeSpace == (u64) -1 || TotalSpace == (u64) -1) return; // (an NTFS drive's space not read yet)
 	if(y<0) return;
 	
 	float t, u;
@@ -12175,8 +12175,8 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 			int port = NTFS_Test_Device(&temp[1]);
 			device_info_t sdi;
 			memset(&sdi, 0, sizeof(sdi));
-			if(0 <= port && sys_storage_get_device_info(USB_MASS_STORAGE(port), &sdi) == 0)
-				DeviceInfo->TotalSpace = sdi.sector_count * (u64) sdi.sector_size;
+			(void) sdi; (void) port;
+			DeviceInfo->TotalSpace = NTFS_FREE_UNKNOWN; // (the USB drives' sector count isn't given : all ones, 0)
 			ntfs_space_bg_start();
 		}
 		temp[n]=0;
@@ -13835,6 +13835,47 @@ int NTFS_Test_Device(char *name)
 }
 
 void ntfs_space_forget(char *path);
+// A USB drive with no NTFS mounted : what its first sectors say (read through the NTFS library's slot for its
+// port : what the mount saw) : MBR / GPT, the first partition's start, an NTFS boot sector there
+typedef struct { const char *name; const DISC_INTERFACE *interface; } mgz_interface_id;
+const mgz_interface_id *ntfsGetDiscInterfaces(void);
+int PS3_NTFS_SlotPort(int fd);
+static u32 le32p(u8 *b) { return b[0] | (b[1] << 8) | (b[2] << 16) | ((u32) b[3] << 24); }
+static u64 le64p(u8 *b) { return (u64) le32p(b) | ((u64) le32p(b + 4) << 32); }
+static void ntfs_probe_port(int port)
+{
+	const mgz_interface_id *ifs = ntfsGetDiscInterfaces();
+	const DISC_INTERFACE *di = NULL;
+	int k;
+	for(k = 0; ifs && ifs[k].name && k < 16; k++) if(PS3_NTFS_SlotPort(k) == port) { di = ifs[k].interface; break; }
+	if(di == NULL) { flow_log("  probe %03d : no NTFS slot has this port", port); return; }
+	if(!di->startup()) { flow_log("  probe %03d : the slot couldn't open the drive", port); return; }
+	u8 *b = (u8 *) memalign(128, 4096);
+	if(b == NULL) return;
+	memset(b, 0, 4096);
+	if(!di->readSectors(0, 1, b)) { flow_log("  probe %03d : sector 0 couldn't be read", port); free(b); return; }
+	u8 t0 = b[446 + 4];
+	u32 l0 = le32p(b + 446 + 8);
+	flow_log("  probe %03d : sector 0 : signature %02X%02X, partition 1 type %02X at %u, boot sector OEM '%.8s'", port, b[510], b[511], t0, l0, (char *) b + 3);
+	u64 first = l0;
+	if(t0 == 0xEE) {
+		memset(b, 0xA5, 4096);
+		if(!di->readSectors(1, 1, b)) { flow_log("  probe %03d : GPT header (sector 1) couldn't be read", port); free(b); return; }
+		u64 ent = le64p(b + 72);
+		flow_log("  probe %03d : GPT '%.8s', entries at %llu, %u of %u bytes", port, (char *) b, (unsigned long long) ent, le32p(b + 80), le32p(b + 84));
+		if(memcmp(b, "EFI PART", 8) != 0 || ent > 0xFFFFFFFFULL || !di->readSectors((sec_t) ent, 1, b)) { free(b); return; }
+		first = le64p(b + 32);
+		flow_log("  probe %03d : GPT partition 1 from %llu to %llu", port, (unsigned long long) first, (unsigned long long) le64p(b + 40));
+	}
+	if(first == 0 || first > 0xFFFFFFFFULL) { free(b); return; }
+	memset(b, 0, 4096);
+	if(!di->readSectors((sec_t) first, 1, b)) { flow_log("  probe %03d : the partition's first sector (%llu) couldn't be read", port, (unsigned long long) first); free(b); return; }
+	flow_log("  probe %03d : at %llu : OEM '%.8s', %u-byte sectors, %llu sectors, %u per cluster, MFT at cluster %llu, mirror at %llu", port,
+		(unsigned long long) first, (char *) b + 3, b[11] | (b[12] << 8), (unsigned long long) le64p(b + 0x28), b[13],
+		(unsigned long long) le64p(b + 0x30), (unsigned long long) le64p(b + 0x38));
+	free(b);
+}
+
 void NTFS_mount_all()
 {
 	ntfs_space_gen++; // (the free space thread stops after its drive)
@@ -13860,8 +13901,9 @@ void NTFS_mount_all()
 				int l = strlen(what);
 				snprintf(what + l, sizeof(what) - l, "%s%s", l ? ", " : "", mounts[k].name);
 			}
-			flow_log("USB storage %03d : %u-byte sectors, %.1f GB : %s", port, di.sector_size,
-				(double) di.sector_count * di.sector_size / 1e9, what[0] ? what : "no NTFS mounted (FAT / exFAT, or not readable)");
+			flow_log("USB storage %03d : %u-byte sectors : %s", port, di.sector_size,
+				what[0] ? what : "no NTFS mounted (FAT / exFAT, or not readable)");
+			if(!what[0]) ntfs_probe_port(port);
 		}
 		flow_log("NTFS : %d mounted", mountCount);
 	}
@@ -14139,7 +14181,7 @@ static int pick_scan_drives(char *title, char *go_label)
 			int u = NTFS_Test_Device(list_device[i]);
 			if(u >= 0) snprintf(port, sizeof(port), " (dev_usb%03d)", u);
 		}
-		size_text(di.TotalSpace, tot, sizeof(tot));
+		if(di.TotalSpace == NTFS_FREE_UNKNOWN) strcpy(tot, "..."); else size_text(di.TotalSpace, tot, sizeof(tot));
 		if(di.FreeSpace == NTFS_FREE_UNKNOWN) strcpy(fr, "..."); else size_text(di.FreeSpace, fr, sizeof(fr));
 		snprintf(txt[n], sizeof(txt[n]), "%s%s%s%s : %s, %s (%s free)", list_device[i], port,
 			di.Label[0] ? " " : "", di.Label, fs[0] ? fs : "?", tot, fr);
@@ -35985,7 +36027,7 @@ void Draw_window()
 								if ( FM_FORMAT_CAPACITY != f ) 
 								{
 									char MemRow[128];
-									char *Total_str = get_unit(DevicesInfo[j].TotalSpace);
+									char *Total_str = free_unit(DevicesInfo[j].TotalSpace);
 									char *Free_str = free_unit(DevicesInfo[j].FreeSpace);
 									sprintf(MemRow, "%s %s %s", Free_str, STR_FREEOF, Total_str);
 									FREE(Total_str);
@@ -46958,7 +47000,7 @@ char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 		}
 		case FM_FORMAT_MEMORY:
 		{
-			char *Total_str = get_unit(DeviceInfo.TotalSpace);
+			char *Total_str = free_unit(DeviceInfo.TotalSpace);
 			char *Free_str = free_unit(DeviceInfo.FreeSpace);
 			sprintf(Row, "%s %s %s", Free_str, STR_FREEOF, Total_str);
 			free(Total_str);
