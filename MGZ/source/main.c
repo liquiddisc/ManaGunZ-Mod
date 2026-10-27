@@ -2893,6 +2893,7 @@ void Draw_LineBoxInside(float x, float y, float z, float e, float w, float h, u3
 void DrawCapacityBar(float x, float y, float z, float w, float h, u64 TotalSpace, u64 FreeSpace)
 {
 	if( TotalSpace == 0) return;
+	if( FreeSpace == (u64) -1) return; // (an NTFS drive's free space not read yet)
 	if(y<0) return;
 	
 	float t, u;
@@ -12074,6 +12075,68 @@ static int ntfs_space_idx(char *path)
 	if(path && sscanf(path, "/ntfs%d", &d) == 1 && 0 <= d && d < NTFS_SPACE_N) return d;
 	return -1;
 }
+// Its free space : 24 s per drive (ntfs0 24.7 s, ntfs1 24.4 s : the file manager waited ~50 s before showing the
+// drives) : read by a thread (started by the first look at the drive list), the list shows "..." until then
+#define NTFS_FREE_UNKNOWN ((u64) -1)
+extern ntfs_md *mounts;
+extern int mountCount;
+static volatile u8 ntfs_space_busy = NO;
+static volatile u32 ntfs_space_gen = 0;
+static void ntfs_space_thread(void *unused)
+{
+	u32 gen = ntfs_space_gen;
+	int i;
+	for(i = 0; i < mountCount && gen == ntfs_space_gen; i++) {
+		char path[48];
+		snprintf(path, sizeof(path), "/%s:/", mounts[i].name);
+		int d = ntfs_space_idx(path);
+		if(d < 0 || ntfs_space_ok[d]) continue;
+		struct statvfs vfs;
+		memset(&vfs, 0, sizeof(vfs));
+		u64 t0 = sysGetSystemTime();
+		ps3ntfs_statvfs(path, &vfs);
+		if(gen != ntfs_space_gen) break;
+		u64 tot = (u64) vfs.f_bsize * vfs.f_blocks;
+		if(tot) {
+			ntfs_space_free[d] = (u64) vfs.f_bsize * vfs.f_bfree;
+			ntfs_space_total[d] = tot;
+			ntfs_space_ok[d] = YES;
+		}
+		flow_log("%s free space read in %.1f s (in the background)", path, (double) (sysGetSystemTime() - t0) / 1000000.0);
+	}
+	ntfs_space_busy = NO;
+	sysThreadExit(0);
+}
+static void ntfs_space_bg_start()
+{
+	if(ntfs_space_busy) return;
+	int i, todo = 0;
+	for(i = 0; i < mountCount; i++) {
+		char path[48];
+		snprintf(path, sizeof(path), "/%s:/", mounts[i].name);
+		int d = ntfs_space_idx(path);
+		if(0 <= d && !ntfs_space_ok[d]) todo++;
+	}
+	if(todo == 0) return;
+	ntfs_space_busy = YES;
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, ntfs_space_thread, NULL, 2500, 0x4000, 0, "ntfs_space") != 0) ntfs_space_busy = NO;
+}
+// a drive list's NTFS drive still "..." : its free space once the thread has it
+static void ntfs_space_fill(DeviceInfo_t *di)
+{
+	if(di->FreeSpace != NTFS_FREE_UNKNOWN) return;
+	int d = ntfs_space_idx(di->MountPoint);
+	if(0 <= d && ntfs_space_ok[d]) { di->FreeSpace = ntfs_space_free[d]; di->TotalSpace = ntfs_space_total[d]; }
+}
+// a free space's text ("..." : not read yet)
+char *get_unit(u64 nb);
+static char *free_unit(u64 v)
+{
+	if(v == NTFS_FREE_UNKNOWN) return strcpy_malloc("...");
+	return get_unit(v);
+}
+
 // the drive written to (path on it), or every drive (NULL)
 void ntfs_space_forget(char *path)
 {
@@ -12106,18 +12169,15 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 			DeviceInfo->FreeSpace = ntfs_space_free[d];
 			DeviceInfo->TotalSpace = ntfs_space_total[d];
 		} else {
-			struct statvfs vfs;
-			memset(&vfs, 0, sizeof(vfs));
-			ps3ntfs_statvfs(temp, &vfs);
-			DeviceInfo->FreeSpace = (((u64)vfs.f_bsize * vfs.f_bfree));
-			DeviceInfo->TotalSpace = (((u64)vfs.f_bsize * vfs.f_blocks));
-			u64 end = sysGetSystemTime();
-			flow_log("%s free space read in %.1f s", temp, (double) (end - now) / 1000000.0);
-			if(0 <= d && DeviceInfo->TotalSpace) {
-				ntfs_space_ok[d] = YES;
-				ntfs_space_free[d] = DeviceInfo->FreeSpace;
-				ntfs_space_total[d] = DeviceInfo->TotalSpace;
-			}
+			// (not read yet : the thread reads it ; the drive's size meanwhile, from the USB drive itself)
+			(void) now;
+			DeviceInfo->FreeSpace = NTFS_FREE_UNKNOWN;
+			int port = NTFS_Test_Device(&temp[1]);
+			device_info_t sdi;
+			memset(&sdi, 0, sizeof(sdi));
+			if(0 <= port && sys_storage_get_device_info(USB_MASS_STORAGE(port), &sdi) == 0)
+				DeviceInfo->TotalSpace = sdi.sector_count * (u64) sdi.sector_size;
+			ntfs_space_bg_start();
 		}
 		temp[n]=0;
 		
@@ -13777,6 +13837,8 @@ int NTFS_Test_Device(char *name)
 void ntfs_space_forget(char *path);
 void NTFS_mount_all()
 {
+	ntfs_space_gen++; // (the free space thread stops after its drive)
+	while(ntfs_space_busy) usleep(100000);
 	ntfs_space_forget(NULL); // (the drives / their numbers may have changed)
 	u8 i;
 	for (i = 0; i < mountCount; i++) ntfsUnmount(mounts[i].name, 1);
@@ -13785,6 +13847,24 @@ void NTFS_mount_all()
 	mountCount = 0;
 	mountCount = ntfsMountAll(&mounts, NTFS_SU | NTFS_FORCE);
 	if(mountCount < 0) print_load("Error : ntfsMountAll failed	%d", mountCount);
+	// what's plugged in and what was mounted (a drive that doesn't show : its port, sector size, size)
+	{
+		int port, k;
+		for(port = 0; port < 128; port++) {
+			device_info_t di;
+			memset(&di, 0, sizeof(di));
+			if(sys_storage_get_device_info(USB_MASS_STORAGE(port), &di) != 0) continue;
+			char what[96] = "";
+			for(k = 0; k < mountCount; k++) {
+				if(NTFS_Test_Device(mounts[k].name) != port) continue;
+				int l = strlen(what);
+				snprintf(what + l, sizeof(what) - l, "%s%s", l ? ", " : "", mounts[k].name);
+			}
+			flow_log("USB storage %03d : %u-byte sectors, %.1f GB : %s", port, di.sector_size,
+				(double) di.sector_count * di.sector_size / 1e9, what[0] ? what : "no NTFS mounted (FAT / exFAT, or not readable)");
+		}
+		flow_log("NTFS : %d mounted", mountCount);
+	}
 
 }
 
@@ -14060,7 +14140,7 @@ static int pick_scan_drives(char *title, char *go_label)
 			if(u >= 0) snprintf(port, sizeof(port), " (dev_usb%03d)", u);
 		}
 		size_text(di.TotalSpace, tot, sizeof(tot));
-		size_text(di.FreeSpace, fr, sizeof(fr));
+		if(di.FreeSpace == NTFS_FREE_UNKNOWN) strcpy(fr, "..."); else size_text(di.FreeSpace, fr, sizeof(fr));
 		snprintf(txt[n], sizeof(txt[n]), "%s%s%s%s : %s, %s (%s free)", list_device[i], port,
 			di.Label[0] ? " " : "", di.Label, fs[0] ? fs : "?", tot, fr);
 		items[n] = txt[n];
@@ -35893,6 +35973,7 @@ void Draw_window()
 								if(outside) xc = wc + 3;
 								if(Rx + Rw < Rx + wc ) wc = Rw;
 								
+								ntfs_space_fill(&DevicesInfo[j]); // (read since : shown)
 								DrawCapacityBar(Rx, 
 												Ry, 
 												window_z[n],
@@ -35905,7 +35986,7 @@ void Draw_window()
 								{
 									char MemRow[128];
 									char *Total_str = get_unit(DevicesInfo[j].TotalSpace);
-									char *Free_str = get_unit(DevicesInfo[j].FreeSpace);
+									char *Free_str = free_unit(DevicesInfo[j].FreeSpace);
 									sprintf(MemRow, "%s %s %s", Free_str, STR_FREEOF, Total_str);
 									FREE(Total_str);
 									FREE(Free_str);
@@ -46878,7 +46959,7 @@ char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 		case FM_FORMAT_MEMORY:
 		{
 			char *Total_str = get_unit(DeviceInfo.TotalSpace);
-			char *Free_str = get_unit(DeviceInfo.FreeSpace);
+			char *Free_str = free_unit(DeviceInfo.FreeSpace);
 			sprintf(Row, "%s %s %s", Free_str, STR_FREEOF, Total_str);
 			free(Total_str);
 			free(Free_str);
