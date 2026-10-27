@@ -28749,12 +28749,32 @@ void set_fan35(u8 on)
 	wm_send_nowait(on ? MGZ_FAN_CMD : MGZ_FAN_DEFAULTS); // (now too)
 }
 
+// The last game is a ROM (and webMAN's "load last game" is on) : at startup, once the XMB is there, ManaGunZ is
+// started with that ROM asked for (as the webMAN folders' ROM items do : MGZ_ROM_REQUEST mapped to a file
+// whose first line is "#MGZROM <path>"). "abort if exist last_game.txt" : a game webMAN mounted since (from its
+// own XMB items) comes back instead.
+#define MGZ_BOOT_ROM	"/dev_hdd0/tmp/mgz_boot_rom.bat"
+#define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
+static void mgz_autoexec_rom(char *path)
+{
+	if(!mgz_autoexec_ours()) return;
+	if(webman_lastgame_state() != 1) { mgz_autoexec_set(NULL); return; }
+	char b[1100], t[1600];
+	int n = snprintf(b, sizeof(b), "#MGZROM %s\n", path);
+	if(SaveFile(MGZ_BOOT_ROM, b, n) != SUCCESS) return;
+	n = snprintf(t, sizeof(t), MGZ_AUTOEXEC_MARK "\n; (now : the last ROM started again at startup)\n"
+		"abort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\n"
+		"/remap_ps3" MGZ_ROM_REQUEST "&to=" MGZ_BOOT_ROM "\n/play.ps3?%s\n", ManaGunZ_id);
+	if(SaveFile(MGZ_AUTOEXEC, t, n) == SUCCESS) flow_log("autoexec.bat : the last ROM started again at startup");
+	fan35_autoexec();
+}
+
 static void mgz_autoexec_drop_old()
 {
 	// (at ManaGunZ's start) the last PSP game's script stays : only the next mount changes it
 	int sz = 0;
 	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
-	u8 psp = (m && sz > 0 && strstr(m, MGZ_AUTOEXEC_MARK) && strstr(m, "/mount.ps3"));
+	u8 psp = (m && sz > 0 && strstr(m, MGZ_AUTOEXEC_MARK) && (strstr(m, "/mount.ps3") || strstr(m, MGZ_BOOT_ROM)));
 	FREE(m);
 	if(psp) return;
 	mgz_autoexec_set(NULL);
@@ -29896,6 +29916,15 @@ static void rom_request_launch()
 	}
 	free(m);
 	if(rp[0] == 0) return;
+	// its drive's number changed (dev_usb002 one boot, 003 the next) : the same path on the one that has it
+	if(path_info(rp) == _NOT_EXIST && path_no_usb(rp) != rp) {
+		char alt[1024];
+		int u;
+		for(u = 0; u < 128; u++) {
+			snprintf(alt, sizeof(alt), "/dev_usb%03d%s", u, path_no_usb(rp));
+			if(path_info(alt) != _NOT_EXIST) { flow_log("ROM : %s found as %s", rp, alt); strcpy(rp, alt); break; }
+		}
+	}
 	flow_log("ROM from the XMB : %s", rp);
 	recent_add(rp);
 	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
@@ -30071,6 +30100,9 @@ u8 rom_launch(char *path)
 			fclose(lf);
 		}
 	}
+	// at the next startup : this ROM again (webMAN's last game was an older game : out)
+	Delete(WM_LAST_GAME_TXT);
+	mgz_autoexec_rom(path);
 	char *args[2] = {content, NULL};
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
