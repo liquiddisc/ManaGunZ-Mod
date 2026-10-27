@@ -32199,13 +32199,44 @@ void make_recent_xml()
 		if(!in) order[no++] = c;
 	}
 
+	// "Clear recently played" (the folder's first item) : webMAN runs this script : ManaGunZ's list deleted,
+	// the folder replaced by an empty one (mgz_recent_empty.xml, made here), the Game column shown again
+	char clear_bat[160];
+	{
+		sprintf(clear_bat, MGZ_SCRIPT_PREFIX "clear_recent.bat");
+		mkdir("/dev_hdd0/tmp/wm_combo", 0777);
+		char sc[600];
+		int n = snprintf(sc, sizeof(sc), "del /dev_hdd0/game/%s/USRDIR/setting/recent.txt\n"
+			"copy " MGZ_XML_DIR "/mgz_recent_empty.xml=" MGZ_XML_DIR "/mgz_recent.xml\n"
+			"/xmb.ps3$reload_category%%20game\n", ManaGunZ_id);
+		SaveFile(clear_bat, sc, n);
+		FILE *fe = fopen(MGZ_XML_DIR "/mgz_recent_empty.xml", "wb");
+		if(fe) {
+			xput(fe, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>");
+			for(c = 0; c < 5; c++)
+				xput(fe, "<T key=\"mgz_rc%d\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>0 games</></P></T>", c,
+					c < 4 ? xmb_folder_icon(c) : "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>", cname[c]);
+			xput(fe, "</A><I>");
+			for(c = 0; c < 5; c++)
+				xput(fe, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rc%d\" attr=\"mgz_rc%d\" src=\"xmb://localhost%s/mgz_recent.xml#seg_mgz_rc%d\"/>",
+					c, c, MGZ_XML_DIR, c);
+			xput(fe, "</I></V>");
+			for(c = 0; c < 5; c++) xput(fe, "<V id=\"seg_mgz_rc%d\"><A></A><I></I></V>", c);
+			xput(fe, "</X>\r\n");
+			fclose(fe);
+		}
+	}
+
 	FILE *f = fopen(MGZ_XML_DIR "/mgz_recent.xml", "wb");
 	if(f) {
 		u8 px = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE);
 		char inc[200];
 		if(px) strcpy(inc, "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>");
 		else strcpy(inc, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
-		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>");
+		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>%s", inc);
+		xput(f, "<T key=\"mgz_rclear\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
+			"<P key=\"title\"><>Clear recently played</></P><P key=\"info\"><>Empties these folders</></P>"
+			"<P key=\"module_action\"><>/play.ps3%s</></P></T>", clear_bat);
 		for(k = 0; k < no; k++) {
 			c = order[k];
 			char rp[160] = "";
@@ -32215,6 +32246,7 @@ void make_recent_xml()
 			xput(f, "<P key=\"title\"><>%s</></P><P key=\"info\"><>%d game%s</></P></T>", cname[c], pn[c], pn[c] == 1 ? "" : "s");
 		}
 		xput(f, "</A><I>");
+		xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_rclear\" attr=\"mgz_rclear\"/>");
 		for(k = 0; k < no; k++)
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rc%d\" attr=\"mgz_rc%d\" src=\"xmb://localhost%s/mgz_recent.xml#seg_mgz_rc%d\"/>",
 				order[k], order[k], MGZ_XML_DIR, order[k]);
