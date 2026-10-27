@@ -12043,7 +12043,7 @@ u64 GetFreeSpace(char *path)
 // on a big drive, seconds each on USB 2.0) and the file manager's drive list asked for it each time it was
 // shown (10 s kept) : kept until something writes to that drive (Copy / Move / Delete) or the drives are
 // mounted again
-#define NTFS_SPACE_N 10
+#define NTFS_SPACE_N 32
 static u8 ntfs_space_ok[NTFS_SPACE_N];
 static u64 ntfs_space_free[NTFS_SPACE_N], ntfs_space_total[NTFS_SPACE_N];
 static int ntfs_space_idx(char *path)
@@ -13732,15 +13732,20 @@ int mountCount;
 
 int PS3_NTFS_SlotPort(int fd);
 
-// the drive's USB port (USB_MASS_STORAGE / dev_usbNNN's number) : the library's slot 0-7, then that slot's
-// port (any of 0-127 : the drives past port 7 were never mounted)
+// the drive's USB port (USB_MASS_STORAGE / dev_usbNNN's number) : the library's slot 0-15 (its tag '0'-'9',
+// 'A'-'F'), then that slot's port (any of 0-127 : the drives past port 7 were never mounted). name : "ntfs1",
+// "ntfs1:", "ntfs1:/..." : the whole name compared ("ntfs1" isn't "ntfs10")
 int NTFS_Test_Device(char *name)
 {
 	int i;
 
 	for (i = 0; i < mountCount; i++) {
-		if(!strncmp(mounts[i].name, name, 5 - 1 *( name[0] == 'e')))
-			return PS3_NTFS_SlotPort((mounts[i].interface->ioType & 0xff) - '0');
+		int l = strlen(mounts[i].name);
+		if(strncmp(mounts[i].name, name, l) == 0 && (name[l] == 0 || name[l] == ':' || name[l] == '/')) {
+			int c = mounts[i].interface->ioType & 0xff;
+			int slot = (c <= '9') ? c - '0' : c - 'A' + 10;
+			return PS3_NTFS_SlotPort(slot);
+		}
 	}
 
 	return -1;
@@ -19538,13 +19543,13 @@ void getDevices()
 	device_number=-1;
 	
 	int r, i;
-	for(i = 0; i < 8 ; i++) {
+	for(i = 0; i < mountCount ; i++) { // (every NTFS drive mounted : ntfs0..ntfs7 only before)
 		r = -1;
-		sprintf(temp, "ntfs%c", 48+i);
+		strcpy(temp, mounts[i].name);
 		r = NTFS_Test_Device(temp);
 		if(r>=0) {
 			device_number++;
-			sprintf(list_device[device_number], "ntfs%c:", 48+i);
+			sprintf(list_device[device_number], "%s:", mounts[i].name);
 		}
 	}
 	
@@ -36044,12 +36049,12 @@ void RefreshDevices()
 	
 // can't see NTFS / exFAT with opendir("/")
 	int r,i;
-	for(i = 0; i < 8 ; i++) {
+	for(i = 0; i < mountCount ; i++) { // (every NTFS drive mounted : ntfs0..ntfs7 only before)
 		r = -1;
-		sprintf(temp, "ntfs%c", 48+i);
+		strcpy(temp, mounts[i].name);
 		r = NTFS_Test_Device(temp);
 		if(r>=0) {
-			sprintf(temp, "/ntfs%c:/", 48+i);
+			sprintf(temp, "/%s:/", mounts[i].name);
 			DevicesInfo_N++;
 			GetDeviceInfo(temp, &DevicesInfo[DevicesInfo_N]);
 		}
@@ -36168,14 +36173,14 @@ void RefreshWindow(window_id)
 	
 	if(strcmp(window_path[window_id], "/") == 0) {
 		// can't see NTFS with opendir("/")
-		for(i = 0; i < 8 ; i++) {
+		for(i = 0; i < mountCount ; i++) { // (every NTFS drive mounted : ntfs0..ntfs7 only before)
 			n = -1;
-			sprintf(temp, "ntfs%c", 48+i);
+			strcpy(temp, mounts[i].name);
 			n = NTFS_Test_Device(temp);
 			if(n>=0) {
 				window_content_N[window_id]++;
 				window_content_Type[window_id][window_content_N[window_id]] = strcpy_malloc(_SDIR);
-				sprintf(temp, "ntfs%c:", 48+i);
+				sprintf(temp, "%s:", mounts[i].name);
 				window_content_Name[window_id][window_content_N[window_id]] = strcpy_malloc(temp);
 			}
 		}

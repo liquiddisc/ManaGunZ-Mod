@@ -314,6 +314,14 @@ static s64 ntfs_device_gekko_io_readbytes(struct ntfs_device *dev, s64 offset, s
         sec_count = (sec_t) ceil((f64) (buffer_offset+count) / (f64) fd->sectorSize);
     }
 
+    // past the PS3's 32-bit sector numbers (2 TB on a drive with 512-byte sectors) : refused (it wrapped
+    // around to the start of the drive : the wrong data read, the drive's start overwritten by a write)
+    if ((u64) fd->startSector + (u64) ((offset + count - 1) / fd->sectorSize) > 0xFFFFFFFFULL) {
+        ntfs_log_perror("%s past the 32-bit sectors (offset %lld, %lld bytes)\n", "read", (long long) offset, (long long) count);
+        errno = EIO;
+        return -1;
+    }
+
     // If this read happens to be on the sector boundaries then do the read straight into the destination buffer
 
     if((buffer_offset == 0) && (count % fd->sectorSize == 0)) {
@@ -403,6 +411,14 @@ static s64 ntfs_device_gekko_io_writebytes(struct ntfs_device *dev, s64 offset, 
     }
     if ((buffer_offset+count) > fd->sectorSize) {
         sec_count = (sec_t) ceil((f64) (buffer_offset+count) / (f64) fd->sectorSize);
+    }
+
+    // past the PS3's 32-bit sector numbers (2 TB on a drive with 512-byte sectors) : refused (it wrapped
+    // around to the start of the drive : the wrong data read, the drive's start overwritten by a write)
+    if ((u64) fd->startSector + (u64) ((offset + count - 1) / fd->sectorSize) > 0xFFFFFFFFULL) {
+        ntfs_log_perror("%s past the 32-bit sectors (offset %lld, %lld bytes)\n", "write", (long long) offset, (long long) count);
+        errno = EIO;
+        return -1;
     }
 
     // If this write happens to be on the sector boundaries then do the write straight to disc

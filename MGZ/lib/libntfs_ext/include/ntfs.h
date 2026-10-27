@@ -258,6 +258,14 @@ extern const DISC_INTERFACE __io_ntfs_usb004;
 extern const DISC_INTERFACE __io_ntfs_usb005;
 extern const DISC_INTERFACE __io_ntfs_usb006;
 extern const DISC_INTERFACE __io_ntfs_usb007;
+extern const DISC_INTERFACE __io_ntfs_usb008;
+extern const DISC_INTERFACE __io_ntfs_usb009;
+extern const DISC_INTERFACE __io_ntfs_usb010;
+extern const DISC_INTERFACE __io_ntfs_usb011;
+extern const DISC_INTERFACE __io_ntfs_usb012;
+extern const DISC_INTERFACE __io_ntfs_usb013;
+extern const DISC_INTERFACE __io_ntfs_usb014;
+extern const DISC_INTERFACE __io_ntfs_usb015;
 
 
 #ifdef __cplusplus

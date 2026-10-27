@@ -42,6 +42,7 @@
 
 // libext
 #define PARTITION_TYPE_LINUX                0x83 /* EXT2/3/4 */
+#define PARTITION_TYPE_GPT_PROTECTIVE       0xEE /* GPT : the partitions are in its entries */
 
 #include "ext2.h"
 #include "mem_allocate.h"
@@ -179,6 +180,58 @@ int ntfsFindPartitions (const DISC_INTERFACE *interface, sec_t **partitions)
                 // Ignore empty partitions
                 case PARTITION_TYPE_EMPTY:
                     continue;
+
+                // GPT (the MBR's partition is the "protective" 0xEE one) : the partitions are in the GPT
+                // entries (drives over 2 TB, most drives set up by Windows today)
+                case PARTITION_TYPE_GPT_PROTECTIVE: {
+                    u8 *g = buffer;
+                    u64 v64;
+                    u32 v32;
+                    int ss = MAX_SECTOR_SIZE, c, e;
+
+                    // the GPT header (LBA 1), and the sector size : what the read didn't fill stays 0xA5
+                    memset(g, 0xA5, MAX_SECTOR_SIZE);
+                    if (!interface->readSectors(1, 1, g)) break;
+                    for (c = 512; c < MAX_SECTOR_SIZE; c *= 2) {
+                        int k, untouched = 1;
+                        for (k = c; k < MAX_SECTOR_SIZE; k++) if (g[k] != 0xA5) { untouched = 0; break; }
+                        if (untouched) { ss = c; break; }
+                    }
+                    if (memcmp(g, "EFI PART", 8) != 0) {
+                        ntfs_log_debug("Partition %i: 0xEE but no GPT header\n", i + 1);
+                        break;
+                    }
+                    memcpy(&v64, g + 72, 8); u64 ent_lba = le64_to_cpu(v64);
+                    memcpy(&v32, g + 80, 4); u32 n_ent = le32_to_cpu(v32);
+                    memcpy(&v32, g + 84, 4); u32 ent_size = le32_to_cpu(v32);
+                    if (ent_size < 128 || ent_size > (u32) ss || (ss % ent_size) != 0) break;
+                    if (n_ent > 128) n_ent = 128;
+
+                    u64 cur = (u64) -1;
+                    for (e = 0; e < (int) n_ent && partition_count < NTFS_MAX_PARTITIONS; e++) {
+                        u64 byte = (u64) e * ent_size;
+                        u64 lba = ent_lba + byte / ss;
+                        u32 off = (u32) (byte % ss);
+                        if (lba != cur) {
+                            if (lba > 0xFFFFFFFFULL || !interface->readSectors((sec_t) lba, 1, g)) break;
+                            cur = lba;
+                        }
+                        u8 *ent = g + off;
+                        int k, used = 0;
+                        for (k = 0; k < 16; k++) if (ent[k]) { used = 1; break; }
+                        if (!used) continue;
+                        memcpy(&v64, ent + 32, 8); u64 first = le64_to_cpu(v64);
+                        // (the PS3's storage calls take 32-bit sector numbers)
+                        if (first == 0 || first > 0xFFFFFFFFULL) continue;
+                        if (interface->readSectors((sec_t) first, 1, &sector) && sector.boot.oem_id == NTFS_OEM_ID) {
+                            ntfs_log_debug("GPT partition %i : NTFS at sector %u\n", e + 1, (u32) first);
+                            partition_starts[partition_count] = (sec_t) first;
+                            partition_type[partition_count] = 0; // ntfs
+                            partition_count++;
+                        }
+                    }
+                    break;
+                }
                 case PARTITION_TYPE_LINUX:
                     // Read and validate the EXT partition
                     if (interface->readSectors(part_lba, 4, buffer))

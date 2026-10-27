@@ -76,20 +76,20 @@ const devoptab_t *devoptab_list[33]={
 };
 
 
-static int dev_fd[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
-static int dev_sectsize[8] = {512, 512, 512, 512, 512, 512, 512, 512};
+static int dev_fd[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static int dev_sectsize[16] = {512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512};
 
-// The 8 slots (usb000..usb007 below) and the PS3's USB storage ports (0..127 : 0-5 the console's own,
+// The 16 slots (usb000..usb015 below) and the PS3's USB storage ports (0..127 : 0-5 the console's own,
 // 6 and up a hub's, and the number grows each time a drive comes back). The slots were the ports 0-7 :
 // a drive on port 8 or more was never mounted (with 3 drives plugged in, only 1 showed ; some drives
 // never showed). PS3_NTFS_ScanPorts gives the slots to the ports that have a drive.
 #define PS3_USB_PORT_ID(n) (((n) < 6) ? (0x010300000000000AULL + (n)) : (0x010300000000001FULL + ((n) - 6)))
-static int slot_port[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+static int slot_port[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
 // the slot's port (what Cobra and dev_usbNNN number the drive with)
 int PS3_NTFS_SlotPort(int fd)
 {
-    if(fd < 0 || fd > 7) return -1;
+    if(fd < 0 || fd > 15) return -1;
     return slot_port[fd];
 }
 
@@ -107,28 +107,28 @@ void PS3_NTFS_ScanPorts(void)
         if(sys_storage_get_device_info(PS3_USB_PORT_ID(port), &info) == 0) present[np++] = port;
     }
 
-    int new_port[8], used[128];
+    int new_port[16], used[128];
     for(k = 0; k < 128; k++) used[k] = 0;
     // a drive already in a slot keeps it
-    for(fd = 0; fd < 8; fd++) {
+    for(fd = 0; fd < 16; fd++) {
         new_port[fd] = -1;
         for(k = 0; k < np; k++) if(present[k] == slot_port[fd] && !used[k]) { new_port[fd] = present[k]; used[k] = 1; break; }
     }
     // the other drives : the free slots
-    for(fd = 0; fd < 8; fd++) {
+    for(fd = 0; fd < 16; fd++) {
         if(new_port[fd] >= 0) continue;
         for(k = 0; k < np; k++) if(!used[k]) { new_port[fd] = present[k]; used[k] = 1; break; }
     }
     // a free slot left : a port no other slot has (as before : nothing there)
-    for(fd = 0; fd < 8; fd++) {
+    for(fd = 0; fd < 16; fd++) {
         if(new_port[fd] >= 0) continue;
         for(port = 0; port < 128; port++) {
             int taken = 0;
-            for(k = 0; k < 8; k++) if(new_port[k] == port) taken = 1;
+            for(k = 0; k < 16; k++) if(new_port[k] == port) taken = 1;
             if(!taken) { new_port[fd] = port; break; }
         }
     }
-    for(fd = 0; fd < 8; fd++) {
+    for(fd = 0; fd < 16; fd++) {
         if(new_port[fd] != slot_port[fd]) { PS3_NTFS_Shutdown(fd); slot_port[fd] = new_port[fd]; }
     }
 }
@@ -139,7 +139,7 @@ bool PS3_NTFS_Startup(u64 id, int fd)
     
 	static device_info_t disc_info;
 
-    if(fd < 0 || fd > 7) return false;
+    if(fd < 0 || fd > 15) return false;
    
     disc_info.unknown03 = 0x12345678; // hack for Iris Manager Disc Less
     disc_info.sector_size = 0;
@@ -160,7 +160,7 @@ bool PS3_NTFS_Startup(u64 id, int fd)
 
 bool PS3_NTFS_Shutdown(int fd)
 {
-    if(fd < 0 || fd > 7) return false;
+    if(fd < 0 || fd > 15) return false;
 
     if(dev_fd[fd] < 0) return false;
 
@@ -173,7 +173,7 @@ bool PS3_NTFS_Shutdown(int fd)
 
 bool PS3_NTFS_ShutdownA(int fd)
 {
-    if(fd < 0 || fd > 7) return false;
+    if(fd < 0 || fd > 15) return false;
     
     return true;
 }
@@ -275,7 +275,7 @@ bool PS3_NTFS_IsInserted(int fd)
     u64 id;
     device_info_t disc_info;
 
-    if(fd < 0 || fd > 7) return false;
+    if(fd < 0 || fd > 15) return false;
 
     id = PS3_USB_PORT_ID(slot_port[fd]);
     
@@ -490,6 +490,208 @@ bool PS3_NTFS_WriteSectors8(sec_t sector, sec_t numSectors,const void* buffer)
     return PS3_NTFS_WriteSectors(7, sector, numSectors, buffer);
 }
 
+// (slots 9-16 : their tags '8', '9', 'A'..'F')
+
+bool PS3_NTFS_Startup9()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[8]), 8);
+}
+
+bool PS3_NTFS_IsInserted9()
+{
+	return PS3_NTFS_IsInserted(8);
+}
+
+bool PS3_NTFS_Shutdown9()
+{
+    return PS3_NTFS_ShutdownA(8);
+}
+
+bool PS3_NTFS_ReadSectors9(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(8, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors9(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(8, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup10()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[9]), 9);
+}
+
+bool PS3_NTFS_IsInserted10()
+{
+	return PS3_NTFS_IsInserted(9);
+}
+
+bool PS3_NTFS_Shutdown10()
+{
+    return PS3_NTFS_ShutdownA(9);
+}
+
+bool PS3_NTFS_ReadSectors10(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(9, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors10(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(9, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup11()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[10]), 10);
+}
+
+bool PS3_NTFS_IsInserted11()
+{
+	return PS3_NTFS_IsInserted(10);
+}
+
+bool PS3_NTFS_Shutdown11()
+{
+    return PS3_NTFS_ShutdownA(10);
+}
+
+bool PS3_NTFS_ReadSectors11(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(10, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors11(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(10, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup12()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[11]), 11);
+}
+
+bool PS3_NTFS_IsInserted12()
+{
+	return PS3_NTFS_IsInserted(11);
+}
+
+bool PS3_NTFS_Shutdown12()
+{
+    return PS3_NTFS_ShutdownA(11);
+}
+
+bool PS3_NTFS_ReadSectors12(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(11, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors12(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(11, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup13()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[12]), 12);
+}
+
+bool PS3_NTFS_IsInserted13()
+{
+	return PS3_NTFS_IsInserted(12);
+}
+
+bool PS3_NTFS_Shutdown13()
+{
+    return PS3_NTFS_ShutdownA(12);
+}
+
+bool PS3_NTFS_ReadSectors13(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(12, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors13(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(12, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup14()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[13]), 13);
+}
+
+bool PS3_NTFS_IsInserted14()
+{
+	return PS3_NTFS_IsInserted(13);
+}
+
+bool PS3_NTFS_Shutdown14()
+{
+    return PS3_NTFS_ShutdownA(13);
+}
+
+bool PS3_NTFS_ReadSectors14(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(13, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors14(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(13, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup15()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[14]), 14);
+}
+
+bool PS3_NTFS_IsInserted15()
+{
+	return PS3_NTFS_IsInserted(14);
+}
+
+bool PS3_NTFS_Shutdown15()
+{
+    return PS3_NTFS_ShutdownA(14);
+}
+
+bool PS3_NTFS_ReadSectors15(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(14, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors15(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(14, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_Startup16()
+{
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[15]), 15);
+}
+
+bool PS3_NTFS_IsInserted16()
+{
+	return PS3_NTFS_IsInserted(15);
+}
+
+bool PS3_NTFS_Shutdown16()
+{
+    return PS3_NTFS_ShutdownA(15);
+}
+
+bool PS3_NTFS_ReadSectors16(sec_t sector, sec_t numSectors, void* buffer)
+{
+    return PS3_NTFS_ReadSectors(15, sector, numSectors, buffer);
+}
+
+bool PS3_NTFS_WriteSectors16(sec_t sector, sec_t numSectors,const void* buffer)
+{
+    return PS3_NTFS_WriteSectors(15, sector, numSectors, buffer);
+}
+
 #define DEVICE_TYPE_NTFS1 (('U'<<24)|('S'<<16)|('B'<<8)|'0')
 #define DEVICE_TYPE_NTFS2 (('U'<<24)|('S'<<16)|('B'<<8)|'1')
 #define DEVICE_TYPE_NTFS3 (('U'<<24)|('S'<<16)|('B'<<8)|'2')
@@ -498,6 +700,14 @@ bool PS3_NTFS_WriteSectors8(sec_t sector, sec_t numSectors,const void* buffer)
 #define DEVICE_TYPE_NTFS6 (('U'<<24)|('S'<<16)|('B'<<8)|'5')
 #define DEVICE_TYPE_NTFS7 (('U'<<24)|('S'<<16)|('B'<<8)|'6')
 #define DEVICE_TYPE_NTFS8 (('U'<<24)|('S'<<16)|('B'<<8)|'7')
+#define DEVICE_TYPE_NTFS9 (('U'<<24)|('S'<<16)|('B'<<8)|'8')
+#define DEVICE_TYPE_NTFS10 (('U'<<24)|('S'<<16)|('B'<<8)|'9')
+#define DEVICE_TYPE_NTFS11 (('U'<<24)|('S'<<16)|('B'<<8)|'A')
+#define DEVICE_TYPE_NTFS12 (('U'<<24)|('S'<<16)|('B'<<8)|'B')
+#define DEVICE_TYPE_NTFS13 (('U'<<24)|('S'<<16)|('B'<<8)|'C')
+#define DEVICE_TYPE_NTFS14 (('U'<<24)|('S'<<16)|('B'<<8)|'D')
+#define DEVICE_TYPE_NTFS15 (('U'<<24)|('S'<<16)|('B'<<8)|'E')
+#define DEVICE_TYPE_NTFS16 (('U'<<24)|('S'<<16)|('B'<<8)|'F')
 
 
 const DISC_INTERFACE __io_ntfs_usb000 = {
@@ -588,6 +798,95 @@ const DISC_INTERFACE __io_ntfs_usb007 = {
 	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown8
 };
 
+const DISC_INTERFACE __io_ntfs_usb008 = {
+    DEVICE_TYPE_NTFS9,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup9,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted9,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors9,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors9,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown9
+};
+
+const DISC_INTERFACE __io_ntfs_usb009 = {
+    DEVICE_TYPE_NTFS10,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup10,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted10,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors10,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors10,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown10
+};
+
+const DISC_INTERFACE __io_ntfs_usb010 = {
+    DEVICE_TYPE_NTFS11,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup11,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted11,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors11,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors11,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown11
+};
+
+const DISC_INTERFACE __io_ntfs_usb011 = {
+    DEVICE_TYPE_NTFS12,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup12,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted12,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors12,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors12,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown12
+};
+
+const DISC_INTERFACE __io_ntfs_usb012 = {
+    DEVICE_TYPE_NTFS13,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup13,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted13,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors13,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors13,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown13
+};
+
+const DISC_INTERFACE __io_ntfs_usb013 = {
+    DEVICE_TYPE_NTFS14,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup14,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted14,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors14,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors14,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown14
+};
+
+const DISC_INTERFACE __io_ntfs_usb014 = {
+    DEVICE_TYPE_NTFS15,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup15,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted15,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors15,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors15,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown15
+};
+
+const DISC_INTERFACE __io_ntfs_usb015 = {
+    DEVICE_TYPE_NTFS16,
+    FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_PS3_USB,
+    (FN_MEDIUM_STARTUP)&PS3_NTFS_Startup16,
+	(FN_MEDIUM_ISINSERTED)&PS3_NTFS_IsInserted16,
+	(FN_MEDIUM_READSECTORS)&PS3_NTFS_ReadSectors16,
+	(FN_MEDIUM_WRITESECTORS)&PS3_NTFS_WriteSectors16,
+	(FN_MEDIUM_CLEARSTATUS)&PS3_NTFS_ClearStatus,
+	(FN_MEDIUM_SHUTDOWN)&PS3_NTFS_Shutdown16
+};
+
+
 #include <sys/errno.h>
 #include "ntfsfile.h"
 #include "ntfsdir.h"
@@ -645,7 +944,8 @@ static int get_dev2(const char *name)
     
     for(n = 0; n < 33; n++) {
         if(devoptab_list[n])  {
-           if(!strncmp(name, devoptab_list[n]->name, strlen(devoptab_list[n]->name))) return n;
+           if(!strncmp(name, devoptab_list[n]->name, strlen(devoptab_list[n]->name))
+               && (name[strlen(devoptab_list[n]->name)] == ':' || name[strlen(devoptab_list[n]->name)] == 0)) return n;
         }
       
     }
@@ -673,7 +973,8 @@ int ps3ntfs_open(const char *path, int flags, int mode)
 
         for(n = 0; n < 33; n++) {
             if(devoptab_list[n])  { 
-               if(!strncmp(path, devoptab_list[n]->name, strlen(devoptab_list[n]->name))) break;
+               if(!strncmp(path, devoptab_list[n]->name, strlen(devoptab_list[n]->name))
+                   && (path[strlen(devoptab_list[n]->name)] == ':' || path[strlen(devoptab_list[n]->name)] == 0)) break;
             }
           
         }
@@ -1085,7 +1386,8 @@ DIR_ITER*  ps3ntfs_diropen(const char *path)
 
     for(n = 0; n < 33; n++) {
         if(devoptab_list[n])  { 
-           if(!strncmp(path, devoptab_list[n]->name, strlen(devoptab_list[n]->name))) break;
+           if(!strncmp(path, devoptab_list[n]->name, strlen(devoptab_list[n]->name))
+                   && (path[strlen(devoptab_list[n]->name)] == ':' || path[strlen(devoptab_list[n]->name)] == 0)) break;
         }
       
     }

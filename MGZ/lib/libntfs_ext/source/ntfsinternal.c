@@ -51,6 +51,14 @@ const INTERFACE_ID ntfs_disc_interfaces[] = {
     { "usb005", &__io_ntfs_usb005 },
     { "usb006", &__io_ntfs_usb006 },
     { "usb007", &__io_ntfs_usb007 },
+    { "usb008", &__io_ntfs_usb008 },
+    { "usb009", &__io_ntfs_usb009 },
+    { "usb010", &__io_ntfs_usb010 },
+    { "usb011", &__io_ntfs_usb011 },
+    { "usb012", &__io_ntfs_usb012 },
+    { "usb013", &__io_ntfs_usb013 },
+    { "usb014", &__io_ntfs_usb014 },
+    { "usb015", &__io_ntfs_usb015 },
     { NULL, NULL }
 };
 

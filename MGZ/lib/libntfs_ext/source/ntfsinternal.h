@@ -48,7 +48,7 @@
 
 #define NTFS_MOUNT_PREFIX                   "ntfs" /* Device name prefix to use when auto-mounting */
 #define NTFS_MAX_PARTITIONS                 32 /* Maximum number of partitions that can be found */
-#define NTFS_MAX_MOUNTS                     10 /* Maximum number of mounts available at one time */
+#define NTFS_MAX_MOUNTS                     32 /* Maximum number of mounts available at one time */
 #define NTFS_MAX_SYMLINK_DEPTH              10 /* Maximum search depth when resolving symbolic links */
 
 #define NTFS_OEM_ID                         cpu_to_le64(0x202020205346544eULL) /* "NTFS    " */
