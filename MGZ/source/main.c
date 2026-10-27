@@ -1808,6 +1808,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
+#define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
@@ -29881,6 +29882,25 @@ static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 // couldn't read the PSX drive's files ("Could not read content file" : FAT32 with 4096-byte sectors), it read
 // the PSP drive's (512-byte sectors). NTFS : never (RetroArch has no NTFS). The internal HDD : read. Each USB
 // drive's sector size asked once (sys_storage_get_device_info).
+// Settings "ROMS : play from USB drives without copying" (off unless on) : every USB drive's ROMs given as they
+// are (to try a drive RetroArch might read after all : the PSX drive). NTFS still copied.
+static void rom_nocopy_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/rom_nocopy.txt", ManaGunZ_id); }
+u8 get_rom_nocopy()
+{
+	char p[128];
+	rom_nocopy_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return NO;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '1' ? YES : NO;
+}
+void set_rom_nocopy(u8 on)
+{
+	char p[128];
+	rom_nocopy_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+}
 static u8 rom_drive_needs_copy(char *path)
 {
 	static s8 need[128];
@@ -29889,6 +29909,7 @@ static u8 rom_drive_needs_copy(char *path)
 	if(strncmp(path, "/dev_hdd0", 9) == 0) return NO;
 	if(strncmp(path, "/ntfs", 5) == 0 || strncmp(path, "/ext", 4) == 0) return YES;
 	if(strncmp(path, "/dev_usb", 8) != 0 || !isdigit((u8) path[8])) return NO;
+	if(get_rom_nocopy()) return NO; // (Settings : play from USB drives without copying)
 	int port = atoi(path + 8);
 	if(port < 0 || port > 127) return YES;
 	if(need[port] < 0) {
@@ -39954,6 +39975,9 @@ void Draw_HELP()
 	if(item_is(STR_RA_43)) {
 		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
+	if(item_is(STR_ROM_NOCOPY)) {
+		DrawStringWrap(x, y, 780, 20, "On : unpacked ROMs on any USB drive are given to RetroArch straight from the drive, no copy to the HDD. Off : copied from the drives RetroArch couldn't read (sectors over 512 bytes : the PSX drive). NTFS drives : always copied. Archives (.zip .7z .rar) : always unpacked.");
+	} else
 	if(item_is(STR_FAN35)) {
 		DrawStringWrap(x, y, 780, 20, "On : changes webMAN's fan defaults to a 35% max (20% min), still changing with the temperature (dynamic, 68 C). Set again at each start (webMAN puts a max under 40% back to 80%). Off : webMAN's own 25% to 80%.");
 	} else
@@ -47137,6 +47161,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
 	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
+	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -47676,6 +47702,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_FAN35)) {
 		set_fan35(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_ROM_NOCOPY)) {
+		set_rom_nocopy(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
