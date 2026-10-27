@@ -53037,13 +53037,13 @@ void input_MAIN()
 	if(NewPad(BUTTON_TRIANGLE) && Game_stuff) {
 		open_GameMenu();
 	} else
-	if(NewPad(BUTTON_SELECT)) {
+	if(NewPad(BUTTON_START)) {
 		Draw_FileExplorer();
 	} else
 	if(NewPad(BUTTON_SQUARE)) {
 		open_filter();
 	} else
-	if(NewPad(BUTTON_START)) {
+	if(NewPad(BUTTON_SELECT)) {
 		open_SETTINGS();
 	}
 	
@@ -53289,7 +53289,7 @@ void Draw_MAIN_input()
 	FontColor(COLOR_1);
 	SetFontZ(0);
 
-	x=DrawButton(x, y, STR_SETTINGS, BUTTON_START);
+	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
 	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
 	
 	if(Game_stuff) {
@@ -53298,7 +53298,7 @@ void Draw_MAIN_input()
 			x=DrawButton(x, y, STR_MOUNTGAME, BUTTON_CROSS);
 		}
 	}
-	x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_SELECT);
+	x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_START);
 	
 	x=DrawSpam(x, y);
 	x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
