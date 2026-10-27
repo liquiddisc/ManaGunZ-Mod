@@ -944,8 +944,15 @@ ntfs_volume *ntfs_device_mount(struct ntfs_device *dev, ntfs_mount_flags flags)
 			vol->mft_record_size, m2);
 	if (l != vol->mftmirr_size) {
 		if (l == -1) {
-			ntfs_log_perror("Failed to read $MFTMirr");
-			goto error_exit;
+			// a read-only volume past the 32-bit sectors : its $MFTMirr (in the middle) out of reach : not
+			// compared (it's $MFT's first records' backup)
+			if (NVolReadOnly(vol)) {
+				ntfs_log_error("$MFTMirr can't be read : not compared (read-only volume)\n");
+				l = 0;
+			} else {
+				ntfs_log_perror("Failed to read $MFTMirr");
+				goto error_exit;
+			}
 		}
 		vol->mftmirr_size = l;
 	}

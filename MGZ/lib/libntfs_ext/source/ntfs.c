@@ -455,7 +455,19 @@ int ntfsMountAll (ntfs_md **mounts, u32 flags)
                 // Mount the partition
                 if (mount_count < NTFS_MAX_MOUNTS) {
                     // ntfs
-                    if (!partition_type[j] && ntfsMount(name, disc->interface, partitions[j], CACHE_DEFAULT_PAGE_COUNT, CACHE_DEFAULT_PAGE_SIZE, flags)) {
+                    // a volume past the PS3's 32-bit sector numbers (a 12 TB drive with 512-byte sectors : its 2 TiB
+                    // only reachable ; its $MFTMirr / $LogFile in the middle) : mounted read-only, what's in reach read
+                    u32 mflags = flags;
+                    if (!partition_type[j]) {
+                        static u8 bsec[MAX_SECTOR_SIZE] __attribute__((aligned(32)));
+                        if (disc->interface->readSectors(partitions[j], 1, bsec)) {
+                            u64 tot;
+                            memcpy(&tot, bsec + 0x28, 8);
+                            tot = le64_to_cpu(tot);
+                            if ((u64) partitions[j] + tot > 0xFFFFFFFFULL) mflags |= NTFS_READ_ONLY;
+                        }
+                    }
+                    if (!partition_type[j] && ntfsMount(name, disc->interface, partitions[j], CACHE_DEFAULT_PAGE_COUNT, CACHE_DEFAULT_PAGE_SIZE, mflags)) {
                         strcpy(mount_points[mount_count].name, name);
                         mount_points[mount_count].interface = disc->interface;
                         mount_points[mount_count].startSector = partitions[j];
@@ -539,7 +551,19 @@ int ntfsMountDevice (const DISC_INTERFACE *interface, ntfs_md **mounts, u32 flag
                     if (mount_count < NTFS_MAX_MOUNTS) {
                         // NTFS
 
-                        if (!partition_type[j] && ntfsMount(name, disc->interface, partitions[j], CACHE_DEFAULT_PAGE_COUNT, CACHE_DEFAULT_PAGE_SIZE, flags)) {
+                        // a volume past the PS3's 32-bit sector numbers (a 12 TB drive with 512-byte sectors : its 2 TiB
+                    // only reachable ; its $MFTMirr / $LogFile in the middle) : mounted read-only, what's in reach read
+                    u32 mflags = flags;
+                    if (!partition_type[j]) {
+                        static u8 bsec[MAX_SECTOR_SIZE] __attribute__((aligned(32)));
+                        if (disc->interface->readSectors(partitions[j], 1, bsec)) {
+                            u64 tot;
+                            memcpy(&tot, bsec + 0x28, 8);
+                            tot = le64_to_cpu(tot);
+                            if ((u64) partitions[j] + tot > 0xFFFFFFFFULL) mflags |= NTFS_READ_ONLY;
+                        }
+                    }
+                    if (!partition_type[j] && ntfsMount(name, disc->interface, partitions[j], CACHE_DEFAULT_PAGE_COUNT, CACHE_DEFAULT_PAGE_SIZE, mflags)) {
                             strcpy(mount_points[mount_count].name, name);
                             mount_points[mount_count].interface = disc->interface;
                             mount_points[mount_count].startSector = partitions[j];
