@@ -171,6 +171,7 @@ extern void ntfsUnmount (const char *name, bool force);
  * @return The volumes name if successful or NULL if an error occurred (see errno)
  */
 extern const char *ntfsGetVolumeName (const char *name);
+extern unsigned long long ntfsGetVolumeSize (const char *name);
 
 /**
  * Set the volume name of a mounted NTFS partition.

@@ -776,6 +776,16 @@ const char *ntfsGetVolumeName (const char *name)
     return vd->vol->vol_name;
 }
 
+// the volume's size (its cluster count, known since the mount : nothing read ; statvfs counts the free
+// clusters, the whole $Bitmap read : 24 s on a 12 TB drive). 0 : not an NTFS volume
+unsigned long long ntfsGetVolumeSize (const char *name)
+{
+    if (!name) return 0;
+    ntfs_vd *vd = ntfsGetVolume(name);
+    if (!vd || !vd->vol) return 0;
+    return (unsigned long long) vd->vol->nr_clusters * vd->vol->cluster_size;
+}
+
 bool ntfsSetVolumeName (const char *name, const char *volumeName)
 {
     ntfs_vd *vd = NULL;
