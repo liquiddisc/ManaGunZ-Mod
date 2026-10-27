@@ -12039,6 +12039,27 @@ u64 GetFreeSpace(char *path)
 	
 }
 
+// An NTFS drive's free / total space : ps3ntfs_statvfs reads the drive's whole cluster bitmap (over 100 MB
+// on a big drive, seconds each on USB 2.0) and the file manager's drive list asked for it each time it was
+// shown (10 s kept) : kept until something writes to that drive (Copy / Move / Delete) or the drives are
+// mounted again
+#define NTFS_SPACE_N 10
+static u8 ntfs_space_ok[NTFS_SPACE_N];
+static u64 ntfs_space_free[NTFS_SPACE_N], ntfs_space_total[NTFS_SPACE_N];
+static int ntfs_space_idx(char *path)
+{
+	int d = -1;
+	if(path && sscanf(path, "/ntfs%d", &d) == 1 && 0 <= d && d < NTFS_SPACE_N) return d;
+	return -1;
+}
+// the drive written to (path on it), or every drive (NULL)
+void ntfs_space_forget(char *path)
+{
+	if(path == NULL) { memset(ntfs_space_ok, 0, sizeof(ntfs_space_ok)); return; }
+	int d = ntfs_space_idx(path);
+	if(0 <= d) ntfs_space_ok[d] = NO;
+}
+
 void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 {
 	char temp[64];
@@ -12056,16 +12077,12 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 	
 	if(is_ntfs(temp))
 	{
-		// ps3ntfs_statvfs reads the drive's whole cluster bitmap (over 100 MB on a big
-		// drive, seconds on USB 2.0) and the root window asks for every drive twice in a
-		// row : keep the result 10 s.
-		static u64 space_time[8], space_free[8], space_total[8];
-		int d = -1;
-		sscanf(temp, "/ntfs%d", &d);
+		// (its space : read once, ntfs_space_*)
+		int d = ntfs_space_idx(temp);
 		u64 now = sysGetSystemTime();
-		if(0 <= d && d < 8 && space_time[d] != 0 && now - space_time[d] < 10000000) {
-			DeviceInfo->FreeSpace = space_free[d];
-			DeviceInfo->TotalSpace = space_total[d];
+		if(0 <= d && ntfs_space_ok[d]) {
+			DeviceInfo->FreeSpace = ntfs_space_free[d];
+			DeviceInfo->TotalSpace = ntfs_space_total[d];
 		} else {
 			struct statvfs vfs;
 			memset(&vfs, 0, sizeof(vfs));
@@ -12074,10 +12091,10 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 			DeviceInfo->TotalSpace = (((u64)vfs.f_bsize * vfs.f_blocks));
 			u64 end = sysGetSystemTime();
 			flow_log("%s free space read in %.1f s", temp, (double) (end - now) / 1000000.0);
-			if(0 <= d && d < 8) {
-				space_time[d] = end;
-				space_free[d] = DeviceInfo->FreeSpace;
-				space_total[d] = DeviceInfo->TotalSpace;
+			if(0 <= d && DeviceInfo->TotalSpace) {
+				ntfs_space_ok[d] = YES;
+				ntfs_space_free[d] = DeviceInfo->FreeSpace;
+				ntfs_space_total[d] = DeviceInfo->TotalSpace;
 			}
 		}
 		temp[n]=0;
@@ -13730,8 +13747,10 @@ int NTFS_Test_Device(char *name)
 	
 }
 
+void ntfs_space_forget(char *path);
 void NTFS_mount_all()
 {
+	ntfs_space_forget(NULL); // (the drives / their numbers may have changed)
 	u8 i;
 	for (i = 0; i < mountCount; i++) ntfsUnmount(mounts[i].name, 1);
 	
@@ -14383,8 +14402,10 @@ u64 get_size(char *path)
 	return dir_size;
 }
 
+void ntfs_space_forget(char *path);
 void Delete(char* path)
 {
+	ntfs_space_forget(path);
 	if(path==NULL) return;
 	
 	DIR *d;
@@ -15623,6 +15644,7 @@ void SpeedTest()
 
 u8 Copy(char *src, char *dst)
 {
+	ntfs_space_forget(dst);
 	
 	if(copy_cancel) return FAILED;
 	
@@ -15726,6 +15748,8 @@ u8 CopyJoin(char *src, char *dst)
 
 u8 Move(char *src, char *dst)
 {
+	ntfs_space_forget(src);
+	ntfs_space_forget(dst);
 	if( copy_cancel ) return FAILED;
 	
 	char dev_src[30];
