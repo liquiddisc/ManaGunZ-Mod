@@ -13915,8 +13915,30 @@ void NTFS_mount_all()
 // the exFAT set-up gave no answer at startup : exFAT drives are left out until the next launch
 static u8 exfat_disabled = NO;
 
+// the USB drives plugged in (each port's sector size) when they were last mounted : the file manager's drive
+// list mounted them all again each time it was shown (seconds per drive, their free space read again)
+static u32 usb_sig_last[128];
+static u8 usb_sig_set = NO;
+static void usb_sig_now(u32 *sig)
+{
+	int port;
+	for(port = 0; port < 128; port++) {
+		device_info_t di;
+		memset(&di, 0, sizeof(di));
+		sig[port] = (sys_storage_get_device_info(USB_MASS_STORAGE(port), &di) == 0) ? (di.sector_size | 0x80000000) : 0;
+	}
+}
+static u8 usb_drives_changed()
+{
+	u32 now[128];
+	usb_sig_now(now);
+	return !usb_sig_set || memcmp(now, usb_sig_last, sizeof(now)) != 0;
+}
+
 void mount_USB_all()
 {
+	usb_sig_now(usb_sig_last); // (what's mounted now)
+	usb_sig_set = YES;
 	bg_activity("Mounting USB drives");
 	pause_Load_GAMEPIC();
 	NTFS_mount_all();
@@ -37039,7 +37061,9 @@ void Window(char *directory)
 	}
 #endif
 
-	mount_USB_all();
+	// the drives mounted again only when they changed (a drive plugged in or out)
+	if(usb_drives_changed()) mount_USB_all();
+	else flow_log("file manager : the drives haven't changed : not mounted again");
 
 	if(path_info("/dev_hdd1")==_NOT_EXIST) {
 		sys_fs_mount("CELL_FS_UTILITY:HDD1", "CELL_FS_FAT", "/dev_hdd1", 0);
