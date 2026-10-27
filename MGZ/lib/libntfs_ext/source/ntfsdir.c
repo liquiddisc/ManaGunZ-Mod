@@ -414,41 +414,59 @@ int ntfs_readdir_filler (DIR_ITER *dirState, const ntfschar *name, const int nam
         // If this is not the parent or self directory reference
         if ((strcmp(entry_name, ".") != 0) && (strcmp(entry_name, "..") != 0)) {
 
-            // Open the entry
-            ntfs_inode *ni = ntfs_pathname_to_inode(dir->vd->vol, dir->ni, entry_name);
-            if (!ni)
+            // Open the entry : by its MFT reference (by its name : a lookup in the directory's index for
+            // each one, then again in dirnext : minutes for a folder of thousands of games)
+            ntfs_inode *ni = ntfs_inode_open(dir->vd->vol, mref);
+            if (!ni) {
+                ntfs_free(entry_name);
                 return -1;
+            }
 
             // Double check that this entry can be emuerated (as described by the volume descriptor)
             if (((ni->flags & FILE_ATTR_HIDDEN) && !dir->vd->showHiddenFiles) ||
                 ((ni->flags & FILE_ATTR_SYSTEM) && !dir->vd->showSystemFiles)) {
                 ntfs_inode_close(ni);
+                ntfs_free(entry_name);
                 return 0;
             }
+
+            // its stat now (dirnext gives it : not opened again)
+            entry = (ntfs_dir_entry *) ntfs_alloc(sizeof(ntfs_dir_entry));
+            if (!entry) {
+                ntfs_inode_close(ni);
+                ntfs_free(entry_name);
+                return -1;
+            }
+            memset(entry, 0, sizeof(ntfs_dir_entry));
+            entry->has_st = (ntfsStat(dir->vd, ni, &entry->st) == 0);
 
             // Close the entry
             ntfs_inode_close(ni);
 
         }
 
-        // Allocate a new directory entry
-        entry = (ntfs_dir_entry *) ntfs_alloc(sizeof(ntfs_dir_entry));
-        if (!entry)
-            return -1;
+        // Allocate a new directory entry (". / .." : here ; the others : above, with their stat)
+        if (!entry) {
+            entry = (ntfs_dir_entry *) ntfs_alloc(sizeof(ntfs_dir_entry));
+            if (!entry)
+                return -1;
+            memset(entry, 0, sizeof(ntfs_dir_entry));
+        }
 
         // Setup the entry
         entry->name = entry_name;
         entry->next = NULL;
         entry->mref = MREF(mref);
 
-        // Link the entry to the directory
+        // Link the entry to the directory (at its end : dir->last)
         if (!dir->first) {
             dir->first = entry;
         } else {
-            ntfs_dir_entry *last = dir->first;
-            while (last->next) last = last->next;
+            ntfs_dir_entry *last = dir->last;
+            if (!last) { last = dir->first; while (last->next) last = last->next; }
             last->next = entry;
         }
+        dir->last = entry;
 
     }
 
@@ -513,7 +531,7 @@ DIR_ITER *ntfs_diropen_r (struct _reent *r, DIR_ITER *dirState, const char *path
     }
 
     // Read the directory
-    dir->first = dir->current = NULL;
+    dir->first = dir->current = dir->last = NULL;
     if (ntfs_readdir(dir->ni, &position, dirState, (ntfs_filldir_t)ntfs_readdir_filler)) {
         ntfsCloseDir(dir);
         ntfsUnlock(dir->vd);
@@ -608,6 +626,10 @@ int ntfs_dirnext_r (struct _reent *r, DIR_ITER *dirState, char *filename, struct
         {
             memset(filestat, 0, sizeof(struct stat));
             filestat->st_mode = S_IFDIR;
+        }
+        else if (dir->current->has_st)
+        {
+            memcpy(filestat, &dir->current->st, sizeof(struct stat));
         }
         else
         {

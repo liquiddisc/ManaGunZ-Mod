@@ -37205,7 +37205,10 @@ void RefreshWindow(window_id)
 	
 	d = opendir(window_path[window_id]);
 	if(d==NULL) return;
-	
+	// (NTFS : each file's size comes with readdir ; a stat each took minutes in a folder of thousands)
+	u8 rd_size = is_ntfs(window_path[window_id]);
+	u64 t_list = sysGetSystemTime();
+
 	while ((dir = readdir(d))) {
 		if(strcmp(dir->d_name, ".")==0) continue;
 		if(strcmp(dir->d_name, "..")==0) continue; // NTFS : added for all directories after
@@ -37236,6 +37239,8 @@ void RefreshWindow(window_id)
 			}
 		} else 
 		if(dir->d_type & DT_REG) {
+			long long rs = rd_size ? ps3ntfs_last_readdir_size() : -1;
+			if(0 <= rs) window_content_Size[window_id][window_content_N[window_id]] = rs; else
 			if(strcmp(window_path[window_id], "/") != 0) {
 				sprintf(temp, "%s/%s", window_path[window_id], dir->d_name);
 				window_content_Size[window_id][window_content_N[window_id]] = get_size(temp);	
@@ -37266,7 +37271,9 @@ void RefreshWindow(window_id)
 		window_content_Name[window_id][window_content_N[window_id]] = strcpy_malloc(dir->d_name);
 	}
 	closedir(d);
-	
+	if(rd_size) flow_log("file manager : %s : %d entries in %d ms", window_path[window_id], window_content_N[window_id] + 1,
+		(int) ((sysGetSystemTime() - t_list) / 1000));
+
 	if(strcmp(window_path[window_id], "/") == 0) {
 		// can't see NTFS with opendir("/")
 		for(i = 0; i < mountCount ; i++) { // (every NTFS drive mounted : ntfs0..ntfs7 only before)

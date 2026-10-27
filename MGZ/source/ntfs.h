@@ -172,6 +172,7 @@ extern void ntfsUnmount (const char *name, bool force);
  */
 extern const char *ntfsGetVolumeName (const char *name);
 extern unsigned long long ntfsGetVolumeSize (const char *name);
+extern long long ps3ntfs_last_readdir_size(void);
 
 /**
  * Set the volume name of a mounted NTFS partition.

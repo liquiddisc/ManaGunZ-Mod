@@ -1979,6 +1979,10 @@ static DIR* s_ps3ntfs_opendir_r(struct _reent *r,const char *dirname)
 
 // from PSL1GHT v2
 
+// the size of the last entry readdir gave on an NTFS / ext drive (its stat came with it) : -1 none
+static long long ps3ntfs_readdir_size = -1;
+long long ps3ntfs_last_readdir_size(void) { return ps3ntfs_readdir_size; }
+
 static s32 readdir_i(DIR *dirp,struct dirent *entry,struct dirent **result)
 {
 	s32 ret;
@@ -1986,8 +1990,10 @@ static s32 readdir_i(DIR *dirp,struct dirent *entry,struct dirent **result)
 
     sysLwMutexLock(&sys_lock, 0);
 	*result = NULL;
+    ps3ntfs_readdir_size = -1;
     ret =ps3ntfs_dirnext((DIR_ITER *) (s64) dirp->dd_fd, entry->d_name, &st) ;
 	if(ret<0) {sysLwMutexUnlock(&sys_lock);return ret;}
+    ps3ntfs_readdir_size = S_ISREG(st.st_mode) ? (long long) st.st_size : -1;
 
     entry->d_namlen = strlen(entry->d_name);
     entry->d_type = S_ISDIR(st.st_mode) ? DT_DIR : (S_ISREG(st.st_mode) ? DT_REG : (S_ISLNK(st.st_mode) ? DT_LNK : 0));

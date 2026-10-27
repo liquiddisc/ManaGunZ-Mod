@@ -32,6 +32,8 @@ typedef struct _ntfs_dir_entry {
     char *name;
     u64 mref;
     struct _ntfs_dir_entry *next;
+    int has_st;                             /* st read when the directory was opened (dirnext gives it) */
+    struct stat st;
 } ntfs_dir_entry;
 
 /**
@@ -44,6 +46,7 @@ typedef struct _ntfs_dir_state {
     ntfs_dir_entry *current;                /* The current entry in the directory */
     struct _ntfs_dir_state *prevOpenDir;    /* The previous entry in a double-linked FILO list of open directories */
     struct _ntfs_dir_state *nextOpenDir;    /* The next entry in a double-linked FILO list of open directories */
+    ntfs_dir_entry *last;                   /* The last entry (appended there : the whole list was walked each time) */
 } ntfs_dir_state;
 
 /* Directory state routines */
