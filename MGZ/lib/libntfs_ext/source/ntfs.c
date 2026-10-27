@@ -354,8 +354,16 @@ int ntfsFindPartitions (const DISC_INTERFACE *interface, sec_t **partitions)
 
 #define EXTFLAGS (/*EXT2_FLAG_RW | */EXT2_FLAG_64BITS | EXT2_FLAG_JOURNAL_DEV_OK | EXT2_FLAG_SKIP_MMP)
 
+#if defined(PS3_GEKKO)
+void PS3_NTFS_ScanPorts(void);
+#endif
+
 int ntfsMountAll (ntfs_md **mounts, u32 flags)
 {
+#if defined(PS3_GEKKO)
+    // the slots to the USB ports that have a drive (port 8 and up weren't looked at)
+    PS3_NTFS_ScanPorts();
+#endif
     const INTERFACE_ID *discs = ntfsGetDiscInterfaces();
     const INTERFACE_ID *disc = NULL;
     ntfs_md mount_points[NTFS_MAX_MOUNTS];
@@ -383,10 +391,11 @@ int ntfsMountAll (ntfs_md **mounts, u32 flags)
                     sprintf(name, "%s%i", NTFS_MOUNT_PREFIX, k++);
                     
                  
-                    if (k >= NTFS_MAX_MOUNTS) {
-                        ntfs_free(partitions);
+                    // (k is already the next one : ntfs<k-1> is the name, ntfs9 the last one. And past the
+                    // limit the mounts made are kept : -1 threw them away, every NTFS drive disappeared)
+                    if (k > NTFS_MAX_MOUNTS) {
                         errno = EADDRNOTAVAIL;
-                        return -1;
+                        goto no_more_names;
                     }
                 } while (ntfsGetDevice(name, false));
                
@@ -410,10 +419,13 @@ int ntfsMountAll (ntfs_md **mounts, u32 flags)
                 }
 
             }
-            ntfs_free(partitions);         
+            ntfs_free(partitions);
         }
     }
-
+    if (0) {
+no_more_names:
+        ntfs_free(partitions);
+    }
 
     // Return the mounts (if any)
     if (mount_count > 0 && mounts) {

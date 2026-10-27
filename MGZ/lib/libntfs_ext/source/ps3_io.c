@@ -79,6 +79,60 @@ const devoptab_t *devoptab_list[33]={
 static int dev_fd[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
 static int dev_sectsize[8] = {512, 512, 512, 512, 512, 512, 512, 512};
 
+// The 8 slots (usb000..usb007 below) and the PS3's USB storage ports (0..127 : 0-5 the console's own,
+// 6 and up a hub's, and the number grows each time a drive comes back). The slots were the ports 0-7 :
+// a drive on port 8 or more was never mounted (with 3 drives plugged in, only 1 showed ; some drives
+// never showed). PS3_NTFS_ScanPorts gives the slots to the ports that have a drive.
+#define PS3_USB_PORT_ID(n) (((n) < 6) ? (0x010300000000000AULL + (n)) : (0x010300000000001FULL + ((n) - 6)))
+static int slot_port[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+
+// the slot's port (what Cobra and dev_usbNNN number the drive with)
+int PS3_NTFS_SlotPort(int fd)
+{
+    if(fd < 0 || fd > 7) return -1;
+    return slot_port[fd];
+}
+
+bool PS3_NTFS_Shutdown(int fd);
+
+// the ports with a drive, to the slots : a drive keeps its slot, the others go to the free slots
+// (the drives must be unmounted : a slot given to another drive is closed first)
+void PS3_NTFS_ScanPorts(void)
+{
+    int present[128], np = 0, port, fd, k;
+    device_info_t info;
+
+    for(port = 0; port < 128 && np < 128; port++) {
+        info.unknown03 = 0x12345678; // hack for Iris Manager Disc Less
+        if(sys_storage_get_device_info(PS3_USB_PORT_ID(port), &info) == 0) present[np++] = port;
+    }
+
+    int new_port[8], used[128];
+    for(k = 0; k < 128; k++) used[k] = 0;
+    // a drive already in a slot keeps it
+    for(fd = 0; fd < 8; fd++) {
+        new_port[fd] = -1;
+        for(k = 0; k < np; k++) if(present[k] == slot_port[fd] && !used[k]) { new_port[fd] = present[k]; used[k] = 1; break; }
+    }
+    // the other drives : the free slots
+    for(fd = 0; fd < 8; fd++) {
+        if(new_port[fd] >= 0) continue;
+        for(k = 0; k < np; k++) if(!used[k]) { new_port[fd] = present[k]; used[k] = 1; break; }
+    }
+    // a free slot left : a port no other slot has (as before : nothing there)
+    for(fd = 0; fd < 8; fd++) {
+        if(new_port[fd] >= 0) continue;
+        for(port = 0; port < 128; port++) {
+            int taken = 0;
+            for(k = 0; k < 8; k++) if(new_port[k] == port) taken = 1;
+            if(!taken) { new_port[fd] = port; break; }
+        }
+    }
+    for(fd = 0; fd < 8; fd++) {
+        if(new_port[fd] != slot_port[fd]) { PS3_NTFS_Shutdown(fd); slot_port[fd] = new_port[fd]; }
+    }
+}
+
 bool PS3_NTFS_Startup(u64 id, int fd)
 {
     int rr;
@@ -212,20 +266,18 @@ bool PS3_NTFS_ClearStatus()
 	return true;
 }
  
-static bool PS3_NTFS_IsInsertedA(int fd)
-{
-    return true;
-}
+// (PS3_NTFS_IsInserted1..8 : the real check, sys_storage_get_device_info on the slot's port ; they called
+// a stub that always said yes)
 
 bool PS3_NTFS_IsInserted(int fd)
 {
     int r;
-    u64 id = 0x010300000000000AULL;
+    u64 id;
     device_info_t disc_info;
 
     if(fd < 0 || fd > 7) return false;
 
-    id+= (u64) (fd + 0xF * (fd >=6));
+    id = PS3_USB_PORT_ID(slot_port[fd]);
     
     disc_info.unknown03 = 0x12345678; // hack for Iris Manager Disc Less
     r=sys_storage_get_device_info(id, &disc_info);
@@ -240,82 +292,82 @@ bool PS3_NTFS_IsInserted(int fd)
 
 bool PS3_NTFS_Startup1()
 {
-    return PS3_NTFS_Startup(0x010300000000000AULL, 0);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[0]), 0);
 }
 
 bool PS3_NTFS_Startup2()
 {
-    return PS3_NTFS_Startup(0x010300000000000BULL, 1);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[1]), 1);
 }
 
 bool PS3_NTFS_Startup3()
 {
-    return PS3_NTFS_Startup(0x010300000000000CULL, 2);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[2]), 2);
 }
 
 bool PS3_NTFS_Startup4()
 {
-    return PS3_NTFS_Startup(0x010300000000000DULL, 3);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[3]), 3);
 }
 
 bool PS3_NTFS_Startup5()
 {
-    return PS3_NTFS_Startup(0x010300000000000EULL, 4);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[4]), 4);
 }
 
 bool PS3_NTFS_Startup6()
 {
-    return PS3_NTFS_Startup(0x010300000000000FULL, 5);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[5]), 5);
 }
 
 bool PS3_NTFS_Startup7()
 {
-    return PS3_NTFS_Startup(0x010300000000001FULL, 6);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[6]), 6);
 }
 
 bool PS3_NTFS_Startup8()
 {
-    return PS3_NTFS_Startup(0x0103000000000020ULL, 7);
+    return PS3_NTFS_Startup(PS3_USB_PORT_ID(slot_port[7]), 7);
 }
 
 bool PS3_NTFS_IsInserted1()
 {
-	return PS3_NTFS_IsInsertedA(0);
+	return PS3_NTFS_IsInserted(0);
 }
 
 bool PS3_NTFS_IsInserted2()
 {
-	return PS3_NTFS_IsInsertedA(1);
+	return PS3_NTFS_IsInserted(1);
 }
 
 bool PS3_NTFS_IsInserted3()
 {
-	return PS3_NTFS_IsInsertedA(2);
+	return PS3_NTFS_IsInserted(2);
 }
 
 bool PS3_NTFS_IsInserted4()
 {
-	return PS3_NTFS_IsInsertedA(3);
+	return PS3_NTFS_IsInserted(3);
 }
 
 bool PS3_NTFS_IsInserted5()
 {
-	return PS3_NTFS_IsInsertedA(4);
+	return PS3_NTFS_IsInserted(4);
 }
 
 bool PS3_NTFS_IsInserted6()
 {
-	return PS3_NTFS_IsInsertedA(5);
+	return PS3_NTFS_IsInserted(5);
 }
 
 bool PS3_NTFS_IsInserted7()
 {
-	return PS3_NTFS_IsInsertedA(6);
+	return PS3_NTFS_IsInserted(6);
 }
 
 bool PS3_NTFS_IsInserted8()
 {
-	return PS3_NTFS_IsInsertedA(7);
+	return PS3_NTFS_IsInserted(7);
 }
 
 bool PS3_NTFS_Shutdown1()

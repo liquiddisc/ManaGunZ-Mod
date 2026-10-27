@@ -13713,13 +13713,17 @@ u8 ExtractArchive(char *ArchFile)
 ntfs_md *mounts;
 int mountCount;
 
+int PS3_NTFS_SlotPort(int fd);
+
+// the drive's USB port (USB_MASS_STORAGE / dev_usbNNN's number) : the library's slot 0-7, then that slot's
+// port (any of 0-127 : the drives past port 7 were never mounted)
 int NTFS_Test_Device(char *name)
 {
 	int i;
 
 	for (i = 0; i < mountCount; i++) {
-		if(!strncmp(mounts[i].name, name, 5 - 1 *( name[0] == 'e'))) 
-			return (mounts[i].interface->ioType & 0xff) - '0';
+		if(!strncmp(mounts[i].name, name, 5 - 1 *( name[0] == 'e')))
+			return PS3_NTFS_SlotPort((mounts[i].interface->ioType & 0xff) - '0');
 	}
 
 	return -1;
