@@ -1804,6 +1804,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
 #define STR_RECENT_N						"Recently played games"
 #define STR_RECENT_CLEAR					"Clear recently played..."
+#define STR_TOGGLES_TITLE					"Toggles"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
@@ -40514,6 +40515,18 @@ void Draw_MENU()
 	if(ITEMS_POSITION < MENU_SCROLL_START) MENU_SCROLL = 0;
 	if(MENU_SCROLL_START <= ITEMS_POSITION && ITEMS_POSITION <= MENU_SCROLL_START + MENU_SCROLL ) MENU_SCROLL = ITEMS_POSITION - MENU_SCROLL_START;
 	
+	// (a section longer than the screen : its items scroll, the selected one kept in view)
+	static int title_scroll = 0;
+	int ts_fit = 0;
+	if( USE_TITLE_MENU ) {
+		ts_fit = (int) ((450 - menu_top) / new_line(1));
+		if(ts_fit < 1) ts_fit = 1;
+		if(title_scroll < TITLE_MENU_FIRST_ITEM || TITLE_MENU_LAST_ITEM < title_scroll) title_scroll = TITLE_MENU_FIRST_ITEM;
+		if(ITEMS_POSITION < title_scroll) title_scroll = ITEMS_POSITION;
+		if(ITEMS_POSITION >= title_scroll + ts_fit) title_scroll = ITEMS_POSITION - ts_fit + 1;
+		if(title_scroll < TITLE_MENU_FIRST_ITEM) title_scroll = TITLE_MENU_FIRST_ITEM;
+	}
+	
 	if(Show_Help) Draw_HELP();
 	
 	for(i=0; i<=ITEMS_NUMBER; i++) {
@@ -40568,7 +40581,12 @@ void Draw_MENU()
 		
 		if( USE_TITLE_MENU ) {
 			if( !(TITLE_MENU_FIRST_ITEM<=i && i<=TITLE_MENU_LAST_ITEM) ) continue;
-			if( i == TITLE_MENU_FIRST_ITEM ) y = menu_top;
+			if( i < title_scroll || title_scroll + ts_fit <= i ) continue;
+			if( i == title_scroll ) {
+				y = menu_top;
+				if(title_scroll > TITLE_MENU_FIRST_ITEM) DrawUp(x1-7, y+5);
+				if(title_scroll + ts_fit <= TITLE_MENU_LAST_ITEM) DrawDown(x1-7, menu_top + ts_fit*new_line(1) - 5);
+			}
 		}
 		
 		if(ITEMS_TYPE[i] == ITEM_TOGGLE) {
@@ -47423,40 +47441,11 @@ void init_SETTINGS()
 		GAMELIST_prev_path(prev);
 		if(path_info(prev) == _FILE) add_item_MENU(STR_RESTORE_GAMELIST, ITEM_TEXTBOX);
 	}
-	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
-	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
 	add_item_MENU(STR_RECENT_CLEAR, ITEM_TEXTBOX);
-	add_item_MENU(STR_XMB_BIGCOVER, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_bigcover();
 	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
 	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
-	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
-	add_item_MENU(STR_RA_43, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
-	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
-	add_item_MENU(STR_BG_LOG, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
-	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
-	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
-	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
-	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
-
-	int wm_lastp = webman_lastgame_state();
-	if(0 <= wm_lastp) {
-		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
-		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
-		wm_lastgame_shown = wm_lastp;
-	}
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 #endif
 
@@ -47466,6 +47455,41 @@ void init_SETTINGS()
 	}
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = lang;
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
+
+// TOGGLES (the global on / off settings : their own section, the global one fits on the screen)
+	add_title_MENU(STR_TOGGLES_TITLE);
+	
+#ifndef FILEMANAGER
+	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
+	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
+	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
+	add_item_MENU(STR_XMB_BIGCOVER, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_bigcover();
+	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
+	add_item_MENU(STR_RA_43, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
+	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
+	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
+	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
+	add_item_MENU(STR_BG_LOG, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
+	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
+
+	int wm_lastp = webman_lastgame_state();
+	if(0 <= wm_lastp) {
+		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
+		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
+		wm_lastgame_shown = wm_lastp;
+	}
+#endif
 	
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
