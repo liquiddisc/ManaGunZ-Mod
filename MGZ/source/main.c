@@ -16105,6 +16105,52 @@ static u8 rom_file_ok(char *name)
 	return YES;
 }
 
+// A CD game's other files aren't games : its music tracks (.mp3 .wav .ogg .flac...), its subchannel (.sub),
+// and its data track (.bin .iso .img) when its .cue / .ccd is next to it ("Game.cue" + "Game.iso",
+// "Game (Track 1).bin" + "Game.cue"). They were listed one by one (1304 .mp3 in SEGACD : "weird sound").
+static const char *ROM_TRACK_EXT[] = {"mp3", "wav", "ogg", "flac", "ape", "aif", "aiff", "sub", "sbi"};
+static u8 rom_track_file(char *path)
+{
+	char *e = strrchr(path, '.');
+	char *sl = strrchr(path, '/');
+	if(e == NULL || (sl && e < sl)) return NO;
+	int i;
+	for(i = 0; i < (int) (sizeof(ROM_TRACK_EXT) / sizeof(ROM_TRACK_EXT[0])); i++)
+		if(strcasecmp(e + 1, ROM_TRACK_EXT[i]) == 0) return YES;
+	u8 is_ccd = (strcasecmp(e, ".ccd") == 0);
+	if(strcasecmp(e, ".bin") && strcasecmp(e, ".iso") && strcasecmp(e, ".img") && !is_ccd) return NO;
+	char b[600];
+	int l = (int) (e - path);
+	if(l <= 0 || l > (int) sizeof(b) - 8) return NO;
+	memcpy(b, path, l);
+	if(is_ccd) { strcpy(b + l, ".cue"); return path_info(b) == _FILE; } // (the .cue is the game)
+	strcpy(b + l, ".cue"); if(path_info(b) == _FILE) return YES;
+	strcpy(b + l, ".ccd"); if(path_info(b) == _FILE) return YES;
+	// "Game (Track 1).bin" : "Game.cue"
+	b[l] = 0;
+	char *t = strstr(b, " (Track ");
+	if(t) { strcpy(t, ".cue"); if(path_info(b) == _FILE) return YES; }
+	return NO;
+}
+// the ones listed before : out of the list
+static int remove_GAMELIST_many(u8 *del);
+static int rom_tracks_remove()
+{
+	if(game_number < 0) return 0;
+	u8 *del = (u8 *) calloc(game_number + 1, 1);
+	if(del == NULL) return 0;
+	int n = 0;
+	s64 i;
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] != ROM_GAME) continue;
+		if(rom_track_file(list_game_path[i])) { del[i] = 1; n++; }
+	}
+	if(n) remove_GAMELIST_many(del);
+	free(del);
+	if(n) flow_log("ROMS : %d CD tracks (music, subchannel, data next to its .cue) taken out", n);
+	return n;
+}
+
 void scan_guard_added();
 static u8 dirent_is_dir(struct dirent *e, char *full);
 
@@ -16237,6 +16283,7 @@ static void get_ROMS(char *dir, int depth)
 			continue;
 		}
 		if(depth == 0 || !rom_file_ok(e->d_name)) continue;
+		if(rom_track_file(p)) continue; // (a CD's track : its .cue / .ccd is the game)
 		if(rom_known_n > 0) {
 			char *k = p;
 			char **hit = (char **) bsearch(&k, rom_known, rom_known_n, sizeof(char *), cmp_str_ptr);
@@ -16926,6 +16973,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	scan_drive_filter = NO; // (the next scan : every drive unless asked again)
 	if(cancel == NO) gone += rom_dups_remove();
 	gone += path_dups_remove();
+	gone += rom_tracks_remove();
 	skip_known_dirs = NO;
 	known_dirs_free();
 
@@ -17283,7 +17331,7 @@ int load_saved_list(u8 force, char *reason)
 {
 	char path[256], why[400];
 	int r = Load_GAMELIST_CACHE(force, reason);
-	if(r != FAILED) { path_dups_remove(); return r; }
+	if(r != FAILED) { path_dups_remove(); rom_tracks_remove(); return r; }
 	u8 none = gamelist_none;
 	char *copies[2] = {"gamelist_old.bin", "gamelist_prev.bin"};
 	int k;
@@ -17297,6 +17345,7 @@ int load_saved_list(u8 force, char *reason)
 			strcpy(reason, why);
 			gamelist_none = NO;
 			path_dups_remove();
+			rom_tracks_remove();
 			return r;
 		}
 	}
@@ -29678,13 +29727,121 @@ static void rom_map_retroarch(char *core)
 // read the .zip.
 u8 Extract7z(char *src, char *dst);
 u8 ExtractZip(char* ZipFile, char *dstFolder);
-static char rom_inner[512];
-static void rom_7z_first(const char *name, unsigned long size, unsigned num, unsigned total)
+u8 ExtractRar(const char* RarFile, char *dstPath);
+
+// A CloneCD image (.ccd + .img + .sub) : Genesis Plus GX (Sega CD) can't open it : a .cue made from its
+// .ccd (the tracks' modes and starts) next to the .img. Returns YES with the .cue's path in cue.
+static u8 rom_ccd_to_cue(char *ccd, char *cue, int len)
 {
-	int l = strlen(name);
-	if(rom_inner[0] || l == 0 || name[l - 1] == '/' || name[l - 1] == '\\') return;
-	strncpy(rom_inner, name, sizeof(rom_inner) - 1);
+	int sz = 0;
+	char *m = LoadFile(ccd, &sz);
+	if(m == NULL) return NO;
+	char *t2 = realloc(m, sz + 1);
+	if(t2 == NULL) { free(m); return NO; }
+	m = t2; m[sz] = 0;
+	char *dot = strrchr(ccd, '.');
+	char *sl = strrchr(ccd, '/');
+	if(dot == NULL || sl == NULL) { free(m); return NO; }
+	// the tracks : [Entry n] (Point = the track 0x01-0x63, Control 0x04 = data, PLBA = its start) ; older .ccd :
+	// [TRACK n] (MODE=0 audio, INDEX 1=start)
+	int start[100], data[100], t;
+	for(t = 0; t < 100; t++) { start[t] = -1; data[t] = 0; }
+	int point = -1, ctl = 0, plba = -1, track = 0, mode = 1;
+	char *l = m;
+	#define CCD_ENTRY() do { if(point >= 1 && point <= 99 && plba >= 0) { start[point] = plba; data[point] = (ctl & 4) ? 1 : 0; } point = -1; ctl = 0; plba = -1; } while(0)
+	while(1) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *cr = strchr(l, '\r'); if(cr) *cr = 0;
+		unsigned v;
+		int iv;
+		if(l[0] == '[') { CCD_ENTRY(); track = 0; if(strncasecmp(l, "[TRACK ", 7) == 0) { track = atoi(l + 7); mode = 1; } }
+		else if(sscanf(l, "Point=0x%x", &v) == 1) point = (int) v;
+		else if(sscanf(l, "Control=0x%x", &v) == 1) ctl = (int) v;
+		else if(sscanf(l, "PLBA=%d", &iv) == 1) plba = iv;
+		else if(track > 0 && track < 100 && sscanf(l, "MODE=%d", &iv) == 1) mode = iv;
+		else if(track > 0 && track < 100 && sscanf(l, "INDEX 1=%d", &iv) == 1 && start[track] < 0) { start[track] = iv; data[track] = (mode != 0); }
+		if(!e) break;
+		l = e + 1;
+	}
+	CCD_ENTRY();
+	#undef CCD_ENTRY
+	free(m);
+	static char out[8192];
+	int o = snprintf(out, sizeof(out), "FILE \"%.*s.img\" BINARY\r\n", (int) (dot - sl - 1), sl + 1);
+	int tracks = 0;
+	for(t = 1; t < 100 && o < (int) sizeof(out) - 100; t++) {
+		if(start[t] < 0) continue;
+		int f = start[t];
+		o += snprintf(out + o, sizeof(out) - o, "  TRACK %02d %s\r\n    INDEX 01 %02d:%02d:%02d\r\n", t,
+			data[t] ? "MODE1/2352" : "AUDIO", f / 4500, (f / 75) % 60, f % 75);
+		tracks++;
+	}
+	if(tracks == 0) return NO;
+	snprintf(cue, len, "%.*s.cue", (int) (dot - ccd), ccd);
+	if(SaveFile(cue, out, o) != SUCCESS) return NO;
+	flow_log("ROM : %s : .cue made from its .ccd (%d tracks)", cue, tracks);
+	return YES;
 }
+
+// the game's file in a folder (an archive unpacked) : its .cue / .m3u / .chd / .ccd first (a CD's tracks
+// aren't the game), else its biggest file. YES with the path in out.
+static int rom_pick_score(char *name)
+{
+	char *e = strrchr(name, '.');
+	if(e == NULL) return 40;
+	e++;
+	if(!strcasecmp(e, "cue")) return 100;
+	if(!strcasecmp(e, "m3u")) return 95;
+	if(!strcasecmp(e, "chd")) return 90;
+	if(!strcasecmp(e, "gdi")) return 85;
+	if(!strcasecmp(e, "ccd")) return 80;
+	if(!strcasecmp(e, "toc")) return 75;
+	return 40;
+}
+static u8 rom_pick_in(char *dir, char *out, int len, int depth)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return NO;
+	struct dirent *e;
+	int best = -1;
+	u64 best_size = 0;
+	char sub[16][300];
+	int ns = 0;
+	while((e = readdir(d))) {
+		if(e->d_name[0] == '.') continue;
+		char q[700];
+		snprintf(q, sizeof(q), "%s/%s", dir, e->d_name);
+		if(dirent_is_dir(e, q)) { if(ns < 16 && strlen(e->d_name) < 300) strcpy(sub[ns++], e->d_name); continue; }
+		if(!rom_file_ok(e->d_name) || rom_track_file(q)) continue;
+		int sc = rom_pick_score(e->d_name);
+		u64 sz = get_size(q);
+		if(sc > best || (sc == best && sz > best_size)) { best = sc; best_size = sz; snprintf(out, len, "%s", q); }
+	}
+	closedir(d);
+	if(best >= 0) return YES;
+	// (the files in a folder inside the archive)
+	int k;
+	for(k = 0; k < ns && depth < 2; k++) {
+		char q[700];
+		snprintf(q, sizeof(q), "%s/%s", dir, sub[k]);
+		if(rom_pick_in(q, out, len, depth + 1)) return YES;
+	}
+	return NO;
+}
+// a .ccd picked : its .cue (rom_ccd_to_cue) given instead
+static void rom_ccd_fix(char *path, int len)
+{
+	char *e = strrchr(path, '.');
+	if(e == NULL || strcasecmp(e, ".ccd")) return;
+	char cue[700];
+	if(rom_ccd_to_cue(path, cue, sizeof(cue))) { strncpy(path, cue, len - 1); path[len - 1] = 0; }
+}
+
+// A ROM in a .7z / .zip / .rar : RetroArch (1.10) can't read the archive given alone ("Could not read content
+// file"), and given as "archive#file inside" it froze unpacking it (a black screen). ManaGunZ unpacks it all in
+// the game's folder and gives its file (rom_pick_in : a CD's .cue, not its first track). Arcade sets (MAME,
+// FBNeo, Neo Geo) are given as they are : their cores read the .zip.
 static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 {
 	char *e = strrchr(path, '.');
@@ -29692,43 +29849,96 @@ static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 	char sys[64];
 	rom_system(path, sys, sizeof(sys));
 	if(is_arcade_sys(sys)) return NO;
-	rom_inner[0] = 0;
-	if(strcasecmp(e, ".7z") == 0) {
-		List7zFile(path, rom_7z_first);
-	} else
-	if(strcasecmp(e, ".zip") == 0) {
-		// the local header of the first file : "PK\3\4", its name's length at 26, the name at 30
-		FILE *f = fopen(path, "rb");
-		if(f == NULL) return NO;
-		u8 h[30];
-		if(fread(h, 1, 30, f) == 30 && h[0] == 'P' && h[1] == 'K' && h[2] == 3 && h[3] == 4) {
-			int nl = h[26] | (h[27] << 8);
-			if(nl > 0 && nl < (int) sizeof(rom_inner)) {
-				if((int) fread(rom_inner, 1, nl, f) == nl) rom_inner[nl] = 0; else rom_inner[0] = 0;
-				if(rom_inner[0] && rom_inner[strlen(rom_inner) - 1] == '/') rom_inner[0] = 0; // (a folder first)
-			}
-		}
-		fclose(f);
-	} else return NO;
-	if(rom_inner[0] == 0) return NO;
+	int kind = !strcasecmp(e, ".7z") ? 1 : !strcasecmp(e, ".zip") ? 2 : !strcasecmp(e, ".rar") ? 3 : 0;
+	if(kind == 0) return NO;
 	// unpacked in the game's folder ; done before (its .ok) : used again
 	char okf[600];
-	snprintf(out, len, "%s/%s", slot, rom_inner);
 	snprintf(okf, sizeof(okf), "%s/.ok", slot);
-	if(path_info(okf) == _FILE && path_info(out) == _FILE) { flow_log("ROM : unpacked before : %s", out); return YES; }
+	if(path_info(okf) == _FILE && rom_pick_in((char *) slot, out, len, 0)) {
+		rom_ccd_fix(out, len);
+		flow_log("ROM : unpacked before : %s", out);
+		return YES;
+	}
 	Delete((char *) slot);
 	char base[600];
 	strncpy(base, slot, sizeof(base) - 1); base[sizeof(base) - 1] = 0;
 	char *bs = strrchr(base, '/');
 	if(bs) *bs = 0;
 	rom_cache_mkdir(base, slot);
+	char *nm = strrchr(path, '/');
 	start_loading();
-	print_head("Unpacking %s", rom_inner);
-	u8 ok = (strcasecmp(e, ".7z") == 0) ? Extract7z(path, (char *) slot) : ExtractZip(path, (char *) slot);
+	print_head("Unpacking %s", nm ? nm + 1 : path);
+	u8 ok = (kind == 1) ? Extract7z(path, (char *) slot) : (kind == 2) ? ExtractZip(path, (char *) slot) : ExtractRar(path, (char *) slot);
 	end_loading();
-	if(ok == FAILED || path_info(out) != _FILE) { flow_log("ROM : couldn't unpack %s", path); return NO; }
+	if(ok == FAILED || !rom_pick_in((char *) slot, out, len, 0)) { flow_log("ROM : couldn't unpack %s", path); return NO; }
+	rom_ccd_fix(out, len);
 	SetFilePerms(out);
 	SaveFile(okf, "1", 1);
+	return YES;
+}
+
+// A CD game (.cue / .ccd / .chd / .iso) not on the internal HDD : RetroArch couldn't read the big files on the
+// USB drives : the whole set copied in the game's folder (the .cue and the files it names ; the .ccd's .img,
+// a .cue made from it). YES with the file to give in out.
+static u8 rom_cd_copy(char *path, const char *slot, const char *cache_base, char *out, int len)
+{
+	char *e = strrchr(path, '.');
+	char *sl = strrchr(path, '/');
+	if(e == NULL || sl == NULL) return NO;
+	int kind = !strcasecmp(e, ".cue") ? 1 : !strcasecmp(e, ".ccd") ? 2 : (!strcasecmp(e, ".chd") || !strcasecmp(e, ".iso")) ? 3 : 0;
+	if(kind == 0) return NO;
+	char dir[600];
+	snprintf(dir, sizeof(dir), "%.*s", (int) (sl - path), path);
+	rom_cache_mkdir((char *) cache_base, (char *) slot);
+	char names[64][300];
+	int nn = 0, k;
+	strcpy(names[nn++], sl + 1);
+	if(kind == 1) {
+		// the files the .cue names (FILE "x.iso" BINARY / FILE x.mp3 MP3)
+		int sz = 0;
+		char *m = LoadFile(path, &sz);
+		if(m) {
+			char *t2 = realloc(m, sz + 1);
+			if(t2) { m = t2; m[sz] = 0;
+				char *l = m;
+				while(*l && nn < 64) {
+					while(*l == ' ' || *l == '\t') l++;
+					char *nl = strchr(l, '\n');
+					if(strncasecmp(l, "FILE ", 5) == 0) {
+						char *a = l + 5, *b;
+						while(*a == ' ') a++;
+						if(*a == '"') { a++; b = strchr(a, '"'); }
+						else { b = a; while(*b && *b != ' ' && *b != '\r' && *b != '\n') b++; }
+						if(b && b > a && b - a < 300) { memcpy(names[nn], a, b - a); names[nn][b - a] = 0; nn++; }
+					}
+					if(!nl) break;
+					l = nl + 1;
+				}
+			}
+			free(m);
+		}
+	} else
+	if(kind == 2) {
+		snprintf(names[nn++], 300, "%.*s.img", (int) (e - sl - 1), sl + 1);
+	}
+	for(k = 0; k < nn; k++) {
+		char src[900], dst[900];
+		snprintf(src, sizeof(src), "%s/%s", dir, names[k]);
+		snprintf(dst, sizeof(dst), "%s/%s", slot, names[k]);
+		u64 ss = get_size(src);
+		if(ss == 0) { flow_log("ROM : CD : %s missing", src); if(k == 0) return NO; continue; }
+		if(path_info(dst) == _FILE && get_size(dst) == ss) continue; // (copied before)
+		start_loading();
+		print_head("Copying to the HDD : %s", names[k]);
+		copy_cancel = NO;
+		u8 ok = (Copy(src, dst) == SUCCESS && get_size(dst) == ss);
+		end_loading();
+		if(!ok) { flow_log("ROM : CD : couldn't copy %s", src); return NO; }
+		SetFilePerms(dst);
+	}
+	snprintf(out, len, "%s/%s", slot, names[0]);
+	rom_ccd_fix(out, len);
+	flow_log("ROM : CD : %d file%s in %s", nn, nn > 1 ? "s" : "", slot);
 	return YES;
 }
 
@@ -30031,6 +30241,12 @@ u8 rom_launch(char *path)
 	u8 unpacked = rom_archive_member(path, content, sizeof(content), slot);
 	if(unpacked) flow_log("ROM : unpacked : %s", content);
 	else strncpy(content, path, sizeof(content) - 1);
+	// a CD game (.cue / .ccd / .chd / .iso) : its whole set in the game's folder (RetroArch couldn't read the
+	// big files on the USB drives ; a .ccd : a .cue made)
+	if(!unpacked && (strncmp(path, "/dev_hdd0", 9) != 0 || !strcasecmp(get_ext(path), ".ccd"))) {
+		char cd[1100];
+		if(rom_cd_copy(path, slot, cache_base, cd, sizeof(cd))) { strncpy(content, cd, sizeof(content) - 1); unpacked = YES; }
+	}
 	// a ROM that isn't in an archive, on a USB drive : RetroArch "Could not read" it there (the unpacked
 	// ones, on the HDD, ran) : copied to ROM_TMP_DIR first. Not the big ones (CD images : their tracks)
 	// nor the arcade sets (their cores read the .zip)
