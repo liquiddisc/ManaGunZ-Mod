@@ -1836,7 +1836,7 @@ void set_flow3d_width(int v);
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
 static char *STR_XMB_PRIO=NULL;
-#define STR_XMB_PRIO_DEFAULT				"XMB Priority"
+#define STR_XMB_PRIO_DEFAULT				"XMB : ManaGunZ first in the Game column (priority)"
 static char *STR_XMB_PRIO_DESC=NULL;
 #define STR_XMB_PRIO_DESC_DEFAULT			"The icon of ManaGunZ in XMB will be displayed at the top. It will be effective after the next system boot."
 static char *STR_HELP=NULL;
