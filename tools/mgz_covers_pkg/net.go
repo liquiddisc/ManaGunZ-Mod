@@ -169,6 +169,39 @@ func (f *ftpConn) nlst(path string) []string {
 	return names
 }
 
+// the files of a folder (LIST : NLST's 30 s ended halfway through ManaGunZ's covers folder, 22146 of 24505
+// names), without their extension, upper case
+func (f *ftpConn) listIDs(path string) map[string]bool {
+	d, err := f.pasv()
+	if err != nil {
+		return nil
+	}
+	defer d.Close()
+	code, _, err := f.cmd("LIST " + path)
+	if err != nil || (code != 150 && code != 125) {
+		return nil
+	}
+	d.SetDeadline(time.Now().Add(10 * time.Minute))
+	data, err := io.ReadAll(d)
+	d.Close()
+	if c, _, _ := f.reply(); err != nil || (c != 226 && c != 250) {
+		return nil
+	}
+	ids := map[string]bool{}
+	for _, l := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+		p := strings.Fields(l)
+		if len(p) < 9 || strings.HasPrefix(p[0], "d") {
+			continue
+		}
+		name := strings.Join(p[8:], " ")
+		if i := strings.LastIndex(name, "."); i > 0 {
+			name = name[:i]
+		}
+		ids[strings.ToUpper(name)] = true
+	}
+	return ids
+}
+
 func (f *ftpConn) exists(path string) bool {
 	code, _, err := f.cmd("SIZE " + path)
 	return err == nil && code == 213
@@ -378,15 +411,37 @@ func networkRun(ps3Addr string, opt options) bool {
 		return true
 	}
 	data, err := f.retr(home + "/setting/covers_list.txt")
-	f.close()
 	if err != nil || len(data) == 0 {
+		f.close()
 		logln("\nManaGunZ hasn't made its covers list yet.\n" +
 			"Open ManaGunZ once and let it check the covers (it says \"Covers checked\"),\n" +
 			"or run Settings > Download covers, then start this again.")
 		return true
 	}
 	games := parseList(data)
-	logf("%d games in ManaGunZ's list\n\n", len(games))
+	logf("%d games in ManaGunZ's list\n", len(games))
+	// what's really in ManaGunZ's covers folders (the list's yes / no can be old : 309 of its 347 PS3 games
+	// said "no" with their cover there) : a cover already there isn't downloaded again
+	logln("Reading which covers are already on the PS3 ...")
+	have2D := f.listIDs(home + "/covers")
+	have3D := f.listIDs(home + "/covers/3D")
+	f.close()
+	if have2D != nil {
+		fixed := 0
+		for i := range games {
+			id := strings.ToUpper(games[i].id)
+			if have2D[id] && games[i].has2D != "yes" {
+				games[i].has2D = "yes"
+				fixed++
+			}
+			if have3D != nil && have3D[id] {
+				games[i].has3D = "yes"
+			}
+		}
+		logf("%d covers on the PS3 ; %d the list said were missing\n\n", len(have2D), fixed)
+	} else {
+		logf("(couldn't read the PS3's covers folder : the list's yes / no used)\n\n")
+	}
 	if opt.check {
 		n2, n3 := 0, 0
 		for _, g := range games {
