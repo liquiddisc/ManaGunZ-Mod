@@ -1806,7 +1806,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RECENT_N						"Recently played games"
 #define STR_RECENT_CLEAR					"Clear recently played..."
 #define STR_TOGGLES_TITLE					"Toggles"
-#define STR_QUIET_START						"Hide startup warnings"
+#define STR_QUIET_START						"Show startup warnings (last game not mounted / start stopped by a USB drive)"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
@@ -27988,7 +27988,7 @@ void lastgame_boot_report()
 
 	char head[300];
 	// it worked : nothing to say. It didn't : why, and the usual cause first
-	if(boot_disc_mounted != YES && get_quiet_start()) flow_log("start : the last game wasn't mounted at startup (not shown : Hide startup warnings) : %s", name);
+	if(boot_disc_mounted != YES && get_quiet_start()) flow_log("start : the last game wasn't mounted at startup (not shown : Show startup warnings off) : %s", name);
 	else
 	if(boot_disc_mounted != YES) {
 		snprintf(head, sizeof(head), "The last game you mounted wasn't mounted at startup :\n%.80s\n\n"
@@ -30403,25 +30403,26 @@ static int flow_rec_find(int pos)
 }
 
 // Settings "Jump to last played game on MGZmod boot" (off unless turned on) : ManaGunZ starts on it
-// Settings "Hide startup warnings" : the start-up dialogs (the last game wasn't mounted at startup,
-// ManaGunZ didn't finish starting last time / a USB drive) not shown ; still in flow.log. setting/quiet_start.txt
+// Settings "Show startup warnings" (off unless on) : the start-up dialogs (the last game wasn't mounted
+// at startup ; ManaGunZ didn't finish starting last time, a USB drive that didn't answer). Off : not
+// shown, only in flow.log. setting/show_start_warnings.txt : on. get_quiet_start : YES when off
 static int quiet_start = -1;
-static void quiet_start_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/quiet_start.txt", ManaGunZ_id); }
+static void quiet_start_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/show_start_warnings.txt", ManaGunZ_id); }
 u8 get_quiet_start()
 {
 	if(quiet_start < 0) {
 		char p[128];
 		quiet_start_path(p);
-		quiet_start = (path_info(p) == _FILE) ? YES : NO;
+		quiet_start = (path_info(p) == _FILE) ? NO : YES;
 	}
 	return quiet_start;
 }
-void set_quiet_start(u8 on)
+void set_show_start_warnings(u8 show)
 {
 	char p[128];
 	quiet_start_path(p);
-	if(on) SaveFile(p, "1", 1); else Delete(p);
-	quiet_start = on ? YES : NO;
+	if(show) SaveFile(p, "1", 1); else Delete(p);
+	quiet_start = show ? NO : YES;
 }
 static void jump_last_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/jump_last.txt", ManaGunZ_id); }
 u8 get_jump_last()
@@ -40445,7 +40446,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : a game mounted from ManaGunZ (PS3, PS2, PS1), the XMB goes to it in the webMAN folders once it's back (a few seconds). PSP : 'PSP : jump to the launcher'.");
 	} else
 	if(item_is(STR_QUIET_START)) {
-		DrawStringWrap(x, y, 780, 20, "On : the start-up warnings aren't shown (the last game wasn't mounted at startup, ManaGunZ didn't finish starting last time / a USB drive). They're still written in flow.log.");
+		DrawStringWrap(x, y, 780, 20, "On : 2 warnings at startup : 'The last game you mounted wasn't mounted at startup' (after a restart, webMAN didn't mount it) and 'ManaGunZ didn't finish starting last time' (usually a USB drive or hub that didn't answer). Off : not shown, only written in flow.log.");
 	} else
 	if(item_is(STR_XMB_BIGCOVER)) {
 		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
@@ -47698,7 +47699,7 @@ void init_SETTINGS()
 	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
 	add_item_MENU(STR_QUIET_START, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_quiet_start();
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_quiet_start() ? NO : YES;
 #endif
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
@@ -48228,7 +48229,7 @@ void update_SETTINGS()
 		set_xmb_bigcover(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_QUIET_START)) {
-		set_quiet_start(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+		set_show_start_warnings(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_XMB_JUMP)) {
 		set_xmb_jump(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
@@ -54503,7 +54504,7 @@ int main(int argc, char *argv[])
 	// before the main loop (a black screen)
 	print_load("Last game / PSP launcher checks");
 	startup_stage("last game / PSP launcher checks");
-	if(last_start_stopped[0] && get_quiet_start()) flow_log("start : didn't finish starting last time, stopped at \"%s\" (not shown : Hide startup warnings)", last_start_stopped);
+	if(last_start_stopped[0] && get_quiet_start()) flow_log("start : didn't finish starting last time, stopped at \"%s\" (not shown : Show startup warnings off)", last_start_stopped);
 	else
 	if(last_start_stopped[0]) {
 		char m[200];
