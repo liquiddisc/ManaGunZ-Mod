@@ -29877,6 +29877,31 @@ static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 	return YES;
 }
 
+// A game file RetroArch can't read where it is : copied to the HDD (the game's folder) first. RetroArch CE
+// couldn't read the PSX drive's files ("Could not read content file" : FAT32 with 4096-byte sectors), it read
+// the PSP drive's (512-byte sectors). NTFS : never (RetroArch has no NTFS). The internal HDD : read. Each USB
+// drive's sector size asked once (sys_storage_get_device_info).
+static u8 rom_drive_needs_copy(char *path)
+{
+	static s8 need[128];
+	static u8 init = NO;
+	if(!init) { memset(need, -1, sizeof(need)); init = YES; }
+	if(strncmp(path, "/dev_hdd0", 9) == 0) return NO;
+	if(strncmp(path, "/ntfs", 5) == 0 || strncmp(path, "/ext", 4) == 0) return YES;
+	if(strncmp(path, "/dev_usb", 8) != 0 || !isdigit((u8) path[8])) return NO;
+	int port = atoi(path + 8);
+	if(port < 0 || port > 127) return YES;
+	if(need[port] < 0) {
+		device_info_t di;
+		memset(&di, 0, sizeof(di));
+		if(sys_storage_get_device_info(USB_MASS_STORAGE(port), &di) == 0 && di.sector_size > 0)
+			need[port] = (di.sector_size > 512) ? 1 : 0;
+		else need[port] = 1; // (unknown : copied, as before)
+		flow_log("ROM : dev_usb%03d : %u-byte sectors : %s", port, di.sector_size, need[port] ? "its ROMs copied to the HDD" : "its ROMs given as they are");
+	}
+	return need[port];
+}
+
 // A CD game (.cue / .ccd / .chd / .iso) not on the internal HDD : RetroArch couldn't read the big files on the
 // USB drives : the whole set copied in the game's folder (the .cue and the files it names ; the .ccd's .img,
 // a .cue made from it). YES with the file to give in out.
@@ -30243,14 +30268,14 @@ u8 rom_launch(char *path)
 	else strncpy(content, path, sizeof(content) - 1);
 	// a CD game (.cue / .ccd / .chd / .iso) : its whole set in the game's folder (RetroArch couldn't read the
 	// big files on the USB drives ; a .ccd : a .cue made)
-	if(!unpacked && (strncmp(path, "/dev_hdd0", 9) != 0 || !strcasecmp(get_ext(path), ".ccd"))) {
+	if(!unpacked && (rom_drive_needs_copy(path) || !strcasecmp(get_ext(path), ".ccd"))) {
 		char cd[1100];
 		if(rom_cd_copy(path, slot, cache_base, cd, sizeof(cd))) { strncpy(content, cd, sizeof(content) - 1); unpacked = YES; }
 	}
 	// a ROM that isn't in an archive, on a USB drive : RetroArch "Could not read" it there (the unpacked
 	// ones, on the HDD, ran) : copied to ROM_TMP_DIR first. Not the big ones (CD images : their tracks)
 	// nor the arcade sets (their cores read the .zip)
-	if(!unpacked && strncmp(path, "/dev_usb", 8) == 0) {
+	if(!unpacked && rom_drive_needs_copy(path)) { // (a drive RetroArch reads : the ROM as it is)
 		char sys[64];
 		rom_system(path, sys, sizeof(sys));
 		u64 rs = get_size(path);
