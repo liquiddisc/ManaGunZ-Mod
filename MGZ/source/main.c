@@ -1808,6 +1808,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
+#define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -28481,6 +28482,11 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // launchers' folders (Cobra's / webMAN's way) and they stayed after a restart : the XMB showed
 // the game's background and played its music on a launcher with no game mounted. When the last
 // game is a PSP game, the script mounts it again instead (the black screens were a USB port).
+// (Settings "webMAN fan : dynamic, 35% max" : below)
+#define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|338=68|342=20|344=35"
+#define MGZ_FAN_DEFAULTS	"/setup.ps3@342=25|344=80"
+static void fan35_autoexec();
+
 static void mgz_autoexec_set(char *psp_enc)
 {
 	if(!mgz_autoexec_ours()) return;
@@ -28491,6 +28497,7 @@ static void mgz_autoexec_set(char *psp_enc)
 		int l = mgz_autoexec_text(psp_enc, t, sizeof(t));
 		if(l > 0 && l < (int) sizeof(t) && SaveFile(MGZ_AUTOEXEC, t, l) == SUCCESS)
 			flow_log("autoexec.bat : the last PSP game mounted at startup, then the launcher");
+		fan35_autoexec();
 		return;
 	}
 	char *ids[2] = {"PSPC66820", "PSPM66820"};
@@ -28518,14 +28525,88 @@ static void mgz_autoexec_set(char *psp_enc)
 	}
 	if(lines == 0) {
 		if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
+		fan35_autoexec();
 		return;
 	}
 	int sz = 0;
 	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
-	u8 same = (old && sz == len && memcmp(old, txt, len) == 0);
+	// (the fan line isn't in txt : the old file compared without it)
+	u8 same = NO;
+	if(old) {
+		char *fl = strstr(old, MGZ_FAN_CMD "\n");
+		int fl_n = fl ? (int) strlen(MGZ_FAN_CMD) + 1 : 0;
+		if(sz - fl_n == len) {
+			if(!fl) same = (memcmp(old, txt, len) == 0);
+			else {
+				int a = (int) (fl - old);
+				same = (memcmp(old, txt, a) == 0 && memcmp(fl + fl_n, txt + a, len - a) == 0);
+			}
+		}
+	}
 	FREE(old);
 	if(!same && SaveFile(MGZ_AUTOEXEC, txt, len) == SUCCESS) flow_log("autoexec.bat : the PSP launchers' look put back at startup");
+	fan35_autoexec();
 }
+// Settings "webMAN fan : dynamic, 35% max" : webMAN's fan in its dynamic mode (68 C), 20% to 35%. webMAN's own
+// setup page has no max under 40% and, at each start, puts a max under 40% back to 80% : the values are set
+// again by ManaGunZ's autoexec.bat at each start (/setup.ps3@<offset>=<value> : wm_config.bin's fanc 336,
+// man_speed 337 (0 : dynamic), dyn_temp 338, minfan 342, maxfan 344), and by webMAN now.
+static void fan35_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/fan35.txt", ManaGunZ_id); }
+u8 get_fan35()
+{
+	char p[128];
+	fan35_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return NO;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '1' ? YES : NO;
+}
+// ManaGunZ's autoexec.bat : its fan line put in (on) or taken away (off) ; (none : made for the fan line)
+static void fan35_autoexec()
+{
+	if(!mgz_autoexec_ours()) return;
+	u8 on = get_fan35();
+	int sz = 0;
+	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
+	static char txt[10000];
+	int o = 0;
+	if(old == NULL || sz <= 0) {
+		FREE(old);
+		if(!on) return;
+		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n" MGZ_FAN_CMD "\n");
+		SaveFile(MGZ_AUTOEXEC, txt, o);
+		return;
+	}
+	char *t2 = realloc(old, sz + 1);
+	if(t2 == NULL) { free(old); return; }
+	old = t2; old[sz] = 0;
+	char *l = old;
+	int line = 0;
+	while(*l && o < (int) sizeof(txt) - 200) {
+		char *e = strchr(l, '\n');
+		int n = e ? (int) (e - l + 1) : (int) strlen(l);
+		if(strncmp(l, "/setup.ps3@336=", 15) != 0) { // (the old fan line : left out)
+			memcpy(txt + o, l, n); o += n;
+			if(n > 0 && txt[o - 1] != '\n') txt[o++] = '\n';
+			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, MGZ_FAN_CMD "\n");
+		}
+		line++;
+		l += n;
+	}
+	if(o != sz || memcmp(txt, old, o) != 0) SaveFile(MGZ_AUTOEXEC, txt, o);
+	free(old);
+}
+static u8 wm_send_nowait(char *path);
+void set_fan35(u8 on)
+{
+	char p[128];
+	fan35_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+	fan35_autoexec();
+	wm_send_nowait(on ? MGZ_FAN_CMD : MGZ_FAN_DEFAULTS); // (now too)
+}
+
 static void mgz_autoexec_drop_old()
 {
 	// (at ManaGunZ's start) the last PSP game's script stays : only the next mount changes it
@@ -28932,6 +29013,36 @@ int bios_place(char *report, int rlen)
 			if(path_info(p) != _DIRECTORY) continue;
 			print_load("BIOS : %s", p);
 			bios_scan(p, 2);
+		}
+		// a BIOS folder one folder down too (e.g. "RetroArch CE pkg & ROMS & BIOS/BIOS" : its Sega CD BIOS were
+		// never found, the games had a black screen)
+		{
+			char root[200];
+			snprintf(root, sizeof(root), "/%s", list_device[i]);
+			DIR *rd = opendir(root);
+			if(rd) {
+				struct dirent *e;
+				char tops[64][128];
+				int nt = 0, t;
+				while((e = readdir(rd)) && nt < 64) {
+					if(e->d_name[0] == '.' || e->d_name[0] == '$') continue;
+					char q[400];
+					snprintf(q, sizeof(q), "%s/%s", root, e->d_name);
+					if(dirent_is_dir(e, q) && strlen(e->d_name) < 128) strcpy(tops[nt++], e->d_name);
+				}
+				closedir(rd);
+				char *sub[3] = {"BIOS", "bios", "Bios"};
+				for(t = 0; t < nt && cancel == NO; t++) {
+					for(k = 0; k < 3; k++) {
+						char p[400];
+						snprintf(p, sizeof(p), "%s/%s/%s", root, tops[t], sub[k]);
+						if(path_info(p) != _DIRECTORY) continue;
+						print_load("BIOS : %s", p);
+						bios_scan(p, 2);
+						break;
+					}
+				}
+			}
 		}
 		// next to the ROMs : ROMS*/<system>/ (its own files only)
 		char *roots[5] = {"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"};
@@ -39396,6 +39507,9 @@ void Draw_HELP()
 	if(item_is(STR_RA_43)) {
 		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
+	if(item_is(STR_FAN35)) {
+		DrawStringWrap(x, y, 780, 20, "On : changes webMAN's fan defaults to a 35% max (20% min), still changing with the temperature (dynamic, 68 C). Set again at each start (webMAN puts a max under 40% back to 80%). Off : webMAN's own 25% to 80%.");
+	} else
 	if(item_is(STR_FLOW_ZOOM)) {
 		DrawStringWrap(x, y, 780, 20, "On : the 3D coverflow's game shown zoomed in, at each start too. L3 in the coverflow changes it and keeps the choice.");
 	} else
@@ -46575,6 +46689,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
 	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
+	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -47111,6 +47227,9 @@ void update_SETTINGS()
 	if(item_is(STR_FLOW_ZOOM)) {
 		FLOW_Zoom = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
 		set_flow_zoom(FLOW_Zoom);
+	} else
+	if(item_is(STR_FAN35)) {
+		set_fan35(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
