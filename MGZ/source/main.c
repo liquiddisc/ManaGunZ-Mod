@@ -1807,6 +1807,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
+#define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -4482,6 +4483,25 @@ void set_bg_log(u8 on)
 	bg_log_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
 	bg_log_on = on ? YES : NO;
+}
+
+// Settings "Coverflow (3D) : zoomed in (L3)" : the 3D coverflow's zoom (L3) kept, at each start too
+static void flow_zoom_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/flow_zoom.txt", ManaGunZ_id); }
+u8 get_flow_zoom()
+{
+	char p[128];
+	flow_zoom_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return NO;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '1' ? YES : NO;
+}
+void set_flow_zoom(u8 on)
+{
+	char p[128];
+	flow_zoom_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
 }
 
 void Draw_bg_log()
@@ -21047,6 +21067,35 @@ static void flow_system_name(int pos, char *out, int len)
 		case ROM_GAME: rom_system(list_game_path[pos], out, len); break;
 	}
 	out[len-1] = 0;
+}
+
+// the coverflow's lines under the title : the game's size, its folder (worked out once a game, when it's shown)
+static void flow_draw_size_dir(int pos, float y)
+{
+	static int got_pos = -1;
+	static char got_path[16];
+	static char size_str[32], dir_str[600];
+	if(pos < 0 || game_number < pos) return;
+	// (the list may change : the position and the path's start checked)
+	if(got_pos != pos || strncmp(got_path, list_game_path[pos], sizeof(got_path) - 1) != 0) {
+		got_pos = pos;
+		strncpy(got_path, list_game_path[pos], sizeof(got_path) - 1); got_path[sizeof(got_path) - 1] = 0;
+		size_str[0] = 0;
+		if(path_info(list_game_path[pos]) == _DIRECTORY) strcpy(size_str, "Folder");
+		else {
+			u64 sz = get_size(list_game_path[pos]);
+			if(sz >= 1024ULL * 1024 * 1024) snprintf(size_str, sizeof(size_str), "%.2f GB", (double) sz / (1024.0 * 1024 * 1024));
+			else if(sz >= 1024ULL * 1024) snprintf(size_str, sizeof(size_str), "%.1f MB", (double) sz / (1024.0 * 1024));
+			else if(sz > 0) snprintf(size_str, sizeof(size_str), "%llu KB", (unsigned long long) ((sz + 1023) / 1024));
+		}
+		strncpy(dir_str, list_game_path[pos], sizeof(dir_str) - 1); dir_str[sizeof(dir_str) - 1] = 0;
+		char *sl = strrchr(dir_str, '/');
+		if(sl && sl != dir_str) *sl = 0;
+	}
+	FontSize(14);
+	FontColor(COLOR_1);
+	if(size_str[0]) { DrawStringFromCenterX(X_MAX/2, y, size_str); y += 17; }
+	DrawStringFromCenterX(X_MAX/2, y, dir_str);
 }
 
 u8 Get_ID(char *gpath, u8 platform, char *game_ID)
@@ -39347,6 +39396,9 @@ void Draw_HELP()
 	if(item_is(STR_RA_43)) {
 		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
+	if(item_is(STR_FLOW_ZOOM)) {
+		DrawStringWrap(x, y, 780, 20, "On : the 3D coverflow's game shown zoomed in, at each start too. L3 in the coverflow changes it and keeps the choice.");
+	} else
 	if(item_is(STR_BG_LOG)) {
 		DrawStringWrap(x, y, 780, 20, "On : the small log in the top right corner of the game list (Loading covers, Checking covers, the game list saved...). Off : not shown (it all still runs).");
 	} else
@@ -46521,6 +46573,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
 	add_item_MENU(STR_BG_LOG, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
+	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
 
@@ -47053,6 +47107,10 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_BG_LOG)) {
 		set_bg_log(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_FLOW_ZOOM)) {
+		FLOW_Zoom = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
+		set_flow_zoom(FLOW_Zoom);
 	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
@@ -48409,16 +48467,40 @@ void Draw_filter()
 		Draw_checkbox(x+5, y, 0, STR_FAVORITE, Only_FAV, filter_position==0);
 	}
 
+	// each system's number of games (counted again when the list changes)
+	static int cnt[5];
+	static int cnt_n = -2;
+	static u32 cnt_gen = 0;
+	if(cnt_n != game_number || cnt_gen != list_gen) {
+		int i;
+		memset(cnt, 0, sizeof(cnt));
+		for(i = 0; i <= game_number; i++) {
+			u8 pl = list_game_platform[i];
+			if(is_ps3(pl)) cnt[0]++; else
+			if(is_ps2(pl)) cnt[1]++; else
+			if(is_ps1(pl)) cnt[2]++; else
+			if(is_psp(pl)) cnt[3]++; else
+			if(pl == ROM_GAME) cnt[4]++;
+		}
+		cnt_n = game_number;
+		cnt_gen = list_gen;
+	}
+	char lbl[32];
 	y+=FILTER_LH;
-	Draw_checkbox(x+5, y, 0, "PS3", Show_PS3, filter_position==1);
+	snprintf(lbl, sizeof(lbl), "PS3  (%d)", cnt[0]);
+	Draw_checkbox(x+5, y, 0, lbl, Show_PS3, filter_position==1);
 	y+=FILTER_LH;
-	Draw_checkbox(x+5, y, 0, "PS2", Show_PS2, filter_position==2);
+	snprintf(lbl, sizeof(lbl), "PS2  (%d)", cnt[1]);
+	Draw_checkbox(x+5, y, 0, lbl, Show_PS2, filter_position==2);
 	y+=FILTER_LH;
-	Draw_checkbox(x+5, y, 0, "PS1", Show_PS1, filter_position==3);
+	snprintf(lbl, sizeof(lbl), "PS1  (%d)", cnt[2]);
+	Draw_checkbox(x+5, y, 0, lbl, Show_PS1, filter_position==3);
 	y+=FILTER_LH;
-	Draw_checkbox(x+5, y, 0, "PSP", Show_PSP, filter_position==4);
+	snprintf(lbl, sizeof(lbl), "PSP  (%d)", cnt[3]);
+	Draw_checkbox(x+5, y, 0, lbl, Show_PSP, filter_position==4);
 	y+=FILTER_LH;
-	Draw_checkbox(x+5, y, 0, "ROMS", Show_ROMS, filter_position==5);
+	snprintf(lbl, sizeof(lbl), "ROMS  (%d)", cnt[4]);
+	Draw_checkbox(x+5, y, 0, lbl, Show_ROMS, filter_position==5);
 	// right on ROMS : its systems (a triangle says so)
 	{
 		float tx = filter_x + w - 16, ty = y + 2;
@@ -52007,6 +52089,7 @@ void input_MAIN()
 		if( NewPad(BUTTON_L3) && FLOW_3D) {
 			if(FLOW_Zoom==YES) FLOW_Zoom=NO;
 			else FLOW_Zoom=YES;
+			set_flow_zoom(FLOW_Zoom); // (kept : Settings "Coverflow (3D) : zoomed in (L3)")
 		}
 
 		// L1 / R1 : previous / next letter.
@@ -52254,6 +52337,8 @@ void Draw_MAIN()
 		if(FLOW_3D) {
 			FontSize(20);
 			DrawTXTInBoxFromCenter(0, 50, 10, X_MAX, 60, list_game_title[position], 0, WHITE);
+			if(0 <= position && position <= game_number)
+				flow_draw_size_dir(position, 50 + GetNumberOfLine(0, 50, X_MAX, 60, list_game_title[position]) * GetFontHeight() + 3);
 			
 			update_3DFLOW();
 		
@@ -52269,6 +52354,8 @@ void Draw_MAIN()
 		else {
 			FontSize(20);
 			DrawTXTInBoxFromCenter(0, 75, 10, X_MAX, 60, list_game_title[position], 0, WHITE);
+			if(0 <= position && position <= game_number)
+				flow_draw_size_dir(position, 75 + GetNumberOfLine(0, 75, X_MAX, 60, list_game_title[position]) * GetFontHeight() + 3);
 			
 			update_FLOW();
 			
@@ -53299,6 +53386,7 @@ int main(int argc, char *argv[])
 	
 	LoopBreak=1;
 	main_loop_started = YES;
+	FLOW_Zoom = get_flow_zoom(); // (Settings "Coverflow (3D) : zoomed in (L3)")
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
 	// (ROM_TMP_DIR : the last ROMs played kept, rom_cache_use)
