@@ -1787,7 +1787,7 @@ static char *STR_ADJUST_DESC=NULL;
 static char *STR_DL_COVER=NULL;
 #define STR_DL_COVER_DEFAULT				"Download covers"
 static char *STR_DL_COVER_DESC=NULL;
-#define STR_DL_COVER_DESC_DEFAULT			"Download every missing game covers to USRDIR/covers/[gameID].jpg"
+#define STR_DL_COVER_DESC_DEFAULT			"Download the missing covers to USRDIR/covers/[gameID].jpg, or make a covers download list (with the links) for a PC."
 static char *STR_PLUGIN_MANAGER=NULL;
 #define STR_PLUGIN_MANAGER_DEFAULT			"Plugin Manager"
 static char *STR_PLUGIN_MANAGER_DESC=NULL;
@@ -14012,21 +14012,80 @@ int scan_games_menu(u8 at_startup, char *title, char *subtitle)
 		items[n] = "Use the saved list";
 		helps[n++] = "No scan : start right away (keep USB drives in the same ports as before).";
 	}
+	// ("Scan for new games" : the folders, then the drives, are chosen : SCAN_FOLDERS)
+	int act[3], na = 0;
+	if(at_startup) act[na++] = SCAN_USE_SAVED;
 	items[n] = "Scan for new games";
-	helps[n++] = "Lists every game folder : opens only the new games, takes out the ones no longer there. Fast.";
-	items[n] = "Scan specific folders";
-	helps[n++] = "Pick folders (PS2ISO, PSPISO...) : every new game in them is added.";
+	helps[n++] = "Choose folders and drives then searches folders for new games not previously saved in list. Faster.";
+	act[na++] = SCAN_FOLDERS;
 	items[n] = "Rescan everything";
-	helps[n++] = "Makes the whole list again. Slow with many games (old list kept).";
+	helps[n++] = "Backup previous list for reverting setting and starts fresh rescanning all the connected drives using default folders. Slower.";
+	act[na++] = SCAN_ALL;
 	int c = ChooseFromList(title, subtitle, items, helps, n, 0);
 	if(c < 0) return at_startup ? SCAN_USE_SAVED : -1;
-	return at_startup ? c : c + 1;
+	return act[c];
+}
+
+// The drives a scan (or the covers list) looks at : scan_drive_off[i] for list_device[i] left out
+// (scan_drive_filter : a choice was made ; scan_new_games_ex clears it when it's done)
+static u8 scan_drive_off[32];
+static u8 scan_drive_filter = NO;
+static void size_text(u64 b, char *out, int len)
+{
+	if(b >= 1000ULL * 1000 * 1000 * 1000) snprintf(out, len, "%.1f TB", (double) b / 1e12);
+	else if(b >= 1000ULL * 1000 * 1000) snprintf(out, len, "%.1f GB", (double) b / 1e9);
+	else snprintf(out, len, "%.0f MB", (double) b / 1e6);
+}
+// every drive, ticked : its name, its USB port, label, file system and size. Returns how many are ticked
+// (0 : cancelled or none)
+int NTFS_Test_Device(char *name);
+static int pick_scan_drives(char *title, char *go_label)
+{
+	static char txt[32][160];
+	char *items[32];
+	u8 ticked[32];
+	int i, n = 0;
+	for(i = 0; i <= device_number && i < 32; i++) {
+		char mp[64], tot[24], fr[24], port[24] = "";
+		DeviceInfo_t di;
+		snprintf(mp, sizeof(mp), "/%s/", list_device[i]);
+		print_load("Drives : %s", list_device[i]);
+		GetDeviceInfo(mp, &di);
+		char *fs = di.FileSystem;
+		if(strncmp(fs, "CELL_FS_", 8) == 0) fs += 8;
+		if(strncmp(fs, "SIMPLE", 6) == 0 || strncmp(fs, "UFS", 3) == 0) fs = "PS3";
+		if(strchr(list_device[i], ':')) {
+			int u = NTFS_Test_Device(list_device[i]);
+			if(u >= 0) snprintf(port, sizeof(port), " (dev_usb%03d)", u);
+		}
+		size_text(di.TotalSpace, tot, sizeof(tot));
+		size_text(di.FreeSpace, fr, sizeof(fr));
+		snprintf(txt[n], sizeof(txt[n]), "%s%s%s%s : %s, %s (%s free)", list_device[i], port,
+			di.Label[0] ? " " : "", di.Label, fs[0] ? fs : "?", tot, fr);
+		items[n] = txt[n];
+		n++;
+	}
+	if(n == 0) return 0;
+	memset(ticked, 1, sizeof(ticked));
+	int c = ChooseManyFromList(title, "The drives to look at : untick the ones to leave out", items, n, ticked, go_label);
+	if(c <= 0) return 0;
+	int on = 0;
+	for(i = 0; i < 32; i++) scan_drive_off[i] = (i < n) ? !ticked[i] : NO;
+	for(i = 0; i < n; i++) if(ticked[i]) on++;
+	scan_drive_filter = YES;
+	return on;
 }
 
 // the folder tick-list : the usual folders, then the other game folders set. Ticked names go in
-// chosen[] (a folder not in the game folders yet is added to them). Returns how many.
+// chosen[] (a folder not in the game folders yet is added to them). Then the drives (pick_scan_drives).
+// Returns how many folders (0 : cancelled).
 void write_scan_dir();
+int pick_scan_folders_ex(char **chosen, char *title, char *go_label);
 int pick_scan_folders(char **chosen)
+{
+	return pick_scan_folders_ex(chosen, "Scan for new games", "Scan them");
+}
+int pick_scan_folders_ex(char **chosen, char *title, char *go_label)
 {
 	static char *base[7] = {"ROMS", "GAMES", "GAMEZ", "PSXISO", "PSXGAMES", "PS2ISO", "PSPISO"};
 	char *names[MAX_SCANDIR + 8];
@@ -14040,8 +14099,8 @@ int pick_scan_folders(char **chosen)
 	}
 	// the folders a scan looks in, ticked to start with ; folders typed in are added, ticked
 	memset(ticked, 1, sizeof(ticked));
-	int c = ChooseFoldersFromList("Scan specific folders", "Tick the folders at the root of the drives to scan",
-		names, &nn, MAX_SCANDIR + 8, ticked, "Scan them");
+	int c = ChooseFoldersFromList(title, "The folders at the root of the drives to look in",
+		names, &nn, MAX_SCANDIR + 8, ticked, "Next : the drives");
 	if(c <= 0) return 0;
 	int nc = 0;
 	for(k = 0; k < nn; k++) {
@@ -14056,6 +14115,7 @@ int pick_scan_folders(char **chosen)
 			write_scan_dir();
 		}
 	}
+	if(nc > 0 && pick_scan_drives(title, go_label) <= 0) return 0;
 	return nc;
 }
 
@@ -16801,6 +16861,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 		flow_log("scan : %d games listed, drives :%s", nk, dl);
 	}
 	for(i=0; i<=device_number; i++) {
+		if(scan_drive_filter && i < 32 && scan_drive_off[i]) continue; // (a drive left out : pick_scan_drives)
 		for(j=0; j<nd; j++) {
 			char temp[256];
 			if(strncasecmp(dirs ? dirs[j] : scan_dir[j], "ROMS", 4) == 0) continue; // get_ROMS_all
@@ -16823,6 +16884,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			if(strncasecmp(dirs[j], "ROMS", 4) != 0) continue;
 			for(i = 0; i <= device_number && cancel == NO; i++) {
 				if(strncmp(list_device[i], "dev_usb", 7) != 0 && strcmp(list_device[i], "dev_hdd0") != 0) continue;
+				if(scan_drive_filter && i < 32 && scan_drive_off[i]) continue;
 				char temp[256];
 				snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs[j]);
 				if(path_info(temp) != _DIRECTORY) continue;
@@ -16861,6 +16923,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	FREE(scan_seen);
 	scan_seen_base = NULL;
 	FREE(known);
+	scan_drive_filter = NO; // (the next scan : every drive unless asked again)
 	if(cancel == NO) gone += rom_dups_remove();
 	gone += path_dups_remove();
 	skip_known_dirs = NO;
@@ -22959,9 +23022,52 @@ static int cover_links(int i, cover_link_t *L)
 	return n;
 }
 
+// The covers list's games (Settings > Download covers > Make a covers download list) : cl_dirs (folders at the
+// drives' root) on the drives pick_scan_drives left ticked ; cl_fresh : their covers looked for now (the
+// list's yes / no came from the last cover check : covers downloaded since said "no")
+static char **cl_dirs = NULL;
+static int cl_ndirs = 0;
+static u8 cl_fresh = NO;
+static u8 cl_in_scope(int i)
+{
+	if(cl_dirs == NULL && !scan_drive_filter) return YES;
+	char *gp = list_game_path[i];
+	int d;
+	for(d = 0; d <= device_number && d < 32; d++) {
+		int l = strlen(list_device[d]);
+		if(gp[0] != '/' || strncmp(gp + 1, list_device[d], l) != 0 || gp[1 + l] != '/') continue;
+		if(scan_drive_filter && scan_drive_off[d]) return NO;
+		if(cl_dirs == NULL) return YES;
+		char *rest = gp + 2 + l;
+		int k;
+		for(k = 0; k < cl_ndirs; k++) {
+			int m = strlen(cl_dirs[k]);
+			if(strncasecmp(rest, cl_dirs[k], m) == 0 && (rest[m] == '/' || rest[m] == 0)) return YES;
+		}
+		return NO;
+	}
+	return NO; // (a drive not connected)
+}
+
 // only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
 int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report_size)
 {
+	// their covers looked for now (cl_fresh) : what the list says is today's
+	if(cl_fresh) {
+		pause_Load_GAMEPIC();
+		int i, checked = 0;
+		for(i = 0; i <= game_number && cancel == NO; i++) {
+			if(list_game_platform[i] == BDVD || !cl_in_scope(i)) continue;
+			if(checked % 200 == 0) print_load("Looking for the covers : %d / %d", i, (int) game_number + 1);
+			u8 hp = Have_GAMEPIC(i);
+			if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) continue; // (its drive not there)
+			list_game_havepic[i] = hp;
+			checked++;
+		}
+		havepic_dirty = YES;
+		resume_Load_GAMEPIC();
+	}
+
 	char path_html[160], path_txt[160];
 	sprintf(path_html, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.html", ManaGunZ_id);
 	sprintf(path_txt, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.txt", ManaGunZ_id);
@@ -22990,6 +23096,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	for(i = 0; i <= game_number; i++) {
 		u8 plat = list_game_platform[i];
 		if(plat == BDVD) continue;
+		if(!cl_in_scope(i)) continue;
 		u8 hp = list_game_havepic[i];
 		int has2 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER2D) ? 1 : 0);
 		int has3 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER3D) ? 1 : 0);
@@ -23039,6 +23146,41 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
 		".txt are at the root of : %s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)");
 	return listed;
+}
+
+// Settings > Download covers > Make a covers download list
+static void covers_list_menu()
+{
+	char *items[2] = {"Games missing a cover", "All games"};
+	char *helps[2] = {
+		"Choose folders and drives then searches folders for games missing a cover not previously saved in list. Faster.",
+		"Backup previous list for reverting setting and starts fresh rescanning all the connected drives using default folders. Slower."};
+	int choice = ChooseFromList("Covers download list", "Title, ID, what's there and the download links", items, helps, 2, 0);
+	if(choice < 0) return;
+	char *chosen[MAX_SCANDIR + 8];
+	int nc = 0;
+	if(choice == 0) {
+		nc = pick_scan_folders_ex(chosen, "Covers download list", "Make the list");
+		if(nc <= 0) return;
+		cl_dirs = chosen; cl_ndirs = nc;
+	} else {
+		// the previous list kept (covers_list.*.prev)
+		char a[160], b[170];
+		sprintf(a, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.html", ManaGunZ_id);
+		snprintf(b, sizeof(b), "%s.prev", a); Delete(b); rename(a, b);
+		sprintf(a, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.txt", ManaGunZ_id);
+		snprintf(b, sizeof(b), "%s.prev", a); Delete(b); rename(a, b);
+		cl_dirs = NULL; cl_ndirs = 0;
+		scan_drive_filter = NO;
+	}
+	cl_fresh = YES;
+	char report[480];
+	start_loading();
+	print_head("Covers download list");
+	make_covers_list_to(choice == 0 ? YES : NO, YES, report, sizeof(report));
+	end_loading();
+	cl_fresh = NO; cl_dirs = NULL; cl_ndirs = 0; scan_drive_filter = NO;
+	DrawDialogOK(report);
 }
 
 u32 Download_covers()
@@ -46663,7 +46805,6 @@ void init_SETTINGS()
 	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
 	// "Rescan game folders" is part of "Scan games" now
 	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
-	add_item_MENU(STR_COVERS_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
 	add_item_MENU(STR_XMB_SHORTCUTS, ITEM_TEXTBOX);
 	{
@@ -47517,15 +47658,15 @@ void settings_scan_games()
 	u8 only_new = (act == SCAN_NEW) ? YES : NO, full = NO;
 	if(act == SCAN_FOLDERS) {
 		char *chosen[MAX_SCANDIR + 8];
+		start_loading(); refresh_devices_if_changed(); end_loading(); // (the drives listed : today's)
 		int nc = pick_scan_folders(chosen);
 		if(nc > 0) {
 			start_loading();
-			refresh_devices_if_changed();
-			print_head("Scanning the chosen folders");
+			print_head("Scan for new games");
 			typed = scan_new_games_ex(NO, chosen, nc);
 			end_loading();
 			char msg[128];
-			snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders.", typed, typed == 1 ? "" : "s");
+			snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders and drives.", typed, typed == 1 ? "" : "s");
 			show_msg(msg);
 		}
 	}
@@ -47604,6 +47745,13 @@ u8 SETTINGS_CROSS()
 		Draw_AdjustScreen();
 	} else 
 	if(item_is(STR_DL_COVER)) {
+		// (with the covers download list : one setting)
+		char *what[2] = {"Download missing covers", "Make a covers download list"};
+		char *what_h[2] = {"The PS3 downloads the covers your games don't have yet.",
+			"For a PC (mgz_covers_pkg / a browser) : ManaGunZ_covers_list.html / .txt at the root of the USB drives, with the download links."};
+		int w = ChooseFromList("Download covers", "", what, what_h, 2, 0);
+		if(w == 1) covers_list_menu();
+		if(w == 0) {
 		covers_last_summary[0] = 0;
 		start_loading();
 		if( 0 < Download_covers() ) init_Load_GAMEPIC();
@@ -47635,6 +47783,7 @@ u8 SETTINGS_CROSS()
 				DrawDialogOK(msg);
 			}
 		}
+		}
 	} else 
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		XMB_shortcuts();
@@ -47655,17 +47804,7 @@ u8 SETTINGS_CROSS()
 		}
 	} else
 	if(item_is(STR_COVERS_LIST)) {
-		char *items[2] = {"Games missing a cover", "All games"};
-		char *helps[2] = {"Only the games without a 2D or a 3D cover.", "Every game in your list."};
-		int choice = ChooseFromList("Covers download list", "Title, ID, what's there and the download links", items, helps, 2, 0);
-		if(choice >= 0) {
-			char report[480];
-			start_loading();
-			print_head("Covers download list");
-			make_covers_list_to(choice == 0 ? YES : NO, YES, report, sizeof(report));
-			end_loading();
-			DrawDialogOK(report);
-		}
+		covers_list_menu();
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
 		if(DrawDialogYesNo("Put back the previous game list ?\n\nThe current one is replaced.") == YES) {
