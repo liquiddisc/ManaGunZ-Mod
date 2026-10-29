@@ -50373,9 +50373,11 @@ void AutoMount()
 // Filter
 //*******************************************************
 
+static u8 filter_opened = NO; // (the Square that opened it : not 'tick / untick all' too)
 void open_filter()
 {
 	filter = YES;
+	filter_opened = YES;
 	read_setting();
 }
 
@@ -50509,7 +50511,10 @@ void input_filter()
 	filter_x += R2JoyStick_X(BUTTON_L);
 	filter_y += R2JoyStick_Y(BUTTON_L);
 	
-	if(NewPad(BUTTON_SQUARE)) {
+	// (the press that opened the filter : it ticked / unticked everything before the box showed)
+	u8 sq = NewPad(BUTTON_SQUARE) && !filter_opened;
+	filter_opened = NO;
+	if(sq) {
 		u8 all = (Show_PS3 && Show_PS2 && Show_PS1 && Show_PSP && Show_ROMS);
 		Show_PS3 = Show_PS2 = Show_PS1 = Show_PSP = Show_ROMS = all ? NO : YES;
 		show_roms_save();
