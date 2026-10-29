@@ -31694,8 +31694,21 @@ u8 MountGame(char *GamePath)
 		}
 		mount_time("mount (Cobra / Mamba)");
 		
+		// (an ISO on an NTFS drive : its disc comes a moment after the mount, the game was started before it was
+		// there and the screen stayed black : its EBOOT.BIN waited for, 20 s at most, else the XMB as usual)
+		u8 db_ready = NO;
 		if(direct_boot || get_direct_all()) {
-			flow_log("mount : direct boot%s", direct_boot ? "" : " (Settings : every PS3 game)");
+			const char *eb = (mount_app_home == NO) ? "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN" : "/app_home/PS3_GAME/USRDIR/EBOOT.BIN";
+			int w;
+			for(w = 0; w < 80; w++) {
+				if(path_info((char *) eb) == _FILE && get_size((char *) eb) > 0) { db_ready = YES; break; }
+				usleep(250000);
+			}
+			flow_log("mount : direct boot%s : %s %s after %d ms", direct_boot ? "" : " (Settings : every PS3 game)", eb,
+				db_ready ? "there" : "NOT there : back to the XMB as usual", w * 250);
+			if(db_ready) usleep(1000000); // (the disc settled)
+		}
+		if(db_ready) {
 			end_loading();
 			sysModuleUnload(SYSMODULE_PNGDEC);
 			sysModuleUnload(SYSMODULE_JPGDEC);
