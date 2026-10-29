@@ -41074,7 +41074,7 @@ void Draw_input()
  
     if(is_float_window() == NO) {
 		x=DrawButton(x, y, STR_OPEN, BUTTON_START);
-        x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT); // (ManaGunZ's too : the Settings over the file manager)
+        x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT); // (SELECT : the file manager closed, the Settings opened)
         if(0 <= window_activ) {
             x=DrawButton(x, y, STR_SELECT, BUTTON_SQUARE);
             x=DrawButton(x, y, STR_OPTION, BUTTON_TRIANGLE);
@@ -50248,6 +50248,7 @@ void Draw_SETTINGS_input()
 	} else if(MENU_LVL == LVL_ITEMS) {
 		x=DrawButton(x, y, STR_ENTER, BUTTON_CROSS);
 		x=DrawButton(x, y, STR_BACK, BUTTON_CIRCLE);
+		x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_START); // (START : the file manager ; SELECT there : back here)
 		if(ITEMS_VALUE_NUMBER[ITEMS_POSITION] != -1) {
 			if(ITEMS_VALUE_SHOW[ITEMS_POSITION] == YES) {
 				x=DrawButton(x, y, STR_CHANGE, BUTTON_SQUARE | BUTTON_TRIANGLE);
@@ -50259,6 +50260,7 @@ void Draw_SETTINGS_input()
 	} else if(MENU_LVL == LVL_TITLE) {
 		x=DrawButton(x, y, STR_ENTER, BUTTON_CROSS);
 		x=DrawButton(x, y, STR_BACK, BUTTON_CIRCLE);
+		x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_START);
 	}
 	
 	if( ITEMS_TYPE[ITEMS_POSITION] == ITEM_TOGGLE ) {
