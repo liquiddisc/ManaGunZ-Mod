@@ -30777,6 +30777,52 @@ void mame_export_missing()
 		own[nown++] = strcpy_malloc(nm);
 	}
 	if(own) qsort(own, nown, sizeof(char *), str_ptr_cmp);
+	// a game there under another name (the same ROM files in another core's list : sys/mame/aliases.txt,
+	// "name<TAB>other,other") counts as there
+	{
+		char ap[160];
+		sprintf(ap, "/dev_hdd0/game/%s/USRDIR/sys/mame/aliases.txt", ManaGunZ_id);
+		int asz = 0;
+		char *at = LoadFile(ap, &asz);
+		char *at2 = at ? realloc(at, asz + 1) : NULL;
+		if(at2) {
+			at = at2; at[asz] = 0;
+			int added = 0, cap = nown;
+			char **extra = NULL;
+			char *l = at;
+			while(*l && own) {
+				char *e = strchr(l, '\n');
+				if(e) *e = 0;
+				char *t = strchr(l, '\t');
+				if(t) {
+					*t = 0;
+					char *o = t + 1;
+					u8 have = NO;
+					while(*o && !have) {
+						char *cm = strchr(o, ',');
+						if(cm) *cm = 0;
+						const char *key = o;
+						if(bsearch(&key, own, nown, sizeof(char *), str_ptr_cmp)) have = YES;
+						if(!cm) break;
+						o = cm + 1;
+					}
+					if(have) {
+						char **x = (char **) realloc(extra, (added + 1) * sizeof(char *));
+						if(x) { extra = x; extra[added++] = strcpy_malloc(l); }
+					}
+				}
+				if(!e) break;
+				l = e + 1;
+			}
+			if(added) {
+				char **o2 = (char **) realloc(own, (cap + added + 1) * sizeof(char *));
+				if(o2) { own = o2; for(k = 0; k < added; k++) own[nown++] = extra[k]; qsort(own, nown, sizeof(char *), str_ptr_cmp); }
+				else for(k = 0; k < added; k++) free(extra[k]);
+			}
+			FREE(extra);
+		}
+		FREE(at);
+	}
 	// every playable set of every core, not there ; the same set in several cores : one line, its cores
 	mmiss_t *m = (mmiss_t *) malloc((total + 1) * sizeof(mmiss_t));
 	int nm = 0;
@@ -30820,8 +30866,9 @@ void mame_export_missing()
 			for(c = 0; c < MAME_NCORES && !par && m[i].romof[0]; c++) par = midx_find(&idx[c], m[i].romof);
 			if(par && !strchr(par->flags, 'B')) clones++;
 		}
-		snprintf(line, sizeof(line), "MAME / arcade games these RetroArch cores run that aren't in the list : %d (%d originals, %d clones = other versions)\n"
-			"(working, no CHD ; a clone needs its original's zip in the same folder ; title<TAB>zip<TAB>cores<TAB>clone of)\n\n",
+		snprintf(line, sizeof(line), "MAME / arcade games these RetroArch cores run that you don't have : %d (%d originals, %d clones = other versions)\n"
+			"(working, no CHD ; not the ones you have, under any of their names ; a clone needs its original's zip in the same folder ;\n"
+			" title<TAB>zip<TAB>cores<TAB>clone of)\n\n",
 			nu, nu - clones, clones);
 		fputs(line, f);
 		for(i = 0; i < nu; i++) {
