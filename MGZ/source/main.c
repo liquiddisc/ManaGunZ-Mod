@@ -1811,7 +1811,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
-#define STR_DIRECT_ALL						"PS3 games : direct boot (no XMB)"
+#define STR_DIRECT_ALL						"PS3 games : direct boot"
 #define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
@@ -41568,7 +41568,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : a drive plugged in is scanned for games right away (the list waits), one taken out has its games taken out of the list. Off : the drives are only mounted ; the list stays, Scan for new games when you want.");
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
-		DrawStringWrap(x, y, 780, 20, "On : a PS3 game mounted from ManaGunZ starts right away, the XMB isn't loaded (each game's own Direct boot option, for all of them). PS1 / PS2 / PSP games still go through the XMB (their emulators start from there).");
+		DrawStringWrap(x, y, 780, 20, "On : a PS3 game mounted from ManaGunZ starts by itself : webMAN starts it as soon as the XMB is there (a second). PS1 / PS2 / PSP games still go through the XMB as usual.");
 	} else
 	if(item_is(STR_XMB_JUMP)) {
 		DrawStringWrap(x, y, 780, 20, "On : a game mounted from ManaGunZ (PS3, PS2, PS1) is selected on the XMB once it's back : the Game column's disc item (nothing opened, nothing started). PSP : 'PSP : jump to the launcher'.");
