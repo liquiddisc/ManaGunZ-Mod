@@ -1809,6 +1809,8 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_QUIET_START						"Show startup warnings (last game not mounted / start stopped by a USB drive)"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
+#define STR_MAME_CHECK						"ROMS : check MAME ROMs (which will run)"
+#define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
@@ -30479,6 +30481,389 @@ void set_jump_last(u8 on)
 }
 
 u8 rom_launch(char *path);
+
+//*******************************************************
+// MAME ROMs : which will run. Each core's DAT (its games, each one's ROM files by CRC), made small :
+// USRDIR/sys/mame/<core>.idx, a line per set "name \t parent-or-BIOS \t flags \t crc,crc,..." sorted
+// (flags : P not working, D needs a CHD, B a BIOS). A zip runs in a core when its name is one of the core's
+// sets, not P / D, and every CRC is in the zip or in its parent's / BIOS's zip IN THE SAME FOLDER (the
+// cores look there ; the zips are given as they are). The zips' CRCs : their directory, nothing unpacked.
+// The result per ROM : setting/mame_check.txt "path \t core (-1 none) \t why" ; a ROM launches with its
+// core ; Settings "ROMS : hide MAME ROMs that won't run" hides the -1 ones.
+//*******************************************************
+#define MAME_NCORES 4
+static const char *MAME_CORES[MAME_NCORES] = {"mame2003_plus", "fbneo", "mame2003", "mame2000"};
+static const char *MAME_IDX[MAME_NCORES]   = {"mame2003_plus.idx", "fbneo_arcade.idx", "mame2003.idx", "mame2000.idx"};
+typedef struct { char *name, *romof, *flags, *crcs; } mset_t;
+typedef struct { char *txt; mset_t *s; int n; } midx_t;
+
+static u8 midx_load(midx_t *x, const char *file)
+{
+	memset(x, 0, sizeof(*x));
+	char p[160];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/sys/mame/%s", ManaGunZ_id, file);
+	int sz = 0;
+	char *t = LoadFile(p, &sz);
+	if(t == NULL) return NO;
+	char *t2 = realloc(t, sz + 1);
+	if(t2 == NULL) { free(t); return NO; }
+	t = t2; t[sz] = 0;
+	int lines = 0, i;
+	for(i = 0; i < sz; i++) if(t[i] == '\n') lines++;
+	x->s = (mset_t *) malloc((lines + 1) * sizeof(mset_t));
+	if(x->s == NULL) { free(t); return NO; }
+	x->txt = t;
+	char *l = t;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *a = strchr(l, '\t'), *b = a ? strchr(a + 1, '\t') : NULL, *c = b ? strchr(b + 1, '\t') : NULL;
+		if(c) {
+			*a = *b = *c = 0;
+			x->s[x->n].name = l; x->s[x->n].romof = a + 1; x->s[x->n].flags = b + 1; x->s[x->n].crcs = c + 1;
+			x->n++;
+		}
+		if(!e) break;
+		l = e + 1;
+	}
+	return x->n > 0;
+}
+static void midx_free(midx_t *x) { FREE(x->txt); FREE(x->s); x->n = 0; }
+static int mset_cmp(const void *k, const void *e) { return strcmp((const char *) k, ((const mset_t *) e)->name); }
+static mset_t *midx_find(midx_t *x, const char *name)
+{
+	if(x->n <= 0) return NULL;
+	return (mset_t *) bsearch(name, x->s, x->n, sizeof(mset_t), mset_cmp);
+}
+
+static u32 le16(const u8 *p) { return p[0] | (p[1] << 8); }
+static u32 le32(const u8 *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u32) p[3] << 24); }
+// a zip's files' CRCs (from its directory, at its end) : how many (-1 : not a zip / not read), *out malloc'd
+static int zip_crcs(const char *path, u32 **out)
+{
+	*out = NULL;
+	FILE *f = fopen(path, "rb");
+	if(f == NULL) return -1;
+	fseek(f, 0, SEEK_END);
+	long sz = ftell(f);
+	long rd = sz < 65558 ? sz : 65558;
+	if(rd < 22) { fclose(f); return -1; }
+	u8 *b = (u8 *) malloc(rd);
+	if(b == NULL) { fclose(f); return -1; }
+	fseek(f, sz - rd, SEEK_SET);
+	if((long) fread(b, 1, rd, f) != rd) { free(b); fclose(f); return -1; }
+	long e;
+	for(e = rd - 22; e >= 0; e--) if(b[e] == 'P' && b[e + 1] == 'K' && b[e + 2] == 5 && b[e + 3] == 6) break;
+	if(e < 0) { free(b); fclose(f); return -1; }
+	u32 n = le16(b + e + 10), cds = le32(b + e + 12), cdo = le32(b + e + 16);
+	u8 *cd = NULL;
+	if((long) cdo >= sz - rd && (long) (cdo - (sz - rd) + cds) <= rd) cd = b + (cdo - (sz - rd));
+	else {
+		u8 *c2 = (u8 *) malloc(cds + 1);
+		if(c2 == NULL) { free(b); fclose(f); return -1; }
+		fseek(f, cdo, SEEK_SET);
+		if(fread(c2, 1, cds, f) != cds) { free(c2); free(b); fclose(f); return -1; }
+		free(b); b = c2; cd = c2;
+	}
+	fclose(f);
+	u32 *crc = (u32 *) malloc((n + 1) * sizeof(u32));
+	int k = 0;
+	u32 o = 0, i;
+	for(i = 0; crc && i < n && o + 46 <= cds; i++) {
+		if(!(cd[o] == 'P' && cd[o + 1] == 'K' && cd[o + 2] == 1 && cd[o + 3] == 2)) break;
+		crc[k++] = le32(cd + o + 16);
+		o += 46 + le16(cd + o + 28) + le16(cd + o + 30) + le16(cd + o + 32);
+	}
+	free(b);
+	*out = crc;
+	return crc ? k : -1;
+}
+
+// the CRCs available to a set : its zip's, its parent's / BIOS's (the same folder), cached by path
+#define ZC_N 48
+static char *zc_path[ZC_N];
+static u32 *zc_crc[ZC_N];
+static int zc_n[ZC_N], zc_next = 0;
+static int zc_get(const char *path, u32 **crc)
+{
+	int i;
+	for(i = 0; i < ZC_N; i++) if(zc_path[i] && strcmp(zc_path[i], path) == 0) { *crc = zc_crc[i]; return zc_n[i]; }
+	i = zc_next; zc_next = (zc_next + 1) % ZC_N;
+	FREE(zc_path[i]); FREE(zc_crc[i]);
+	zc_n[i] = zip_crcs(path, &zc_crc[i]);
+	zc_path[i] = strcpy_malloc((char *) path);
+	*crc = zc_crc[i];
+	return zc_n[i];
+}
+static void zc_clear() { int i; for(i = 0; i < ZC_N; i++) { FREE(zc_path[i]); FREE(zc_crc[i]); zc_n[i] = 0; } zc_next = 0; }
+
+// one ROM : the core that runs it (an index in MAME_CORES), -1 none ; why : the reason (none) or the core
+static int mame_check_one(midx_t *idx, const char *path, char *why, int wlen)
+{
+	char dir[1024], name[256];
+	strncpy(dir, path, sizeof(dir) - 1); dir[sizeof(dir) - 1] = 0;
+	char *sl = strrchr(dir, '/');
+	if(sl == NULL) { snprintf(why, wlen, "no folder"); return -1; }
+	*sl = 0;
+	strncpy(name, sl + 1, sizeof(name) - 1); name[sizeof(name) - 1] = 0;
+	char *dot = strrchr(name, '.');
+	if(dot == NULL || strcasecmp(dot, ".zip") != 0) { snprintf(why, wlen, "not a .zip (not checked)"); return -1; }
+	*dot = 0;
+	int k;
+	for(k = 0; name[k]; k++) name[k] = tolower((u8) name[k]);
+	u32 *zc = NULL;
+	int zn = zc_get(path, &zc);
+	if(zn < 0) { snprintf(why, wlen, "not a readable zip"); return -1; }
+	why[0] = 0;
+	int c;
+	for(c = 0; c < MAME_NCORES; c++) {
+		mset_t *st = midx_find(&idx[c], name);
+		if(st == NULL) continue;
+		if(strchr(st->flags, 'B')) { if(!why[0]) snprintf(why, wlen, "a BIOS (used by other games)"); continue; }
+		if(strchr(st->flags, 'P')) { if(!why[0]) snprintf(why, wlen, "not working in %s", MAME_CORES[c]); continue; }
+		if(strchr(st->flags, 'D')) { if(!why[0]) snprintf(why, wlen, "needs a CHD disk (%s)", MAME_CORES[c]); continue; }
+		// the zips it may take files from : its own, its parent's / BIOS's (and theirs)
+		u32 *av[4]; int an[4], na = 0;
+		av[na] = zc; an[na++] = zn;
+		char miss_zip[64] = "";
+		mset_t *q = st;
+		while(q && q->romof[0] && na < 4) {
+			char pz[1100];
+			snprintf(pz, sizeof(pz), "%s/%s.zip", dir, q->romof);
+			u32 *pc = NULL;
+			int pn = zc_get(pz, &pc);
+			if(pn >= 0) { av[na] = pc; an[na++] = pn; }
+			else if(!miss_zip[0]) snprintf(miss_zip, sizeof(miss_zip), "%s.zip", q->romof);
+			q = midx_find(&idx[c], q->romof);
+		}
+		// every CRC there
+		int missing = 0;
+		char *cp = st->crcs;
+		while(*cp) {
+			u32 v = (u32) strtoul(cp, NULL, 16);
+			int a, j, hit = 0;
+			for(a = 0; a < na && !hit; a++) for(j = 0; j < an[a]; j++) if(av[a][j] == v) { hit = 1; break; }
+			if(!hit) missing++;
+			char *cm = strchr(cp, ',');
+			if(!cm) break;
+			cp = cm + 1;
+		}
+		if(missing == 0) { snprintf(why, wlen, "%s", MAME_CORES[c]); return c; }
+		if(!why[0] || strncmp(why, "missing", 7) != 0) {
+			if(miss_zip[0]) snprintf(why, wlen, "missing %d file%s : needs %s in the same folder (%s)", missing, missing == 1 ? "" : "s", miss_zip, MAME_CORES[c]);
+			else snprintf(why, wlen, "missing %d file%s (another version of the set, %s)", missing, missing == 1 ? "" : "s", MAME_CORES[c]);
+		}
+	}
+	if(!why[0]) snprintf(why, wlen, "unknown to these cores (a software list item or a newer MAME's set)");
+	return -1;
+}
+
+// the results : sorted paths, each one's core
+static char *mame_res_txt = NULL;
+static char **mame_res_path = NULL;
+static signed char *mame_res_core = NULL;
+static int mame_res_n = -1;
+static void mame_res_path_file(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/mame_check.txt", ManaGunZ_id); }
+static int mame_res_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
+static void mame_res_load()
+{
+	if(mame_res_n >= 0) return;
+	mame_res_n = 0;
+	char p[128];
+	mame_res_path_file(p);
+	int sz = 0;
+	char *t = LoadFile(p, &sz);
+	if(t == NULL) return;
+	char *t2 = realloc(t, sz + 1);
+	if(t2 == NULL) { free(t); return; }
+	t = t2; t[sz] = 0;
+	int lines = 0, i;
+	for(i = 0; i < sz; i++) if(t[i] == '\n') lines++;
+	mame_res_path = (char **) malloc((lines + 1) * sizeof(char *));
+	mame_res_core = (signed char *) malloc(lines + 1);
+	if(!mame_res_path || !mame_res_core) { FREE(mame_res_path); FREE(mame_res_core); free(t); return; }
+	mame_res_txt = t;
+	// (each line : path \t core \t why ; the core put after the path's 0, as one byte, for the sort)
+	char *l = t;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *a = strchr(l, '\t');
+		if(a) { *a = 0; mame_res_path[mame_res_n++] = l; }
+		if(!e) break;
+		l = e + 1;
+	}
+	qsort(mame_res_path, mame_res_n, sizeof(char *), mame_res_cmp);
+	for(i = 0; i < mame_res_n; i++) mame_res_core[i] = (signed char) atoi(mame_res_path[i] + strlen(mame_res_path[i]) + 1);
+}
+static void mame_res_free() { FREE(mame_res_txt); FREE(mame_res_path); FREE(mame_res_core); mame_res_n = -1; }
+// a ROM's checked core : 0..MAME_NCORES-1, -1 none, -2 not checked
+static int mame_core_for(const char *path)
+{
+	mame_res_load();
+	if(mame_res_n <= 0) return -2;
+	char **h = (char **) bsearch(&path, mame_res_path, mame_res_n, sizeof(char *), mame_res_cmp);
+	return h ? mame_res_core[h - mame_res_path] : -2;
+}
+// Settings "ROMS : hide MAME ROMs that won't run" (on unless off : setting/mame_show_all.txt)
+static int mame_hide = -1;
+u8 get_mame_hide()
+{
+	if(mame_hide < 0) { char p[128]; sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/mame_show_all.txt", ManaGunZ_id); mame_hide = (path_info(p) == _FILE) ? NO : YES; }
+	return mame_hide;
+}
+void set_mame_hide(u8 on)
+{
+	char p[128];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/mame_show_all.txt", ManaGunZ_id);
+	if(on) Delete(p); else SaveFile(p, "1", 1);
+	mame_hide = on ? YES : NO;
+}
+// per game : 1 it won't run (Show_it), made for game_number mame_bad_games
+static u8 *mame_bad = NULL;
+static volatile int mame_bad_games = -2;
+static void mame_bad_build()
+{
+	mame_bad_games = -2;
+	mame_res_load();
+	u8 *b = (u8 *) realloc(mame_bad, game_number + 2);
+	if(b == NULL) return;
+	mame_bad = b;
+	memset(b, 0, game_number + 2);
+	int i;
+	for(i = 0; i <= game_number && mame_res_n > 0; i++) {
+		if(list_game_platform[i] != ROM_GAME) continue;
+		char sys[64];
+		rom_system(list_game_path[i], sys, sizeof(sys));
+		if(!is_arcade_sys(sys)) continue;
+		if(mame_core_for(list_game_path[i]) == -1) b[i] = 1;
+	}
+	mame_bad_games = game_number;
+}
+static u8 mame_hidden(int pos)
+{
+	if(!get_mame_hide() || list_game_platform[pos] != ROM_GAME) return NO;
+	if(mame_bad_games != game_number) { if(mame_res_n < 0) mame_res_load(); if(mame_res_n <= 0) return NO; mame_bad_build(); }
+	return (mame_bad && mame_bad[pos]) ? YES : NO;
+}
+
+// Settings "ROMS : check MAME ROMs" : every arcade ROM in the list checked, the results saved, a summary ; then
+// the ones that won't run can be deleted (asked twice)
+void mame_check_all()
+{
+	midx_t idx[MAME_NCORES];
+	int c, i, n = 0;
+	u8 any = NO;
+	for(c = 0; c < MAME_NCORES; c++) if(midx_load(&idx[c], MAME_IDX[c])) any = YES;
+	if(!any) { DrawDialogOK("The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again."); return; }
+	int *rom = (int *) malloc((game_number + 2) * sizeof(int));
+	if(rom == NULL) { for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); return; }
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] != ROM_GAME) continue;
+		char sys[64];
+		rom_system(list_game_path[i], sys, sizeof(sys));
+		if(is_arcade_sys(sys)) rom[n++] = i;
+	}
+	if(n == 0) { free(rom); for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); DrawDialogOK("No arcade ROMs in the list (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA)."); return; }
+	char p[128];
+	mame_res_path_file(p);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) { free(rom); for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); return; }
+	int ok[MAME_NCORES] = {0}, bad = 0, unread = 0, gone = 0;
+	int r_unknown = 0, r_missing = 0, r_parent = 0, r_notwork = 0, r_chd = 0, r_bios = 0;
+	u8 *isbad = (u8 *) calloc(n + 1, 1);
+	u64 t0 = sysGetSystemTime();
+	start_loading();
+	for(i = 0; i < n; i++) {
+		char *pth = list_game_path[rom[i]];
+		if(i % 25 == 0) print_load("Checking MAME ROMs : %d / %d", i, n);
+		char why[200];
+		int cr;
+		if(path_info(pth) != _FILE) { cr = -1; snprintf(why, sizeof(why), "not on its drive (not connected ?)"); gone++; }
+		else cr = mame_check_one(idx, pth, why, sizeof(why));
+		if(cr >= 0) ok[cr]++;
+		else if(strncmp(why, "not on its drive", 16) == 0) ; // (not judged)
+		else {
+			bad++;
+			if(isbad) isbad[i] = 1;
+			if(strncmp(why, "unknown", 7) == 0) r_unknown++; else
+			if(strstr(why, "needs ") && strstr(why, ".zip in the same folder")) r_parent++; else
+			if(strncmp(why, "missing", 7) == 0) r_missing++; else
+			if(strncmp(why, "not working", 11) == 0) r_notwork++; else
+			if(strncmp(why, "needs a CHD", 11) == 0) r_chd++; else
+			if(strncmp(why, "a BIOS", 6) == 0) r_bios++; else unread++;
+		}
+		// (a ROM not on its drive : not saved, it stays as it was)
+		if(strncmp(why, "not on its drive", 16) != 0) {
+			char line[1400];
+			snprintf(line, sizeof(line), "%s\t%d\t%s\n", pth, cr, why);
+			fputs(line, f);
+		}
+	}
+	end_loading();
+	fclose(f);
+	zc_clear();
+	for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]);
+	mame_res_free();
+	mame_bad_games = -2;
+	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
+	flow_log("MAME check : %d ROMs in %d s : %d run (%d mame2003_plus, %d fbneo, %d mame2003, %d mame2000), %d won't, %d not connected",
+		n, sec, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad, gone);
+	char msg[1200];
+	snprintf(msg, sizeof(msg), "%d arcade ROMs checked (%d:%02d).\n\n"
+		"Will run : %d  (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d) : each launches with that core.\n"
+		"Won't run : %d\n"
+		"  - %d unknown to these cores (software list items, a newer MAME's sets)\n"
+		"  - %d need their parent / BIOS zip in the same folder\n"
+		"  - %d have other files than these cores' version of the set\n"
+		"  - %d not working, %d need a CHD, %d BIOS sets, %d unreadable\n"
+		"%s%s"
+		"\nThe list : USRDIR/setting/mame_check.txt",
+		n - gone, sec / 60, sec % 60, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad,
+		r_unknown, r_parent, r_missing, r_notwork, r_chd, r_bios, unread,
+		gone ? "\nNot checked (drive not connected) : " : "", gone ? "some, see flow.log\n" : "");
+	DrawDialogOK(msg);
+	if(bad > 0 && isbad) {
+		char *items[3] = {"Keep them, hidden (Settings : hide MAME ROMs that won't run)", "Delete them", "Keep them, shown"};
+		char *helps[3] = {"Nothing deleted. They're hidden from the list ; the check can be run again (new ROMs, parents moved).",
+			"Deletes the zips that won't run from their drive. BIOS sets and the ones that only need their parent in the same folder are kept.",
+			"Nothing deleted, nothing hidden."};
+		char ttl[96];
+		snprintf(ttl, sizeof(ttl), "%d MAME ROMs won't run", bad);
+		int ch = ChooseFromList(ttl, NULL, items, helps, 3, 0);
+		if(ch == 0) set_mame_hide(YES); else
+		if(ch == 2) set_mame_hide(NO); else
+		if(ch == 1) {
+			// (not deleted : a BIOS, one that only needs its parent / BIOS in the same folder ; those can run)
+			int del_n = 0;
+			for(i = 0; i < n; i++) if(isbad[i]) del_n++;
+			char q[200];
+			snprintf(q, sizeof(q), "Delete up to %d zips from their drives ? This can't be undone.", del_n);
+			if(DrawDialogYesNo(q) == YES) {
+				mame_res_load();
+				int deleted = 0, kept = 0;
+				for(i = 0; i < n; i++) {
+					if(!isbad[i]) continue;
+					char *pth = list_game_path[rom[i]];
+					// its reason, read back : the BIOS and the "needs its parent" ones are kept
+					char why[200]; why[0] = 0;
+					{
+						char **h = (char **) bsearch(&pth, mame_res_path, mame_res_n, sizeof(char *), mame_res_cmp);
+						if(h) { char *w = *h + strlen(*h) + 1; char *t = strchr(w, '\t'); if(t) strncpy(why, t + 1, sizeof(why) - 1); }
+					}
+					if(strncmp(why, "a BIOS", 6) == 0 || strstr(why, ".zip in the same folder")) { kept++; continue; }
+					if(unlink(pth) == 0) deleted++;
+				}
+				flow_log("MAME check : %d zips deleted, %d kept (BIOS / their parent missing)", deleted, kept);
+				snprintf(q, sizeof(q), "%d zips deleted, %d kept (BIOS sets, or only their parent zip missing).\n\nScan the ROMS folder again to take them out of the list.", deleted, kept);
+				DrawDialogOK(q);
+				set_mame_hide(YES);
+			}
+		}
+	}
+	FREE(isbad);
+	free(rom);
+}
 // a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
 static void rom_request_launch()
 {
@@ -30549,6 +30934,12 @@ u8 rom_launch(char *path)
 		rom_core_missing(sys, cores);
 		flow_log("ROM : %s", mount_error);
 		return FAILED;
+	}
+	// an arcade ROM checked (Settings "ROMS : check MAME ROMs") : the core it runs in
+	if(is_arcade_sys(sys)) {
+		int mc = mame_core_for(path);
+		char c2[256];
+		if(mc >= 0 && rom_find_core(MAME_CORES[mc], c2, sizeof(c2))) strcpy(core, c2);
 	}
 	flow_log("ROM : %s with %s", path, core);
 	// Atari800 : one core for the Atari 5200 and the 8-bit computers, the machine from its option (the 400/800
@@ -40686,6 +41077,12 @@ void Draw_HELP()
 	if(item_is(STR_RECENT_CLEAR)) {
 		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of ManaGunZ's Recently played : PS3, PS2, PS1, PSP, ROMS (each system). The XMB's Recently played stays (its own Clear item does it). The games themselves stay.");
 	} else
+	if(item_is(STR_MAME_CHECK)) {
+		DrawStringWrap(x, y, 780, 20, "Checks every arcade ROM (ROMS/MAME, ARCADE, NEOGEO...) against the lists of the MAME / FBNeo cores : which core can run it (it then launches with that one) and why the others won't (unknown set, files missing, parent zip not in the same folder...). Then they can be hidden or deleted.");
+	} else
+	if(item_is(STR_MAME_HIDE)) {
+		DrawStringWrap(x, y, 780, 20, "On : the arcade ROMs the check found won't run aren't in the game list. Off : they're shown.");
+	} else
 	if(item_is(STR_NTFS_SPACE)) {
 		DrawStringWrap(x, y, 780, 20, "On : the NTFS drives' free space is read (in the background, about 25 s for a 12 TB drive, and the drive is busy meanwhile : opening it waits). Off : their size only, the free space '?'.");
 	} else
@@ -47896,6 +48293,7 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
+	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -47943,6 +48341,8 @@ void init_SETTINGS()
 #ifndef FILEMANAGER
 	add_item_MENU(STR_XMB_JUMP, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_jump();
+	add_item_MENU(STR_MAME_HIDE, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_mame_hide();
 	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
 	add_item_MENU(STR_QUIET_START, ITEM_TOGGLE);
@@ -48484,6 +48884,9 @@ void update_SETTINGS()
 	if(item_is(STR_NTFS_SPACE)) {
 		set_ntfs_space(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
+	if(item_is(STR_MAME_HIDE)) {
+		set_mame_hide(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
 	if(item_is(STR_LANG)) {
 		lang = ITEMS_VALUE_POSITION[ITEMS_POSITION];
 		lang_code = LANGCODE[lang];
@@ -48950,6 +49353,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_RECENT_CLEAR)) {
 		recent_clear_menu(NO);
+	} else
+	if(item_is(STR_MAME_CHECK)) {
+		mame_check_all();
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
@@ -53758,6 +54164,7 @@ u8 Show_it(int pos)
 	if(	Show_PS1==NO && (list_game_platform[pos]== ISO_PS1 || list_game_platform[pos]== JB_PS1)) return NO;
 	if(	Show_PSP==NO && (list_game_platform[pos]== ISO_PSP || list_game_platform[pos]== JB_PSP)) return NO;
 	if(	list_game_platform[pos]== ROM_GAME && (Show_ROMS==NO || !rom_sys_shown(pos))) return NO;
+	if(	list_game_platform[pos]== ROM_GAME && mame_hidden(pos)) return NO;
 	
 	if( UI_position != XMB) {
 		if( Only_FAV && is_favorite(list_game_path[pos])==NO) return NO;
