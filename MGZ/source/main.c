@@ -1806,7 +1806,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RECENT_N						"Recently played games"
 #define STR_RECENT_CLEAR					"Clear recently played..."
 #define STR_TOGGLES_TITLE					"Toggles"
-#define STR_QUIET_START						"Show startup warnings (last game not mounted / start stopped by a USB drive)"
+#define STR_QUIET_START						"Show startup warnings"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"ROMS : check MAME ROMs (which will run)"
@@ -1839,7 +1839,7 @@ void set_flow3d_width(int v);
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
 static char *STR_XMB_PRIO=NULL;
-#define STR_XMB_PRIO_DEFAULT				"XMB : ManaGunZ first in the Game column (priority)"
+#define STR_XMB_PRIO_DEFAULT				"XMB : ManaGunZ first (priority)"
 static char *STR_XMB_PRIO_DESC=NULL;
 #define STR_XMB_PRIO_DESC_DEFAULT			"The icon of ManaGunZ in XMB will be displayed at the top. It will be effective after the next system boot."
 static char *STR_HELP=NULL;
@@ -28910,7 +28910,10 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // to 35 % too ; its overheat warning stays. Off : the line put back, webMAN's defaults.
 #define MGZ_FAN_PATCH_FIND	"2B890065419D000C3800FFCC980A0000"
 #define MGZ_FAN_PATCHED		"2B890065419D000C60000000980A0000"
-#define MGZ_FAN_MEM			"/getmem.ps3mapi?proc=0x1000300&addr=800000&stop=1800000&find="
+// (where webMAN 1.47.48's code was at each start : 0xCE87E8 ; 64 KB around it searched, not 16 MB : the 16 MB search
+// held the system a second at each boot)
+#define MGZ_FAN_MEM_LINE	"/getmem.ps3mapi?proc=0x1000300&addr="
+#define MGZ_FAN_MEM			MGZ_FAN_MEM_LINE "CE0000&stop=CF0000&find="
 #define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|338=68|340=35|342=20|344=35|345=0\n" \
 							MGZ_FAN_MEM MGZ_FAN_PATCH_FIND "&offset=8&val=60000000\n" \
 							"/cpursx.ps3?m=dyn"
@@ -28918,7 +28921,7 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one)
 static u8 fan_line(const char *l)
 {
-	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM, strlen(MGZ_FAN_MEM)) == 0
+	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM_LINE, strlen(MGZ_FAN_MEM_LINE)) == 0
 		|| strncmp(l, "/cpursx.ps3?m=dyn", 17) == 0 || strncmp(l, "/cpursx.ps3?fan=", 16) == 0;
 }
 static void fan35_autoexec();

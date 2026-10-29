@@ -207,7 +207,7 @@ STR_UPD_MGZ					{Update ManaGunZ}
 STR_UPD_MGZ_DESC			{Download and install the latest version of ManaGunZ.}
 STR_GAME_PATHS				{Game backup paths}
 STR_GAME_PATHS_DESC			{Configure the name of directories where ManaGunZ will find your backups.}
-STR_XMB_PRIO				{XMB : ManaGunZ first in the Game column (priority)}
+STR_XMB_PRIO				{XMB : ManaGunZ first (priority)}
 STR_XMB_PRIO_DESC			{The icon of ManaGunZ in XMB will be displayed at the top. It will be effective after the next system boot.}
 STR_HELP					{Show help}
 STR_HELP_DESC				{Display the sentences you are reading here.}
