@@ -1811,6 +1811,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
+#define STR_DIRECT_ALL						"PS3 games : direct boot (no XMB)"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
@@ -31441,6 +31442,24 @@ static void mgz_jump_set(char *list_path, u8 go_there)
 	flow_log("jump to mounted game : the disc item, sent to webMAN : %s", wm_send_nowait(MGZ_XMB_GO_DISC) == SUCCESS ? "ok" : "FAILED");
 }
 
+// Settings "PS3 games : direct boot (no XMB)" (off unless on) : every PS3 game started by ManaGunZ right after its
+// mount, as each game's own Direct boot option does (PS1 / PS2 / PSP : their emulators start from the XMB only).
+// setting/direct_boot_all.txt : on
+static int direct_all = -1;
+static void direct_all_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/direct_boot_all.txt", ManaGunZ_id); }
+u8 get_direct_all()
+{
+	if(direct_all < 0) { char p[128]; direct_all_path(p); direct_all = (path_info(p) == _FILE) ? YES : NO; }
+	return direct_all;
+}
+void set_direct_all(u8 on)
+{
+	char p[128];
+	direct_all_path(p);
+	if(on) SaveFile(p, "1", 1); else Delete(p);
+	direct_all = on ? YES : NO;
+}
+
 u8 MountGame(char *GamePath)
 {
 	static char jump_key[1024];
@@ -31675,7 +31694,8 @@ u8 MountGame(char *GamePath)
 		}
 		mount_time("mount (Cobra / Mamba)");
 		
-		if(direct_boot) {
+		if(direct_boot || get_direct_all()) {
+			flow_log("mount : direct boot%s", direct_boot ? "" : " (Settings : every PS3 game)");
 			end_loading();
 			sysModuleUnload(SYSMODULE_PNGDEC);
 			sysModuleUnload(SYSMODULE_JPGDEC);
@@ -41398,6 +41418,9 @@ void Draw_HELP()
 	if(item_is(STR_NTFS_SPACE)) {
 		DrawStringWrap(x, y, 780, 20, "On : the NTFS drives' free space is read (in the background, about 25 s for a 12 TB drive, and the drive is busy meanwhile : opening it waits). Off : their size only, the free space '?'.");
 	} else
+	if(item_is(STR_DIRECT_ALL)) {
+		DrawStringWrap(x, y, 780, 20, "On : a PS3 game mounted from ManaGunZ starts right away, the XMB isn't loaded (each game's own Direct boot option, for all of them). PS1 / PS2 / PSP games still go through the XMB (their emulators start from there).");
+	} else
 	if(item_is(STR_XMB_JUMP)) {
 		DrawStringWrap(x, y, 780, 20, "On : a game mounted from ManaGunZ (PS3, PS2, PS1) is selected on the XMB once it's back : the Game column's disc item (nothing opened, nothing started). PSP : 'PSP : jump to the launcher'.");
 	} else
@@ -48652,6 +48675,8 @@ void init_SETTINGS()
 #endif
 	
 #ifndef FILEMANAGER
+	add_item_MENU(STR_DIRECT_ALL, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_all();
 	add_item_MENU(STR_XMB_JUMP, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_jump();
 	add_item_MENU(STR_MAME_HIDE, ITEM_TOGGLE);
@@ -49193,6 +49218,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_XMB_JUMP)) {
 		set_xmb_jump(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_DIRECT_ALL)) {
+		set_direct_all(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_NTFS_SPACE)) {
 		set_ntfs_space(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
