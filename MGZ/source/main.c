@@ -9145,6 +9145,7 @@ void Load_Theme()
 char *LoadFileFromISO(u8 prog, char *path, char *filename, int *size)
 {
 	FILE* f;
+	if(drive_absent(path)) return NULL; // (its drive not there : the open never came back)
 	f = fopen(path, "rb");	
 	if(f==NULL) return NULL;
 	
@@ -12134,6 +12135,15 @@ static u8 drive_absent(const char *path)
 {
 	if(path == NULL) return NO;
 	const char *p = (path[0] == '/') ? path + 1 : path;
+	// a USB / SD / MS / CF drive the system hasn't mounted (that number is another drive now, an NTFS one : the
+	// system's stat on it never came back, the cover thread hung and the mount with it) : not in getDevices' list
+	if(strncmp(p, "dev_usb", 7) == 0 || strncmp(p, "dev_sd", 6) == 0 || strncmp(p, "dev_ms", 6) == 0 || strncmp(p, "dev_cf", 6) == 0) {
+		if(device_number < 0) return NO; // (the list not made yet)
+		const char *sl = strchr(p, '/');
+		int dl = sl ? (int) (sl - p) : (int) strlen(p), d;
+		for(d = 0; d <= device_number; d++) if((int) strlen(list_device[d]) == dl && strncmp(list_device[d], p, dl) == 0) return NO;
+		return YES;
+	}
 	u8 ntfs = (strncmp(p, "ntfs", 4) == 0 || strncmp(p, "ext", 3) == 0);
 	u8 exf = (strncmp(p, "exFAT", 5) == 0);
 	if(!ntfs && !exf) return NO;
@@ -24605,6 +24615,7 @@ char *LoadFileProg(char *path, int *file_size)
 char *LoadFile(char *path, int *file_size)
 {
 	*file_size = 0;
+	if(drive_absent(path)) return NULL; // (its drive not there : stat never came back)
 	
 	SetFilePerms(path);
 	
