@@ -32740,8 +32740,10 @@ static void rc_empty(const char *path, const char *vid, const char *what, const 
 	fclose(fe);
 }
 // a clear item : webMAN replaces the folder's file with its empty twin
+// file / efile : the folder's file, what it becomes ; main_to : the main list's version it becomes (its counts),
+// NULL : none ; rc4_to : the ROMS folder's (a system cleared : without its counts), NULL : none
 static void rc_clear_item(FILE *f, const char *key, const char *title, const char *info, const char *file, const char *efile,
-	const char *done, u8 reload)
+	const char *done, u8 reload, const char *main_to, const char *rc4_to)
 {
 	char te[200], pe[300];
 	xml_escape((char *) title, te, sizeof(te));
@@ -32754,8 +32756,17 @@ static void rc_clear_item(FILE *f, const char *key, const char *title, const cha
 	}
 	pe[o] = 0;
 	xput(f, "<T key=\"%s\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s</></P>"
-		"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>/delete_ps3%s;/copy.ps3%s|%s;/remap_ps3%s&amp;to=%s%s;/popup.ps3?%s</></P></T>",
-		key, te, info, file, efile, file, file, efile, reload ? ";/xmb.ps3$reload_category%20game" : "", pe);
+		"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>/delete_ps3%s;/copy.ps3%s|%s;/remap_ps3%s&amp;to=%s",
+		key, te, info, file, efile, file, file, efile);
+	char mf[128];
+	rc_file(mf, "", -1, NO);
+	if(main_to) xput(f, ";/delete_ps3%s;/copy.ps3%s|%s;/remap_ps3%s&amp;to=%s", mf, main_to, mf, mf, main_to);
+	if(rc4_to) {
+		char r4[128];
+		rc_file(r4, "rc", 4, NO);
+		xput(f, ";/remap_ps3%s&amp;to=%s", r4, rc4_to);
+	}
+	xput(f, "%s;/popup.ps3?%s</></P></T>", reload ? ";/xmb.ps3$reload_category%20game" : "", pe);
 }
 
 // Recently played's ROMS : a folder per system (RetroArch's icon), the system played last first, its games
@@ -32777,28 +32788,35 @@ static void recent_roms_xml(recent_item_t *it, int *rom, int n, const char *inc,
 	*nsys = ns;
 	char roms_icons[128], fp[128], efp[128];
 	sprintf(roms_icons, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons", ManaGunZ_id);
-	rc_file(fp, "rc", 4, NO);
-	FILE *f = fopen(fp, "wb");
-	if(f == NULL) { free(of); return; }
-	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_rc4\"><A>%s", inc);
-	for(k = 0; k < ns; k++) {
-		int g = 0;
-		for(i = 0; i < n; i++) if(of[i] == k) g++;
-		char ip[256], ie[300], te[160];
-		snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(sys[k]));
-		if(path_info(ip) != _FILE) snprintf(ip, sizeof(ip), "%s/default.png", roms_icons);
-		xml_escape(ip, ie, sizeof(ie));
-		xml_escape((char *) rom_sys_label(sys[k]), te, sizeof(te));
-		xput(f, "<T key=\"mgz_rcs%d\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s : %d game%s</></P></T>", k, ie, te, sys[k], g, g == 1 ? "" : "s");
+	// (v 1 : mgz_recent_rc4_nc.xml, the systems without their counts : a system cleared on the XMB)
+	FILE *f;
+	int v;
+	for(v = 0; v < 2; v++) {
+		if(v == 0) rc_file(fp, "rc", 4, NO); else strcpy(fp, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
+		f = fopen(fp, "wb");
+		if(f == NULL) continue;
+		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_rc4\"><A>%s", inc);
+		for(k = 0; k < ns; k++) {
+			int g = 0;
+			for(i = 0; i < n; i++) if(of[i] == k) g++;
+			char ip[256], ie[300], te[160];
+			snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(sys[k]));
+			if(path_info(ip) != _FILE) snprintf(ip, sizeof(ip), "%s/default.png", roms_icons);
+			xml_escape(ip, ie, sizeof(ie));
+			xml_escape((char *) rom_sys_label(sys[k]), te, sizeof(te));
+			if(v == 0) xput(f, "<T key=\"mgz_rcs%d\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>%s</></P>"
+				"<P key=\"info\"><>%s : %d game%s</></P></T>", k, ie, te, sys[k], g, g == 1 ? "" : "s");
+			else xput(f, "<T key=\"mgz_rcs%d\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>%s</></P>"
+				"<P key=\"info\"><>%s</></P></T>", k, ie, te, sys[k]);
+		}
+		xput(f, "</A><I>");
+		for(k = 0; k < ns; k++) {
+			rc_file(efp, "rs", k, NO);
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rcs%d\" attr=\"mgz_rcs%d\" src=\"xmb://localhost%s#seg_mgz_rcs%d\"/>", k, k, efp, k);
+		}
+		xput(f, "</I></V></X>\r\n");
+		fclose(f);
 	}
-	xput(f, "</A><I>");
-	for(k = 0; k < ns; k++) {
-		rc_file(efp, "rs", k, NO);
-		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rcs%d\" attr=\"mgz_rcs%d\" src=\"xmb://localhost%s#seg_mgz_rcs%d\"/>", k, k, efp, k);
-	}
-	xput(f, "</I></V></X>\r\n");
-	fclose(f);
 	for(k = 0; k < ns; k++) {
 		char vid[32], what[80];
 		sprintf(vid, "seg_mgz_rcs%d", k);
@@ -32875,6 +32893,7 @@ static void recent_xmb_cleared()
 		sys_map_path(fp, NULL);
 		(void) efp;
 	}
+	{ char r4[128]; rc_file(r4, "rc", 4, NO); sys_map_path(r4, NULL); }
 	if(nw == 0) return;
 	recent_use(YES);
 	recent_load();
@@ -32919,7 +32938,7 @@ static void recent_xmb_cleared()
 void recent_xmb_check()
 {
 	char fp[128];
-	u8 redo = (path_info(MGZ_XML_DIR "/mgz_recent_clear.xml") != _FILE && path_info(MGZ_XML_DIR "/mgz_items.txt") == _FILE);
+	u8 redo = (path_info(MGZ_XML_DIR "/mgz_recent_clear0.xml") != _FILE && path_info(MGZ_XML_DIR "/mgz_items.txt") == _FILE);
 	int k;
 	for(k = -1; k < 5 + ROM_SYS_MAX && !redo; k++) {
 		if(k < 0) rc_file(fp, "", -1, NO); else
@@ -33140,75 +33159,87 @@ static void make_recent_xml_list()
 		rc_empty(efp, vid, what, inc);
 	}
 
-	// the clear folder : Clear PS3 / PS2 / PS1 / PSP recent, a ROMS folder (Clear <system> recent for each
-	// system), Clear ROMS recent, Clear all recent
-	{
-		FILE *f = fopen(MGZ_XML_DIR "/mgz_recent_clear.xml", "wb");
+	// The main list and its clear folder : a version per state (st : bit c, console c cleared ; bit 5 : a ROMS
+	// system cleared), the counts right ; a clear item goes to the next state's main list (mgz_recent_m<st>.xml,
+	// 0 : mgz_recent.xml), whose clear folder (mgz_recent_clear<st>.xml) goes on from there. 31 : all (RC_MARK).
+	int st;
+	for(st = 0; st < 64; st++) {
+		u8 all = ((st & 31) == 31);
+		char mfile[128], cfile[128], to[128], t[120], d[160], key[24];
+		if(st == 0) rc_file(mfile, "", -1, NO); else sprintf(mfile, MGZ_XML_DIR "/mgz_recent_m%d.xml", st);
+		sprintf(cfile, MGZ_XML_DIR "/mgz_recent_clear%d.xml", st);
+		// the clear folder
+		FILE *f = fopen(cfile, "wb");
 		if(f) {
-			char t[120], d[160], key[24];
 			xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_rclear\"><A>%s", inc);
 			for(c = 0; c < 5; c++) {
 				rc_file(fp, "rc", c, NO); rc_file(efp, "rc", c, YES);
+				int nst = st | (1 << c);
+				if(c == 4) nst &= ~32;
+				sprintf(to, MGZ_XML_DIR "/mgz_recent_m%d.xml", nst);
 				snprintf(t, sizeof(t), "Clear %s recent", cname[c]);
 				snprintf(d, sizeof(d), "%s recently played cleared", cname[c]);
 				sprintf(key, "mgz_cl_c%d", c);
-				rc_clear_item(f, key, t, c == 4 ? "Every ROMS system" : "Its recently played games (the games stay)", fp, efp, d, NO);
+				rc_clear_item(f, key, t, c == 4 ? "Every ROMS system" : "Its recently played games (the games stay)", fp, efp, d, NO, to, NULL);
 			}
-			xput(f, "<T key=\"mgz_cl_roms\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>ROMS</></P>"
+			if(!(st & 16)) xput(f, "<T key=\"mgz_cl_roms\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>ROMS</></P>"
 				"<P key=\"info\"><>Clear one system's recently played</></P></T>");
-			rc_file(fp, "", -1, NO); rc_file(efp, "", -1, YES);
-			rc_clear_item(f, "mgz_cl_all", "Clear all recent", "Every console and ROMS (the games stay)", fp, efp, "Recently played cleared", YES);
+			rc_file(fp, "", -1, NO);
+			sprintf(efp, MGZ_XML_DIR "/mgz_recent_m31.xml");
+			xput(f, "<T key=\"mgz_cl_all\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Clear all recent</></P>"
+				"<P key=\"info\"><>Every console and ROMS (the games stay)</></P><P key=\"module_action\"><>/delete_ps3%s;/copy.ps3%s|%s;/remap_ps3%s&amp;to=%s"
+				";/popup.ps3?Recently%%20played%%20cleared</></P></T>", fp, efp, fp, fp, efp);
 			xput(f, "</A><I>");
 			for(c = 0; c < 4; c++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_c%d\" attr=\"mgz_cl_c%d\"/>", c, c);
-			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_cl_roms\" attr=\"mgz_cl_roms\" src=\"xmb://localhost" MGZ_XML_DIR "/mgz_recent_clear.xml#seg_mgz_clroms\"/>");
+			if(!(st & 16)) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_cl_roms\" attr=\"mgz_cl_roms\" src=\"xmb://localhost%s#seg_mgz_clroms\"/>", cfile);
 			xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_c4\" attr=\"mgz_cl_c4\"/>");
 			xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_all\" attr=\"mgz_cl_all\"/>");
 			xput(f, "</I></V>");
 			// the ROMS folder : each system in the list
 			xput(f, "<V id=\"seg_mgz_clroms\"><A>%s", inc);
-			for(k = 0; k < nrs; k++) {
+			sprintf(to, MGZ_XML_DIR "/mgz_recent_m%d.xml", st | 32);
+			for(k = 0; k < nrs && !(st & 16); k++) {
 				rc_file(fp, "rs", k, NO); rc_file(efp, "rs", k, YES);
 				snprintf(t, sizeof(t), "Clear %s recent", rom_sys_label(rsys[k]));
 				snprintf(d, sizeof(d), "%s recently played cleared", rom_sys_label(rsys[k]));
 				sprintf(key, "mgz_cl_r%d", k);
-				rc_clear_item(f, key, t, "This system's recently played games (the games stay)", fp, efp, d, NO);
+				rc_clear_item(f, key, t, "This system's recently played games (the games stay)", fp, efp, d, NO, to, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
 			}
 			xput(f, "</A><I>");
-			for(k = 0; k < nrs; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_r%d\" attr=\"mgz_cl_r%d\"/>", k, k);
+			for(k = 0; k < nrs && !(st & 16); k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_r%d\" attr=\"mgz_cl_r%d\"/>", k, k);
 			xput(f, "</I></V></X>\r\n");
 			fclose(f);
 		}
-	}
-
-	// Recently played : the consoles' folders, the clear folder last (and its empty twin : the clear folder only)
-	for(k = 0; k < 2; k++) {
-		rc_file(fp, "", -1, k == 1);
-		FILE *f = fopen(fp, "wb");
+		// the main list : the consoles' folders (a cleared one : 0 games), the clear folder last
+		f = fopen(mfile, "wb");
 		if(f == NULL) continue;
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>%s", inc);
-		if(k == 1) xput(f, RC_MARK "all</></P></T>");
+		if(all) xput(f, RC_MARK "all</></P></T>");
 		xput(f, "<T key=\"mgz_rclear\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Clear recently played</></P>"
 			"<P key=\"info\"><>All, a console or a ROMS system</></P></T>");
 		int j;
-		for(j = 0; j < no && k == 0; j++) {
+		for(j = 0; j < no && !all; j++) {
 			c = order[j];
 			char rp[160] = "";
 			if(c == 4) sprintf(rp, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
 			if(c == 4 && path_info(rp) == _FILE) xput(f, "<T key=\"mgz_rc%d\"><P key=\"icon\"><>%s</></P>", c, rp);
 			else xput(f, "<T key=\"mgz_rc%d\">%s", c, c < 4 ? xmb_folder_icon(c) : "<P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
-			xput(f, "<P key=\"title\"><>%s</></P><P key=\"info\"><>%d game%s</></P></T>", cname[c], pn[c], pn[c] == 1 ? "" : "s");
+			int gn = (st & (1 << c)) ? 0 : pn[c];
+			if(c == 4 && (st & 32) && gn) xput(f, "<P key=\"title\"><>%s</></P><P key=\"info\"><>Some systems cleared</></P></T>", cname[c]);
+			else xput(f, "<P key=\"title\"><>%s</></P><P key=\"info\"><>%d game%s</></P></T>", cname[c], gn, gn == 1 ? "" : "s");
 		}
 		xput(f, "</A><I>");
-		for(j = 0; j < no && k == 0; j++) {
+		for(j = 0; j < no && !all; j++) {
 			char sf[128];
 			rc_file(sf, "rc", order[j], NO);
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rc%d\" attr=\"mgz_rc%d\" src=\"xmb://localhost%s#seg_mgz_rc%d\"/>",
 				order[j], order[j], sf, order[j]);
 		}
-		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rclear\" attr=\"mgz_rclear\" src=\"xmb://localhost" MGZ_XML_DIR "/mgz_recent_clear.xml#seg_mgz_rclear\"/>");
+		xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_rclear\" attr=\"mgz_rclear\" src=\"xmb://localhost%s#seg_mgz_rclear\"/>", cfile);
 		xput(f, "</I></V></X>\r\n");
 		fclose(f);
 	}
+	// (the main list's map : made again here, mgz_recent.xml written above is the one shown)
 	for(c = 0; c < 5; c++) FREE(per[c]);
 	free(it);
 	free(m);
