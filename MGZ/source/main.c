@@ -19594,11 +19594,9 @@ int read_scan_dir()
 	sprintf(scanPath, "/dev_hdd0/game/%s/USRDIR/setting/scan_dir.txt", ManaGunZ_id);
 	
 	fp=fopen(scanPath, "rb");
-	if(fp==NULL){
-		print_load("Error : failed to open SCAN_DIR.");
-		return FAILED;
-	}
-	while(fgets(temp, 128, fp) != NULL) {
+	// (not read : webMAN's folders below, written again ; ManaGunZ stopped on "Error : Can't read scan_dir.txt")
+	if(fp==NULL) flow_log("scan_dir.txt not read : webMAN's game folders used");
+	while(fp && fgets(temp, 128, fp) != NULL) {
 		//print_load("fgets %s", temp);
 		if(strstr(temp, "\n") != NULL ) strtok(temp, "\n");
 		if(strstr(temp, "\r") != NULL ) strtok(temp, "\r");
@@ -19607,7 +19605,7 @@ int read_scan_dir()
 		strcpy(scan_dir[scan_dir_number], temp);
 	}
 
-	fclose(fp);
+	if(fp) fclose(fp);
 
 	// webMAN's game folders are always there (a pkg install puts back the default file : PSXGAMES, added
 	// by the user, was gone and its new games weren't found)
@@ -52798,17 +52796,44 @@ static int flow_win_lo = 0, flow_win_hi = -1;
 static s64 flow_win_n = -2;
 static u8 flow_win_has(int i)
 {
+	// (-3 : the 3D Recently played's window, lo / hi : places in flow_rec)
+	if(flow_win_n == -3) { int k = flow_rec_find(i); return flow_win_lo <= k && k <= flow_win_hi; }
 	return flow_win_n == game_number && flow_win_lo <= i && i <= flow_win_hi;
+}
+// the shown game next to i (dir 1 : after, -1 : before), -1 : none. Recently played : the next one in the order
+// played (flow_rec) ; the list's shown games were looked for one by one through the 40000 games, three times a
+// frame, for the few recent ones : the 3D Recently played view ran at 12 frames a second (65-85 ms a frame)
+static int flow_next_shown(int i, int dir)
+{
+	if(Only_RECENT) {
+		if(flow_rec_n < 0) flow_rec_build();
+		if(flow_rec_n > 0 && flow_rec_games == game_number) {
+			int k = flow_rec_find(i);
+			if(k < 0) return -1;
+			k += dir;
+			return (0 <= k && k < flow_rec_n) ? flow_rec[k] : -1;
+		}
+	}
+	int j;
+	for(j = i + dir; 0 <= j && j <= game_number; j += dir) if(Show_it(j)) return j;
+	return -1;
 }
 
 void update_3DFLOW()
 {
 
 	if( position == -1) return;
-	
+
 	float e=0;
 	int i;
-	
+
+	// Recently played : on one of its games
+	if(Only_RECENT) {
+		if(flow_rec_n < 0) flow_rec_build();
+		if(flow_rec_n > 0 && flow_rec_games == game_number && flow_rec_find(position) < 0) position = flow_rec[0];
+	}
+	u8 rec = (Only_RECENT && flow_rec_n > 0 && flow_rec_games == game_number);
+
 	if(ITEM_moveZ[position]==0) MOVE_animated=NO;
 	
 	int previous=-1;
@@ -52816,8 +52841,7 @@ void update_3DFLOW()
 	
 	int lo = position, hi = position, cnt;
 	e=170;
-	for(i=position+1, cnt=0; i<=game_number && cnt<FLOW_WIN; i++) {
-		if(Show_it(i) == NO) continue;
+	for(i=flow_next_shown(position, 1), cnt=0; i >= 0 && cnt<FLOW_WIN; i=flow_next_shown(i, 1)) {
 		cnt++; hi = i;
 		if(!flow_win_has(i)) { // just came near : in its place
 			ITEM_moveX[i] = e; ITEM_moveY[i] = 0.0; ITEM_moveZ[i] = 700.0;
@@ -52835,8 +52859,7 @@ void update_3DFLOW()
 	}
 
 	e=-170;
-	for(i=position-1, cnt=0; i>=0 && cnt<FLOW_WIN; i--) {
-		if(Show_it(i) == NO) continue;
+	for(i=flow_next_shown(position, -1), cnt=0; i >= 0 && cnt<FLOW_WIN; i=flow_next_shown(i, -1)) {
 		cnt++; lo = i;
 		if(!flow_win_has(i)) {
 			ITEM_moveX[i] = e; ITEM_moveY[i] = 0.0; ITEM_moveZ[i] = 700.0;
@@ -52852,8 +52875,9 @@ void update_3DFLOW()
 
 		if(previous==-1) previous=i;
 	}
-	flow_win_lo = lo; flow_win_hi = hi; flow_win_n = game_number;
-	
+	if(rec) { flow_win_lo = flow_rec_find(lo); flow_win_hi = flow_rec_find(hi); flow_win_n = -3; } // (places in flow_rec)
+	else { flow_win_lo = lo; flow_win_hi = hi; flow_win_n = game_number; }
+
 	TranslateTo(&ITEM_moveX[position], 0.0);
 	TranslateTo(&ITEM_moveY[position], 0.0);
 	if(FLOW_Zoom) TranslateTo(&ITEM_moveZ[position], 400.0);
@@ -53073,19 +53097,17 @@ void Draw_FLOW_3D()
 	int j=-1;
 	int Box_Displayed = 0;
 	
-	while(Box_Displayed != 16)
+	// the boxes : the game, up to 7 before it, then after it up to 16 (flow_next_shown : the shown ones, Recently
+	// played's in the order played ; the 40000 games were gone through for them, each frame)
+	int order[17], no = 0, oi = 0;
+	(void) j; (void) k;
+	if(Show_it(position) || Only_RECENT) order[no++] = position;
+	for(i = flow_next_shown(position, -1); i >= 0 && no < 8; i = flow_next_shown(i, -1)) order[no++] = i;
+	for(i = flow_next_shown(position, 1); i >= 0 && no < 16; i = flow_next_shown(i, 1)) order[no++] = i;
+	while(oi < no)
 	{
-		if(Box_Displayed == 8 && j==-1) {j=1; k=0;}
-		
-		i=position+k*j;
-		
-		k++;
-		
-		if(i<0) {j=1; k=0; continue; }
-		if(i>game_number) break;
-		
-		if(Show_it(i)==NO) continue;
-		
+		i = order[oi++];
+
 		Box_Displayed++;
 		flow3d_box = i;
 		
