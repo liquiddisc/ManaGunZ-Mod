@@ -20229,6 +20229,16 @@ void set_auto_scan(u8 on)
 }
 void AutoRefresh_GAMELIST()
 {
+	// a drive just plugged in (no scan) : 4 s on the list first, then mounted (at once, its first sectors weren't
+	// readable yet : its reads timed out, 18 s on the loading screen)
+	if(PlugAndPlay == YES && do_Refresh == YES && !get_auto_scan()) {
+		static u64 t_seen = 0;
+		u64 now = sysGetSystemTime();
+		if(t_seen == 0) { t_seen = now; bg_activity("Drive change : mounting in a moment"); return; }
+		if(now - t_seen < 4000000ULL) return;
+		t_seen = 0;
+		bg_activity(NULL);
+	}
 	if(PlugAndPlay == NO || do_Refresh == NO) {
 		AutoRefresh_GAMELIST_run();
 		return;
@@ -20289,7 +20299,7 @@ static void AutoRefresh_GAMELIST_run()
 	if(!get_auto_scan()) {
 		// (a drive just plugged : its first sectors weren't readable yet at the first try, its NTFS mounted at the
 		// second, seconds later : once more)
-		if(device_number >= device_number_OLD) { print_load("Please wait..."); usleep(2500000); getDevices(); }
+		if(device_number == device_number_OLD) { print_load("Please wait..."); usleep(2000000); getDevices(); } // (not there yet : once more)
 		flow_log("drives changed (%d -> %d) : mounted, not scanned (Settings : Scan drives when plugged in)", (int) device_number_OLD + 1, (int) device_number + 1);
 		bg_event(device_number > device_number_OLD ? "Drive connected" : device_number < device_number_OLD ? "Drive removed" : "Drives changed");
 		end_loading();
