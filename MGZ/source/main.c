@@ -3040,9 +3040,13 @@ u8 support_big_files(char *path)
 	return NO;
 }
 
+// a path on an NTFS / ext / exFAT drive that isn't mounted (unplugged) : stat on it never came back (ManaGunZ
+// froze on a black screen drawing the coverflow's size line, its game's NTFS drive removed) : not looked at
+static u8 drive_absent(const char *path);
 u8 path_info(char *path) 
 {
 	struct stat s;
+	if(drive_absent(path)) return _NOT_EXIST;
 	if(stat(path, &s) != 0) return _NOT_EXIST;
 	if(S_ISDIR(s.st_mode)) return _DIRECTORY; else
 	return _FILE;
@@ -12123,6 +12127,24 @@ static int ntfs_space_idx(char *path)
 #define NTFS_FREE_UNKNOWN ((u64) -1)
 extern ntfs_md *mounts;
 extern int mountCount;
+// (path_info / get_size : see there) "/ntfs0:/..." "ntfs0:/..." "/ext1:/..." : the name in the mounted ones ;
+// "/exFAT2:/..." : exFAT_is_mounted(2) ; any other path : NO (the system's own drives answer by themselves)
+static u8 drive_absent(const char *path)
+{
+	if(path == NULL) return NO;
+	const char *p = (path[0] == '/') ? path + 1 : path;
+	u8 ntfs = (strncmp(p, "ntfs", 4) == 0 || strncmp(p, "ext", 3) == 0);
+	u8 exf = (strncmp(p, "exFAT", 5) == 0);
+	if(!ntfs && !exf) return NO;
+	const char *c = strchr(p, ':');
+	if(c == NULL || c - p > 15) return NO;
+	if(exf) return exFAT_is_mounted((u32) atoi(p + 5)) ? NO : YES;
+	char name[16];
+	memcpy(name, p, c - p); name[c - p] = 0;
+	int i;
+	for(i = 0; mounts && i < mountCount; i++) if(strcmp(mounts[i].name, name) == 0) return NO;
+	return YES;
+}
 static volatile u8 ntfs_space_busy = NO;
 static volatile u32 ntfs_space_gen = 0;
 static void ntfs_space_thread(void *unused)
@@ -14703,6 +14725,7 @@ u64 get_size(char *path)
 {
 	struct stat s;
 	
+	if(drive_absent(path)) return 0; // (its drive unplugged : stat never came back)
 	if(stat(path, &s) != 0) {
 		print_debug("%s doesn't exist", path);
 		return 0;
