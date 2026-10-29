@@ -1809,7 +1809,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_QUIET_START						"Show startup warnings"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
-#define STR_MAME_CHECK						"ROMS : check MAME ROMs (which will run)"
+#define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
@@ -30601,8 +30601,18 @@ static int zc_get(const char *path, u32 **crc)
 }
 static void zc_clear() { int i; for(i = 0; i < ZC_N; i++) { FREE(zc_path[i]); FREE(zc_crc[i]); zc_n[i] = 0; } zc_next = 0; }
 
-// one ROM : the core that runs it (an index in MAME_CORES), -1 none ; why : the reason (none) or the core
-static int mame_check_one(midx_t *idx, const char *path, char *why, int wlen)
+// by name (its drive not connected) : the game list's arcade paths, sorted : is a parent's zip in the same folder
+static int str_ptr_cmp(const void *a, const void *b);
+static char **mame_known = NULL;
+static int mame_known_n = 0;
+static u8 mame_known_has(const char *path)
+{
+	if(mame_known == NULL) return NO;
+	return bsearch(&path, mame_known, mame_known_n, sizeof(char *), str_ptr_cmp) ? YES : NO;
+}
+// one ROM : the core that runs it (an index in MAME_CORES), -1 none ; why : the reason (none) or the core.
+// by_name : its zip can't be read (drive not connected) : the set's name, flags and its parent's zip in the list
+static int mame_check_one(midx_t *idx, const char *path, char *why, int wlen, u8 by_name)
 {
 	char dir[1024], name[256];
 	strncpy(dir, path, sizeof(dir) - 1); dir[sizeof(dir) - 1] = 0;
@@ -30616,8 +30626,11 @@ static int mame_check_one(midx_t *idx, const char *path, char *why, int wlen)
 	int k;
 	for(k = 0; name[k]; k++) name[k] = tolower((u8) name[k]);
 	u32 *zc = NULL;
-	int zn = zc_get(path, &zc);
-	if(zn < 0) { snprintf(why, wlen, "not a readable zip"); return -1; }
+	int zn = 0;
+	if(!by_name) {
+		zn = zc_get(path, &zc);
+		if(zn < 0) { snprintf(why, wlen, "not a readable zip"); return -1; }
+	}
 	why[0] = 0;
 	int c;
 	for(c = 0; c < MAME_NCORES; c++) {
@@ -30626,6 +30639,21 @@ static int mame_check_one(midx_t *idx, const char *path, char *why, int wlen)
 		if(strchr(st->flags, 'B')) { if(!why[0]) snprintf(why, wlen, "a BIOS (used by other games)"); continue; }
 		if(strchr(st->flags, 'P')) { if(!why[0]) snprintf(why, wlen, "not working in %s", MAME_CORES[c]); continue; }
 		if(strchr(st->flags, 'D')) { if(!why[0]) snprintf(why, wlen, "needs a CHD disk (%s)", MAME_CORES[c]); continue; }
+		// by name : its parent's / BIOS's zip in the same folder (the list) ; the files can't be checked
+		if(by_name) {
+			char miss[64] = "";
+			mset_t *q = st;
+			int depth = 0;
+			while(q && q->romof[0] && depth++ < 4) {
+				char pz[1100];
+				snprintf(pz, sizeof(pz), "%s/%s.zip", dir, q->romof);
+				if(!mame_known_has(pz)) { snprintf(miss, sizeof(miss), "%s.zip", q->romof); break; }
+				q = midx_find(&idx[c], q->romof);
+			}
+			if(miss[0]) { if(!why[0]) snprintf(why, wlen, "needs %s in the same folder (%s, by name)", miss, MAME_CORES[c]); continue; }
+			snprintf(why, wlen, "%s (by name)", MAME_CORES[c]);
+			return c;
+		}
 		// the zips it may take files from : its own, its parent's / BIOS's (and theirs)
 		u32 *av[4]; int an[4], na = 0;
 		av[na] = zc; an[na++] = zn;
@@ -30915,6 +30943,11 @@ void mame_check_all()
 		if(is_arcade_sys(sys)) rom[n++] = i;
 	}
 	if(n == 0) { free(rom); for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); DrawDialogOK("No arcade ROMs in the list (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA)."); return; }
+	// (by name : the parents' zips looked for in the list)
+	mame_known = (char **) malloc(n * sizeof(char *));
+	mame_known_n = 0;
+	for(i = 0; mame_known && i < n; i++) mame_known[mame_known_n++] = list_game_path[rom[i]];
+	if(mame_known) qsort(mame_known, mame_known_n, sizeof(char *), str_ptr_cmp);
 	char p[128];
 	mame_res_path_file(p);
 	FILE *f = fopen(p, "wb");
@@ -30929,10 +30962,11 @@ void mame_check_all()
 		if(i % 25 == 0) print_load("Checking MAME ROMs : %d / %d", i, n);
 		char why[200];
 		int cr;
-		if(path_info(pth) != _FILE) { cr = -1; snprintf(why, sizeof(why), "not on its drive (not connected ?)"); gone++; }
-		else cr = mame_check_one(idx, pth, why, sizeof(why));
+		// its drive not connected : by name, from the saved list
+		u8 there = (path_info(pth) == _FILE);
+		if(!there) gone++;
+		cr = mame_check_one(idx, pth, why, sizeof(why), !there);
 		if(cr >= 0) ok[cr]++;
-		else if(strncmp(why, "not on its drive", 16) == 0) ; // (not judged)
 		else {
 			bad++;
 			if(isbad) isbad[i] = 1;
@@ -30943,8 +30977,7 @@ void mame_check_all()
 			if(strncmp(why, "needs a CHD", 11) == 0) r_chd++; else
 			if(strncmp(why, "a BIOS", 6) == 0) r_bios++; else unread++;
 		}
-		// (a ROM not on its drive : not saved, it stays as it was)
-		if(strncmp(why, "not on its drive", 16) != 0) {
+		{
 			char line[1400];
 			snprintf(line, sizeof(line), "%s\t%d\t%s\n", pth, cr, why);
 			fputs(line, f);
@@ -30953,64 +30986,59 @@ void mame_check_all()
 	end_loading();
 	fclose(f);
 	zc_clear();
+	FREE(mame_known); mame_known_n = 0;
 	for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]);
 	mame_res_free();
 	mame_bad_games = -2;
 	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
 	flow_log("MAME check : %d ROMs in %d s : %d run (%d mame2003_plus, %d fbneo, %d mame2003, %d mame2000), %d won't, %d not connected",
 		n, sec, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad, gone);
-	char msg[1200];
-	snprintf(msg, sizeof(msg), "%d arcade ROMs checked (%d:%02d).\n\n"
+	char msg[1400];
+	snprintf(msg, sizeof(msg), "%d MAME ROMs checked (%d:%02d)%s.\n\n"
 		"Will run : %d  (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d) : each launches with that core.\n"
 		"Won't run : %d\n"
 		"  - %d unknown to these cores (software list items, a newer MAME's sets)\n"
 		"  - %d need their parent / BIOS zip in the same folder\n"
 		"  - %d have other files than these cores' version of the set\n"
 		"  - %d not working, %d need a CHD, %d BIOS sets, %d unreadable\n"
-		"%s%s"
 		"\nThe list : USRDIR/setting/mame_check.txt",
-		n - gone, sec / 60, sec % 60, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad,
-		r_unknown, r_parent, r_missing, r_notwork, r_chd, r_bios, unread,
-		gone ? "\nNot checked (drive not connected) : " : "", gone ? "some, see flow.log\n" : "");
+		n, sec / 60, sec % 60, gone == n ? ", by name : their drive isn't connected (their files can't be checked)" : gone ? ", some by name (drive not connected)" : "",
+		ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad,
+		r_unknown, r_parent, r_missing, r_notwork, r_chd, r_bios, unread);
 	DrawDialogOK(msg);
+	// delete the ones that won't run ? (not the BIOS sets nor the ones only missing their parent : they can run)
 	if(bad > 0 && isbad) {
-		char *items[3] = {"Keep them, hidden (Settings : hide MAME ROMs that won't run)", "Delete them", "Keep them, shown"};
-		char *helps[3] = {"Nothing deleted. They're hidden from the list ; the check can be run again (new ROMs, parents moved).",
-			"Deletes the zips that won't run from their drive. BIOS sets and the ones that only need their parent in the same folder are kept.",
-			"Nothing deleted, nothing hidden."};
-		char ttl[96];
-		snprintf(ttl, sizeof(ttl), "%d MAME ROMs won't run", bad);
-		int ch = ChooseFromList(ttl, NULL, items, helps, 3, 0);
-		if(ch == 0) set_mame_hide(YES); else
-		if(ch == 2) set_mame_hide(NO); else
-		if(ch == 1) {
-			// (not deleted : a BIOS, one that only needs its parent / BIOS in the same folder ; those can run)
-			int del_n = 0;
-			for(i = 0; i < n; i++) if(isbad[i]) del_n++;
-			char q[200];
-			snprintf(q, sizeof(q), "Delete up to %d zips from their drives ? This can't be undone.", del_n);
+		mame_res_load();
+		int can = 0, away = 0;
+		for(i = 0; i < n; i++) {
+			if(!isbad[i]) continue;
+			char *pth = list_game_path[rom[i]];
+			char why[200]; why[0] = 0;
+			char **h = (char **) bsearch(&pth, mame_res_path, mame_res_n, sizeof(char *), mame_res_cmp);
+			if(h) { char *w = *h + strlen(*h) + 1; char *t = strchr(w, '\t'); if(t) strncpy(why, t + 1, sizeof(why) - 1); }
+			if(strncmp(why, "a BIOS", 6) == 0 || strstr(why, ".zip in the same folder")) { isbad[i] = 0; continue; }
+			if(path_info(pth) == _FILE) can++; else { away++; isbad[i] = 0; }
+		}
+		char q[400];
+		if(can > 0) {
+			snprintf(q, sizeof(q), "Delete the %d MAME ROMs that won't run ?\n\n(BIOS sets and the ones only missing their parent zip are kept.%s)\nThis can't be undone.",
+				can, away ? " Some are on a drive that isn't connected : not deleted." : "");
 			if(DrawDialogYesNo(q) == YES) {
-				mame_res_load();
-				int deleted = 0, kept = 0;
-				for(i = 0; i < n; i++) {
-					if(!isbad[i]) continue;
-					char *pth = list_game_path[rom[i]];
-					// its reason, read back : the BIOS and the "needs its parent" ones are kept
-					char why[200]; why[0] = 0;
-					{
-						char **h = (char **) bsearch(&pth, mame_res_path, mame_res_n, sizeof(char *), mame_res_cmp);
-						if(h) { char *w = *h + strlen(*h) + 1; char *t = strchr(w, '\t'); if(t) strncpy(why, t + 1, sizeof(why) - 1); }
-					}
-					if(strncmp(why, "a BIOS", 6) == 0 || strstr(why, ".zip in the same folder")) { kept++; continue; }
-					if(unlink(pth) == 0) deleted++;
-				}
-				flow_log("MAME check : %d zips deleted, %d kept (BIOS / their parent missing)", deleted, kept);
-				snprintf(q, sizeof(q), "%d zips deleted, %d kept (BIOS sets, or only their parent zip missing).\n\nScan the ROMS folder again to take them out of the list.", deleted, kept);
+				int deleted = 0;
+				for(i = 0; i < n; i++) if(isbad[i] && unlink(list_game_path[rom[i]]) == 0) deleted++;
+				flow_log("MAME check : %d zips deleted", deleted);
+				snprintf(q, sizeof(q), "%d zips deleted.\n\nScan the ROMS folder again to take them out of the list (until then they're hidden).", deleted);
 				DrawDialogOK(q);
-				set_mame_hide(YES);
 			}
+		} else if(away > 0) {
+			snprintf(q, sizeof(q), "The %d MAME ROMs that won't run are on a drive that isn't connected : connect it and check again to delete them.\n\n"
+				"Until then they're hidden from the list (Settings > Toggles : hide MAME ROMs that won't run).", away);
+			DrawDialogOK(q);
 		}
 	}
+	// the missing ones that would run : a list ?
+	if(DrawDialogYesNo("Make the list of the MAME games you don't have that would run ?\n\n(by title, with their zip name and core : USRDIR/setting/mame_missing.txt)") == YES)
+		mame_export_missing();
 	FREE(isbad);
 	free(rom);
 }
@@ -41232,10 +41260,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of ManaGunZ's Recently played : PS3, PS2, PS1, PSP, ROMS (each system). The XMB's Recently played stays (its own Clear item does it). The games themselves stay.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Checks every arcade ROM (ROMS/MAME, ARCADE, NEOGEO...) against the lists of the MAME / FBNeo cores : which core can run it (it then launches with that one) and why the others won't (unknown set, files missing, parent zip not in the same folder...). Then they can be hidden or deleted.");
-	} else
-	if(item_is(STR_MAME_MISSING)) {
-		DrawStringWrap(x, y, 780, 20, "Writes the list of the arcade games your RetroArch cores (mame2003-plus, FBNeo, mame2003, mame2000) can run that you don't have, by title, with their zip name and core : USRDIR/setting/mame_missing.txt.");
+		DrawStringWrap(x, y, 780, 20, "Checks which MAME ROMs will work (mame2003-plus, FBNeo, mame2003, mame2000 : each then launches with its core), can delete the ones that won't, and makes a list of the missing ones that would. Drive not connected : checked by name from the saved game list.");
 	} else
 	if(item_is(STR_MAME_HIDE)) {
 		DrawStringWrap(x, y, 780, 20, "On : the arcade ROMs the check found won't run aren't in the game list. Off : they're shown.");
@@ -48451,7 +48476,6 @@ void init_SETTINGS()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
-	add_item_MENU(STR_MAME_MISSING, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -49514,9 +49538,6 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		mame_check_all();
-	} else
-	if(item_is(STR_MAME_MISSING)) {
-		mame_export_missing();
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
