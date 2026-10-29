@@ -40555,7 +40555,9 @@ u8 is_float_window()
 	return NO;
 }
 
-static u8 settings_in_fm = NO; // (the Settings opened from the file manager : START closes them, back to it)
+// SELECT in the file manager : it's closed, the Settings opened over the game list (drawn over the file manager,
+// the Settings froze the PS3 : their previews and fonts went in the textures the file manager uses)
+static u8 fm_then_settings = NO;
 u8 window_input()
 {
 	int i;
@@ -40612,12 +40614,17 @@ u8 window_input()
 		Window(NULL);
 	}
 	
-	// (the Settings from the file manager too : its loop draws them, MENU)
+#ifdef FILEMANAGER
 	if(NewPad(BUTTON_SELECT)) {
-		settings_in_fm = YES;
 		open_SETTINGS();
 		return CONTINUE;
 	}
+#else
+	if(NewPad(BUTTON_SELECT)) {
+		fm_then_settings = YES;
+		return BREAK;
+	}
+#endif
 	
 	if(window_activ < 0) {
 		window_move = NO;
@@ -50166,17 +50173,15 @@ void input_SETTINGS()
 		}
 	} else
 	if(NewPad(BUTTON_START)) {
-		// START : the file manager (as from the game list) ; opened from it : back to it
-		u8 from_fm = settings_in_fm;
-		settings_in_fm = NO;
+		// START : the file manager (as from the game list ; SELECT there : the Settings again)
 		close_SETTINGS();
-		if(!from_fm) Draw_FileExplorer();
+		Draw_FileExplorer();
+		if(fm_then_settings) { fm_then_settings = NO; open_SETTINGS(); }
 		return;
 	} else
 	if(NewPad(BUTTON_CIRCLE)) {
 		if(USE_TITLE_MENU) {
 			if(MENU_LVL == LVL_TITLE) {
-				settings_in_fm = NO;
 				close_SETTINGS(); 
 				return;
 			} else 
@@ -54208,6 +54213,7 @@ void input_MAIN()
 	} else
 	if(NewPad(BUTTON_START)) {
 		Draw_FileExplorer();
+		if(fm_then_settings) { fm_then_settings = NO; open_SETTINGS(); } // (SELECT in it)
 	} else
 	if(NewPad(BUTTON_SQUARE)) {
 		open_filter();
