@@ -1816,7 +1816,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
-#define STR_FAN35							"webMAN fan : fixed 35%%" // (%% : the menu draws it with DrawFormatString)
+#define STR_FAN35							"webMAN fan : dynamic (68 C), 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -28899,12 +28899,25 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // the game's background and played its music on a launcher with no game mounted. When the last
 // game is a PSP game, the script mounts it again instead (the black screens were a USB port).
 // (Settings "webMAN fan : fixed 35%" : below)
-// webMAN's dynamic mode can't stay under 35 % : a max under 40 % is used as 80 %, and over its target
-// temperature it goes up to 95 %. Its manual mode at 35 % (cpursx.ps3?fan=35 : at once, and saved), no
-// in-game increment (345), PS2 games 35 % too (340) ; webMAN's own overheat boost (over 83 C) stays.
-// (Off : webMAN's defaults, dynamic mode.) The line starts with "/setup.ps3@336=" (fan35_autoexec finds it)
-#define MGZ_FAN_CMD			"/setup.ps3@336=1|340=35|342=20|344=35|345=0;/cpursx.ps3?fan=35"
-#define MGZ_FAN_DEFAULTS	"/setup.ps3@340=40|342=25|344=80;/cpursx.ps3?m=dyn"
+// webMAN's dynamic mode (68 C target, 20 % min) with a real 35 % max. webMAN's set_fan_speed() uses a max
+// under 40 % as 80 % ("if(max_fan_speed < 0x66) max_fan_speed = 0xCC") : that line patched in the XMB's
+// memory (webMAN 1.47.48 : cmplwi r9,101 ; bgt ; li r0,-52 ; stb r0 -> the li a nop), found by its bytes
+// (webMAN's find : nothing written if they're not there, another webMAN version). Lost at each restart :
+// ManaGunZ's autoexec.bat does it again (these lines, fan35_autoexec). Its overheat boost (85 C) is held
+// to 35 % too ; its overheat warning stays. Off : the line put back, webMAN's defaults.
+#define MGZ_FAN_PATCH_FIND	"2B890065419D000C3800FFCC980A0000"
+#define MGZ_FAN_PATCHED		"2B890065419D000C60000000980A0000"
+#define MGZ_FAN_MEM			"/getmem.ps3mapi?proc=0x1000300&addr=800000&stop=1800000&find="
+#define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|338=68|340=35|342=20|344=35|345=0\n" \
+							MGZ_FAN_MEM MGZ_FAN_PATCH_FIND "&offset=8&val=60000000\n" \
+							"/cpursx.ps3?m=dyn"
+#define MGZ_FAN_DEFAULTS	"/setup.ps3@340=40|342=25|344=80;" MGZ_FAN_MEM MGZ_FAN_PATCHED "&offset=8&val=3800FFCC;/cpursx.ps3?m=dyn"
+// (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one)
+static u8 fan_line(const char *l)
+{
+	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM, strlen(MGZ_FAN_MEM)) == 0
+		|| strncmp(l, "/cpursx.ps3?m=dyn", 17) == 0 || strncmp(l, "/cpursx.ps3?fan=", 16) == 0;
+}
 static void fan35_autoexec();
 
 static void mgz_autoexec_set(char *psp_enc)
@@ -28954,7 +28967,7 @@ static void mgz_autoexec_set(char *psp_enc)
 	u8 same = NO;
 	if(old) {
 		char *fl = strstr(old, MGZ_FAN_CMD "\n");
-		int fl_n = fl ? (int) strlen(MGZ_FAN_CMD) + 1 : 0;
+		int fl_n = fl ? (int) strlen(MGZ_FAN_CMD "\n") : 0;
 		if(sz - fl_n == len) {
 			if(!fl) same = (memcmp(old, txt, len) == 0);
 			else {
@@ -29006,7 +29019,7 @@ static void fan35_autoexec()
 	while(*l && o < (int) sizeof(txt) - 200) {
 		char *e = strchr(l, '\n');
 		int n = e ? (int) (e - l + 1) : (int) strlen(l);
-		if(strncmp(l, "/setup.ps3@336=", 15) != 0) { // (the old fan line : left out)
+		if(!fan_line(l)) { // (the fan lines : left out, put back below)
 			memcpy(txt + o, l, n); o += n;
 			if(n > 0 && txt[o - 1] != '\n') txt[o++] = '\n';
 			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, MGZ_FAN_CMD "\n");
@@ -29024,7 +29037,14 @@ void set_fan35(u8 on)
 	fan35_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
 	fan35_autoexec();
-	wm_send_nowait(on ? MGZ_FAN_CMD : MGZ_FAN_DEFAULTS); // (now too)
+	// (now too : MGZ_FAN_CMD's lines as one request)
+	if(on) {
+		char cmd[600];
+		int i;
+		snprintf(cmd, sizeof(cmd), "%s", MGZ_FAN_CMD);
+		for(i = 0; cmd[i]; i++) if(cmd[i] == '\n') cmd[i] = ';';
+		wm_send_nowait(cmd);
+	} else wm_send_nowait(MGZ_FAN_DEFAULTS);
 }
 
 // The last game is a ROM (and webMAN's "load last game" is on) : at startup, once the XMB is there, ManaGunZ is
@@ -30388,9 +30408,14 @@ int recent_rank(char *path)
 // The coverflow's Recently played (L2, or the filter's first line) : the games in the order played,
 // newest first. flow_rec[] : their places in the game list ; -1 : to make again.
 static int flow_rec[RECENT_KEEP];
+// flow_rec_mark[g] : game g is in it (Show_it : a path compared with each recent game, for each of the 40000
+// games, each time : the Recently played view was slower than the others) ; for game_number flow_rec_games
+static u8 *flow_rec_mark = NULL;
+static volatile int flow_rec_games = -2;
 // (flow_rec_n : with the recent list, above)
 static void flow_rec_build()
 {
+	flow_rec_games = -2; // (Show_it : not used while it's made)
 	flow_rec_n = 0;
 	recent_load();
 	int max = recent_shown_max(), r, g;
@@ -30398,6 +30423,12 @@ static void flow_rec_build()
 		for(g = 0; g <= game_number; g++) if(strcmp(list_game_path[g], recent_line[r]) == 0) break;
 		if(g <= game_number) flow_rec[flow_rec_n++] = g;
 	}
+	u8 *mk = (u8 *) realloc(flow_rec_mark, game_number + 2);
+	if(mk == NULL) return;
+	flow_rec_mark = mk;
+	memset(mk, 0, game_number + 2);
+	for(r = 0; r < flow_rec_n; r++) mk[flow_rec[r]] = 1;
+	flow_rec_games = game_number;
 }
 static int flow_rec_find(int pos)
 {
@@ -33110,7 +33141,8 @@ static void make_recent_xml_list()
 	for(k = 0; k < recent_n && shown < max; k++) {
 		recent_item_t key = {recent_line[k], NULL, 0};
 		recent_item_t *h = (recent_item_t *) bsearch(&key, it, ni, sizeof(recent_item_t), recent_item_cmp);
-		if(h == NULL || h->c < 0 || h->c > 4 || per[h->c] == NULL) continue;
+		if(h == NULL) { flow_log("XMB's Recently played : not in the webMAN folders (rebuild them) : %s", recent_line[k]); continue; }
+		if(h->c < 0 || h->c > 4 || per[h->c] == NULL) continue;
 		if(pn[h->c] == 0) order[no++] = h->c;
 		per[h->c][pn[h->c]++] = (int) (h - it);
 		shown++;
@@ -40679,7 +40711,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : unpacked ROMs on any USB drive are given to RetroArch straight from the drive, no copy to the HDD. Off : copied from the drives RetroArch couldn't read (sectors over 512 bytes : the PSX drive). NTFS drives : always copied. Archives (.zip .7z .rar) : always unpacked.");
 	} else
 	if(item_is(STR_FAN35)) {
-		DrawStringWrap(x, y, 780, 20, "On : webMAN's fan fixed at 35% (its manual mode), in games and PS2 games too ; only webMAN's overheat safety (over 83 C) goes higher. Set again at each start. Off : webMAN's dynamic mode, 25% to 80%.");
+		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (68 C target), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
 	} else
 	if(item_is(STR_FLOW_ZOOM)) {
 		DrawStringWrap(x, y, 780, 20, "On : the 3D coverflow's game shown zoomed in, at each start too. L3 in the coverflow changes it and keeps the choice.");
@@ -53729,7 +53761,11 @@ u8 Show_it(int pos)
 	
 	if( UI_position != XMB) {
 		if( Only_FAV && is_favorite(list_game_path[pos])==NO) return NO;
-		if( Only_RECENT && recent_rank(list_game_path[pos]) < 0) return NO;
+		if( Only_RECENT ) {
+			// (flow_rec_mark : made with flow_rec ; until then, or for another game list, the paths compared)
+			if(flow_rec_n >= 0 && flow_rec_games == game_number && flow_rec_mark) { if(!flow_rec_mark[pos]) return NO; }
+			else if(recent_rank(list_game_path[pos]) < 0) return NO;
+		}
 	}
 	
 	return YES;
