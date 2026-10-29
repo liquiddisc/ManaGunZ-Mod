@@ -21456,6 +21456,16 @@ static void flow_system_name(int pos, char *out, int len)
 	out[len-1] = 0;
 }
 
+// the title's height in lines (the font set) : its width over the screen's, at least GetNumberOfLine's
+int GetNumberOfLine(float x, float y, float w, float h, char *string);
+static int flow_title_lines(char *title, float y)
+{
+	int n = GetNumberOfLine(0, y, X_MAX, 60, title);
+	int w = (int) (WidthFromStr(title) / (X_MAX - 20)) + 1;
+	if(w > n) n = w;
+	if(n > 3) n = 3; // (the box : 60 high)
+	return n < 1 ? 1 : n;
+}
 // the coverflow's lines under the title : the game's size, its folder (worked out once a game, when it's shown)
 static void flow_draw_size_dir(int pos, float y)
 {
@@ -21481,7 +21491,8 @@ static void flow_draw_size_dir(int pos, float y)
 	}
 	FontSize(14);
 	FontColor(COLOR_1);
-	if(size_str[0]) { DrawStringFromCenterX(X_MAX/2, y, size_str); y += 17; }
+	// (a line's height : the font's, 17 was less and the two lines were drawn over each other)
+	if(size_str[0]) { DrawStringFromCenterX(X_MAX/2, y, size_str); y += GetFontHeight() + 2; }
 	DrawStringFromCenterX(X_MAX/2, y, dir_str);
 }
 
@@ -54534,7 +54545,7 @@ void Draw_MAIN()
 			DrawTXTInBoxFromCenter(0, 50, 10, X_MAX, 60, list_game_title[position], 0, WHITE);
 			main_step = "FLOW 3D : size / folder";
 			if(0 <= position && position <= game_number)
-				flow_draw_size_dir(position, 50 + GetNumberOfLine(0, 50, X_MAX, 60, list_game_title[position]) * GetFontHeight() + 3);
+				flow_draw_size_dir(position, 50 + flow_title_lines(list_game_title[position], 50) * GetFontHeight() + 3);
 			
 			main_step = "FLOW 3D : update_3DFLOW";
 			update_3DFLOW();
@@ -54555,7 +54566,7 @@ void Draw_MAIN()
 			FontSize(20);
 			DrawTXTInBoxFromCenter(0, 75, 10, X_MAX, 60, list_game_title[position], 0, WHITE);
 			if(0 <= position && position <= game_number)
-				flow_draw_size_dir(position, 75 + GetNumberOfLine(0, 75, X_MAX, 60, list_game_title[position]) * GetFontHeight() + 3);
+				flow_draw_size_dir(position, 75 + flow_title_lines(list_game_title[position], 75) * GetFontHeight() + 3);
 			
 			update_FLOW();
 			
