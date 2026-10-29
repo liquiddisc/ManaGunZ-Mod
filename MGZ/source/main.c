@@ -41088,8 +41088,11 @@ void add_item_value_MENU(char *str)
 	ITEMS_VALUE[ITEMS_NUMBER][ITEMS_VALUE_NUMBER[ITEMS_NUMBER]] = strcpy_malloc(str);
 }
 
+static u8 settings_building = NO; // (init_SETTINGS : each section logged)
+static void flow_log(char *format, ...);
 void add_title_MENU(char *str)
 {
+	if(settings_building) flow_log("Settings : section %s", str ? str : "?");
 	FREE(TITLES[ITEMS_NUMBER+1]);
 	TITLES[ITEMS_NUMBER+1] = strcpy_malloc(str);
 }
@@ -48481,7 +48484,9 @@ void init_SETTINGS()
 	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
 
+	flow_log("Settings : webMAN last game state");
 	int wm_lastp = webman_lastgame_state();
+	flow_log("Settings : webMAN last game state : %d", wm_lastp);
 	if(0 <= wm_lastp) {
 		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
 		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
@@ -49950,16 +49955,22 @@ void Draw_SETTINGS_input()
 void open_SETTINGS()
 {
 	// (each step's time in flow.log : the Settings took long to open)
+	// (each step logged before it's done : the Settings froze, the last line says where)
 	u64 t0 = sysGetSystemTime();
+	flow_log("Settings : loading screen");
 	start_loading();
 	MENU_SIDE=NO;
 	USE_TITLE_MENU=YES;
+	flow_log("Settings : new_MENU");
 	new_MENU();
 	u64 t1 = sysGetSystemTime();
 #ifndef FILEMANAGER
+	flow_log("Settings : read_scan_dir");
 	read_scan_dir();
 #endif
+	flow_log("Settings : update_RootDisplay");
 	update_RootDisplay();
+	flow_log("Settings : read_setting");
 	read_setting();
 	u64 t2 = sysGetSystemTime();
 
@@ -49969,9 +49980,13 @@ void open_SETTINGS()
 	REC_Show_ICON0=Show_ICON0;
 	REC_FLOW_3D=FLOW_3D;
 
+	flow_log("Settings : GetFont");
 	GetFont();
 	u64 t3 = sysGetSystemTime();
+	flow_log("Settings : init_SETTINGS");
+	settings_building = YES;
 	init_SETTINGS();
+	settings_building = NO;
 	flow_log("Settings opened : loading screen %d ms, settings files %d ms, fonts %d ms, menu %d ms",
 		(int) ((t1 - t0) / 1000), (int) ((t2 - t1) / 1000), (int) ((t3 - t2) / 1000), (int) ((sysGetSystemTime() - t3) / 1000));
 	Draw_MENU_input = &Draw_SETTINGS_input;
