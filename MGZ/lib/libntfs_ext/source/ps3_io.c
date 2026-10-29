@@ -894,7 +894,7 @@ const DISC_INTERFACE __io_ntfs_usb015 = {
 static struct _reent reent1;
 
 static int _init = 0;
-#define MAX_LEVELS 32
+#define MAX_LEVELS 128 // (open files at once : 32 were too few with the threads)
 
 static int my_files[MAX_LEVELS];
 static ntfs_file_state file_state[MAX_LEVELS];
@@ -1634,8 +1634,20 @@ extern struct __syscalls_t __syscalls;
 static struct __syscalls_t sv_syscalls;
 static sys_lwmutex_t sys_lock;
 
-#define MAX_FDs 32
+// (every file the program opens goes through here, the HDD's too : 32 were in use and the next open
+// returned with sys_lock still held -> every file access of every thread waited forever, ManaGunZ froze)
+#define MAX_FDs 128
 #define FDs_RANGE 0x888
+static char FDs_path[MAX_FDs][48];   // what each one is (a leak : the watchdog lists them)
+static volatile int FDs_used = 0;
+int ps3ntfs_fds_used(void) { return FDs_used; }
+// the open files' paths, "; " between them, in out
+void ps3ntfs_fds_list(char *out, int len)
+{
+    int n, o = 0;
+    out[0] = 0;
+    for(n = 0; n < MAX_FDs && o < len - 52; n++) if(FDs_path[n][0]) o += snprintf(out + o, len - o, "%s; ", FDs_path[n]);
+}
 
 static int FDs[MAX_FDs];
 
@@ -1666,7 +1678,7 @@ static int s_ps3ntfs_open(struct _reent *r, const char *path, int flags, int mod
         if(FDs[n] == -1) break;
     }
 
-    if(n == MAX_FDs) {r->_errno = EMFILE; return -EMFILE;}
+    if(n == MAX_FDs) {r->_errno = EMFILE; sysLwMutexUnlock(&sys_lock); return -EMFILE;}
     
     ret = ps3ntfs_open(path, flags, mode);
 
@@ -1676,6 +1688,13 @@ static int s_ps3ntfs_open(struct _reent *r, const char *path, int flags, int mod
         
         FDs[n] = ret;
         ret = FDs_RANGE + n;
+        {
+            // (its path's end : the useful part)
+            int l = strlen(path);
+            const char *p2 = (l > 47) ? path + l - 47 : path;
+            strncpy(FDs_path[n], p2, 47); FDs_path[n][47] = 0;
+        }
+        FDs_used++;
     }
 
     sysLwMutexUnlock(&sys_lock);
@@ -1689,7 +1708,9 @@ static int s_ps3ntfs_close(struct _reent *r,int fd)
 
     if(fd >= FDs_RANGE && fd < FDs_RANGE + MAX_FDs) {
         sysLwMutexLock(&sys_lock, 0); 
-        ret = FDs[fd - FDs_RANGE]; FDs[fd - FDs_RANGE] = -1; fd = ret;
+        int slot = fd - FDs_RANGE;
+        ret = FDs[slot]; FDs[slot] = -1; fd = ret;
+        if(FDs_path[slot][0]) { FDs_path[slot][0] = 0; if(FDs_used > 0) FDs_used--; }
     } else return sv_syscalls.close_r(r, fd); //return -EIO;
 
     ret = ps3ntfs_close(fd);

@@ -174,6 +174,8 @@ extern const char *ntfsGetVolumeName (const char *name);
 extern unsigned long long ntfsGetVolumeSize (const char *name);
 extern long long ps3ntfs_last_readdir_size(void);
 extern const char *ntfs_dir_progress(int *stage, int *count);
+extern int ps3ntfs_fds_used(void);
+extern void ps3ntfs_fds_list(char *out, int len);
 
 /**
  * Set the volume name of a mounted NTFS partition.

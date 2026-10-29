@@ -54808,9 +54808,19 @@ static void main_watchdog(void *unused)
 	u32 last = main_frames;
 	u64 t_frame = sysGetSystemTime(), t_alive = t_frame, t_pos = 0, t_stuck = 0;
 	int last_pos = -2;
+	u64 t_fds = 0;
 	while(1) {
 		usleep(500000);
 		u64 now = sysGetSystemTime();
+		// many files open (a leak : at 32 ManaGunZ froze, every file access waited) : which ones
+		if(ps3ntfs_fds_used() > 96 && now - t_fds > 30000000) {
+			t_fds = now;
+			static char fl[6200];
+			ps3ntfs_fds_list(fl, sizeof(fl));
+			flow_log("files open : %d (a leak ?) :", ps3ntfs_fds_used());
+			int a, len = strlen(fl);
+			for(a = 0; a < len; a += 250) flow_log("  %.250s", fl + a);
+		}
 		if(main_frames != last) {
 			if(t_stuck) flow_log("main : frames again after %d s", (int) ((now - t_frame) / 1000000));
 			last = main_frames;
@@ -54824,7 +54834,7 @@ static void main_watchdog(void *unused)
 			}
 			if(now - t_alive > 30000000) {
 				t_alive = now;
-				flow_log("main : alive, game %d, UI %d, menu %d", position, UI_position, MENU);
+				flow_log("main : alive, game %d, UI %d, menu %d, files open %d", position, UI_position, MENU, ps3ntfs_fds_used());
 			}
 		} else
 		if(now - t_frame > 5000000 && (t_stuck == 0 || now - t_stuck > 30000000)) {
@@ -54834,6 +54844,7 @@ static void main_watchdog(void *unused)
 			int nst = 0, ncn = 0;
 			const char *nnm = ntfs_dir_progress(&nst, &ncn);
 			if(nst) flow_log("  NTFS folder : stage %d (1 opening, 3 readdir), %d entries, last \"%.100s\"", nst, ncn, nnm);
+			flow_log("  files open : %d", ps3ntfs_fds_used());
 		}
 	}
 }
