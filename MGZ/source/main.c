@@ -53012,6 +53012,7 @@ static void Draw_ROMCARD_3D(float pw, float ph)
 	tiny3d_End();
 }
 
+static volatile int flow3d_box = -1; // (the box being drawn : the watchdog says it when a frame never ends)
 void Draw_FLOW_3D()
 {
 	if(position == -1) return;
@@ -53063,6 +53064,7 @@ void Draw_FLOW_3D()
 		if(Show_it(i)==NO) continue;
 		
 		Box_Displayed++;
+		flow3d_box = i;
 		
 		// *** MOVEMENT ***
 		MATRIX m_axis;
@@ -54427,6 +54429,7 @@ void Draw_MAIN_input()
 	
 }
 
+static char * volatile main_step; // (the main loop's step, below)
 void Draw_MAIN()
 {
 	if(MENU==YES && MENU_SIDE == NO) return;
@@ -54482,15 +54485,21 @@ void Draw_MAIN()
 		}
 		if(FLOW_3D) {
 			FontSize(20);
+			main_step = "FLOW 3D : title";
 			DrawTXTInBoxFromCenter(0, 50, 10, X_MAX, 60, list_game_title[position], 0, WHITE);
+			main_step = "FLOW 3D : size / folder";
 			if(0 <= position && position <= game_number)
 				flow_draw_size_dir(position, 50 + GetNumberOfLine(0, 50, X_MAX, 60, list_game_title[position]) * GetFontHeight() + 3);
 			
+			main_step = "FLOW 3D : update_3DFLOW";
 			update_3DFLOW();
 		
 			tiny3d_Project3D();
 			
+			main_step = "FLOW 3D : Draw_FLOW_3D";
+			flow3d_box = -1;
 			Draw_FLOW_3D();
+			main_step = "FLOW 3D : after the boxes";
 
 			tiny3d_Project2D(); 
 			
@@ -55056,8 +55065,10 @@ static void main_watchdog(void *unused)
 		} else
 		if(now - t_frame > 5000000 && (t_stuck == 0 || now - t_stuck > 30000000)) {
 			t_stuck = now;
-			flow_log("main : no frame for %d s, at \"%s\" (game %d) ; covers : %.100s",
-				(int) ((now - t_frame) / 1000000), main_step, position, GAMEPIC_LOG);
+			flow_log("main : no frame for %d s, at \"%s\" (game %d, 3D box %d) ; covers : %.100s",
+				(int) ((now - t_frame) / 1000000), main_step, position, flow3d_box, GAMEPIC_LOG);
+			if(0 <= flow3d_box && flow3d_box <= game_number)
+				flow_log("  3D box : platform %d, slot %d : %.120s", (int) list_game_platform[flow3d_box], VRAM_GetSlot(flow3d_box), list_game_path[flow3d_box]);
 			int nst = 0, ncn = 0;
 			const char *nnm = ntfs_dir_progress(&nst, &ncn);
 			if(nst) flow_log("  NTFS folder : stage %d (1 opening, 3 readdir), %d entries, last \"%.100s\"", nst, ncn, nnm);
