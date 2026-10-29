@@ -5249,7 +5249,7 @@ void Load_GAMEPIC_thread(void *unused)
 				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
 				// what's checked so far saved now and then : a pass over thousands of games took
 				// longer than a session, and it started again from the beginning each time
-				if(checked && checked % 250 == 0) havepic_save_now = YES;
+				if(checked && checked % 2500 == 0) havepic_save_now = YES; // (250 : the loading screen every ~13 s with 40000 games)
 				GAMEPIC_check_i = i;
 				u8 hp = Have_GAMEPIC(i);
 				GAMEPIC_check_i = -1;
@@ -16691,6 +16691,43 @@ static void scan_root_add(char *p)
 static void scan_seen_mark(char **hit)
 {
 	if(scan_seen && hit) scan_seen[hit - scan_seen_base] = 1;
+}
+
+// The same game listed twice (the same path : a drive scanned again when it was plugged in, 1183 PS3 ISOs twice) :
+// the later ones taken out, in one pass (remove_GAMELIST copies the whole list each time). Before the cover thread.
+static int path_idx_cmp(const void *a, const void *b)
+{
+	int x = *(const int *) a, y = *(const int *) b;
+	int c = strcmp(list_game_path[x], list_game_path[y]);
+	return c ? c : x - y;
+}
+int dedupe_GAMELIST()
+{
+	if(game_number < 1) return 0;
+	int n = (int) game_number + 1, i, k;
+	int *ix = (int *) malloc(n * sizeof(int));
+	u8 *dup = (u8 *) calloc(n, 1);
+	if(ix == NULL || dup == NULL) { FREE(ix); FREE(dup); return 0; }
+	for(i = 0; i < n; i++) ix[i] = i;
+	qsort(ix, n, sizeof(int), path_idx_cmp);
+	int removed = 0;
+	for(i = 1; i < n; i++) if(strcmp(list_game_path[ix[i]], list_game_path[ix[i - 1]]) == 0) { dup[ix[i]] = 1; removed++; }
+	if(removed) {
+		int pos_new = -1;
+		for(i = 0, k = 0; i < n; i++) {
+			if(dup[i]) { FREE(list_game_path[i]); FREE(list_game_title[i]); FREE(list_game_ID[i]); continue; }
+			if(i == position) pos_new = k;
+			list_game_path[k] = list_game_path[i]; list_game_title[k] = list_game_title[i]; list_game_ID[k] = list_game_ID[i];
+			list_game_platform[k] = list_game_platform[i]; list_game_havepic[k] = list_game_havepic[i];
+			k++;
+		}
+		for(i = k; i < n; i++) { list_game_path[i] = NULL; list_game_title[i] = NULL; list_game_ID[i] = NULL; }
+		game_number = k - 1;
+		if(pos_new >= 0) position = pos_new; else if(position > game_number) position = game_number;
+		rom_sys_set_dirty();
+	}
+	free(ix); free(dup);
+	return removed;
 }
 
 void remove_GAMELIST(s64 pos)
@@ -55675,6 +55712,11 @@ int main(int argc, char *argv[])
 	lastgame_boot_report();
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	
+	// (a game listed twice : once)
+	{
+		int dd = dedupe_GAMELIST();
+		if(dd > 0) { flow_log("start : %d games listed twice taken out (%d games now)", dd, (int) game_number + 1); Save_GAMELIST_CACHE(); }
+	}
 	print_load("Covers added from the PC");
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
 
