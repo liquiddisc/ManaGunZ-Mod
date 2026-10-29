@@ -50391,9 +50391,17 @@ static void filter_fix_position()
 {
 	if(UI_position == XMB) return;
 	int i;
-	// no game shown (a view that had none, e.g. Only favorites without any) : the first one shown now
+	// the game shown before none was (every system unticked, Square) : back on it, or the nearest one shown ;
+	// it went to the list's first game
+	static int filter_last_pos = -1;
+	if(0 <= position && position <= game_number) filter_last_pos = position;
 	if(position < 0) {
-		for(i = 0; i <= game_number; i++) if(Show_it(i) == YES) { position = i; break; }
+		int base = (0 <= filter_last_pos && filter_last_pos <= game_number) ? filter_last_pos : 0;
+		for(i = 0; i <= game_number; i++) {
+			if(base - i < 0 && game_number < base + i) break;
+			if(base + i <= game_number && Show_it(base + i) == YES) { position = base + i; break; }
+			if(base - i >= 0 && Show_it(base - i) == YES) { position = base - i; break; }
+		}
 		return;
 	}
 	if(Show_it(position) == YES) return;
