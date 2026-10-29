@@ -1812,6 +1812,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_DIRECT_ALL						"PS3 games : direct boot (no XMB)"
+#define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
@@ -20165,6 +20166,20 @@ void end_PlugAndPlay()
 static void AutoRefresh_GAMELIST_run();
 
 // called every frame : only pause the cover thread when there is a refresh to do
+// Settings "Scan drives when plugged in" (off unless on : setting/auto_scan.txt) : see AutoRefresh_GAMELIST_run
+static int auto_scan = -1;
+u8 get_auto_scan()
+{
+	if(auto_scan < 0) { char p[128]; sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/auto_scan.txt", ManaGunZ_id); auto_scan = (path_info(p) == _FILE) ? YES : NO; }
+	return auto_scan;
+}
+void set_auto_scan(u8 on)
+{
+	char p[128];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/auto_scan.txt", ManaGunZ_id);
+	if(on) SaveFile(p, "1", 1); else Delete(p);
+	auto_scan = on ? YES : NO;
+}
 void AutoRefresh_GAMELIST()
 {
 	if(PlugAndPlay == NO || do_Refresh == NO) {
@@ -20221,8 +20236,21 @@ static void AutoRefresh_GAMELIST_run()
 	
 	getDevices();
 	
+	// Settings "Scan drives when plugged in" off : the drives mounted (getDevices) and that's all : the list
+	// stays as it is (its games on a drive that's out : there, not startable), nothing scanned (plugging the NTFS
+	// drives in scanned PS3ISO for 35 s and more, the list frozen ; the saved list already had their games)
+	if(!get_auto_scan()) {
+		// (a drive just plugged : its first sectors weren't readable yet at the first try, its NTFS mounted at the
+		// second, seconds later : once more)
+		if(device_number >= device_number_OLD) { print_load("Please wait..."); usleep(2500000); getDevices(); }
+		flow_log("drives changed (%d -> %d) : mounted, not scanned (Settings : Scan drives when plugged in)", (int) device_number_OLD + 1, (int) device_number + 1);
+		bg_event(device_number > device_number_OLD ? "Drive connected" : device_number < device_number_OLD ? "Drive removed" : "Drives changed");
+		end_loading();
+		return;
+	}
+
 	s64 old_game_number = game_number;
-	
+
 	RefreshRetry = NO; // It retry from here...
 	
 	if( device_number == device_number_OLD) {
@@ -41463,6 +41491,9 @@ void Draw_HELP()
 	if(item_is(STR_NTFS_SPACE)) {
 		DrawStringWrap(x, y, 780, 20, "On : the NTFS drives' free space is read (in the background, about 25 s for a 12 TB drive, and the drive is busy meanwhile : opening it waits). Off : their size only, the free space '?'.");
 	} else
+	if(item_is(STR_AUTO_SCAN)) {
+		DrawStringWrap(x, y, 780, 20, "On : a drive plugged in is scanned for games right away (the list waits), one taken out has its games taken out of the list. Off : the drives are only mounted ; the list stays, Scan for new games when you want.");
+	} else
 	if(item_is(STR_DIRECT_ALL)) {
 		DrawStringWrap(x, y, 780, 20, "On : a PS3 game mounted from ManaGunZ starts right away, the XMB isn't loaded (each game's own Direct boot option, for all of them). PS1 / PS2 / PSP games still go through the XMB (their emulators start from there).");
 	} else
@@ -48722,6 +48753,8 @@ void init_SETTINGS()
 #ifndef FILEMANAGER
 	add_item_MENU(STR_DIRECT_ALL, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_all();
+	add_item_MENU(STR_AUTO_SCAN, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_scan();
 	add_item_MENU(STR_XMB_JUMP, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_jump();
 	add_item_MENU(STR_MAME_HIDE, ITEM_TOGGLE);
@@ -49266,6 +49299,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
 		set_direct_all(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_AUTO_SCAN)) {
+		set_auto_scan(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_NTFS_SPACE)) {
 		set_ntfs_space(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
