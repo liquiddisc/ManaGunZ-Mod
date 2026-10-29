@@ -40604,12 +40604,11 @@ u8 window_input()
 		Window(NULL);
 	}
 	
-#ifdef FILEMANAGER
+	// (the Settings from the file manager too : its loop draws them, MENU)
 	if(NewPad(BUTTON_SELECT)) {
 		open_SETTINGS();
 		return CONTINUE;
 	}
-#endif
 	
 	if(window_activ < 0) {
 		window_move = NO;
@@ -41059,9 +41058,7 @@ void Draw_input()
  
     if(is_float_window() == NO) {
 		x=DrawButton(x, y, STR_OPEN, BUTTON_START);
-#ifdef FILEMANAGER
-        x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
-#endif
+        x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT); // (ManaGunZ's too : the Settings over the file manager)
         if(0 <= window_activ) {
             x=DrawButton(x, y, STR_SELECT, BUTTON_SQUARE);
             x=DrawButton(x, y, STR_OPTION, BUTTON_TRIANGLE);
