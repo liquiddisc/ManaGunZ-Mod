@@ -1811,6 +1811,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"ROMS : check MAME ROMs (which will run)"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
+#define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
@@ -30747,6 +30748,105 @@ static u8 mame_hidden(int pos)
 	return (mame_bad && mame_bad[pos]) ? YES : NO;
 }
 
+// Settings "ROMS : export the MAME games I don't have" : every game these cores run (working, no CHD, not a
+// BIOS) whose zip isn't in the list, by title : setting/mame_missing.txt ("title  name.zip  cores  clone of")
+typedef struct { const char *name, *romof; u8 cores; char title[120]; } mmiss_t;
+static int mmiss_name_cmp(const void *a, const void *b) { return strcmp(((const mmiss_t *) a)->name, ((const mmiss_t *) b)->name); }
+static int mmiss_title_cmp(const void *a, const void *b) { return strcasecmp(((const mmiss_t *) a)->title, ((const mmiss_t *) b)->title); }
+static int str_ptr_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
+void mame_export_missing()
+{
+	midx_t idx[MAME_NCORES];
+	int c, i, k, total = 0;
+	u8 any = NO;
+	for(c = 0; c < MAME_NCORES; c++) { if(midx_load(&idx[c], MAME_IDX[c])) any = YES; total += idx[c].n; }
+	if(!any) { DrawDialogOK("The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again."); return; }
+	// the zips there are (any arcade folder, any drive) : their short names
+	char **own = (char **) malloc((game_number + 2) * sizeof(char *));
+	int nown = 0;
+	for(i = 0; own && i <= game_number; i++) {
+		if(list_game_platform[i] != ROM_GAME) continue;
+		char sys[64];
+		rom_system(list_game_path[i], sys, sizeof(sys));
+		if(!is_arcade_sys(sys)) continue;
+		char *f = strrchr(list_game_path[i], '/');
+		f = f ? f + 1 : list_game_path[i];
+		char nm[128];
+		for(k = 0; f[k] && f[k] != '.' && k < 127; k++) nm[k] = tolower((u8) f[k]);
+		nm[k] = 0;
+		own[nown++] = strcpy_malloc(nm);
+	}
+	if(own) qsort(own, nown, sizeof(char *), str_ptr_cmp);
+	// every playable set of every core, not there ; the same set in several cores : one line, its cores
+	mmiss_t *m = (mmiss_t *) malloc((total + 1) * sizeof(mmiss_t));
+	int nm = 0;
+	for(c = 0; m && c < MAME_NCORES; c++) for(i = 0; i < idx[c].n; i++) {
+		mset_t *st = &idx[c].s[i];
+		if(strchr(st->flags, 'B') || strchr(st->flags, 'P') || strchr(st->flags, 'D')) continue;
+		const char *key = st->name;
+		if(own && bsearch(&key, own, nown, sizeof(char *), str_ptr_cmp)) continue;
+		m[nm].name = st->name; m[nm].romof = st->romof; m[nm].cores = 1 << c; m[nm].title[0] = 0;
+		nm++;
+	}
+	if(m) qsort(m, nm, sizeof(mmiss_t), mmiss_name_cmp);
+	int nu = 0;
+	for(i = 0; m && i < nm; i++) {
+		if(nu > 0 && strcmp(m[nu - 1].name, m[i].name) == 0) { m[nu - 1].cores |= m[i].cores; if(!m[nu - 1].romof[0]) m[nu - 1].romof = m[i].romof; continue; }
+		m[nu++] = m[i];
+	}
+	// titles (sys/arcade_names.txt : MAME's, else FBNeo's, else the short name) ; a clone : its parent is a game
+	// of the list (a BIOS isn't a parent)
+	arcade_load();
+	int clones = 0;
+	for(i = 0; i < nu; i++) {
+		char **hit = (arcade_n > 0) ? (char **) bsearch(m[i].name, arcade_line, arcade_n, sizeof(char *), arcade_cmp) : NULL;
+		if(hit) {
+			char *t1 = strchr(*hit, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
+			int l1 = t1 ? (t2 ? (int) (t2 - t1 - 1) : (int) strlen(t1 + 1)) : 0;
+			if(l1 > 0) { if(l1 > 119) l1 = 119; memcpy(m[i].title, t1 + 1, l1); m[i].title[l1] = 0; }
+			else if(t2 && t2[1]) snprintf(m[i].title, sizeof(m[i].title), "%s", t2 + 1);
+			char *cr = strchr(m[i].title, '\r'); if(cr) *cr = 0;
+		}
+		if(!m[i].title[0]) snprintf(m[i].title, sizeof(m[i].title), "%s", m[i].name);
+	}
+	if(m) qsort(m, nu, sizeof(mmiss_t), mmiss_title_cmp);
+	char p[128];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/mame_missing.txt", ManaGunZ_id);
+	FILE *f = fopen(p, "wb");
+	if(f && m) {
+		char line[400];
+		for(i = 0; i < nu; i++) {
+			mset_t *par = NULL;
+			for(c = 0; c < MAME_NCORES && !par && m[i].romof[0]; c++) par = midx_find(&idx[c], m[i].romof);
+			if(par && !strchr(par->flags, 'B')) clones++;
+		}
+		snprintf(line, sizeof(line), "MAME / arcade games these RetroArch cores run that aren't in the list : %d (%d originals, %d clones = other versions)\n"
+			"(working, no CHD ; a clone needs its original's zip in the same folder ; title<TAB>zip<TAB>cores<TAB>clone of)\n\n",
+			nu, nu - clones, clones);
+		fputs(line, f);
+		for(i = 0; i < nu; i++) {
+			char cores[80] = "";
+			for(c = 0; c < MAME_NCORES; c++) if(m[i].cores & (1 << c)) { if(cores[0]) strcat(cores, ", "); strcat(cores, MAME_CORES[c]); }
+			mset_t *par = NULL;
+			for(c = 0; c < MAME_NCORES && !par && m[i].romof[0]; c++) par = midx_find(&idx[c], m[i].romof);
+			u8 clone = (par && !strchr(par->flags, 'B'));
+			snprintf(line, sizeof(line), "%s\t%s.zip\t%s\t%s%s\n", m[i].title, m[i].name, cores, clone ? "clone of " : "", clone ? m[i].romof : "");
+			fputs(line, f);
+		}
+		fclose(f);
+	} else if(f) fclose(f);
+	flow_log("MAME : %d games not in the list exported (%d clones) : %s", nu, clones, p);
+	char msg[400];
+	snprintf(msg, sizeof(msg), "%d games these cores run aren't in your list (%d originals, %d clones).\n\n"
+		"The list, by title : USRDIR/setting/mame_missing.txt\n(over FTP : /dev_hdd0/game/%s/USRDIR/setting/mame_missing.txt)",
+		nu, nu - clones, clones, ManaGunZ_id);
+	DrawDialogOK(msg);
+	for(i = 0; own && i < nown; i++) free(own[i]);
+	FREE(own);
+	FREE(m);
+	for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]);
+}
+
 // Settings "ROMS : check MAME ROMs" : every arcade ROM in the list checked, the results saved, a summary ; then
 // the ones that won't run can be deleted (asked twice)
 void mame_check_all()
@@ -41080,6 +41180,9 @@ void Draw_HELP()
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Checks every arcade ROM (ROMS/MAME, ARCADE, NEOGEO...) against the lists of the MAME / FBNeo cores : which core can run it (it then launches with that one) and why the others won't (unknown set, files missing, parent zip not in the same folder...). Then they can be hidden or deleted.");
 	} else
+	if(item_is(STR_MAME_MISSING)) {
+		DrawStringWrap(x, y, 780, 20, "Writes the list of the arcade games your RetroArch cores (mame2003-plus, FBNeo, mame2003, mame2000) can run that you don't have, by title, with their zip name and core : USRDIR/setting/mame_missing.txt.");
+	} else
 	if(item_is(STR_MAME_HIDE)) {
 		DrawStringWrap(x, y, 780, 20, "On : the arcade ROMs the check found won't run aren't in the game list. Off : they're shown.");
 	} else
@@ -48294,6 +48397,7 @@ void init_SETTINGS()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
+	add_item_MENU(STR_MAME_MISSING, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -49356,6 +49460,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		mame_check_all();
+	} else
+	if(item_is(STR_MAME_MISSING)) {
+		mame_export_missing();
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
