@@ -4434,6 +4434,8 @@ static void flow_log(char *format, ...)
 	strcat(line, "\n");
 
 	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/flow.log", ManaGunZ_id);
+	// (a new log : the old one deleted first : "wb" didn't cut it, the last session's lines stayed after the new ones)
+	if(flow_log_lines < 0) unlink(path);
 	FILE *fp = fopen(path, flow_log_lines < 0 ? "wb" : "ab");
 	if(flow_log_lines < 0) flow_log_lines = 0;
 	if(fp == NULL) return;
