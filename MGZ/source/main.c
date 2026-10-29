@@ -4990,6 +4990,9 @@ void resume_Load_GAMEPIC()
 static volatile u8 havepic_dirty = NO;
 static volatile u8 havepic_save_now = NO; // during a long cover check : saved anyway
 
+// Recently played (the coverflow's / list's filter) : its games in the order played, the k-th from pos's place ;
+// -1 : none there, -2 : not that view (the list's order)
+static int flow_rec_around(int pos, int k);
 void Load_GAMEPIC()
 {
 	Load_GAMEPIC_busy = YES;
@@ -5017,9 +5020,15 @@ void Load_GAMEPIC()
 		if(GAMEPIC_MAX<=texture_loaded_number) break;
 		if(game_number<texture_loaded_number) break;
 
-		int gamepos = GAMEPIC_POSITION + e;
+		// Recently played : the games around it in the order played (they're far apart in the list : the list's
+		// neighbours were loaded instead, again at each move, and the shown covers waited : it was slow)
+		int gamepos, rk = flow_rec_around(GAMEPIC_POSITION, e);
+		if(rk == -1) { if(e > 500 || -e > 500) break; goto next; } // (500 : RECENT_KEEP, past every recent game)
+		if(rk >= 0) gamepos = rk; else {
+		gamepos = GAMEPIC_POSITION + e;
 		if(game_number<gamepos) gamepos = gamepos - game_number - 1;
 		if(gamepos<0) gamepos = game_number + gamepos + 1;
+		}
 		if(gamepos<0 || game_number<gamepos) break;
 
 		int slot;
@@ -14393,13 +14402,32 @@ void scan_pick_more_now()
 	if(scan_add_request) print_load("You'll type the other folder when the scan ends");
 }
 
+// The system's dialog : a text it refuses (too long : the MAME check's summary) opened nothing and wait_dialog
+// waited for ever (ManaGunZ froze) : again with the text cut (under 500 bytes, at a line's end) ; still not
+// opened : as if O was pressed
+static void flow_log(char *format, ...);
+static u8 dialog_open(msgType type, char *str)
+{
+	dialog_action = 0;
+	s32 r = msgDialogOpen2(type, str, my_dialog, (void*)	0x0000aaaa, NULL );
+	if(r == 0) return YES;
+	char t[500];
+	snprintf(t, sizeof(t), "%s", str);
+	char *nl = strrchr(t, '\n');
+	if(strlen(str) >= sizeof(t) - 1 && nl && nl > t + 200) *nl = 0;
+	flow_log("dialog : not opened (0x%x, %d bytes) : again with %d", (u32) r, (int) strlen(str), (int) strlen(t));
+	r = msgDialogOpen2(type, t, my_dialog, (void*)	0x0000aaaa, NULL );
+	if(r == 0) return YES;
+	flow_log("dialog : not opened again (0x%x) : %.80s", (u32) r, str);
+	dialog_action = 1; // (no / cancelled)
+	return NO;
+}
+
 u8 DrawDialogYesNo(char * str)
 {
 	dialog_action = 0;
 
-	msgDialogOpen2(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_YESNO, str, my_dialog, (void*)	0x0000aaaa, NULL );
-
-	wait_dialog();
+	if(dialog_open(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_YESNO, str)) wait_dialog();
 	
 	return (dialog_action-1);
 }
@@ -14408,9 +14436,7 @@ u8 DrawDialogOK(char * str)
 {
 	dialog_action = 0;
 
-	msgDialogOpen2(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK, str, my_dialog, (void*)	0x0000aaaa, NULL );
-
-	wait_dialog();
+	if(dialog_open(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK, str)) wait_dialog();
 	
 	return (dialog_action-1);
 }
@@ -30442,6 +30468,15 @@ static int flow_rec_find(int pos)
 	for(k = 0; k < flow_rec_n; k++) if(flow_rec[k] == pos) return k;
 	return -1;
 }
+static int flow_rec_around(int pos, int k)
+{
+	if(!Only_RECENT || flow_rec_n <= 0 || flow_rec_games != game_number) return -2;
+	int p = flow_rec_find(pos);
+	if(p < 0) p = 0;
+	int q = p + k;
+	if(q < 0 || q >= flow_rec_n) return -1;
+	return flow_rec[q];
+}
 
 // Settings "Jump to last played game on MGZmod boot" (off unless turned on) : ManaGunZ starts on it
 // Settings "Show startup warnings" (off unless on) : the start-up dialogs (the last game wasn't mounted
@@ -30994,17 +31029,17 @@ void mame_check_all()
 	flow_log("MAME check : %d ROMs in %d s : %d run (%d mame2003_plus, %d fbneo, %d mame2003, %d mame2000), %d won't, %d not connected",
 		n, sec, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad, gone);
 	char msg[1400];
-	snprintf(msg, sizeof(msg), "%d MAME ROMs checked (%d:%02d)%s.\n\n"
-		"Will run : %d  (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d) : each launches with that core.\n"
+	snprintf(msg, sizeof(msg), "%d MAME ROMs checked%s.\n\n"
+		"Will run : %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d)\n"
 		"Won't run : %d\n"
-		"  - %d unknown to these cores (software list items, a newer MAME's sets)\n"
-		"  - %d need their parent / BIOS zip in the same folder\n"
-		"  - %d have other files than these cores' version of the set\n"
-		"  - %d not working, %d need a CHD, %d BIOS sets, %d unreadable\n"
-		"\nThe list : USRDIR/setting/mame_check.txt",
-		n, sec / 60, sec % 60, gone == n ? ", by name : their drive isn't connected (their files can't be checked)" : gone ? ", some by name (drive not connected)" : "",
+		"- %d unknown to these cores\n"
+		"- %d need their parent zip in the same folder\n"
+		"- %d other files than the cores' sets\n"
+		"- %d not working, %d need a CHD, %d BIOS",
+		n, gone == n ? " by name (drive not connected)" : gone ? " (some by name)" : "",
 		ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad,
-		r_unknown, r_parent, r_missing, r_notwork, r_chd, r_bios, unread);
+		r_unknown, r_parent, r_missing, r_notwork, r_chd, r_bios + unread);
+	(void) sec;
 	DrawDialogOK(msg);
 	// delete the ones that won't run ? (not the BIOS sets nor the ones only missing their parent : they can run)
 	if(bad > 0 && isbad) {
