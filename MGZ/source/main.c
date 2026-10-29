@@ -1810,6 +1810,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"MAME ROMs check"
+#define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
@@ -23350,6 +23351,103 @@ static u8 cl_in_scope(int i)
 }
 
 // only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
+// Exports (the covers list, the MAME games missing...) : a copy at the root of each USB drive (dev_usbNNN, ntfsN:,
+// exFATN:), each one written noted in setting/exports.txt ; Settings "Clear exports from drives" deletes them
+static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt"};
+#define EXPORT_NAMES_N 3
+static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
+static void export_note(const char *path)
+{
+	char p[128];
+	exports_list_path(p);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	u8 have = NO;
+	if(m) {
+		char *t = realloc(m, sz + 1);
+		if(t) { m = t; m[sz] = 0;
+			char *l = m;
+			while(*l && !have) { char *e = strchr(l, '\n'); int n = e ? (int) (e - l) : (int) strlen(l); if(n == (int) strlen(path) && strncmp(l, path, n) == 0) have = YES; if(!e) break; l = e + 1; }
+		}
+		free(m);
+	}
+	if(have) return;
+	FILE *f = fopen(p, "ab");
+	if(f) { fputs(path, f); fputs("\n", f); fclose(f); }
+}
+// src copied as <name> to each USB drive's root : how many ; where : the drives' names
+static int export_to_drives(const char *src, const char *name, char *where, int wlen)
+{
+	int copies = 0, d;
+	if(where) where[0] = 0;
+	for(d = 0; d <= device_number; d++) {
+		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
+		char dst[160];
+		snprintf(dst, sizeof(dst), "/%s/%s", list_device[d], name);
+		if(CopyFile((char *) src, dst) != SUCCESS) continue;
+		export_note(dst);
+		copies++;
+		if(where && strlen(where) + strlen(list_device[d]) + 3 < (size_t) wlen) { if(where[0]) strcat(where, ", "); strcat(where, list_device[d]); }
+	}
+	return copies;
+}
+// Settings "Clear exports from drives" : every copy noted (its drive connected), the export names at each drive's
+// root, and the HDD's copies (USRDIR/setting) deleted ; a copy on a drive not connected stays noted (next time)
+void clear_exports()
+{
+	char p[128], line[400];
+	exports_list_path(p);
+	int sz = 0, gone = 0, kept = 0, d, k;
+	char *m = LoadFile(p, &sz);
+	static char keep[8192];
+	int ko = 0;
+	keep[0] = 0;
+	if(m) {
+		char *t = realloc(m, sz + 1);
+		if(t) { m = t; m[sz] = 0;
+			char *l = m;
+			while(*l) {
+				char *e = strchr(l, '\n');
+				if(e) *e = 0;
+				if(*l) {
+					// its drive : /<drive>/...
+					char drv[64];
+					const char *s2 = strchr(l + 1, '/');
+					int dn = s2 ? (int) (s2 - l) : 0;
+					if(dn > 0 && dn < 63) { memcpy(drv, l, dn); drv[dn] = 0; } else strcpy(drv, l);
+					if(path_info(drv) == _NOT_EXIST) { // (not connected : kept for next time)
+						if(ko + (int) strlen(l) + 2 < (int) sizeof(keep)) ko += snprintf(keep + ko, sizeof(keep) - ko, "%s\n", l);
+						kept++;
+					} else if(path_info(l) == _FILE && unlink(l) == 0) gone++;
+				}
+				if(!e) break;
+				l = e + 1;
+			}
+		}
+		free(m);
+	}
+	// the export names at each connected drive's root (written before they were noted)
+	for(d = 0; d <= device_number; d++) {
+		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
+		for(k = 0; k < EXPORT_NAMES_N; k++) {
+			snprintf(line, sizeof(line), "/%s/%s", list_device[d], EXPORT_NAMES[k]);
+			if(path_info(line) == _FILE && unlink(line) == 0) gone++;
+		}
+	}
+	// the HDD's
+	const char *hdd[] = {"covers_list.html", "covers_list.txt", "covers_list.html.prev", "covers_list.txt.prev", "mame_missing.txt"};
+	for(k = 0; k < 5; k++) {
+		snprintf(line, sizeof(line), "/dev_hdd0/game/%s/USRDIR/setting/%s", ManaGunZ_id, hdd[k]);
+		if(path_info(line) == _FILE && unlink(line) == 0) gone++;
+	}
+	if(ko) SaveFile(p, keep, ko); else Delete(p);
+	flow_log("exports : %d deleted, %d on drives not connected", gone, kept);
+	snprintf(line, sizeof(line), "%d export file%s deleted.%s", gone, gone == 1 ? "" : "s",
+		kept ? "\n\nSome are on drives that aren't connected : connect them and clear again." : "");
+	if(kept) snprintf(line + strlen(line), sizeof(line) - strlen(line), " (%d)", kept);
+	DrawDialogOK(line);
+}
+
 int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report_size)
 {
 	// their covers looked for now (cl_fresh) : what the list says is today's
@@ -23428,20 +23526,12 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	fclose(ft);
 	free(L);
 
-	// a copy at the root of each USB drive, for the PC
-	int copies = 0, d;
+	// a copy at the root of each USB drive, for the PC (noted : Settings "Clear exports from drives")
+	int copies = 0;
 	char where[200] = {0};
-	for(d = 0; usb_copies && d <= device_number; d++) {
-		// USB drives only : dev_usbNNN, ntfsN:, exFATN:
-		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
-		char dst[128];
-		snprintf(dst, sizeof(dst), "/%s/ManaGunZ_covers_list.html", list_device[d]);
-		if(CopyFile(path_html, dst) == SUCCESS) {
-			snprintf(dst, sizeof(dst), "/%s/ManaGunZ_covers_list.txt", list_device[d]);
-			CopyFile(path_txt, dst);
-			copies++;
-			if(strlen(where) + strlen(list_device[d]) + 3 < sizeof(where)) { if(where[0]) strcat(where, ", "); strcat(where, list_device[d]); }
-		}
+	if(usb_copies) {
+		copies = export_to_drives(path_html, "ManaGunZ_covers_list.html", where, sizeof(where));
+		export_to_drives(path_txt, "ManaGunZ_covers_list.txt", NULL, 0);
 	}
 	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
 		".txt are at the root of : %s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)");
@@ -30948,11 +31038,13 @@ void mame_export_missing()
 		}
 		fclose(f);
 	} else if(f) fclose(f);
-	flow_log("MAME : %d games not in the list exported (%d clones) : %s", nu, clones, p);
+	char where[200];
+	int copies = export_to_drives(p, "ManaGunZ_MAME_missing.txt", where, sizeof(where));
+	flow_log("MAME : %d games not in the list exported (%d clones) : %s, %d drives", nu, clones, p, copies);
 	char msg[400];
 	snprintf(msg, sizeof(msg), "%d games these cores run aren't in your list (%d originals, %d clones).\n\n"
-		"The list, by title : USRDIR/setting/mame_missing.txt\n(over FTP : /dev_hdd0/game/%s/USRDIR/setting/mame_missing.txt)",
-		nu, nu - clones, clones, ManaGunZ_id);
+		"ManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt",
+		nu, nu - clones, clones, copies ? where : "(no USB drive)");
 	DrawDialogOK(msg);
 	for(i = 0; own && i < nown; i++) free(own[i]);
 	FREE(own);
@@ -41297,6 +41389,9 @@ void Draw_HELP()
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Checks which MAME ROMs will work (mame2003-plus, FBNeo, mame2003, mame2000 : each then launches with its core), can delete the ones that won't, and makes a list of the missing ones that would. Drive not connected : checked by name from the saved game list.");
 	} else
+	if(item_is(STR_CLEAR_EXPORTS)) {
+		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, MAME games missing) from the root of every connected drive and from the HDD. A drive that isn't connected : next time.");
+	} else
 	if(item_is(STR_MAME_HIDE)) {
 		DrawStringWrap(x, y, 780, 20, "On : the arcade ROMs the check found won't run aren't in the game list. Off : they're shown.");
 	} else
@@ -48511,6 +48606,7 @@ void init_SETTINGS()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
+	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -49573,6 +49669,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		mame_check_all();
+	} else
+	if(item_is(STR_CLEAR_EXPORTS)) {
+		if(DrawDialogYesNo("Delete the exported lists (covers lists, MAME games missing) from the connected drives' roots and the HDD ?") == YES) clear_exports();
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		if( 0 < rescan_folders_OSK() ) {
@@ -54864,7 +54963,21 @@ void start_ftpd()
 // too : its line says so ("input" step).
 static volatile u32 main_frames = 0;
 static char * volatile main_step = "";
-#define MAIN_STEP(s) main_step = (char *) (s)
+// each step's time in the frame (the slowest frame of each 5 s logged : the Recently played view was slow)
+#define FT_N 24
+static const char *ft_name[FT_N];
+static u32 ft_us[FT_N];
+static int ft_n = 0;
+static u64 ft_t = 0;
+static void ft_step(const char *s)
+{
+	u64 now = sysGetSystemTime();
+	if(ft_n > 0 && ft_n <= FT_N) ft_us[ft_n - 1] = (u32) (now - ft_t);
+	if(ft_n < FT_N) { ft_name[ft_n] = s; ft_us[ft_n] = 0; }
+	ft_n++;
+	ft_t = now;
+}
+#define MAIN_STEP(s) do { main_step = (char *) (s); ft_step(s); } while(0)
 
 static void main_watchdog(void *unused)
 {
@@ -55426,6 +55539,28 @@ int main(int argc, char *argv[])
 	}
 	while(LoopBreak) {
 		main_frames++;
+		// the slowest frame of the last 5 s : each step's time (logged when over 50 ms)
+		{
+			static u64 ft_frame = 0, ft_last_log = 0;
+			static u32 worst = 0;
+			static char worst_txt[280];
+			u64 now = sysGetSystemTime();
+			if(ft_frame && ft_n > 0) {
+				if(ft_n <= FT_N) ft_us[ft_n - 1] = (u32) (now - ft_t);
+				u32 tot = (u32) (now - ft_frame);
+				if(tot > worst) {
+					worst = tot;
+					int k, o = snprintf(worst_txt, sizeof(worst_txt), "%u ms%s :", tot / 1000, Only_RECENT ? " (Recently played)" : "");
+					for(k = 0; k < ft_n && k < FT_N && o < (int) sizeof(worst_txt) - 40; k++)
+						if(ft_us[k] >= 2000) o += snprintf(worst_txt + o, sizeof(worst_txt) - o, " %s %u", ft_name[k], ft_us[k] / 1000);
+				}
+			}
+			if(now - ft_last_log > 5000000) {
+				if(worst > 50000) flow_log("frame : slowest %s", worst_txt);
+				worst = 0; ft_last_log = now;
+			}
+			ft_frame = now; ft_n = 0;
+		}
 
 		scene = SCENE_MAIN;
 		
