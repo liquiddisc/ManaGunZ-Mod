@@ -31794,7 +31794,14 @@ u8 MountGame(char *GamePath)
 		// (an ISO on an NTFS drive : its disc comes a moment after the mount, the game was started before it was
 		// there and the screen stayed black : its EBOOT.BIN waited for, 20 s at most, else the XMB as usual)
 		u8 db_ready = NO;
-		if(direct_boot || get_direct_all()) {
+		// Settings "PS3 games : direct boot" : the game's EBOOT.BIN started from here stayed on a black screen (it was
+		// there : not the timing ; a disc game started outside the XMB's way) : webMAN starts it as the XMB would
+		// (/play.ps3 : the mounted game), once ManaGunZ is gone and the XMB there ; the XMB shows a moment
+		if(!direct_boot && get_direct_all()) {
+			u8 ok = wm_send_nowait("/wait.ps3?xmb;/wait.ps3?1;/play.ps3");
+			flow_log("mount : direct boot (Settings : every PS3 game) : webMAN starts it once on the XMB : %s", ok == SUCCESS ? "asked" : "FAILED");
+		} else
+		if(direct_boot) {
 			const char *eb = (mount_app_home == NO) ? "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN" : "/app_home/PS3_GAME/USRDIR/EBOOT.BIN";
 			int w;
 			for(w = 0; w < 80; w++) {
@@ -40548,6 +40555,7 @@ u8 is_float_window()
 	return NO;
 }
 
+static u8 settings_in_fm = NO; // (the Settings opened from the file manager : START closes them, back to it)
 u8 window_input()
 {
 	int i;
@@ -40606,6 +40614,7 @@ u8 window_input()
 	
 	// (the Settings from the file manager too : its loop draws them, MENU)
 	if(NewPad(BUTTON_SELECT)) {
+		settings_in_fm = YES;
 		open_SETTINGS();
 		return CONTINUE;
 	}
@@ -50156,9 +50165,18 @@ void input_SETTINGS()
 			if(SETTINGS_TRIANGLE() == BREAK) return;
 		}
 	} else
+	if(NewPad(BUTTON_START)) {
+		// START : the file manager (as from the game list) ; opened from it : back to it
+		u8 from_fm = settings_in_fm;
+		settings_in_fm = NO;
+		close_SETTINGS();
+		if(!from_fm) Draw_FileExplorer();
+		return;
+	} else
 	if(NewPad(BUTTON_CIRCLE)) {
 		if(USE_TITLE_MENU) {
 			if(MENU_LVL == LVL_TITLE) {
+				settings_in_fm = NO;
 				close_SETTINGS(); 
 				return;
 			} else 
