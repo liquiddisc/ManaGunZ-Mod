@@ -14122,7 +14122,7 @@ void wait_dialog()
 	}
 
 	msgDialogAbort();
-	usleep(100000);
+	usleep(250000); // (100 ms : the next dialog was closed by the system at once)
 }
 
 // A list to pick from, instead of chains of Yes / No : up / down moves, X chooses (returns the
@@ -14495,20 +14495,32 @@ static u8 dialog_open(msgType type, char *str)
 	return NO;
 }
 
+// a dialog right after another one : the system closed it at once, as cancelled (the MAME check's last question
+// never showed) : closed in under 0.3 s without Yes, shown again (once), a moment later
+static void dialog_run(msgType type, char *str)
+{
+	int t;
+	for(t = 0; t < 2; t++) {
+		u64 t0 = sysGetSystemTime();
+		dialog_action = 0;
+		if(!dialog_open(type, str)) return;
+		wait_dialog();
+		if(dialog_action == 2 || sysGetSystemTime() - t0 > 300000) return;
+		flow_log("dialog : closed at once (%d ms) : shown again", (int) ((sysGetSystemTime() - t0) / 1000));
+		usleep(400000);
+	}
+}
+
 u8 DrawDialogYesNo(char * str)
 {
-	dialog_action = 0;
-
-	if(dialog_open(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_YESNO, str)) wait_dialog();
+	dialog_run(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_YESNO, str);
 	
 	return (dialog_action-1);
 }
 
 u8 DrawDialogOK(char * str)
 {
-	dialog_action = 0;
-
-	if(dialog_open(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK, str)) wait_dialog();
+	dialog_run(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK, str);
 	
 	return (dialog_action-1);
 }
@@ -34678,6 +34690,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	wm_path_no_make = YES;
 	int made = 0, absent = 0;
 	for(i = 0; i < n && cancel == NO; i++) {
+		// a MAME ROM the check found won't run (Settings : hide MAME ROMs that won't run) : not in the folders either
+		if(list_game_platform[i] == ROM_GAME && mame_hidden(i)) continue;
 		// the game's drive isn't connected now (not in ManaGunZ's drive list) : nothing is read on it
 		// (a game on an unplugged NTFS drive stopped it at 3 / 9178), but it's put in the folders
 		// anyway : FAT32 / HDD games by their path ; NTFS / exFAT ones by the file webMAN will need,
