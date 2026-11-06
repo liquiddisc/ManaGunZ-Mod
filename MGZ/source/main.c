@@ -21588,6 +21588,44 @@ static int flow_title_lines(char *title, float y)
 	if(n > 3) n = 3; // (the box : 60 high)
 	return n < 1 ? 1 : n;
 }
+// A game that's a folder (PS3 / PS1 folders) : its size added up by a thread ; the last 64 kept (path's start + size)
+#define FDS_N 64
+static char fds_path[FDS_N][96];
+static u64 fds_size[FDS_N];
+static int fds_next = 0;
+static volatile u8 fds_busy = NO;
+static char fds_work[1024];
+static volatile u64 fds_result = 0;
+static volatile u8 fds_done = NO;
+static void fds_thread(void *unused)
+{
+	fds_result = get_size(fds_work);
+	fds_done = YES;
+	sysThreadExit(0);
+}
+// 1 : known (*size), 0 : being added up
+static int flow_dir_size(int pos, u64 *size)
+{
+	int i;
+	char key[96];
+	strncpy(key, list_game_path[pos], sizeof(key) - 1); key[sizeof(key) - 1] = 0;
+	// a thread done : its result kept
+	if(fds_busy && fds_done) {
+		strncpy(fds_path[fds_next], fds_work, sizeof(fds_path[0]) - 1); fds_path[fds_next][sizeof(fds_path[0]) - 1] = 0;
+		fds_size[fds_next] = fds_result;
+		fds_next = (fds_next + 1) % FDS_N;
+		fds_busy = NO;
+	}
+	for(i = 0; i < FDS_N; i++) if(fds_path[i][0] && strcmp(fds_path[i], key) == 0) { *size = fds_size[i]; return 1; }
+	if(!fds_busy) {
+		strncpy(fds_work, list_game_path[pos], sizeof(fds_work) - 1); fds_work[sizeof(fds_work) - 1] = 0;
+		fds_done = NO;
+		fds_busy = YES;
+		sys_ppu_thread_t id;
+		if(sysThreadCreate(&id, fds_thread, NULL, 1400, 0x10000, 0, "folder_size") != 0) fds_busy = NO;
+	}
+	return 0;
+}
 // the coverflow's lines under the title : the game's size, its folder (worked out once a game, when it's shown)
 static void flow_draw_size_dir(int pos, float y)
 {
@@ -21610,6 +21648,14 @@ static void flow_draw_size_dir(int pos, float y)
 		strncpy(dir_str, list_game_path[pos], sizeof(dir_str) - 1); dir_str[sizeof(dir_str) - 1] = 0;
 		char *sl = strrchr(dir_str, '/');
 		if(sl && sl != dir_str) *sl = 0;
+	}
+	// a folder's size : added up by a thread (every file read : seconds), "Folder (...)" meanwhile ; kept for the session
+	if(strcmp(size_str, "Folder") == 0 || strcmp(size_str, "Folder (...)") == 0) {
+		u64 fs = 0;
+		if(flow_dir_size(pos, &fs) == 1) {
+			if(fs >= 1024ULL * 1024 * 1024) snprintf(size_str, sizeof(size_str), "%.2f GB (folder)", (double) fs / (1024.0 * 1024 * 1024));
+			else snprintf(size_str, sizeof(size_str), "%.1f MB (folder)", (double) fs / (1024.0 * 1024));
+		} else strcpy(size_str, "Folder (...)");
 	}
 	FontSize(14);
 	FontColor(COLOR_1);
@@ -33291,6 +33337,43 @@ static void shortcut_icon(int i, char *dst)
 	CopyFile(src, dst);
 }
 
+// a shortcut's PIC0.PNG : the game's cover big, on the right (the XMB shows a game's PIC0 over the background when
+// it's selected : 1000x560, the rest transparent). NO : no cover
+static u8 shortcut_pic0(int i, char *dst)
+{
+	int k;
+	for(k = 0; ; k++) {
+		char *pic = GetPath_GAMEPIC_COVER2D(i, k);
+		if(pic == NULL) return NO;
+		imgData img;
+		memset(&img, 0, sizeof(img));
+		u8 got = (path_info(pic) == _FILE && imgLoadFromFile(pic, &img, NO) == SUCCESS && img.bmp_out && img.width && img.height);
+		FREE(pic);
+		if(!got) { FREE(img.bmp_out); continue; }
+		const u32 W = 1000, H = 560;
+		u32 h = H - 20, w = (u32) ((u64) img.width * h / img.height);
+		if(w > W / 2) { w = W / 2; h = (u32) ((u64) img.height * w / img.width); }
+		imgData sm, out;
+		memset(&sm, 0, sizeof(sm));
+		if(w == 0 || h == 0 || resize_img(&img, &sm, w, h) == FAILED) { FREE(img.bmp_out); return NO; }
+		FREE(img.bmp_out);
+		memset(&out, 0, sizeof(out));
+		out.width = W; out.height = H; out.pitch = W * 4;
+		out.bmp_out = calloc(W * H, 4);
+		if(out.bmp_out == NULL) { FREE(sm.bmp_out); return NO; }
+		u32 x0 = W - w - 20, y0 = (H - h) / 2, yy, xx;
+		for(yy = 0; yy < h; yy++) {
+			u8 *d = (u8 *) out.bmp_out + (y0 + yy) * out.pitch + x0 * 4;
+			u8 *s2 = (u8 *) sm.bmp_out + yy * sm.pitch;
+			for(xx = 0; xx < w; xx++) { d[xx * 4] = 0xFF; d[xx * 4 + 1] = s2[xx * 4 + 1]; d[xx * 4 + 2] = s2[xx * 4 + 2]; d[xx * 4 + 3] = s2[xx * 4 + 3]; }
+		}
+		FREE(sm.bmp_out);
+		u8 ret = make_png(dst, out);
+		FREE(out.bmp_out);
+		return ret == SUCCESS ? YES : NO;
+	}
+}
+
 // one shortcut pkg in /dev_hdd0/packages (pkg_out : its path)
 static u8 make_shortcut_pkg(int i, char *loader_elf, char *pkg_out)
 {
@@ -33312,6 +33395,9 @@ static u8 make_shortcut_pkg(int i, char *loader_elf, char *pkg_out)
 
 	sprintf(dst, "%s/ICON0.PNG", lch);
 	shortcut_icon(i, dst);
+	// (the cover big on the right of the XMB when the shortcut is selected)
+	sprintf(dst, "%s/PIC0.PNG", lch);
+	if(!shortcut_pic0(i, dst)) Delete(dst);
 
 	// which ManaGunZ to start, and the game
 	sprintf(dst, "%s/USRDIR/mgz_home.txt", lch);
