@@ -30825,6 +30825,60 @@ void set_jump_last(u8 on)
 
 u8 rom_launch(char *path);
 
+// A ROM's core chosen in its game menu (Triangle : Core) : setting/rom_core.txt, "path<TAB>core" a line ; first at launch
+static void rom_core_file(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/rom_core.txt", ManaGunZ_id); }
+static u8 rom_core_get(const char *path, char *core, int len)
+{
+	char p[128];
+	rom_core_file(p);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return NO;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return NO; }
+	m = t; m[sz] = 0;
+	u8 got = NO;
+	char *l = m;
+	while(*l && !got) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *tab = strchr(l, '\t');
+		if(tab && (int) (tab - l) == (int) strlen(path) && strncmp(l, path, tab - l) == 0) { strncpy(core, tab + 1, len - 1); core[len - 1] = 0; got = YES; }
+		if(!e) break;
+		l = e + 1;
+	}
+	free(m);
+	return got;
+}
+// core NULL : back to automatic
+static void rom_core_set(const char *path, const char *core)
+{
+	char p[128];
+	rom_core_file(p);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) { FREE(m); return; }
+	if(m) {
+		char *t = realloc(m, sz + 1);
+		if(t) { m = t; m[sz] = 0;
+			char *l = m;
+			while(*l) {
+				char *e = strchr(l, '\n');
+				if(e) *e = 0;
+				char *tab = strchr(l, '\t');
+				u8 same = (tab && (int) (tab - l) == (int) strlen(path) && strncmp(l, path, tab - l) == 0);
+				if(*l && !same) { fputs(l, f); fputs("\n", f); }
+				if(!e) break;
+				l = e + 1;
+			}
+		}
+		free(m);
+	}
+	if(core) { fputs(path, f); fputs("\t", f); fputs(core, f); fputs("\n", f); }
+	fclose(f);
+}
+
 //*******************************************************
 // MAME ROMs : which will run. Each core's DAT (its games, each one's ROM files by CRC), made small :
 // USRDIR/sys/mame/<core>.idx, a line per set "name \t parent-or-BIOS \t flags \t crc,crc,..." sorted
@@ -31454,8 +31508,14 @@ u8 rom_launch(char *path)
 		flow_log("ROM : %s", mount_error);
 		return FAILED;
 	}
+	// the core chosen in its game menu : first
+	u8 chosen = NO;
+	{
+		char cn[64], c2[256];
+		if(rom_core_get(path, cn, sizeof(cn)) && rom_find_core(cn, c2, sizeof(c2))) { strcpy(core, c2); chosen = YES; }
+	}
 	// an arcade ROM checked (Settings "ROMS : check MAME ROMs") : the core it runs in
-	if(is_arcade_sys(sys)) {
+	if(!chosen && is_arcade_sys(sys)) {
 		int mc = mame_core_for(path);
 		char c2[256];
 		if(mc >= 0 && rom_find_core(MAME_CORES[mc], c2, sizeof(c2))) strcpy(core, c2);
@@ -47788,8 +47848,86 @@ void open_BDVD_MENU()
 	end_loading();
 }
 
+// Triangle on a ROM : favorites, its core, its info, delete it (the other systems' menus didn't take ROMs)
+void open_ROM_GAME_MENU()
+{
+	if(position < 0 || game_number < position) return;
+	char *path = list_game_path[position];
+	char sys[64], cur[64] = "", tcur[96], tfav[48];
+	rom_system(path, sys, sizeof(sys));
+	u8 fav = is_favorite(path);
+	u8 has = rom_core_get(path, cur, sizeof(cur));
+	snprintf(tfav, sizeof(tfav), "%s", fav ? "Remove from favorites" : "Add to favorites");
+	snprintf(tcur, sizeof(tcur), "Core : %s", has ? cur : "automatic");
+	char *items[4] = {tfav, tcur, "Info", "Delete the ROM"};
+	char *helps[4] = {"The favorites : the filter's Favorites, the XMB's.", "Which RetroArch core starts this ROM (automatic : the system's first installed one ; MAME : the one the check found).",
+		"Its system, size, path and the core it starts with.", "Deletes the file from its drive and takes it out of the list (asked first)."};
+	int ch = ChooseFromList(list_game_title[position], sys, items, helps, 4, 0);
+	if(ch == 0) {
+		if(fav) remove_favorite(); else add_favorite();
+		show_msg(fav ? "Removed from favorites" : "Added to favorites");
+	} else
+	if(ch == 1) {
+		// the system's cores that are installed (or the ones for its extension)
+		const char *cores = rom_sys_cores(sys);
+		if(cores == NULL) {
+			char *e = strrchr(path, '.');
+			int k;
+			for(k = 0; e && k < (int) (sizeof(ROM_EXT_CORES) / sizeof(ROM_EXT_CORES[0])); k++)
+				if(strcasecmp(e + 1, ROM_EXT_CORES[k].ext) == 0) { cores = ROM_EXT_CORES[k].cores; break; }
+		}
+		static char names[16][48];
+		char *ci[17], *chl[17];
+		int nc = 0;
+		ci[nc] = "Automatic"; chl[nc] = NULL; nc++;
+		if(cores) {
+			char list[200], c2[256];
+			strncpy(list, cores, sizeof(list) - 1); list[sizeof(list) - 1] = 0;
+			char *save = NULL, *c = strtok_r(list, " ", &save);
+			for(; c && nc < 17; c = strtok_r(NULL, " ", &save)) {
+				if(!rom_find_core(c, c2, sizeof(c2))) continue;
+				strncpy(names[nc - 1], c, 47); names[nc - 1][47] = 0;
+				ci[nc] = names[nc - 1]; chl[nc] = NULL; nc++;
+			}
+		}
+		if(nc == 1) { DrawDialogOK("No other core for this system is installed."); return; }
+		int sel = 0, k;
+		for(k = 1; k < nc && has; k++) if(strcmp(ci[k], cur) == 0) sel = k;
+		int c = ChooseFromList("Core for this ROM", list_game_title[position], ci, chl, nc, sel);
+		if(c == 0) { rom_core_set(path, NULL); show_msg("Core : automatic"); }
+		else if(c > 0) { rom_core_set(path, ci[c]); char m[80]; snprintf(m, sizeof(m), "Core : %s", ci[c]); show_msg(m); }
+	} else
+	if(ch == 2) {
+		char core[256] = "", m[700];
+		const char *how = "automatic";
+		char cn[64];
+		if(rom_core_get(path, cn, sizeof(cn)) && rom_find_core(cn, core, sizeof(core))) how = "chosen";
+		else if(is_arcade_sys(sys) && mame_core_for(path) >= 0 && rom_find_core(MAME_CORES[mame_core_for(path)], core, sizeof(core))) how = "MAME check";
+		else rom_sys_core(sys, core, sizeof(core));
+		char *cs = strrchr(core, '/');
+		u64 sz = get_size(path);
+		snprintf(m, sizeof(m), "%s\n\nSystem : %s\nSize : %.1f MB\nCore : %s (%s)\n\n%.300s", list_game_title[position], sys,
+			(double) sz / 1048576.0, core[0] ? (cs ? cs + 1 : core) : "none installed", how, path);
+		DrawDialogOK(m);
+	} else
+	if(ch == 3) {
+		char q[400];
+		snprintf(q, sizeof(q), "Delete this ROM from its drive ?\n\n%.300s\n\nThis can't be undone.", path);
+		if(DrawDialogYesNo(q) == YES) {
+			if(unlink(path) == 0) {
+				flow_log("ROM deleted (its menu) : %s", path);
+				if(fav) remove_favorite();
+				rom_core_set(path, NULL);
+				remove_GAMELIST(position);
+				show_msg("ROM deleted");
+			} else DrawDialogOK("It couldn't be deleted (its drive read-only, or not connected).");
+		}
+	}
+}
+
 void open_GameMenu()
 {
+	if(list_game_platform[position] == ROM_GAME) { open_ROM_GAME_MENU(); return; }
 	if(list_game_platform[position] == BDVD) {
 		open_BDVD_MENU();
 	} else 
