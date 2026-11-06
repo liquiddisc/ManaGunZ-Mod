@@ -1815,6 +1815,8 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_SAFE_REMOVE_ONE					"Safely remove drive" // (the file manager's triangle : "... : ntfs0:")
 static char fm_remove_drive[64] = ""; // (its drive)
+#define STR_PASTE_INTO						"Paste into folder" // (the file manager's triangle : the folder under the cursor)
+static char fm_paste_dir[512] = "";
 #define STR_DIRECT_ALL						"PS3 games : direct boot"
 #define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
@@ -39879,13 +39881,21 @@ void Option(char *item)
 		mamba = install_mamba();
 		if(mamba) show_msg(STR_DONE);
 	} else
-	if(strcmp(item, STR_PASTE) == 0) {
-		
-		
+	if(strcmp(item, STR_PASTE) == 0 || (strncmp(item, STR_PASTE_INTO, strlen(STR_PASTE_INTO)) == 0 && fm_paste_dir[0])) {
+		// (Paste into folder : the folder under the cursor ; Paste : the window's)
+		char *pdst = (strcmp(item, STR_PASTE) == 0) ? window_path[window_activ] : fm_paste_dir;
+		u8 into_itself = NO; // (a folder into itself, or into one of its own folders : not)
+		for(i=0; i<=option_copy_N; i++) {
+			int l = strlen(option_copy[i]);
+			if(strcmp(pdst, option_copy[i]) == 0 || (strncmp(pdst, option_copy[i], l) == 0 && pdst[l] == '/')) into_itself = YES;
+		}
+		if(into_itself) {
+			show_msg("A folder can't be pasted into itself");
+		} else
 		if(option_copy_N==0 && is_66600(option_copy[0])) {
 			start_gathering();
 			strcpy(copy_src, option_copy[0]);
-			sprintf(copy_dst, "%s%s", window_path[window_activ], strrchr(copy_src, '/'));
+			sprintf(copy_dst, "%s%s", pdst, strrchr(copy_src, '/'));
 			Get_Game_Size(option_copy[0]);
 			end_gathering();
 			
@@ -39903,9 +39913,9 @@ void Option(char *item)
 			start_copy_loading();
 			for(i=0; i<=option_copy_N; i++) {
 				strcpy(copy_src, option_copy[i]);
-				sprintf(copy_dst, "%s%s", window_path[window_activ], strrchr(copy_src, '/'));
-				
-				if(option_cut == YES) 
+				sprintf(copy_dst, "%s%s", pdst, strrchr(copy_src, '/'));
+
+				if(option_cut == YES)
 					Move(copy_src, copy_dst); 
 				else {
 					Copy(copy_src, copy_dst);
@@ -39913,9 +39923,11 @@ void Option(char *item)
 			}
 			end_copy_loading();
 		}
-		
+
+		if(!into_itself) {
 		for(i=0; i<WINDOW_MAX_ITEMS; i++) FREE(option_copy[i]);	
 		option_copy_N=-1;
+		} // (into itself : the copied ones kept)
 		Window(".");
 	} else
 	if(strcmp(item, STR_JOIN) == 0) {
@@ -40693,6 +40705,24 @@ void Open_option()
 			
 			if(0 <= option_copy_N) {
 				add_option_item(STR_PASTE);
+				// "Paste into folder : <name>" : the folder under the cursor
+				fm_paste_dir[0] = 0;
+				int r;
+				for(r = 0; r <= window_item_N[window_activ]; r++) {
+					int it = r + window_scroll_P[window_activ];
+					if(window_content_N[window_activ] < it) break;
+					if(window_x[window_activ]+BORDER < curs_x && curs_x < window_x[window_activ] + window_w[window_activ]-SCROLL_W-BORDER
+					&& window_y[window_activ]+TOP_H+COL_H+LINE_H*r < curs_y && curs_y < window_y[window_activ]+TOP_H+COL_H+LINE_H*(r+1)) {
+						char *nm = window_content_Name[window_activ][it];
+						if(nm && strcmp(nm, "..") != 0 && is_folder(window_content_Type[window_activ][it])) {
+							snprintf(fm_paste_dir, sizeof(fm_paste_dir), "%s/%s", window_path[window_activ], nm);
+							char lbl[96];
+							snprintf(lbl, sizeof(lbl), "%s : %.50s%s", STR_PASTE_INTO, nm, strlen(nm) > 50 ? "..." : "");
+							add_option_item(lbl);
+						}
+						break;
+					}
+				}
 			}
 			if(0 <= option_sel_N) {
 				add_option_item(STR_COPY);
