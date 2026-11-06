@@ -17246,6 +17246,7 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 // the startup check can't see a game added in PS2ISO/Action/). Games already listed
 // aren't opened again. Returns the number of games added; the list is sorted and saved.
 int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs);
+extern int iso_folder_fallbacks; // (ISOtype_or_folder)
 int scan_new_games()
 {
 	return scan_new_games_ex(NO, NULL, 0);
@@ -17258,6 +17259,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	pause_Load_GAMEPIC();
 	scan_files_seen = scan_dirs_seen = 0;
 	skip_known_dirs = skip_known;
+	iso_folder_fallbacks = 0;
 	if(skip_known) known_dirs_make();
 
 	int nk = game_number + 1, added = 0, seen = 0;
@@ -17348,6 +17350,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	gone += path_dups_remove();
 	gone += rom_tracks_remove();
 	skip_known_dirs = NO;
+	if(iso_folder_fallbacks) flow_log("scan : %d ISOs not read, their folder's console used", iso_folder_fallbacks);
 	known_dirs_free();
 
 	print_load("%d new games, %d no longer there (%d already in the list)", added, gone, seen);
@@ -25896,15 +25899,45 @@ void mount_fake_BR()
 	}
 }
 
+// the console of the folder an ISO is in (PS3ISO / PS2ISO / PSXISO / PSPISO, at any depth : PS2ISO/Action/x.iso) :
+// NULL none
+static char *iso_folder_type(char *path)
+{
+	static const char *dn[4] = {"/PS3ISO/", "/PS2ISO/", "/PSXISO/", "/PSPISO/"};
+	static char *tp[4] = {_ISO_PS3, _ISO_PS2, _ISO_PS1, _ISO_PSP};
+	char up[512];
+	int i;
+	for(i = 0; path[i] && i < (int) sizeof(up) - 1; i++) up[i] = toupper((u8) path[i]);
+	up[i] = 0;
+	for(i = 0; i < 4; i++) if(strstr(up, dn[i])) return tp[i];
+	if(strstr(up, "/PSXGAMES/")) return _ISO_PS1;
+	return NULL;
+}
+char *ISOtype(char *isoPath);
+// ISOtype, else (the ISO not opened or read : a slow / busy drive ; or not recognised) its folder's console : the
+// scan dropped those games without a word (1150 of ~3500 PS3 ISOs listed)
+int iso_folder_fallbacks = 0;
+char *ISOtype_or_folder(char *isoPath)
+{
+	char *t = ISOtype(isoPath);
+	if(t != NULL && strcmp(t, _ISO) != 0) return t;
+	char *ft = iso_folder_type(isoPath);
+	if(ft == NULL) return t ? t : _ISO;
+	iso_folder_fallbacks++;
+	flow_log("scan : %s : not read from the ISO, its folder's console used", isoPath);
+	return ft;
+}
+
 char *ISOtype(char *isoPath)
 {
 	FILE* f;
 	f = fopen(isoPath, "rb");			
+	if(f==NULL) { usleep(50000); f = fopen(isoPath, "rb"); } // (a drive slow to answer : once more)
 	if(f==NULL) {
 		//print_load("Error : failed to open %s", isoPath);
-		return NO;
+		return _ISO;
 	}
-	
+
 	u32 SectSize=0;
 	u32 JP=0;
 	
@@ -25917,9 +25950,9 @@ char *ISOtype(char *isoPath)
 	if(mem==NULL) {
 		fclose(f);
 		//print_load("Error : malloc failed");
-		return NO;
+		return _ISO;
 	}
-	memset(mem, 0, sizeof(mem));
+	memset(mem, 0, 0x40);
 	fseek(f, SectSize*0x10+JP, SEEK_SET);
 
 	fread(mem, 1, 0x40, f);
@@ -26082,7 +26115,7 @@ char *get_ext(char *file)
 		return _EBOOT_BIN;
 	} else 
 	if(is_iso(file)==YES) {
-		if(is_path == YES) return ISOtype(file);
+		if(is_path == YES) return ISOtype_or_folder(file);
 		return _ISO;
 	}
 	
