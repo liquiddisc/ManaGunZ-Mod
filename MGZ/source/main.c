@@ -5326,6 +5326,7 @@ void end_Load_GAMEPIC()
 
 void hdd_copies_register_xmb();
 int hdd_copies_trim(const char *keep);
+void ra_fds_hotkeys();
 void start_Load_GAMEPIC()
 {
 	if(Load_GAMEPIC_flag==NO) {
@@ -5333,7 +5334,7 @@ void start_Load_GAMEPIC()
 		flow_log("start : %d games", (int) game_number+1);
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
-		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); }
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); ra_fds_hotkeys(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -21898,18 +21899,33 @@ static void game_size_dir(int pos, char **size_out, char **dir_out)
 	*dir_out = dir_str;
 }
 static void flow_system_name(int pos, char *out, int len);
-// the grid's / the list's line about the game shown : (its title) its system, size and folder, on one line
+// a Famicom Disk System game (ROMS/FDS/..., a .fds) : the pad's disk side keys (ra_fds_hotkeys), in a box in the
+// screen's top right corner while it's the game shown
+#define FDS_KEYS_NOTE_TXT "Disk sides : L2 eject, R2 next side, L2 insert"
+static u8 is_fds_game(int pos)
+{
+	if(pos < 0 || game_number < pos || list_game_platform[pos] != ROM_GAME) return NO;
+	char *e = strrchr(list_game_path[pos], '.');
+	if(e && strcasecmp(e, ".fds") == 0) return YES;
+	char sys[64];
+	rom_system(list_game_path[pos], sys, sizeof(sys));
+	return strcasecmp(sys, "FDS") == 0;
+}
+#define FDS_NOTE_COLOR 0xFFB000FF // (amber : it stands out from the other details)
+// the grid's / the list's line about the game shown : (its title) its system, size and folder, on one line ; an FDS
+// game : the disk side keys first, the line in amber
 static void draw_game_info_line(int pos, float x, float y, float w, u8 with_title)
 {
 	if(pos < 0 || game_number < pos) return;
 	char *sz, *dir, sys[64], line[900];
 	game_size_dir(pos, &sz, &dir);
 	flow_system_name(pos, sys, sizeof(sys));
-	snprintf(line, sizeof(line), "%s%s%s%s%s  -  %s", with_title ? list_game_title[pos] : "", with_title ? "    " : "", sys,
-		sz[0] ? "  -  " : "", sz, dir);
+	u8 fds = is_fds_game(pos);
+	snprintf(line, sizeof(line), "%s%s%s%s%s%s%s  -  %s", fds ? FDS_KEYS_NOTE_TXT : "", fds ? "    " : "",
+		with_title ? list_game_title[pos] : "", with_title ? "    " : "", sys, sz[0] ? "  -  " : "", sz, dir);
 	FontSize(14);
-	FontColor(COLOR_1);
-	DrawTXTinLineBox(x, y, 0, w, line, 0, COLOR_1);
+	FontColor(fds ? FDS_NOTE_COLOR : COLOR_1);
+	DrawTXTinLineBox(x, y, 0, w, line, 0, fds ? FDS_NOTE_COLOR : COLOR_1);
 }
 // the coverflow's lines under the title : the game's size, its folder
 static void flow_draw_size_dir(int pos, float y)
@@ -21922,6 +21938,12 @@ static void flow_draw_size_dir(int pos, float y)
 	// (a line's height : the font's, 17 was less and the two lines were drawn over each other)
 	if(size_str[0]) { DrawStringFromCenterX(X_MAX/2, y, size_str); y += GetFontHeight() + 2; }
 	DrawStringFromCenterX(X_MAX/2, y, dir_str);
+	if(is_fds_game(pos)) { // (an FDS game : its disk side keys, in amber, under its folder)
+		y += GetFontHeight() + 2;
+		FontColor(FDS_NOTE_COLOR);
+		DrawStringFromCenterX(X_MAX/2, y, FDS_KEYS_NOTE_TXT);
+		FontColor(COLOR_1);
+	}
 }
 
 u8 Get_ID(char *gpath, u8 platform, char *game_ID)
@@ -30500,6 +30522,32 @@ static void ra_cfg_force(char *file, const char **keys, const char **vals, int n
 	}
 	if(changed) SaveFile(file, out, o);
 	free(out);
+}
+
+// Famicom Disk System : the disk side changed with the pad, in the NES / FDS cores only (RetroArch's core overrides,
+// config/<core>/<core>.cfg : PS1, N64... keep their L2 / R2) : L2 the disk ejected / inserted, R2 the next side
+// (RetroArch's disk control : FCEUmm and Nestopia give each side as a disk). No hotkey-enable button is set in
+// ManaGunZ's RetroArch config : they work as they are. Shown on an FDS game in the list (FDS_KEYS_NOTE).
+#define FDS_KEYS_NOTE "Disk sides : L2 eject, R2 next side, L2 insert"
+void ra_fds_hotkeys()
+{
+	static const char *cores[2] = {"FCEUmm", "Nestopia"};
+	const char *k[2] = {"input_disk_eject_toggle_btn", "input_disk_next_btn"};
+	const char *v[2] = {"12", "13"}; // (the PS3 pad in RetroArch : L2 12, R2 13)
+	if(path_info("/dev_hdd0/game/RETROARCH/USRDIR") != _DIRECTORY) return;
+	mkdir("/dev_hdd0/game/RETROARCH/USRDIR/config", 0777);
+	int c;
+	for(c = 0; c < 2; c++) {
+		char d[160], f[200];
+		snprintf(d, sizeof(d), "/dev_hdd0/game/RETROARCH/USRDIR/config/%s", cores[c]);
+		mkdir(d, 0777);
+		snprintf(f, sizeof(f), "%s/%s.cfg", d, cores[c]);
+		if(path_info(f) != _FILE) {
+			char *h = "# ManaGunZ : Famicom Disk System sides (L2 eject / insert, R2 next side)\n";
+			SaveFile(f, h, strlen(h));
+		}
+		ra_cfg_force(f, k, v, 2);
+	}
 }
 
 // Settings "RetroArch : SD 4:3 output" (off unless on) : the picture 4:3 (an SD TV), else 16:9
