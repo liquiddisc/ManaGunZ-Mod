@@ -14112,7 +14112,6 @@ void make_fragmented_list()
 		snprintf(line, sizeof(line), "# ManaGunZ : the games on this drive in more than %d pieces, worst first (pieces<TAB>path from the drive's root).\n"
 			"# Plug the drive into a PC. Windows : double-click fix_fragmented.bat. Linux : a terminal at the drive's root, bash fix_fragmented.sh\n"
 			"# (each one is copied to a new file in fewer pieces, checked, then it takes the old one's place ; it asks how many of the worst).\n"
-			"# Or Linux : bash move_fragmented.sh : the worst ones moved to another drive with free space (this one gets room back).\n"
 			"# Then in ManaGunZ : XMB shortcuts > webMAN XMB folders (the games' maps made again). Delete a line to leave that game.\n", FRAG_MIN);
 		fputs(line, f);
 		for(j = 0; j < nf; j++) {
@@ -14129,8 +14128,6 @@ void make_fragmented_list()
 		if(SaveFile(lp, (char *) FIX_FRAG_PS1, FIX_FRAG_PS1_LEN) != SUCCESS) sh = NO;
 		snprintf(lp, sizeof(lp), "%s/fix_fragmented.bat", root);
 		if(SaveFile(lp, (char *) FIX_FRAG_BAT, FIX_FRAG_BAT_LEN) != SUCCESS) sh = NO;
-		snprintf(lp, sizeof(lp), "%s/move_fragmented.sh", root); // (Linux : the worst ones moved to a drive with room)
-		if(SaveFile(lp, (char *) MOVE_FRAG_SH, MOVE_FRAG_SH_LEN) != SUCCESS) sh = NO;
 		flow_log("fragmented : %s : %d games listed%s", root, cnt, sh ? ", the PC scripts written" : ", the PC scripts NOT all written");
 		ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : %d games listed%s\n", root + 1, cnt, sh ? "" : " (the PC scripts couldn't all be written)");
 	}
