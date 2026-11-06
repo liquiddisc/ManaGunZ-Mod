@@ -54375,6 +54375,27 @@ void Flow_JumpLetter(int dir)
 	MOVE_animated = NO;
 }
 
+// L2 + R2 (one held, the other pressed) : the next view, coverflow -> XMB -> grid -> list -> coverflow ; as the
+// Settings' view change does (the theme, the covers), on the same game, saved
+static void filter_fix_position();
+static void cycle_UI()
+{
+	static const u8 order[4] = {FLOW, XMB, GRID, LIST};
+	int k, cur = 0;
+	for(k = 0; k < 4; k++) if(order[k] == UI_position) cur = k;
+	u8 old = UI_position;
+	UI_position = order[(cur + 1) % 4];
+	start_loading();
+	print_load("Changing the view...");
+	if(old == XMB) filter_fix_position(); // (the XMB shows hidden ones : the game shown now, else the nearest)
+	else if(UI_position == XMB && position < 0) position = 0;
+	Load_Theme();
+	init_Load_GAMEPIC();
+	end_loading();
+	write_setting();
+	flow_log("view : %d -> %d (L2 + R2)", (int) old, (int) UI_position);
+}
+
 void input_MAIN()
 {
 	if(filter==YES) return;
@@ -54384,6 +54405,9 @@ void input_MAIN()
 	int i,j,k;
 		
 	R2_SyncLeftJoystick();
+
+	// L2 + R2 : the next view
+	if((OldPad(BUTTON_R2) && NewPad(BUTTON_L2)) || (OldPad(BUTTON_L2) && NewPad(BUTTON_R2))) { cycle_UI(); return; }
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
 	if(HoldCircleDelay()) {
