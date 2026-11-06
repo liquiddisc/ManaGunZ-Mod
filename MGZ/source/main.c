@@ -1811,6 +1811,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
+#define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_DIRECT_ALL						"PS3 games : direct boot"
 #define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
@@ -13974,6 +13975,40 @@ static void ntfs_probe_port(int port)
 		(unsigned long long) first, (char *) b + 3, b[11] | (b[12] << 8), (unsigned long long) le64p(b + 0x28), b[13],
 		(unsigned long long) le64p(b + 0x30), (unsigned long long) le64p(b + 0x38));
 	free(b);
+}
+
+// Settings "Safely remove drives" : the NTFS (and exFAT) drives unmounted : what the library kept for them written
+// (a copy, a cover, the game list : unplugged while writing, an NTFS drive could be damaged), out of the drive list ;
+// back when plugged in again or at the next start. (The system's FAT drives : written at once.)
+u8 DrawDialogOK(char * str);
+void pause_Load_GAMEPIC();
+void resume_Load_GAMEPIC();
+void safely_remove_drives()
+{
+	pause_Load_GAMEPIC();
+	ntfs_space_gen++; // (the free space thread stops after its drive)
+	while(ntfs_space_busy) usleep(100000);
+	ntfs_space_forget(NULL);
+	int n = mountCount, i, e = 0, k = 0;
+	for(i = 0; i < mountCount; i++) ntfsUnmount(mounts[i].name, 1);
+	mounts = NULL;
+	mountCount = 0;
+	for(i = 0; i < 8; i++) if(exFAT_is_mounted(i)) e++;
+	exFAT_unmount_all();
+	// the drive list : without them (getDevices would mount them again)
+	for(i = 0; i <= device_number; i++) {
+		if(strchr(list_device[i], ':')) continue;
+		if(k != i) strcpy(list_device[k], list_device[i]);
+		k++;
+	}
+	device_number = k - 1;
+	resume_Load_GAMEPIC();
+	flow_log("drives : %d NTFS and %d exFAT unmounted (Settings : Safely remove drives)", n, e);
+	char m[300];
+	snprintf(m, sizeof(m), "%d NTFS drive%s%s unmounted : you can unplug %s now.\n\n"
+		"They come back when plugged in again (or at the next start). The FAT32 drives : safe to unplug when nothing's being copied.",
+		n, n == 1 ? "" : "s", e ? " and the exFAT ones" : "", (n + e) == 1 ? "it" : "them");
+	DrawDialogOK(m);
 }
 
 void NTFS_mount_all()
@@ -39216,7 +39251,7 @@ void update_RootDisplay()
 			
 			fm_FontRowSize[0] = LINE_H1;
 			strcpy( fm_Format[ LEFTROW(0)  ], STR_FM_MOUNTPOINT);
-			strcpy( fm_Format[ RIGHTROW(0) ], STR_FM_EMPTY);
+			strcpy( fm_Format[ RIGHTROW(0) ], STR_FM_LABEL); // (the drive's name, on the right)
 			
 			fm_FontRowSize[1] = 0;
 			strcpy( fm_Format[ LEFTROW(1)  ], STR_FM_EMPTY);
@@ -41554,6 +41589,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Checks which MAME ROMs will work (mame2003-plus, FBNeo, mame2003, mame2000 : each then launches with its core), can delete the ones that won't, and makes a list of the missing ones that would. Drive not connected : checked by name from the saved game list.");
+	} else
+	if(item_is(STR_SAFE_REMOVE)) {
+		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, MAME games missing) from the root of every connected drive and from the HDD. A drive that isn't connected : next time.");
@@ -48779,6 +48817,7 @@ void init_SETTINGS()
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
+	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
 
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
@@ -49851,6 +49890,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		mame_check_all();
+	} else
+	if(item_is(STR_SAFE_REMOVE)) {
+		safely_remove_drives();
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		if(DrawDialogYesNo("Delete the exported lists (covers lists, MAME games missing) from the connected drives' roots and the HDD ?") == YES) clear_exports();
