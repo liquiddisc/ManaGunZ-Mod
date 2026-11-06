@@ -23803,8 +23803,9 @@ static u8 cl_in_scope(int i)
 // only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
 // Exports (the covers list, the MAME games missing...) : a copy at the root of each USB drive (dev_usbNNN, ntfsN:,
 // exFATN:), each one written noted in setting/exports.txt ; Settings "Clear exports from drives" deletes them
-static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt", "fix_fragmented.sh", "fix_fragmented.ps1", "fix_fragmented.bat"};
-#define EXPORT_NAMES_N 7
+static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt", "fix_fragmented.sh", "fix_fragmented.ps1", "fix_fragmented.bat",
+	"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt"};
+#define EXPORT_NAMES_N 10
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
@@ -23840,6 +23841,32 @@ static int export_to_drives(const char *src, const char *name, char *where, int 
 		if(where && strlen(where) + strlen(list_device[d]) + 3 < (size_t) wlen) { if(where[0]) strcat(where, ", "); strcat(where, list_device[d]); }
 	}
 	return copies;
+}
+// the PC program that makes the covers pkg from ManaGunZ_covers_list.txt (USRDIR/sys/pc : mgz_covers_pkg.exe Windows,
+// mgz_covers_pkg Linux, its README) : next to the list on each USB drive (one already there, the same size : left).
+// Returns the drives it's on.
+static int export_pc_tools()
+{
+	static const char *names[3] = {"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt"};
+	int on = 0, d, k;
+	for(d = 0; d <= device_number; d++) {
+		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
+		u8 ok = YES;
+		for(k = 0; k < 3; k++) {
+			char src[160], dst[160];
+			snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
+			snprintf(dst, sizeof(dst), "/%s/%s", list_device[d], names[k]);
+			u64 ss = get_size(src);
+			if(ss == 0) { ok = NO; continue; }
+			if(get_size(dst) == ss) continue;
+			print_load("Copying %s to %s", names[k], list_device[d]);
+			if(CopyFile(src, dst) != SUCCESS) { ok = NO; continue; }
+			export_note(dst);
+		}
+		if(ok) on++;
+	}
+	flow_log("covers list : the PC program on %d drives", on);
+	return on;
 }
 // Settings "Clear exports from drives" : every copy noted (its drive connected), the export names at each drive's
 // root, and the HDD's copies (USRDIR/setting) deleted ; a copy on a drive not connected stays noted (next time)
@@ -23979,12 +24006,15 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	// a copy at the root of each USB drive, for the PC (noted : Settings "Clear exports from drives")
 	int copies = 0;
 	char where[200] = {0};
+	int tools = 0;
 	if(usb_copies) {
 		copies = export_to_drives(path_html, "ManaGunZ_covers_list.html", where, sizeof(where));
 		export_to_drives(path_txt, "ManaGunZ_covers_list.txt", NULL, 0);
+		if(copies) tools = export_pc_tools();
 	}
 	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
-		".txt are at the root of : %s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)");
+		".txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)",
+		tools ? "\nWith the PC program that makes the covers pkg : mgz_covers_pkg.exe (Windows), mgz_covers_pkg (Linux)." : "");
 	return listed;
 }
 
@@ -50531,7 +50561,8 @@ u8 SETTINGS_CROSS()
 				make_covers_list_to(e == 0 ? YES : NO, YES, report, sizeof(report));
 				end_loading();
 				char msg[512];
-				snprintf(msg, sizeof(msg), "%.330s\n\nOn the PC : mgz_covers_pkg ManaGunZ_covers_list.txt\nthen install the pkg it makes.", report);
+				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_covers_pkg.exe on the drive (Linux : copy mgz_covers_pkg to the PC, run it). "
+					"Then install the ManaGunZ_covers.pkg it makes.", report);
 				DrawDialogOK(msg);
 			}
 		}
