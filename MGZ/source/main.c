@@ -121,6 +121,7 @@
 #include "paged_file.h"
 
 #include "npdata_make.h"
+#include "fix_fragmented_sh.h" // (Settings "Fragmented games list" : the PC script it writes to the drives)
 
 #define NO_UID		-1
 #define SYSTEM_UID	0
@@ -14029,6 +14030,7 @@ void safely_remove_drives()
 // for fix_fragmented.sh on a PC (each copied to a new file : fewer pieces). A game in thousands of pieces : its
 // disc read jumps all over the drive (a black screen at the start, slow loads).
 #define FRAG_MIN 100
+u8 DrawDialogYesNo(char * str);
 typedef struct { int pieces; s64 game; } frag_t;
 static int frag_cmp(const void *a, const void *b) { return ((const frag_t *) b)->pieces - ((const frag_t *) a)->pieces; }
 void make_fragmented_list()
@@ -14065,20 +14067,40 @@ void make_fragmented_list()
 		if(ns > FRAG_MIN) { fr[nf].pieces = ns; fr[nf].game = i; nf++; }
 	}
 	qsort(fr, nf, sizeof(frag_t), frag_cmp);
-	// one list per drive : at its root
-	char done[8][32]; int nd = 0, d, k;
-	char msg[900]; int ml = 0;
-	ml += snprintf(msg + ml, sizeof(msg) - ml, "%d of %d NTFS / exFAT games are in more than %d pieces on their drive.\n\n", nf, mapped, FRAG_MIN);
+	end_loading();
+	// the drives they're on (8 at most), each : how many, its worst
+	char droot[8][32]; int dcnt[8], dworst[8], nd = 0, d, k;
 	for(k = 0; k < nf; k++) {
 		char *gp = list_game_path[fr[k].game];
 		char *e = strchr(gp + 1, '/');
-		if(e == NULL) continue;
+		if(e == NULL || e - gp >= 32) continue;
 		char root[32];
-		int rl = e - gp; if(rl >= (int) sizeof(root)) continue;
-		memcpy(root, gp, rl); root[rl] = 0;
-		for(d = 0; d < nd; d++) if(strcmp(done[d], root) == 0) break;
-		if(d < nd || nd >= 8) continue;
-		strcpy(done[nd++], root);
+		memcpy(root, gp, e - gp); root[e - gp] = 0;
+		for(d = 0; d < nd; d++) if(strcmp(droot[d], root) == 0) break;
+		if(d == nd) { if(nd >= 8) continue; strcpy(droot[nd], root); dcnt[nd] = 0; dworst[nd] = fr[k].pieces; nd++; }
+		dcnt[d]++;
+	}
+	flow_log("fragmented : %d of %d games over %d pieces, %d without a map", nf, mapped, FRAG_MIN, nomap);
+	char msg[1200]; int ml = 0;
+	ml += snprintf(msg + ml, sizeof(msg) - ml, "%d of the %d NTFS / exFAT games checked are split in more than %d pieces on their drive "
+		"(a black screen at the start, slow loads).\n", nf, mapped, FRAG_MIN);
+	for(d = 0; d < nd; d++) ml += snprintf(msg + ml, sizeof(msg) - ml, "\n%s : %d games (the worst : %d pieces)", droot[d] + 1, dcnt[d], dworst[d]);
+	if(nomap) ml += snprintf(msg + ml, sizeof(msg) - ml, "\n\n(%d games not checked : no map yet, make the webMAN XMB folders first.)", nomap);
+	if(nf == 0) {
+		ml += snprintf(msg + ml, sizeof(msg) - ml, "\n\nNothing to fix.");
+		free(fr);
+		DrawDialogOK(msg);
+		return;
+	}
+	ml += snprintf(msg + ml, sizeof(msg) - ml, "\n\nWrite the list of these games and their folders to each drive (ManaGunZ_fragmented.txt), "
+		"with the PC script that fixes them (fix_fragmented.sh) ?");
+	if(DrawDialogYesNo(msg) != YES) { free(fr); return; }
+
+	// one list per drive : at its root, the PC script next to it
+	ml = 0;
+	for(d = 0; d < nd; d++) {
+		char *root = droot[d];
+		int rl = strlen(root);
 		char lp[64];
 		snprintf(lp, sizeof(lp), "%s/ManaGunZ_fragmented.txt", root);
 		FILE *f = fopen(lp, "wb");
@@ -14086,7 +14108,7 @@ void make_fragmented_list()
 		char line[700];
 		int cnt = 0, j;
 		snprintf(line, sizeof(line), "# ManaGunZ : the games on this drive in more than %d pieces, worst first (pieces<TAB>path from the drive's root).\n"
-			"# Plug the drive into a PC and run fix_fragmented.sh : each one is copied to a new file in fewer pieces.\n"
+			"# Plug the drive into a PC, open a terminal at its root and type : bash fix_fragmented.sh (each one is copied to a new file in fewer pieces).\n"
 			"# Then in ManaGunZ : XMB shortcuts > webMAN XMB folders (the games' maps made again). Delete a line to leave that game.\n", FRAG_MIN);
 		fputs(line, f);
 		for(j = 0; j < nf; j++) {
@@ -14097,16 +14119,18 @@ void make_fragmented_list()
 			cnt++;
 		}
 		fclose(f);
-		flow_log("fragmented : %s : %d games listed", lp, cnt);
-		if(ml < (int) sizeof(msg) - 120) ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : %d games (worst : %d pieces)  ->  %s/ManaGunZ_fragmented.txt\n",
-			root + 1, cnt, fr[k].pieces, root + 1);
+		snprintf(lp, sizeof(lp), "%s/fix_fragmented.sh", root);
+		u8 sh = (SaveFile(lp, (char *) FIX_FRAG_SH, FIX_FRAG_SH_LEN) == SUCCESS);
+		flow_log("fragmented : %s : %d games listed%s", root, cnt, sh ? ", fix_fragmented.sh written" : ", fix_fragmented.sh NOT written");
+		ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : %d games listed%s\n", root + 1, cnt, sh ? "" : " (the script couldn't be written)");
 	}
-	end_loading();
-	if(nf) ml += snprintf(msg + ml, sizeof(msg) - ml, "\nPlug the drive into a PC and run fix_fragmented.sh (in Downloads). Then here : XMB shortcuts > webMAN XMB folders.");
-	else ml += snprintf(msg + ml, sizeof(msg) - ml, "Nothing to fix.");
-	if(nomap) ml += snprintf(msg + ml, sizeof(msg) - ml, "\n\n(%d games have no map yet : make the webMAN XMB folders first.)", nomap);
-	flow_log("fragmented : %d of %d games over %d pieces, %d without a map", nf, mapped, FRAG_MIN, nomap);
 	free(fr);
+	ml += snprintf(msg + ml, sizeof(msg) - ml,
+		"\nTo fix them on a PC :\n"
+		"1. Safely remove the drive and plug it into the PC (it needs free space : the biggest game + 1 GB).\n"
+		"2. Open a terminal at the drive's root and type :  bash fix_fragmented.sh\n"
+		"3. Answer y : each game is copied into fewer pieces, checked, and only then takes the old one's place.\n"
+		"4. Back here : XMB shortcuts > webMAN XMB folders, before playing them from the XMB.");
 	DrawDialogOK(msg);
 }
 
@@ -23773,8 +23797,8 @@ static u8 cl_in_scope(int i)
 // only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
 // Exports (the covers list, the MAME games missing...) : a copy at the root of each USB drive (dev_usbNNN, ntfsN:,
 // exFATN:), each one written noted in setting/exports.txt ; Settings "Clear exports from drives" deletes them
-static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt"};
-#define EXPORT_NAMES_N 4
+static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt", "fix_fragmented.sh"};
+#define EXPORT_NAMES_N 5
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
