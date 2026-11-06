@@ -1815,6 +1815,8 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
+#define STR_HDD_COPIES						"PS2 / PSP copies on the internal drive"
+void hdd_copies_menu();
 #define STR_SAFE_REMOVE_ONE					"Safely remove drive" // (the file manager's triangle : "... : ntfs0:")
 static char fm_remove_drive[64] = ""; // (its drive)
 #define STR_PASTE_INTO						"Paste into folder" // (the file manager's triangle : the folder under the cursor)
@@ -28799,6 +28801,10 @@ static void hdd_copy_reader(void *arg)
 	sysThreadExit(0);
 }
 
+// (64 before : the copies past it weren't listed, and then looked like the user's own : never cleaned up)
+#define HDD_COPIES_MAX 1024
+static char hdd_copies_buf[HDD_COPIES_MAX][256];
+void hdd_copies_register_xmb();
 static void hdd_copies_path(char *out)
 {
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/hdd_copies.txt", ManaGunZ_id);
@@ -28983,8 +28989,9 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 
 	// room on the HDD : delete the oldest copies made here if needed (keeps 1 GB free)
 	mount_step("Checking the room on the internal HDD");
-	static char copies[64][256];
-	int nb = hdd_copies_read(copies, 64);
+	hdd_copies_register_xmb(); // (webMAN's copies from the XMB folders : ManaGunZ's too, deleted for room)
+	char (*copies)[256] = hdd_copies_buf;
+	int nb = hdd_copies_read(copies, HDD_COPIES_MAX);
 	u64 need = size + 1024ULL*1024*1024;
 	u64 freespace = GetFreeSpace("/dev_hdd0/");
 	int k = 0;
@@ -29120,7 +29127,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 			snprintf(mount_error, sizeof(mount_error), "The copy on the internal HDD doesn't match the original (read / write error on a drive). Try again.");
 		} else {
 			ret = SUCCESS;
-			if(nb < 64) strcpy(copies[nb++], local);
+			if(nb < HDD_COPIES_MAX) strcpy(copies[nb++], local);
 			hdd_copies_write(copies, nb);
 			bg_event("Copied to the internal HDD : %s", name);
 		}
@@ -35046,6 +35053,247 @@ static void mf_end()
 	mf_old_n = mf_new_n = mf_new_cap = 0;
 }
 
+//*******************************************************
+// PS2 / PSP copies on the internal HDD
+//*******************************************************
+// ManaGunZ's copies (hdd_copies.txt) : its own (copy_to_hdd0) and webMAN's from the XMB folders' PS2 games (their
+// script leaves a marker, MGZ_MADE_DIR/<id>.txt, when there's no copy yet : webMAN makes one then). Only these are
+// ever deleted by themselves (room for a new copy) or by "Delete all" ; the user's own ISOs in PS2ISO / PSPISO only
+// when they're picked.
+#define MGZ_MADE_DIR	"/dev_hdd0/tmp/wmtmp/mgz/made"
+#define MGZ_MADE_SRC	"/dev_hdd0/tmp/wmtmp/mgz/made.src"
+
+// the name a PS2 ISO's copy gets from webMAN : the name on ManaGunZ's fake disc (fk_make_header : cut past 110)
+static void ps2_copy_name(const char *filename, char *out, int len)
+{
+	char name[FK_MAX_NAME + 2];
+	int l = snprintf(name, FK_MAX_NAME, "%s", filename);
+	name[FK_MAX_NAME] = 0;
+	if(l >= FK_MAX_NAME) {
+		const char *ext = strrchr(filename, '.');
+		if(ext == NULL) ext = "";
+		int pos = FK_MAX_NAME - 1 - strlen(ext);
+		while(pos > 0 && (name[pos] & 0xC0) == 0x80) pos--;
+		strcpy(&name[pos], ext);
+	}
+	snprintf(out, len, "%s", name);
+}
+
+static void hdd_copy_add(char *path)
+{
+	char (*copies)[256] = hdd_copies_buf;
+	int nb = hdd_copies_read(copies, HDD_COPIES_MAX), k;
+	for(k = 0; k < nb; k++) if(strcmp(copies[k], path) == 0) return;
+	if(nb >= HDD_COPIES_MAX || strlen(path) >= 256) return;
+	strcpy(copies[nb++], path);
+	hdd_copies_write(copies, nb);
+}
+
+// the XMB folders' markers : the copy webMAN made for that game (its name, its size) listed as ManaGunZ's
+void hdd_copies_register_xmb()
+{
+	DIR *d = opendir(MGZ_MADE_DIR);
+	if(d == NULL) return;
+	char ids[64][16]; int ni = 0;
+	struct dirent *e;
+	while((e = readdir(d)) && ni < 64) {
+		char *dot = strrchr(e->d_name, '.');
+		if(dot == NULL || strcmp(dot, ".txt") != 0 || dot - e->d_name >= 16) continue;
+		memcpy(ids[ni], e->d_name, dot - e->d_name); ids[ni][dot - e->d_name] = 0; ni++;
+	}
+	closedir(d);
+	int k, added = 0;
+	s64 i;
+	for(k = 0; k < ni; k++) {
+		for(i = 0; i <= game_number; i++) {
+			if(list_game_platform[i] != ISO_PS2) continue;
+			char sid[10];
+			shortcut_title_id(list_game_path[i], sid);
+			if(strcmp(sid, ids[k]) != 0) continue;
+			char *fn = strrchr(list_game_path[i], '/');
+			if(fn == NULL) break;
+			char cn[256], hp[300];
+			ps2_copy_name(fn + 1, cn, sizeof(cn));
+			snprintf(hp, sizeof(hp), "/dev_hdd0/PS2ISO/%s", cn);
+			u64 hs = get_size(hp);
+			if(hs && hs == get_size(list_game_path[i])) { hdd_copy_add(hp); added++; flow_log("HDD copies : webMAN's copy from the XMB listed : %s", hp); }
+			break;
+		}
+		char mp[64];
+		snprintf(mp, sizeof(mp), MGZ_MADE_DIR "/%s.txt", ids[k]);
+		Delete(mp);
+	}
+	if(ni) flow_log("HDD copies : %d markers, %d copies listed", ni, added);
+}
+
+// the copies on the HDD (PS2ISO, PSPISO) : path, size, ManaGunZ's or not, its original still on a USB drive
+typedef struct { char path[256]; u64 size; u8 mgz, orig; } hddc_t;
+static int hddc_cmp(const void *a, const void *b) { return strcasecmp(((const hddc_t *) a)->path, ((const hddc_t *) b)->path); }
+static int hdd_copies_scan(hddc_t **out)
+{
+	*out = NULL;
+	char (*copies)[256] = hdd_copies_buf;
+	int nb = hdd_copies_read(copies, HDD_COPIES_MAX);
+	int n = 0, mx = 256, k;
+	hddc_t *c = (hddc_t *) malloc(mx * sizeof(hddc_t));
+	if(c == NULL) return 0;
+	const char *dirs[2] = {"/dev_hdd0/PS2ISO", "/dev_hdd0/PSPISO"};
+	for(k = 0; k < 2; k++) {
+		DIR *d = opendir(dirs[k]);
+		if(d == NULL) continue;
+		struct dirent *e;
+		while((e = readdir(d))) {
+			if(e->d_name[0] == '.' || !is_iso(e->d_name)) continue;
+			if(n >= mx) { hddc_t *t = (hddc_t *) realloc(c, (mx *= 2) * sizeof(hddc_t)); if(t == NULL) break; c = t; }
+			snprintf(c[n].path, sizeof(c[n].path), "%s/%s", dirs[k], e->d_name);
+			c[n].size = 0; c[n].mgz = NO; c[n].orig = NO;
+			n++;
+		}
+		closedir(d);
+	}
+	// the originals : a PS2 / PSP game not on the HDD with that name (or the name webMAN gives its copy)
+	s64 i;
+	for(k = 0; k < n; k++) {
+		c[k].size = get_size(c[k].path);
+		int j;
+		for(j = 0; j < nb; j++) if(strcmp(copies[j], c[k].path) == 0) { c[k].mgz = YES; break; }
+		char *cn = strrchr(c[k].path, '/') + 1;
+		for(i = 0; i <= game_number && !c[k].orig; i++) {
+			if(list_game_platform[i] != ISO_PS2 && list_game_platform[i] != ISO_PSP) continue;
+			if(strncmp(list_game_path[i], "/dev_hdd0", 9) == 0) continue;
+			char *fn = strrchr(list_game_path[i], '/');
+			if(fn == NULL) continue;
+			char nm[256];
+			ps2_copy_name(fn + 1, nm, sizeof(nm));
+			if(strcmp(fn + 1, cn) == 0 || strcmp(nm, cn) == 0) c[k].orig = YES;
+		}
+	}
+	qsort(c, n, sizeof(hddc_t), hddc_cmp);
+	*out = c;
+	return n;
+}
+
+// Settings "PS2 / PSP copies on the internal drive" : pick the ones to delete, or all of ManaGunZ's
+void hdd_copies_menu()
+{
+	hdd_copies_register_xmb();
+	start_loading();
+	print_load("Reading PS2ISO and PSPISO on the internal drive...");
+	hddc_t *c = NULL;
+	int n = hdd_copies_scan(&c), k, nm = 0;
+	end_loading();
+	if(n == 0) { FREE(c); DrawDialogOK("No PS2 / PSP ISO on the internal drive (/dev_hdd0/PS2ISO, /dev_hdd0/PSPISO)."); return; }
+	u64 tot = 0, totm = 0;
+	for(k = 0; k < n; k++) { tot += c[k].size; if(c[k].mgz && c[k].orig) { totm += c[k].size; nm++; } }
+	char sub[200], h0[160], h1[200];
+	snprintf(sub, sizeof(sub), "%d ISOs, %.1f GB on the internal drive", n, tot / 1073741824.0);
+	snprintf(h0, sizeof(h0), "Tick the ones to delete (ManaGunZ's copies and your own ISOs).");
+	snprintf(h1, sizeof(h1), "The %d copies ManaGunZ / webMAN made of games still on a USB drive (%.1f GB). Your own ISOs stay.", nm, totm / 1073741824.0);
+	char *items[2] = {"Pick which to delete", "Delete all ManaGunZ copies"};
+	char *helps[2] = {h0, h1};
+	int w = ChooseFromList("PS2 / PSP copies on the internal drive", sub, items, helps, 2, 0);
+	if(w < 0) { FREE(c); return; }
+	u8 *del = (u8 *) calloc(n, 1);
+	if(del == NULL) { FREE(c); return; }
+	if(w == 0) {
+		char **lab = (char **) calloc(n, sizeof(char *));
+		if(lab == NULL) { FREE(del); FREE(c); return; }
+		for(k = 0; k < n; k++) {
+			char *nmv = strrchr(c[k].path, '/') + 1;
+			lab[k] = sprintf_malloc("%s %s  (%.2f GB)%s", strncmp(c[k].path, "/dev_hdd0/PS2ISO", 16) == 0 ? "PS2" : "PSP", nmv,
+				c[k].size / 1073741824.0, c[k].mgz ? (c[k].orig ? "  - ManaGunZ copy" : "  - ManaGunZ copy, original not found") : "  - YOURS (not a copy ManaGunZ made)");
+		}
+		int r = ChooseManyFromList("Delete which copies ?", "X : tick  -  Square : tick all  -  START : delete the ticked ones  -  O : cancel", lab, n, del, "Delete the ticked ones");
+		for(k = 0; k < n; k++) FREE(lab[k]);
+		FREE(lab);
+		if(r < 0) { FREE(del); FREE(c); return; }
+	} else {
+		for(k = 0; k < n; k++) del[k] = (c[k].mgz && c[k].orig);
+	}
+	int nd = 0, yours = 0; u64 sz = 0;
+	for(k = 0; k < n; k++) if(del[k]) { nd++; sz += c[k].size; if(!c[k].mgz) yours++; }
+	if(nd == 0) { FREE(del); FREE(c); DrawDialogOK("Nothing to delete."); return; }
+	char q[400];
+	snprintf(q, sizeof(q), "Delete %d ISO%s from the internal drive (%.1f GB) ?%s%s", nd, nd == 1 ? "" : "s", sz / 1073741824.0,
+		yours ? "\n\nWARNING : " : "", yours ? "some are YOUR OWN ISOs, not copies ManaGunZ made : they aren't on a USB drive by ManaGunZ's list, they'd be gone." : "\n\n(the games stay on the USB drives : copied again when played)");
+	if(DrawDialogYesNo(q) != YES) { FREE(del); FREE(c); return; }
+	start_loading();
+	int done = 0;
+	for(k = 0; k < n; k++) if(del[k]) {
+		print_load("Deleting %s", c[k].path);
+		Delete(c[k].path);
+		if(path_info(c[k].path) == _NOT_EXIST) { done++; flow_log("HDD copies : deleted %s", c[k].path); }
+	}
+	end_loading();
+	// (the list drops the ones gone when it's read)
+	char (*copies)[256] = hdd_copies_buf;
+	hdd_copies_write(copies, hdd_copies_read(copies, HDD_COPIES_MAX));
+	snprintf(q, sizeof(q), "%d deleted (%.1f GB freed).", done, sz / 1073741824.0);
+	FREE(del); FREE(c);
+	DrawDialogOK(q);
+}
+
+// the XMB folder "PS2 / PSP copies on the internal drive" (in Games MGZmod) : an item per ManaGunZ copy of a game
+// still on a USB drive ("Delete : <name>"), and "Delete all" : webMAN scripts (abort if it's gone, del). Returns the
+// items made (0 : no folder)
+static int xmb_copies_folder(char *view_items, int vlen)
+{
+	hdd_copies_register_xmb();
+	// (the PS2 scripts' marker : copied from MGZ_MADE_SRC into MGZ_MADE_DIR by webMAN's fcopy)
+	mkdir("/dev_hdd0/tmp/wmtmp", 0777); mkdir("/dev_hdd0/tmp/wmtmp/mgz", 0777); mkdir(MGZ_MADE_DIR, 0777);
+	if(path_info(MGZ_MADE_SRC) != _FILE) SaveFile(MGZ_MADE_SRC, "1", 1);
+	hddc_t *c = NULL;
+	int n = hdd_copies_scan(&c), k, m = 0;
+	// the old scripts out
+	for(k = 0; k < 4096; k++) {
+		char b[96];
+		snprintf(b, sizeof(b), MGZ_SCRIPT_PREFIX "del%d.bat", k);
+		if(path_info(b) != _FILE) { if(k > 0) break; else continue; }
+		Delete(b);
+	}
+	Delete(MGZ_SCRIPT_PREFIX "delall.bat");
+	FILE *fa = NULL;
+	u64 tot = 0;
+	FILE *f = fopen(MGZ_XML_DIR "/mgz_copies.xml", "wb");
+	if(f == NULL) { FREE(c); return 0; }
+	static int proxy = -1;
+	if(proxy < 0) proxy = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE) ? 1 : 0;
+	char *lh = proxy ? "" : "0";
+	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_copies\"><A>");
+	if(proxy) xput(f, "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>");
+	else xput(f, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
+	for(k = 0; k < n; k++) {
+		if(!(c[k].mgz && c[k].orig)) continue;
+		char b[96], body[700], t[600];
+		snprintf(b, sizeof(b), MGZ_SCRIPT_PREFIX "del%d.bat", m);
+		int l = snprintf(body, sizeof(body), "abort if not exist %s\ndel %s\n", c[k].path, c[k].path);
+		if(SaveFile(b, body, l) != SUCCESS) continue;
+		if(fa == NULL) fa = fopen(MGZ_SCRIPT_PREFIX "delall.bat", "wb");
+		if(fa) fprintf(fa, "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
+		tot += c[k].size;
+		char *nmv = strrchr(c[k].path, '/') + 1;
+		xml_escape(nmv, t, sizeof(t));
+		xput(f, "<T key=\"d%05d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
+			"<P key=\"info\"><>%s copy, %.2f GB (the game stays on its USB drive)</></P><P key=\"module_action\"><>%s/play.ps3%s</></P></T>",
+			m, t, strncmp(c[k].path, "/dev_hdd0/PS2ISO", 16) == 0 ? "PS2" : "PSP", c[k].size / 1073741824.0, lh, b);
+		m++;
+	}
+	if(fa) fclose(fa);
+	if(m) xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d ManaGunZ copies</></P>"
+		"<P key=\"info\"><>%.1f GB (your own ISOs stay)</></P><P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall.bat</></P></T>",
+		m, tot / 1073741824.0, lh);
+	xput(f, "</A><I>");
+	if(m) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"dall\" attr=\"dall\"/>");
+	for(k = 0; k < m; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"d%05d\" attr=\"d%05d\"/>", k, k);
+	xput(f, "</I></V></X>\r\n");
+	fclose(f);
+	if(m == 0) Delete(MGZ_XML_DIR "/mgz_copies.xml");
+	FREE(c);
+	if(view_items && vlen > 0) snprintf(view_items, vlen, "%d copies, %.1f GB", m, tot / 1073741824.0);
+	flow_log("webMAN folders : %d HDD copies in the XMB's delete folder", m);
+	return m;
+}
+
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u64 t0 = sysGetSystemTime();
@@ -35231,14 +35479,26 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 					"wait 1\n/xmb.ps3$focus_index%%200\n",
 					boot_ok ? "fcopy " : "", boot_ok ? boot : "", boot_ok ? "=" MGZ_AUTOEXEC "\n" : "", mount[i],
 					""); // (webMAN's last_game.txt kept : deleted, the PSP launcher stayed on a black screen)
-			else
+			else {
+				// a PS2 ISO on NTFS / exFAT : webMAN copies it to /dev_hdd0/PS2ISO (and keeps it, reused next
+				// time) : when there's no copy yet, a marker (MGZ_MADE_DIR/<id>.txt) : ManaGunZ lists the copy as
+				// its own (hdd_copies_register_xmb) : only those are deleted by "Delete all" / for room, never
+				// the user's own ISOs
+				char mark[700] = "";
+				if(list_game_platform[i] == ISO_PS2 && (is_ntfs(list_game_path[i]) || is_exFAT(list_game_path[i]))) {
+					char *fn = strrchr(list_game_path[i], '/');
+					char cn[256];
+					ps2_copy_name(fn ? fn + 1 : list_game_path[i], cn, sizeof(cn));
+					snprintf(mark, sizeof(mark), "if not exist /dev_hdd0/PS2ISO/%s\nfcopy " MGZ_MADE_SRC "=" MGZ_MADE_DIR "/%s.txt\nend if\n", cn, sid);
+				}
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
-				len = snprintf(body, sizeof(body), "%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%s.bat\n"
+				len = snprintf(body, sizeof(body), "%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%s.bat\n"
 					"/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
-					boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", sid, mount[i]);
+					boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid, mount[i]);
+			}
 			if(mf_save('B', sid, bat, body, len, new_scripts) == SUCCESS) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
@@ -35341,7 +35601,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		if(fr) fclose(fr);
 	}
 
-	// Games : a folder per console (and ROMS)
+	// Games : a folder per console (and ROMS) ; the HDD copies' delete folder
+	char cinfo[64] = "";
+	int ncopies = xmb_copies_folder(cinfo, sizeof(cinfo));
 	FILE *f = fopen(MGZ_XML_DIR "/mgz_games.xml", "wb");
 	if(f) {
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_games\"><A>");
@@ -35358,12 +35620,17 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			xput(f, "<T key=\"mgz_5roms\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>ROMS</></P>"
 				"<P key=\"info\"><>%d systems, %d games (RetroArch)</></P></T>", rp, rom_sys_made, rom_total);
 		}
+		if(ncopies)
+			xput(f, "<T key=\"mgz_6copies\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>PS2 / PSP copies on the internal drive</></P>"
+				"<P key=\"info\"><>%s : delete them (the games stay on the USB drives)</></P></T>", cinfo);
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%d%s\" attr=\"mgz_%d%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
 				c + 1, cons[c], c + 1, cons[c], MGZ_XML_DIR, cons[c]);
 		if(rom_total)
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_5roms\" attr=\"mgz_5roms\" src=\"xmb://localhost%s/mgz_roms.xml#seg_mgz_roms\"/>", MGZ_XML_DIR);
+		if(ncopies)
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_6copies\" attr=\"mgz_6copies\" src=\"xmb://localhost%s/mgz_copies.xml#seg_mgz_copies\"/>", MGZ_XML_DIR);
 		xput(f, "</I></V></X>\r\n");
 		fclose(f);
 	}
@@ -42241,6 +42508,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
+	} else
+	if(item_is(STR_HDD_COPIES)) {
+		DrawStringWrap(x, y, 780, 20, "The PS2 / PSP ISOs on the internal drive : tick which to delete, or delete all the copies ManaGunZ / webMAN made of games still on a USB drive. Your own ISOs are only deleted when you tick them. Copies are kept and reused : deleted by themselves only for room, ManaGunZ's only.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces on their drive (a black screen or slow loads) and writes the list to each drive : ManaGunZ_fragmented.txt. Then on a PC : fix_fragmented.sh copies each one into fewer pieces.");
@@ -49549,6 +49819,7 @@ void init_SETTINGS()
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
+	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
 	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
@@ -50630,6 +50901,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		make_fragmented_list();
+	} else
+	if(item_is(STR_HDD_COPIES)) {
+		hdd_copies_menu();
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		if(DrawDialogYesNo("Delete the exported lists (covers lists, MAME games missing) from the connected drives' roots and the HDD ?") == YES) clear_exports();
