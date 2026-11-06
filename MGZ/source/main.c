@@ -1816,7 +1816,10 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_HDD_COPIES						"PS2 / PSP copies on the internal drive"
+#define STR_HDD_KEEP						"PS2 / PSP copies kept on the internal drive"
 void hdd_copies_menu();
+int get_hdd_keep();
+void set_hdd_keep(int n);
 #define STR_SAFE_REMOVE_ONE					"Safely remove drive" // (the file manager's triangle : "... : ntfs0:")
 static char fm_remove_drive[64] = ""; // (its drive)
 #define STR_PASTE_INTO						"Paste into folder" // (the file manager's triangle : the folder under the cursor)
@@ -5321,11 +5324,16 @@ void end_Load_GAMEPIC()
 	}
 }
 
+void hdd_copies_register_xmb();
+int hdd_copies_trim(const char *keep);
 void start_Load_GAMEPIC()
-{	
+{
 	if(Load_GAMEPIC_flag==NO) {
 		Load_GAMEPIC_flag = YES;
 		flow_log("start : %d games", (int) game_number+1);
+		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
+		static u8 hdd_copies_checked = NO;
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -28806,6 +28814,31 @@ static void hdd_copy_reader(void *arg)
 #define HDD_COPIES_MAX 1024
 static char hdd_copies_buf[HDD_COPIES_MAX][256];
 void hdd_copies_register_xmb();
+// Settings "PS2 / PSP copies kept on the internal drive" : how many of ManaGunZ's copies stay (0 : unlimited ; 1-127) :
+// past it, the oldest are deleted (ManaGunZ's only : the user's own ISOs never)
+#define HDD_KEEP_MAXV 127
+static int hdd_keep_n = -1;
+static void hdd_keep_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/hdd_copies_keep.txt", ManaGunZ_id); }
+int get_hdd_keep()
+{
+	if(hdd_keep_n >= 0) return hdd_keep_n;
+	char p[128], b[16] = {0};
+	hdd_keep_path(p);
+	FILE *f = fopen(p, "rb");
+	if(f) { fread(b, 1, sizeof(b) - 1, f); fclose(f); }
+	hdd_keep_n = atoi(b);
+	if(hdd_keep_n < 0 || hdd_keep_n > HDD_KEEP_MAXV) hdd_keep_n = 0;
+	return hdd_keep_n;
+}
+void set_hdd_keep(int n)
+{
+	if(n < 0 || n > HDD_KEEP_MAXV) return;
+	char p[128], b[16];
+	hdd_keep_path(p);
+	int l = sprintf(b, "%d", n);
+	SaveFile(p, b, l);
+	hdd_keep_n = n;
+}
 static void hdd_copies_path(char *out)
 {
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/hdd_copies.txt", ManaGunZ_id);
@@ -28843,6 +28876,30 @@ static void hdd_copies_write(char lines[][256], int n)
 		fwrite("\n", 1, 1, fp);
 	}
 	fclose(fp);
+}
+
+// the limit (get_hdd_keep) : ManaGunZ's copies past it deleted, the oldest first (the list is oldest first) ; keep :
+// the one just made / mounted (never deleted), NULL none. Returns how many were deleted.
+int hdd_copies_trim(const char *keep)
+{
+	int mx = get_hdd_keep();
+	if(mx <= 0) return 0;
+	char (*copies)[256] = hdd_copies_buf;
+	int nb = hdd_copies_read(copies, HDD_COPIES_MAX), k, del = 0;
+	if(nb <= mx) return 0;
+	int over = nb - mx;
+	for(k = 0; k < nb && over > 0; k++) {
+		if(keep && strcmp(copies[k], keep) == 0) continue;
+		flow_log("HDD copies : over the limit (%d) : %s deleted", mx, copies[k]);
+		Delete(copies[k]);
+		copies[k][0] = 0;
+		over--; del++;
+	}
+	int j = 0;
+	for(k = 0; k < nb; k++) if(copies[k][0]) { if(j != k) strcpy(copies[j], copies[k]); j++; }
+	hdd_copies_write(copies, j);
+	if(del) bg_event("%d old PS2 / PSP cop%s deleted from the internal drive (keep %d)", del, del == 1 ? "y" : "ies", mx);
+	return del;
 }
 
 // the copy screen's progress line, without print_load's DEBUG pauses
@@ -29131,6 +29188,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 			if(nb < HDD_COPIES_MAX) strcpy(copies[nb++], local);
 			hdd_copies_write(copies, nb);
 			bg_event("Copied to the internal HDD : %s", name);
+			hdd_copies_trim(local); // (the limit kept : the oldest of ManaGunZ's copies past it deleted, never this one)
 		}
 	} else {
 		snprintf(mount_error, sizeof(mount_error), "%s", cancel == YES ? "Copy cancelled." :
@@ -42510,6 +42568,9 @@ void Draw_HELP()
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
 	} else
+	if(item_is(STR_HDD_KEEP)) {
+		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the internal drive (left / right : Unlimited, 1 to 127). Over it, the oldest ManaGunZ copies are deleted (at the next copy, or when ManaGunZ starts). Your own ISOs are never counted nor deleted.");
+	} else
 	if(item_is(STR_HDD_COPIES)) {
 		DrawStringWrap(x, y, 780, 20, "The PS2 / PSP ISOs on the internal drive : tick which to delete, or delete all the copies ManaGunZ / webMAN made of games still on a USB drive. Your own ISOs are only deleted when you tick them. Copies are kept and reused : deleted by themselves only for room, ManaGunZ's only.");
 	} else
@@ -49821,6 +49882,11 @@ void init_SETTINGS()
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
+	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
+	add_item_value_MENU("Unlimited");
+	for(i = 1; i <= 127; i++) { char v[8]; sprintf(v, "%d", i); add_item_value_MENU(v); }
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_hdd_keep();
+	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
@@ -50382,6 +50448,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RECENT_N)) {
 		set_recent_choice(ITEMS_VALUE_POSITION[ITEMS_POSITION]);
+	} else
+	if(item_is(STR_HDD_KEEP)) {
+		set_hdd_keep(ITEMS_VALUE_POSITION[ITEMS_POSITION]); // (0 : unlimited ; applied at the next copy / start)
 	} else
 	if(item_is(STR_JUMP_LAST)) {
 		set_jump_last(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
