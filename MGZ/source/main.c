@@ -54021,7 +54021,8 @@ void Draw_XMB_LINES()
 			
 			w = XMB_W * XMB_FakeZoom(ITEM_moveZ[i]);
 			h = XMB_H * XMB_FakeZoom(ITEM_moveZ[i]);
-			Draw_GAMEPIC(XMB_value_line[i], GAMEPIC_ICON0 | GAMEPIC_ICON0_DEFAULT, ITEM_moveX[i], ITEM_moveY[i], ITEM_moveZ[i], w, h, YES, color);			
+			// (a game with no ICON0 : its 2D cover in the icon's place ; PS1 / PSP rows were blank)
+			Draw_GAMEPIC(XMB_value_line[i], GAMEPIC_ICON0 | GAMEPIC_COVER2D | GAMEPIC_ICON0_DEFAULT, ITEM_moveX[i], ITEM_moveY[i], ITEM_moveZ[i], w, h, YES, color);			
 		}
 		
 		// the game's cover : big on the right (Settings "XMB : big cover on the right"), else small on the left
@@ -54040,7 +54041,7 @@ void Draw_XMB_LINES()
 		
 		w = XMB_W * XMB_FakeZoom(ITEM_moveZ[XMB_V_position[XMB_H_position]]);
 		h = XMB_H * XMB_FakeZoom(ITEM_moveZ[XMB_V_position[XMB_H_position]]);
-		Draw_GAMEPIC(XMB_value_line[XMB_V_position[XMB_H_position]], GAMEPIC_ICON0 | GAMEPIC_ICON0_DEFAULT,
+		Draw_GAMEPIC(XMB_value_line[XMB_V_position[XMB_H_position]], GAMEPIC_ICON0 | GAMEPIC_COVER2D | GAMEPIC_ICON0_DEFAULT,
 					ITEM_moveX[XMB_V_position[XMB_H_position]], 
 					ITEM_moveY[XMB_V_position[XMB_H_position]], 
 					ITEM_moveZ[XMB_V_position[XMB_H_position]],
