@@ -35566,9 +35566,9 @@ void XMB_shortcuts()
 	if(c < 2) c = 1 - c;
 	if(c == 1) {
 		// made from the current game list (no "Scan games first" question : Settings > Scan games does that)
-		char *it3[2] = {"Keep the scripts made before", "Make all new scripts"};
+		char *it3[2] = {"Make scripts for newly scanned games", "Make all new scripts"};
 		char *he3[2] = {
-			"Faster : only games without a script get one.",
+			"Faster : Keep the scripts that were made from previous runs and only games without a script are written.",
 			"Every game's script made again (once after ManaGunZ is updated)."};
 		int ns = ChooseFromList("webMAN XMB folders : the mount scripts", "O : cancel", it3, he3, 2, 0);
 		if(ns < 0) return;
