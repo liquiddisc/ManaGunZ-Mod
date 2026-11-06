@@ -1813,6 +1813,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
+#define STR_FRAG_LIST						"Fragmented games list"
 #define STR_SAFE_REMOVE_ONE					"Safely remove drive" // (the file manager's triangle : "... : ntfs0:")
 static char fm_remove_drive[64] = ""; // (its drive)
 #define STR_PASTE_INTO						"Paste into folder" // (the file manager's triangle : the folder under the cursor)
@@ -14022,6 +14023,93 @@ void safely_remove_drives()
 	DrawDialogOK(m);
 }
 
+// Settings "Fragmented games list" : how many pieces each NTFS / exFAT ISO is in on its drive (the count in the
+// file the webMAN folders made for it, wmtmp/mgz/<name>.ntfs[...] : nothing read on the drives), the ones in more
+// than FRAG_MIN written worst first to <drive>/ManaGunZ_fragmented.txt ("pieces<TAB>path from the drive's root")
+// for fix_fragmented.sh on a PC (each copied to a new file : fewer pieces). A game in thousands of pieces : its
+// disc read jumps all over the drive (a black screen at the start, slow loads).
+#define FRAG_MIN 100
+typedef struct { int pieces; s64 game; } frag_t;
+static int frag_cmp(const void *a, const void *b) { return ((const frag_t *) b)->pieces - ((const frag_t *) a)->pieces; }
+void make_fragmented_list()
+{
+	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	frag_t *fr = (frag_t *) malloc((game_number + 1) * sizeof(frag_t));
+	if(fr == NULL) return;
+	int nf = 0, nomap = 0, mapped = 0;
+	s64 i;
+	start_loading();
+	print_load("Reading the games' maps...");
+	for(i = 0; i <= game_number; i++) {
+		char *gp = list_game_path[i];
+		u8 pl = list_game_platform[i];
+		if(!(is_ntfs(gp) || is_exFAT(gp))) continue;
+		char *tag = (pl == ISO_PS3) ? "PS3ISO" : (pl == ISO_PS1) ? "PSXISO" : (pl == ISO_PS2) ? "PS2ISO" : (pl == ISO_PSP) ? "PSPISO" : NULL;
+		if(tag == NULL) continue;
+		char name0[256], mp[512];
+		char *f0 = strrchr(gp, '/');
+		strncpy(name0, f0 ? f0 + 1 : gp, sizeof(name0) - 1); name0[sizeof(name0) - 1] = 0;
+		char *dot0 = strrchr(name0, '.');
+		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
+		if(dot0) *dot0 = 0;
+		snprintf(mp, sizeof(mp), "/dev_hdd0/tmp/wmtmp/mgz/%s.ntfs[%s]", name0, tag); // (WM_MGZ_DIR)
+		FILE *f = fopen(mp, "rb");
+		if(f == NULL) { nomap++; continue; }
+		u8 h[20];
+		int got = fread(h, 1, 20, f);
+		fclose(f);
+		if(got != 20) { nomap++; continue; }
+		int ns = (h[12] << 24) | (h[13] << 16) | (h[14] << 8) | h[15];
+		if(pl == ISO_PS2 || pl == ISO_PSP) ns--; // (their first section : the fake disc's header on the HDD)
+		mapped++;
+		if(ns > FRAG_MIN) { fr[nf].pieces = ns; fr[nf].game = i; nf++; }
+	}
+	qsort(fr, nf, sizeof(frag_t), frag_cmp);
+	// one list per drive : at its root
+	char done[8][32]; int nd = 0, d, k;
+	char msg[900]; int ml = 0;
+	ml += snprintf(msg + ml, sizeof(msg) - ml, "%d of %d NTFS / exFAT games are in more than %d pieces on their drive.\n\n", nf, mapped, FRAG_MIN);
+	for(k = 0; k < nf; k++) {
+		char *gp = list_game_path[fr[k].game];
+		char *e = strchr(gp + 1, '/');
+		if(e == NULL) continue;
+		char root[32];
+		int rl = e - gp; if(rl >= (int) sizeof(root)) continue;
+		memcpy(root, gp, rl); root[rl] = 0;
+		for(d = 0; d < nd; d++) if(strcmp(done[d], root) == 0) break;
+		if(d < nd || nd >= 8) continue;
+		strcpy(done[nd++], root);
+		char lp[64];
+		snprintf(lp, sizeof(lp), "%s/ManaGunZ_fragmented.txt", root);
+		FILE *f = fopen(lp, "wb");
+		if(f == NULL) { ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : couldn't write the list\n", root + 1); continue; }
+		char line[700];
+		int cnt = 0, j;
+		snprintf(line, sizeof(line), "# ManaGunZ : the games on this drive in more than %d pieces, worst first (pieces<TAB>path from the drive's root).\n"
+			"# Plug the drive into a PC and run fix_fragmented.sh : each one is copied to a new file in fewer pieces.\n"
+			"# Then in ManaGunZ : XMB shortcuts > webMAN XMB folders (the games' maps made again). Delete a line to leave that game.\n", FRAG_MIN);
+		fputs(line, f);
+		for(j = 0; j < nf; j++) {
+			char *g2 = list_game_path[fr[j].game];
+			if(strncmp(g2, root, rl) != 0 || g2[rl] != '/') continue;
+			snprintf(line, sizeof(line), "%d\t%s\n", fr[j].pieces, g2 + rl + 1);
+			fputs(line, f);
+			cnt++;
+		}
+		fclose(f);
+		flow_log("fragmented : %s : %d games listed", lp, cnt);
+		if(ml < (int) sizeof(msg) - 120) ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : %d games (worst : %d pieces)  ->  %s/ManaGunZ_fragmented.txt\n",
+			root + 1, cnt, fr[k].pieces, root + 1);
+	}
+	end_loading();
+	if(nf) ml += snprintf(msg + ml, sizeof(msg) - ml, "\nPlug the drive into a PC and run fix_fragmented.sh (in Downloads). Then here : XMB shortcuts > webMAN XMB folders.");
+	else ml += snprintf(msg + ml, sizeof(msg) - ml, "Nothing to fix.");
+	if(nomap) ml += snprintf(msg + ml, sizeof(msg) - ml, "\n\n(%d games have no map yet : make the webMAN XMB folders first.)", nomap);
+	flow_log("fragmented : %d of %d games over %d pieces, %d without a map", nf, mapped, FRAG_MIN, nomap);
+	free(fr);
+	DrawDialogOK(msg);
+}
+
 // the file manager's triangle menu, a drive highlighted : that one only ("ntfs0:", "exFAT1:", "dev_usb006")
 u8 is_removable_drive(char *name)
 {
@@ -23685,8 +23773,8 @@ static u8 cl_in_scope(int i)
 // only_missing : games without a 2D cover, or without a 3D one. Returns the number of games listed.
 // Exports (the covers list, the MAME games missing...) : a copy at the root of each USB drive (dev_usbNNN, ntfsN:,
 // exFATN:), each one written noted in setting/exports.txt ; Settings "Clear exports from drives" deletes them
-static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt"};
-#define EXPORT_NAMES_N 3
+static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt"};
+#define EXPORT_NAMES_N 4
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
@@ -27989,14 +28077,19 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 		char *dot0 = strrchr(name0, '.');
 		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
 		if(dot0) *dot0 = 0;
-		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS3ISO]", WM_MGZ_DIR, name0);
-		if(path_info(out) == _FILE) return SUCCESS;
-		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PSXISO]", WM_MGZ_DIR, name0);
-		if(path_info(out) == _FILE) return SUCCESS;
-		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PS2ISO]", WM_MGZ_DIR, name0);
-		if(path_info(out) == _FILE) return SUCCESS;
-		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[PSPISO]", WM_MGZ_DIR, name0);
-		if(path_info(out) == _FILE) return SUCCESS;
+		// (one older than the ISO : the ISO was copied again since (a PC putting it in fewer pieces), its
+		// sectors moved : FAILED, made again)
+		struct stat si0;
+		u8 have_si = (stat(mgz_path, &si0) == 0);
+		const char *tg0[4] = {"PS3ISO", "PSXISO", "PS2ISO", "PSPISO"};
+		int t0;
+		for(t0 = 0; t0 < 4; t0++) {
+			snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, tg0[t0]);
+			struct stat so0;
+			if(stat(out, &so0) != 0) continue;
+			if(have_si && so0.st_mtime < si0.st_mtime) return FAILED;
+			return SUCCESS;
+		}
 		return FAILED;
 	}
 	u8 plat = wm_known_platform ? wm_known_platform : get_platform(mgz_path);
@@ -28112,7 +28205,12 @@ static u8 webman_make_fake_ntfs(char *mgz_path, u8 plat, char *out)
 	mkdir(WM_MGZ_DIR, 0777);
 	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, tag);
 	snprintf(hdr_path, sizeof(hdr_path), "%s/%s.%s.hdr.iso", WM_MGZ_DIR, name0, tag);
-	if(path_info(out) == _FILE && path_info(hdr_path) == _FILE) return SUCCESS;
+	// made before and the ISO hasn't changed since (copied again on a PC to put it in fewer pieces : its
+	// sectors moved, the old map would read other data)
+	{
+		struct stat so, si;
+		if(path_info(hdr_path) == _FILE && stat(out, &so) == 0 && stat(mgz_path, &si) == 0 && so.st_mtime >= si.st_mtime) return SUCCESS;
+	}
 
 	u64 size = get_size(mgz_path);
 	if(size == 0) return FAILED;
@@ -42084,6 +42182,9 @@ void Draw_HELP()
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
 	} else
+	if(item_is(STR_FRAG_LIST)) {
+		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces on their drive (a black screen or slow loads) and writes the list to each drive : ManaGunZ_fragmented.txt. Then on a PC : fix_fragmented.sh copies each one into fewer pieces.");
+	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, MAME games missing) from the root of every connected drive and from the HDD. A drive that isn't connected : next time.");
 	} else
@@ -49388,6 +49489,7 @@ void init_SETTINGS()
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
+	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
 
@@ -50464,6 +50566,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		safely_remove_drives();
+	} else
+	if(item_is(STR_FRAG_LIST)) {
+		make_fragmented_list();
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		if(DrawDialogYesNo("Delete the exported lists (covers lists, MAME games missing) from the connected drives' roots and the HDD ?") == YES) clear_exports();
