@@ -21639,7 +21639,8 @@ static int flow_dir_size(int pos, u64 *size)
 	return 0;
 }
 // the coverflow's lines under the title : the game's size, its folder (worked out once a game, when it's shown)
-static void flow_draw_size_dir(int pos, float y)
+// a game's size and folder texts (worked out once a game, kept ; a folder's size : flow_dir_size)
+static void game_size_dir(int pos, char **size_out, char **dir_out)
 {
 	static int got_pos = -1;
 	static char got_path[16];
@@ -21669,6 +21670,29 @@ static void flow_draw_size_dir(int pos, float y)
 			else snprintf(size_str, sizeof(size_str), "%.1f MB (folder)", (double) fs / (1024.0 * 1024));
 		} else strcpy(size_str, "Folder (...)");
 	}
+	*size_out = size_str;
+	*dir_out = dir_str;
+}
+static void flow_system_name(int pos, char *out, int len);
+// the grid's / the list's line about the game shown : (its title) its system, size and folder, on one line
+static void draw_game_info_line(int pos, float x, float y, float w, u8 with_title)
+{
+	if(pos < 0 || game_number < pos) return;
+	char *sz, *dir, sys[64], line[900];
+	game_size_dir(pos, &sz, &dir);
+	flow_system_name(pos, sys, sizeof(sys));
+	snprintf(line, sizeof(line), "%s%s%s%s%s  -  %s", with_title ? list_game_title[pos] : "", with_title ? "    " : "", sys,
+		sz[0] ? "  -  " : "", sz, dir);
+	FontSize(14);
+	FontColor(COLOR_1);
+	DrawTXTinLineBox(x, y, 0, w, line, 0, COLOR_1);
+}
+// the coverflow's lines under the title : the game's size, its folder
+static void flow_draw_size_dir(int pos, float y)
+{
+	if(pos < 0 || game_number < pos) return;
+	char *size_str, *dir_str;
+	game_size_dir(pos, &size_str, &dir_str);
 	FontSize(14);
 	FontColor(COLOR_1);
 	// (a line's height : the font's, 17 was less and the two lines were drawn over each other)
@@ -51221,6 +51245,10 @@ void Draw_LIST()
 	FontColor(COLOR_1);
 	FontSize(LIST_SizeFont);
 	
+	// the game shown : its system, size and folder (above the titles)
+	draw_game_info_line(position, x, 14, 570, NO);
+	FontColor(COLOR_1);
+	FontSize(LIST_SizeFont);
 	nb_line = (460 - y - LIST_SizeFont) / LIST_SizeFont;
 	
 	int j=0, i=0;
@@ -54208,6 +54236,8 @@ void init_GRID()
 void Draw_GRID()
 {
 	if(position == -1) return;
+	// the game shown : its title, system, size and folder (in the margin above the grid)
+	draw_game_info_line(position, GRID_X, 5, X_MAX - GRID_X * 2, YES);
 	
 	int i;
 	for(i = GRID_FIRST_ICON-GRID_NB_ICON0 ; i<=GRID_LAST_ICON+GRID_NB_ICON0 ; i++) {
