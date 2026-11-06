@@ -1813,6 +1813,8 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_MAME_CHECK						"MAME ROMs check"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
+#define STR_SAFE_REMOVE_ONE					"Safely remove drive" // (the file manager's triangle : "... : ntfs0:")
+static char fm_remove_drive[64] = ""; // (its drive)
 #define STR_DIRECT_ALL						"PS3 games : direct boot"
 #define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
@@ -39994,8 +39996,8 @@ void Option(char *item)
 		sys_fs_unmount("/dev_rebug");
 		Window(".");
 	} else
-	if(strcmp(item, STR_SAFE_REMOVE)==0 && 0 <= option_sel_N) {
-		safely_remove_one(option_sel[0]);
+	if(strncmp(item, STR_SAFE_REMOVE_ONE, strlen(STR_SAFE_REMOVE_ONE))==0 && fm_remove_drive[0]) {
+		safely_remove_one(fm_remove_drive);
 		RefreshWindow(window_activ); // (not Window : it'd mount the drives again)
 	} else
 	if(strcmp(item, STR_PROPS) == 0) {
@@ -40649,24 +40651,29 @@ void Open_option()
 				add_option_item(STR_LOAD_MAMBA);
 			}
 			
-			// the drive under the cursor (none selected with square) : its "Safely remove"
-			if(option_sel_N == -1) {
+			// "Safely remove drive : ntfs0:" : the drive under the cursor (else the one selected with square)
+			fm_remove_drive[0] = 0;
+			{
 				int r;
 				for(r = 0; r <= window_item_N[window_activ]; r++) {
 					int it = r + window_scroll_P[window_activ];
 					if(window_content_N[window_activ] < it) break;
 					if(window_x[window_activ]+BORDER < curs_x && curs_x < window_x[window_activ] + window_w[window_activ]-SCROLL_W-BORDER
 					&& window_y[window_activ]+TOP_H+COL_H+LINE_H*r < curs_y && curs_y < window_y[window_activ]+TOP_H+COL_H+LINE_H*(r+1)) {
-						if(is_removable_drive(window_content_Name[window_activ][it])) {
-							option_sel[++option_sel_N] = sprintf_malloc("/%s", window_content_Name[window_activ][it]);
-							ext = get_ext(option_sel[0]);
-						}
+						if(is_removable_drive(window_content_Name[window_activ][it]))
+							snprintf(fm_remove_drive, sizeof(fm_remove_drive), "%s", window_content_Name[window_activ][it]);
 						break;
 					}
 				}
+				if(fm_remove_drive[0] == 0 && option_sel_N == 0 && is_removable_drive(option_sel[0]))
+					snprintf(fm_remove_drive, sizeof(fm_remove_drive), "%s", option_sel[0] + 1);
+				if(fm_remove_drive[0]) {
+					char lbl[96];
+					snprintf(lbl, sizeof(lbl), "%s : %s", STR_SAFE_REMOVE_ONE, fm_remove_drive);
+					add_option_item(lbl);
+				}
 			}
 			if(option_sel_N==0 ) {
-				if(is_removable_drive(option_sel[0])) add_option_item(STR_SAFE_REMOVE);
 				if(!strcmp(ext, _JB_PS3)){
 					add_option_item(STR_CONVERT_ISO);
 				}
