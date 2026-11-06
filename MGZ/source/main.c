@@ -48795,8 +48795,10 @@ void close_SETTINGS()
 				}
 			}
 		}
+		pause_Load_GAMEPIC(); // (it and the theme's load share texture_pointer)
 		Load_Theme();
 		init_Load_GAMEPIC();
+		resume_Load_GAMEPIC();
 		end_loading();
 	} else {
 		if(REC_Show_COVER!=Show_COVER 
@@ -54446,8 +54448,12 @@ static void cycle_UI()
 	print_load("Changing the view...");
 	if(old == XMB) filter_fix_position(); // (the XMB shows hidden ones : the game shown now, else the nearest)
 	else if(UI_position == XMB && position < 0) position = 0;
+	// the cover thread paused : it and the theme's load share texture_pointer (a cover written in the theme's
+	// place, or a theme picture at the wrong address : the tags' static)
+	pause_Load_GAMEPIC();
 	Load_Theme();
 	init_Load_GAMEPIC();
+	resume_Load_GAMEPIC();
 	end_loading();
 	write_setting();
 	flow_log("view : %d -> %d (L2 + R2)", (int) old, (int) UI_position);
