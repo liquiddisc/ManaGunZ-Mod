@@ -31201,6 +31201,9 @@ static u8 mame_hidden(int pos)
 typedef struct { const char *name, *romof; u8 cores; char title[120]; } mmiss_t;
 static int mmiss_name_cmp(const void *a, const void *b) { return strcmp(((const mmiss_t *) a)->name, ((const mmiss_t *) b)->name); }
 static int mmiss_title_cmp(const void *a, const void *b) { return strcasecmp(((const mmiss_t *) a)->title, ((const mmiss_t *) b)->title); }
+// (the zip names' part : indexes into the list, by name)
+static mmiss_t *mmiss_sort = NULL;
+static int mmiss_idx_name_cmp(const void *a, const void *b) { return strcasecmp(mmiss_sort[*(const int *) a].name, mmiss_sort[*(const int *) b].name); }
 static int str_ptr_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
 void mame_export_missing()
 {
@@ -31308,26 +31311,49 @@ void mame_export_missing()
 	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/mame_missing.txt", ManaGunZ_id);
 	FILE *f = fopen(p, "wb");
 	if(f && m) {
+		// two parts, the originals then the clones ; each : the zip names alone (by name), then title, zip, cores (and
+		// its original) by title
 		char line[400];
+		u8 *isc = (u8 *) calloc(nu + 1, 1);
+		int *byname = (int *) malloc((nu + 1) * sizeof(int));
 		for(i = 0; i < nu; i++) {
 			mset_t *par = NULL;
 			for(c = 0; c < MAME_NCORES && !par && m[i].romof[0]; c++) par = midx_find(&idx[c], m[i].romof);
-			if(par && !strchr(par->flags, 'B')) clones++;
+			u8 cl = (par && !strchr(par->flags, 'B'));
+			if(isc) isc[i] = cl;
+			if(cl) clones++;
+			if(byname) byname[i] = i;
 		}
-		snprintf(line, sizeof(line), "MAME / arcade games these RetroArch cores run that you don't have : %d (%d originals, %d clones = other versions)\n"
-			"(working, no CHD ; not the ones you have, under any of their names ; a clone needs its original's zip in the same folder ;\n"
-			" title<TAB>zip<TAB>cores<TAB>clone of)\n\n",
+		mmiss_sort = m;
+		if(byname) qsort(byname, nu, sizeof(int), mmiss_idx_name_cmp);
+		snprintf(line, sizeof(line), "MAME / arcade games your RetroArch cores run that you don't have : %d (%d originals, %d clones)\n"
+			"(working, no CHD ; not the ones you have, under any of their names ; a clone needs its original's zip in the same folder)\n\n",
 			nu, nu - clones, clones);
 		fputs(line, f);
-		for(i = 0; i < nu; i++) {
-			char cores[80] = "";
-			for(c = 0; c < MAME_NCORES; c++) if(m[i].cores & (1 << c)) { if(cores[0]) strcat(cores, ", "); strcat(cores, MAME_CORES[c]); }
-			mset_t *par = NULL;
-			for(c = 0; c < MAME_NCORES && !par && m[i].romof[0]; c++) par = midx_find(&idx[c], m[i].romof);
-			u8 clone = (par && !strchr(par->flags, 'B'));
-			snprintf(line, sizeof(line), "%s\t%s.zip\t%s\t%s%s\n", m[i].title, m[i].name, cores, clone ? "clone of " : "", clone ? m[i].romof : "");
+		int part;
+		for(part = 0; part < 2; part++) {
+			u8 want = (part == 1);
+			snprintf(line, sizeof(line), "%s=== %s : %d - the zip names ===\n\n", part ? "\n" : "", part ? "CLONES" : "ORIGINALS (not clones)", part ? clones : nu - clones);
 			fputs(line, f);
+			for(k = 0; k < nu; k++) {
+				int e = byname ? byname[k] : k;
+				if((isc ? isc[e] : 0) != want) continue;
+				snprintf(line, sizeof(line), "%s.zip\n", m[e].name);
+				fputs(line, f);
+			}
+			snprintf(line, sizeof(line), "\n=== %s : title, zip, cores%s ===\n\n", part ? "CLONES" : "ORIGINALS", part ? ", clone of" : "");
+			fputs(line, f);
+			for(i = 0; i < nu; i++) {
+				if((isc ? isc[i] : 0) != want) continue;
+				char cores[80] = "";
+				for(c = 0; c < MAME_NCORES; c++) if(m[i].cores & (1 << c)) { if(cores[0]) strcat(cores, ", "); strcat(cores, MAME_CORES[c]); }
+				if(want) snprintf(line, sizeof(line), "%s\t%s.zip\t%s\tclone of %s\n", m[i].title, m[i].name, cores, m[i].romof);
+				else snprintf(line, sizeof(line), "%s\t%s.zip\t%s\n", m[i].title, m[i].name, cores);
+				fputs(line, f);
+			}
 		}
+		FREE(isc);
+		FREE(byname);
 		fclose(f);
 	} else if(f) fclose(f);
 	char where[200];
