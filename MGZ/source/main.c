@@ -1063,6 +1063,7 @@ float SCROLL_W=SCROLL_W1;
 #define WINDOW_MIN					(COL_W_MIN*2+BORDER*2)
 #define WINDOW_MAX					4
 #define WINDOW_MAX_ITEMS			4096
+#define FM_SIZE_PENDING				((u64) -1) // (a file manager row's size not read yet : read when it's on screen)
 #define WINDOW_MAX_PATH_LENGTH		512
 #define WINDOW_MAX_NAME_LENGTH		128
 
@@ -37807,7 +37808,20 @@ void Draw_window()
 							 
 			
 			if( is_folder(window_content_Type[n][window_scroll_P[n]+i]) == NO && strcmp(window_path[n], "/") != 0) {
-				char *size_str = get_unit(window_content_Size[n][window_scroll_P[n]+i]);
+				// (a size not read yet : RefreshWindow on a FAT / HDD folder ; the ones on screen, two every 30 ms)
+				u64 *szp = &window_content_Size[n][window_scroll_P[n]+i];
+				if(*szp == FM_SIZE_PENDING) {
+					static u64 sz_t0 = 0; static int sz_n = 0;
+					u64 now = sysGetSystemTime();
+					if(now - sz_t0 > 30000) { sz_t0 = now; sz_n = 0; }
+					if(sz_n < 2) {
+						sz_n++;
+						char sp[512];
+						snprintf(sp, sizeof(sp), "%s/%s", window_path[n], window_content_Name[n][window_scroll_P[n]+i]);
+						*szp = get_size(sp);
+					}
+				}
+				char *size_str = (*szp == FM_SIZE_PENDING) ? strcpy_malloc("...") : get_unit(*szp);
 				float size_str_w = WidthFromStr(size_str);
 				DrawString(window_x[n]+window_w[n]-BORDER-SCROLL_W-size_str_w - 5  , window_y[n]+TOP_H+COL_H+LINE_H*i, size_str);
 				free(size_str);
@@ -38637,8 +38651,9 @@ void RefreshWindow(window_id)
 			long long rs = rd_size ? ps3ntfs_last_readdir_size() : -1;
 			if(0 <= rs) window_content_Size[window_id][window_content_N[window_id]] = rs; else
 			if(strcmp(window_path[window_id], "/") != 0) {
-				sprintf(temp, "%s/%s", window_path[window_id], dir->d_name);
-				window_content_Size[window_id][window_content_N[window_id]] = get_size(temp);	
+				// (not read now : a stat each on a FAT drive, the whole folder looked through each time : a folder of
+				// 1800 PSP ISOs froze the file manager ; read when the row is on screen)
+				window_content_Size[window_id][window_content_N[window_id]] = FM_SIZE_PENDING;
 			}
 			window_content_Type[window_id][window_content_N[window_id]] = strcpy_malloc(get_ext(dir->d_name));
 		} 
@@ -38658,7 +38673,7 @@ void RefreshWindow(window_id)
 				if( can_opendir(temp) ) {
 					window_content_Type[window_id][window_content_N[window_id]] = strcpy_malloc(_SDIR);
 				} else {
-					window_content_Size[window_id][window_content_N[window_id]] = get_size(temp);
+					window_content_Size[window_id][window_content_N[window_id]] = FM_SIZE_PENDING;
 					window_content_Type[window_id][window_content_N[window_id]] = strcpy_malloc(get_ext(dir->d_name));
 				}
 			}
@@ -38666,7 +38681,7 @@ void RefreshWindow(window_id)
 		window_content_Name[window_id][window_content_N[window_id]] = strcpy_malloc(dir->d_name);
 	}
 	closedir(d);
-	if(rd_size) flow_log("file manager : %s : %d entries in %d ms", window_path[window_id], window_content_N[window_id] + 1,
+	flow_log("file manager : %s : %d entries in %d ms", window_path[window_id], window_content_N[window_id] + 1,
 		(int) ((sysGetSystemTime() - t_list) / 1000));
 
 	if(strcmp(window_path[window_id], "/") == 0) {
