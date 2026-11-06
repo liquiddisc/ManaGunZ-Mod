@@ -14012,6 +14012,66 @@ void safely_remove_drives()
 	DrawDialogOK(m);
 }
 
+// the file manager's triangle menu, a drive highlighted : that one only ("ntfs0:", "exFAT1:", "dev_usb006")
+u8 is_removable_drive(char *name)
+{
+	if(name == NULL) return NO;
+	if(name[0] == '/') name++;
+	if(strncmp(name, "dev_usb", 7) == 0) return YES;
+	int l = strlen(name);
+	if(l < 2 || name[l-1] != ':') return NO;
+	return (strncmp(name, "ntfs", 4) == 0 || strncmp(name, "ext", 3) == 0 || strncmp(name, "exFAT", 5) == 0);
+}
+void safely_remove_one(char *name)
+{
+	char m[300];
+	if(name[0] == '/') name++;
+	if(strncmp(name, "dev_usb", 7) == 0) {
+		snprintf(m, sizeof(m), "%s is read and written by the PS3 itself : it's written at once.\n\n"
+			"You can unplug it when nothing's being copied to it.", name);
+		DrawDialogOK(m);
+		return;
+	}
+	char dev[32];
+	strncpy(dev, name, sizeof(dev) - 1); dev[sizeof(dev) - 1] = 0;
+	char *c = strchr(dev, ':'); if(c) *c = 0;
+	u8 done = NO;
+	pause_Load_GAMEPIC();
+	ntfs_space_gen++; // (the free space thread stops after its drive)
+	while(ntfs_space_busy) usleep(100000);
+	ntfs_space_forget(NULL);
+	if(strncmp(dev, "exFAT", 5) == 0) {
+		int idx = atoi(dev + 5);
+		if(exFAT_is_mounted(idx)) { exFAT_unmount(idx); done = YES; }
+	} else {
+		int i;
+		for(i = 0; i < mountCount; i++) {
+			if(strcmp(mounts[i].name, dev) != 0) continue;
+			ntfsUnmount(mounts[i].name, 1);
+			for(; i < mountCount - 1; i++) mounts[i] = mounts[i+1];
+			mountCount--;
+			done = YES;
+			break;
+		}
+	}
+	// out of the drive list (getDevices would mount it again)
+	int i, k = 0;
+	for(i = 0; i <= device_number; i++) {
+		char d2[32];
+		strncpy(d2, list_device[i], sizeof(d2) - 1); d2[sizeof(d2) - 1] = 0;
+		char *c2 = strchr(d2, ':'); if(c2) *c2 = 0;
+		if(strchr(list_device[i], ':') && strcmp(d2, dev) == 0) continue;
+		if(k != i) strcpy(list_device[k], list_device[i]);
+		k++;
+	}
+	device_number = k - 1;
+	resume_Load_GAMEPIC();
+	flow_log("drives : %s %s (file manager : Safely remove)", name, done ? "unmounted" : "wasn't mounted");
+	if(done) snprintf(m, sizeof(m), "%s unmounted : you can unplug it now.\n\nIt comes back when plugged in again (or at the next start).", name);
+	else snprintf(m, sizeof(m), "%s isn't mounted : nothing to do.", name);
+	DrawDialogOK(m);
+}
+
 void NTFS_mount_all()
 {
 	ntfs_space_gen++; // (the free space thread stops after its drive)
@@ -39934,6 +39994,10 @@ void Option(char *item)
 		sys_fs_unmount("/dev_rebug");
 		Window(".");
 	} else
+	if(strcmp(item, STR_SAFE_REMOVE)==0 && 0 <= option_sel_N) {
+		safely_remove_one(option_sel[0]);
+		RefreshWindow(window_activ); // (not Window : it'd mount the drives again)
+	} else
 	if(strcmp(item, STR_PROPS) == 0) {
 		open_properties();
 	} else
@@ -40585,7 +40649,24 @@ void Open_option()
 				add_option_item(STR_LOAD_MAMBA);
 			}
 			
+			// the drive under the cursor (none selected with square) : its "Safely remove"
+			if(option_sel_N == -1) {
+				int r;
+				for(r = 0; r <= window_item_N[window_activ]; r++) {
+					int it = r + window_scroll_P[window_activ];
+					if(window_content_N[window_activ] < it) break;
+					if(window_x[window_activ]+BORDER < curs_x && curs_x < window_x[window_activ] + window_w[window_activ]-SCROLL_W-BORDER
+					&& window_y[window_activ]+TOP_H+COL_H+LINE_H*r < curs_y && curs_y < window_y[window_activ]+TOP_H+COL_H+LINE_H*(r+1)) {
+						if(is_removable_drive(window_content_Name[window_activ][it])) {
+							option_sel[++option_sel_N] = sprintf_malloc("/%s", window_content_Name[window_activ][it]);
+							ext = get_ext(option_sel[0]);
+						}
+						break;
+					}
+				}
+			}
 			if(option_sel_N==0 ) {
+				if(is_removable_drive(option_sel[0])) add_option_item(STR_SAFE_REMOVE);
 				if(!strcmp(ext, _JB_PS3)){
 					add_option_item(STR_CONVERT_ISO);
 				}

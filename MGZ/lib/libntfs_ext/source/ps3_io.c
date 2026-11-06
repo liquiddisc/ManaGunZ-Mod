@@ -1454,6 +1454,14 @@ int ps3ntfs_dirnext(DIR_ITER *dirState, char *filename, struct stat *filestat)
                 if(strcmp(filename, ".") == 0 || strcmp(filename, "..") == 0) {
                     memset(filestat, 0, sizeof(struct stat));
                     filestat->st_mode = S_IFDIR;
+                } else
+                // its type from the entry (1 folder, 2 file, 3 link) : no stat (a stat each on a FAT drive : the
+                // whole folder looked through each time : PSPISO with ~1800 ISOs froze the file manager minutes) ;
+                // no size (st_size -1)
+                if(entry.d_type >= 1 && entry.d_type <= 3) {
+                    memset(filestat, 0, sizeof(struct stat));
+                    filestat->st_mode = (entry.d_type == 1) ? S_IFDIR : (entry.d_type == 3 ? S_IFLNK : S_IFREG);
+                    filestat->st_size = -1;
                 } else {
                     int n= strlen(dopen->path);
                     memset(filestat, 0, sizeof(struct stat));
@@ -2014,7 +2022,7 @@ static s32 readdir_i(DIR *dirp,struct dirent *entry,struct dirent **result)
     ps3ntfs_readdir_size = -1;
     ret =ps3ntfs_dirnext((DIR_ITER *) (s64) dirp->dd_fd, entry->d_name, &st) ;
 	if(ret<0) {sysLwMutexUnlock(&sys_lock);return ret;}
-    ps3ntfs_readdir_size = S_ISREG(st.st_mode) ? (long long) st.st_size : -1;
+    ps3ntfs_readdir_size = (S_ISREG(st.st_mode) && st.st_size >= 0) ? (long long) st.st_size : -1; // (-1 : a PS3 drive's, not read)
 
     entry->d_namlen = strlen(entry->d_name);
     entry->d_type = S_ISDIR(st.st_mode) ? DT_DIR : (S_ISREG(st.st_mode) ? DT_REG : (S_ISLNK(st.st_mode) ? DT_LNK : 0));
