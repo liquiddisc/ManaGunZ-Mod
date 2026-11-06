@@ -17182,12 +17182,19 @@ static void known_dirs_make()
 
 // what the new-games scan went through : shown on the loading screen
 static int scan_files_seen = 0, scan_dirs_seen = 0;
+// (the scan's log : what each folder gave : the drive's entries, the names not games, the files not added)
+static int scan_log_names = 0, scan_log_notadded = 0;
 
 static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, int *seen)
 {
 	DIR *d = opendir(scan_path);
-	if(d==NULL) return;
+	if(d==NULL) { flow_log("scan : %s : the folder not opened", scan_path); return; }
 	scan_dirs_seen++;
+	int n_ent = 0, n_dirs = 0, n_names = 0, n_known = 0, n_added = 0, n_not = 0;
+	if(strncmp(scan_path, "/ntfs", 5) == 0) { // (the NTFS index's names, read at the opening : before the sub-folders')
+		extern volatile int ntfs_dir_count, ntfs_dir_hidden;
+		flow_log("scan : %s : NTFS : %d names in the folder (with . and ..), %d hidden / system left out", scan_path, ntfs_dir_count, ntfs_dir_hidden);
+	}
 	// this folder had games at the last scan : only its sub-folders are looked at
 	u8 folders_only = skip_known_dirs && is_known_dir(scan_path);
 
@@ -17203,6 +17210,7 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 		char temp[512];
 		snprintf(temp, sizeof(temp), "%s/%s", scan_path, dir->d_name);
 		scan_files_seen++;
+		n_ent++;
 		print_head("%d new  -  %d looked at in %d folders  -  %s", *added, scan_files_seen, scan_dirs_seen, dir->d_name);
 
 		// a known game : no need to open it
@@ -17211,12 +17219,18 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 		if(hit != NULL) {
 			scan_seen_mark(hit);
 			(*seen)++;
+			n_known++;
 			continue;
 		}
 
 		u8 isdir = dirent_is_dir(dir, temp);
+		if(isdir) n_dirs++;
 		if(folders_only && !isdir) continue;
-		if(!isdir && !maybe_game_file(dir->d_name)) continue; // a picture, a .txt... : not opened
+		if(!isdir && !maybe_game_file(dir->d_name)) { // a picture, a .txt... : not opened
+			n_names++;
+			if(scan_log_names < 15) { scan_log_names++; flow_log("scan : not a game by its name : %s", temp); }
+			continue;
+		}
 
 		// the name first : if the drive stalls on this file, that's the one on screen
 		print_head("%d new  -  %d looked at in %d folders  -  reading %s", *added, scan_files_seen, scan_dirs_seen, dir->d_name);
@@ -17233,12 +17247,18 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 			add_GAMELIST(temp);
 			if(game_number > before) {
 				(*added)++;
+				n_added++;
 				print_load("New : %s", list_game_title[game_number]);
 				scan_guard_added();
+			} else {
+				n_not++;
+				if(scan_log_notadded < 40) { scan_log_notadded++; flow_log("scan : not added (%s) : %s", ext, temp); }
 			}
 		}
 	}
 	closedir(d);
+	flow_log("scan : %s : the drive gave %d entries : %d listed already, %d new, %d folders, %d not games by name, %d not added",
+		scan_path, n_ent, n_known, n_added, n_dirs, n_names, n_not);
 }
 
 // Keep the game list and add only the games that aren't in it yet : every game folder
@@ -17258,6 +17278,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 {
 	pause_Load_GAMEPIC();
 	scan_files_seen = scan_dirs_seen = 0;
+	scan_log_names = scan_log_notadded = 0;
 	skip_known_dirs = skip_known;
 	iso_folder_fallbacks = 0;
 	if(skip_known) known_dirs_make();
@@ -17288,7 +17309,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			char temp[256];
 			if(strncasecmp(dirs ? dirs[j] : scan_dir[j], "ROMS", 4) == 0) continue; // get_ROMS_all
 			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs ? dirs[j] : scan_dir[j]);
-			if(path_info(temp) != _DIRECTORY) continue;
+			if(path_info(temp) != _DIRECTORY) { flow_log("scan : %s : not there", temp); continue; }
 			print_load("Looking for new games : %s", temp);
 			if(!skip_known) scan_root_add(temp); // (skip_known : its files weren't all looked at)
 			int a0 = added, s0 = seen;

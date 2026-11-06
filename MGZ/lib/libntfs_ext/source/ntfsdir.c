@@ -381,7 +381,7 @@ int ntfs_statvfs_r (struct _reent *r, const char *path, struct statvfs *buf)
  */
 // where a directory's reading is (a freeze : ManaGunZ's watchdog logs it) : stage 1 opening (its entries
 // read), 2 opened, 3 read by readdir, 0 closed ; count : its entries so far ; name : the last one
-volatile int ntfs_dir_stage = 0, ntfs_dir_count = 0;
+volatile int ntfs_dir_stage = 0, ntfs_dir_count = 0, ntfs_dir_hidden = 0; // (hidden : the hidden / system ones left out)
 static char ntfs_dir_name[128] = "";
 const char *ntfs_dir_progress(int *stage, int *count)
 {
@@ -439,6 +439,7 @@ int ntfs_readdir_filler (DIR_ITER *dirState, const ntfschar *name, const int nam
             // Double check that this entry can be emuerated (as described by the volume descriptor)
             if (((ni->flags & FILE_ATTR_HIDDEN) && !dir->vd->showHiddenFiles) ||
                 ((ni->flags & FILE_ATTR_SYSTEM) && !dir->vd->showSystemFiles)) {
+                ntfs_dir_hidden++;
                 ntfs_inode_close(ni);
                 ntfs_free(entry_name);
                 return 0;
@@ -493,7 +494,7 @@ DIR_ITER *ntfs_diropen_r (struct _reent *r, DIR_ITER *dirState, const char *path
 
     ntfs_dir_state* dir = STATE(dirState);
     s64 position = 0;
-    ntfs_dir_stage = 1; ntfs_dir_count = 0; ntfs_dir_name[0] = 0;
+    ntfs_dir_stage = 1; ntfs_dir_count = 0; ntfs_dir_hidden = 0; ntfs_dir_name[0] = 0;
 
     // Get the volume descriptor for this path (new from Estwald)
 
