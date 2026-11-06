@@ -54795,6 +54795,7 @@ void Draw_MAIN_input()
 
 	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
 	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
+	x=DrawButton(x, y, "View", BUTTON_L2 | BUTTON_R2); // (L2 + R2 : the next view, cycle_UI)
 	
 	if(Game_stuff) {
 		x=DrawButton(x, y, STR_GAMEMENU, BUTTON_TRIANGLE);
