@@ -14112,7 +14112,9 @@ void make_fragmented_list()
 		snprintf(line, sizeof(line), "# ManaGunZ : the games on this drive in more than %d pieces, worst first (pieces<TAB>path from the drive's root).\n"
 			"# Plug the drive into a PC. Windows : double-click fix_fragmented.bat. Linux : a terminal at the drive's root, bash fix_fragmented.sh\n"
 			"# (each one is copied to a new file in fewer pieces, checked, then it takes the old one's place ; it asks how many of the worst).\n"
-			"# Then in ManaGunZ : XMB shortcuts > webMAN XMB folders (the games' maps made again). Delete a line to leave that game.\n", FRAG_MIN);
+			"# Only specific games : copy-paste each one on the PC (a copy is written in fewer pieces) : paste it, delete the old one,\n"
+			"# rename the copy back to the old name. Or delete the lines of the games to leave.\n"
+			"# Then in ManaGunZ : XMB shortcuts > webMAN XMB folders (the games' maps made again).\n", FRAG_MIN);
 		fputs(line, f);
 		for(j = 0; j < nf; j++) {
 			char *g2 = list_game_path[fr[j].game];
@@ -14133,12 +14135,11 @@ void make_fragmented_list()
 	}
 	free(fr);
 	ml += snprintf(msg + ml, sizeof(msg) - ml,
-		"\nTo fix them on a PC (free space : the biggest game + 1 GB) :\n"
+		"\nOn a PC (free space : the biggest game + 1 GB) :\n"
 		"1. Safely remove the drive, plug it into the PC.\n"
-		"2. Windows : double-click fix_fragmented.bat at its root (Yes to administrator).\n"
-		"    Linux : a terminal at its root : bash fix_fragmented.sh\n"
-		"3. Answer y.\n"
-		"4. Back here : XMB shortcuts > webMAN XMB folders, before playing them.");
+		"2. Windows : fix_fragmented.bat (Yes to admin). Linux : bash fix_fragmented.sh\n"
+		"3. Pick how many. Only some : copy-paste them (old deleted, copy renamed back).\n"
+		"4. Here : XMB shortcuts > webMAN XMB folders, before playing them.");
 	DrawDialogOK(msg);
 }
 
@@ -42513,7 +42514,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "The PS2 / PSP ISOs on the internal drive : tick which to delete, or delete all the copies ManaGunZ / webMAN made of games still on a USB drive. Your own ISOs are only deleted when you tick them. Copies are kept and reused : deleted by themselves only for room, ManaGunZ's only.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces on their drive (a black screen or slow loads) and writes the list to each drive : ManaGunZ_fragmented.txt. Then on a PC : fix_fragmented.sh copies each one into fewer pieces.");
+		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces on their drive (a black screen or slow loads) and writes the list to each drive : ManaGunZ_fragmented.txt, with the PC scripts (fix_fragmented : Windows .bat, Linux .sh) that copy them into fewer pieces : all, the worst, or a custom number. Only some games : copy-paste them on the PC (the old one deleted, the copy renamed back).");
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, MAME games missing) from the root of every connected drive and from the HDD. A drive that isn't connected : next time.");
