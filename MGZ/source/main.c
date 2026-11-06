@@ -5327,6 +5327,7 @@ void end_Load_GAMEPIC()
 void hdd_copies_register_xmb();
 int hdd_copies_trim(const char *keep);
 void ra_fds_hotkeys();
+void mgz_autoexec_nojump();
 void start_Load_GAMEPIC()
 {
 	if(Load_GAMEPIC_flag==NO) {
@@ -5334,7 +5335,7 @@ void start_Load_GAMEPIC()
 		flow_log("start : %d games", (int) game_number+1);
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
-		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); ra_fds_hotkeys(); }
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -29601,16 +29602,9 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 	// (Settings "Jump to the mounted game" off : mounted, no jump)
 	// abort if exist last_game.txt : a game mounted since (webMAN, from the XMB, writes it ; ManaGunZ's PSP
 	// mount removes it) : webMAN brings that one back at startup, not the PSP game
-	if(!get_jump_mounted())
-		return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n%swait 2\n"
-			"/delete_ps3" WM_LAST_GAME_TXT "\n", mnt);
-	// the jump first, then the mount (the launchers' icon, background and music stay from the
-	// last mount : MountGame)
-	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\n"
-		"/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\n"
-		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
-		"/pad.ps3?up\n/xmb.ps3$open_list%%20nocheck\n/xmb.ps3$focus_index%%200\n"
-		"while mounting\nwait 1\nloop\n%swait 2\n"
+	// At a startup : mounted again, no jump (the jump is for the first mount only, from the XMB folders or
+	// ManaGunZ : the XMB stays where it starts)
+	return snprintf(out, len, MGZ_AUTOEXEC_MARK "\nabort if exist " WM_LAST_GAME_TXT "\nwait xmb\nwait 2\nwhile mounting\nwait 1\nloop\n%swait 2\n"
 		"/delete_ps3" WM_LAST_GAME_TXT "\n", mnt);
 }
 // psp_enc : the last game is a PSP game (FAT32 / HDD) ; NULL : it isn't (ours removed).
@@ -29651,6 +29645,26 @@ static u8 fan_line(const char *l)
 }
 static void fan35_autoexec();
 
+// an autoexec.bat made before (ManaGunZ's) : its jump to the PSP launchers taken out (at a startup : mounted, no jump)
+void mgz_autoexec_nojump()
+{
+	if(path_info(MGZ_AUTOEXEC) != _FILE || !mgz_autoexec_ours()) return;
+	static const char *jump = "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%20game\n"
+		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
+		"/pad.ps3?up\n/xmb.ps3$open_list%20nocheck\n/xmb.ps3$focus_index%200\n";
+	int sz = 0;
+	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
+	if(m == NULL) return;
+	char *at = strstr(m, jump);
+	if(at) {
+		int jl = strlen(jump);
+		memmove(at, at + jl, sz - (at - m) - jl + 1);
+		sz -= jl;
+		if(SaveFile(MGZ_AUTOEXEC, m, sz) == SUCCESS) flow_log("autoexec.bat : the jump at startup taken out (mounted, no jump)");
+	}
+	free(m);
+}
+
 static void mgz_autoexec_set(char *psp_enc)
 {
 	if(!mgz_autoexec_ours()) return;
@@ -29660,7 +29674,7 @@ static void mgz_autoexec_set(char *psp_enc)
 		static char t[8192];
 		int l = mgz_autoexec_text(psp_enc, t, sizeof(t));
 		if(l > 0 && l < (int) sizeof(t) && SaveFile(MGZ_AUTOEXEC, t, l) == SUCCESS)
-			flow_log("autoexec.bat : the last PSP game mounted at startup, then the launcher");
+			flow_log("autoexec.bat : the last PSP game mounted at startup (no jump)");
 		fan35_autoexec();
 		return;
 	}
@@ -35559,7 +35573,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// what autoexec.bat gets when this game is mounted (copied by its script)
 				char bt[1400];
 				int bl = mgz_autoexec_text(mount[i], bt, sizeof(bt));
-				if(new_scripts || path_info(boot) != _FILE) SaveFile(boot, bt, bl);
+				// (written when it isn't the same : the startup's remount changed : no jump any more)
+				int ol = 0;
+				char *om = (new_scripts || path_info(boot) != _FILE) ? NULL : LoadFile(boot, &ol);
+				if(om == NULL || ol != bl || memcmp(om, bt, bl) != 0) SaveFile(boot, bt, bl);
+				FREE(om);
 			}
 			// (PSP always made again : flowfix110's scripts copied autoexec.bat, the startup remount)
 			int len;
