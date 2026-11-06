@@ -35380,39 +35380,73 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	static int proxy = -1;
 	if(proxy < 0) proxy = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE) ? 1 : 0;
 	char *lh = proxy ? "" : "0";
-	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_copies\"><A>");
-	if(proxy) xput(f, "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>");
-	else xput(f, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
+	// every ISO in PS2ISO / PSPISO : ManaGunZ's copies here (and "Delete all" : the ones of games still on a USB drive),
+	// the user's own in a sub-folder "Your own ISOs (not copies)" (deleted for good : not in "Delete all", apart)
+	const char *inc = proxy ? "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>"
+	                        : "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>";
+	int *num = (int *) malloc((n + 1) * sizeof(int)); // (each ISO's script number, -1 : none)
+	if(num == NULL) { fclose(f); FREE(c); return 0; }
+	int mo = 0, s = 0, na = 0; u64 toto = 0;
 	for(k = 0; k < n; k++) {
-		if(!(c[k].mgz && c[k].orig)) continue;
-		char b[96], body[700], t[600];
-		snprintf(b, sizeof(b), MGZ_SCRIPT_PREFIX "del%d.bat", m);
+		num[k] = -1;
+		char b[96], body[700];
+		snprintf(b, sizeof(b), MGZ_SCRIPT_PREFIX "del%d.bat", s);
 		int l = snprintf(body, sizeof(body), "abort if not exist %s\ndel %s\n", c[k].path, c[k].path);
 		if(SaveFile(b, body, l) != SUCCESS) continue;
-		if(fa == NULL) fa = fopen(MGZ_SCRIPT_PREFIX "delall.bat", "wb");
-		if(fa) fprintf(fa, "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
-		tot += c[k].size;
-		char *nmv = strrchr(c[k].path, '/') + 1;
-		xml_escape(nmv, t, sizeof(t));
-		xput(f, "<T key=\"d%05d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
-			"<P key=\"info\"><>%s copy, %.2f GB (the game stays on its USB drive)</></P><P key=\"module_action\"><>%s/play.ps3%s</></P></T>",
-			m, t, strncmp(c[k].path, "/dev_hdd0/PS2ISO", 16) == 0 ? "PS2" : "PSP", c[k].size / 1073741824.0, lh, b);
-		m++;
+		num[k] = s++;
+		if(c[k].mgz) {
+			m++;
+			if(c[k].orig) {
+				if(fa == NULL) fa = fopen(MGZ_SCRIPT_PREFIX "delall.bat", "wb");
+				if(fa) fprintf(fa, "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
+				tot += c[k].size; na++;
+			}
+		} else { mo++; toto += c[k].size; }
 	}
 	if(fa) fclose(fa);
-	if(m) xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d ManaGunZ copies</></P>"
-		"<P key=\"info\"><>%.1f GB (your own ISOs stay)</></P><P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall.bat</></P></T>",
-		m, tot / 1073741824.0, lh);
+	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_copies\"><A>%s", inc);
+	if(na) xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d ManaGunZ copies</></P>"
+		"<P key=\"info\"><>%.1f GB, of games still on a USB drive (your own ISOs stay)</></P><P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall.bat</></P></T>",
+		na, tot / 1073741824.0, lh);
+	if(mo) xput(f, "<T key=\"own\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Your own ISOs (not copies)</></P>"
+		"<P key=\"info\"><>%d ISOs, %.1f GB : not copies ManaGunZ made, deleted for good</></P></T>", mo, toto / 1073741824.0);
+	for(k = 0; k < n; k++) {
+		if(num[k] < 0 || !c[k].mgz) continue;
+		char t[600];
+		xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
+		xput(f, "<T key=\"d%05d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
+			"<P key=\"info\"><>%s copy, %.2f GB %s</></P><P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "del%d.bat</></P></T>",
+			num[k], t, strncmp(c[k].path, "/dev_hdd0/PS2ISO", 16) == 0 ? "PS2" : "PSP", c[k].size / 1073741824.0,
+			c[k].orig ? "(the game stays on its USB drive)" : "(its original wasn't found on a USB drive)", lh, num[k]);
+	}
 	xput(f, "</A><I>");
-	if(m) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"dall\" attr=\"dall\"/>");
-	for(k = 0; k < m; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"d%05d\" attr=\"d%05d\"/>", k, k);
-	xput(f, "</I></V></X>\r\n");
+	if(na) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"dall\" attr=\"dall\"/>");
+	if(mo) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"own\" attr=\"own\" src=\"#seg_mgz_copies_own\"/>");
+	for(k = 0; k < n; k++) if(num[k] >= 0 && c[k].mgz) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"d%05d\" attr=\"d%05d\"/>", num[k], num[k]);
+	xput(f, "</I></V>");
+	// the user's own ISOs
+	if(mo) {
+		xput(f, "<V id=\"seg_mgz_copies_own\"><A>%s", inc);
+		for(k = 0; k < n; k++) {
+			if(num[k] < 0 || c[k].mgz) continue;
+			char t[600];
+			xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
+			xput(f, "<T key=\"d%05d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
+				"<P key=\"info\"><>YOUR %s ISO, %.2f GB : not a copy, deleted for good</></P><P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "del%d.bat</></P></T>",
+				num[k], t, strncmp(c[k].path, "/dev_hdd0/PS2ISO", 16) == 0 ? "PS2" : "PSP", c[k].size / 1073741824.0, lh, num[k]);
+		}
+		xput(f, "</A><I>");
+		for(k = 0; k < n; k++) if(num[k] >= 0 && !c[k].mgz) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"d%05d\" attr=\"d%05d\"/>", num[k], num[k]);
+		xput(f, "</I></V>");
+	}
+	xput(f, "</X>\r\n");
 	fclose(f);
-	if(m == 0) Delete(MGZ_XML_DIR "/mgz_copies.xml");
+	FREE(num);
+	if(m + mo == 0) Delete(MGZ_XML_DIR "/mgz_copies.xml");
 	FREE(c);
-	if(view_items && vlen > 0) snprintf(view_items, vlen, "%d copies, %.1f GB", m, tot / 1073741824.0);
-	flow_log("webMAN folders : %d HDD copies in the XMB's delete folder", m);
-	return m;
+	if(view_items && vlen > 0) snprintf(view_items, vlen, "%d copies, %d yours", m, mo);
+	flow_log("webMAN folders : the internal drive's ISOs in the XMB's delete folder : %d ManaGunZ copies, %d the user's own", m, mo);
+	return m + mo;
 }
 
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
@@ -35747,7 +35781,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		}
 		if(ncopies)
 			xput(f, "<T key=\"mgz_6copies\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>PS2 / PSP copies on the internal drive</></P>"
-				"<P key=\"info\"><>%s : delete them (the games stay on the USB drives)</></P></T>", cinfo);
+				"<P key=\"info\"><>The PS2 / PSP ISOs on the internal drive (%s) : delete them</></P></T>", cinfo);
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
 			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_%d%s\" attr=\"mgz_%d%s\" src=\"xmb://localhost%s/mgz_%s.xml#seg_mgz_root\"/>",
