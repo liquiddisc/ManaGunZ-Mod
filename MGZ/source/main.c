@@ -1817,6 +1817,12 @@ static char *STR_GAME_PATHS=NULL;
 static char fm_remove_drive[64] = ""; // (its drive)
 #define STR_PASTE_INTO						"Paste into folder" // (the file manager's triangle : the folder under the cursor)
 static char fm_paste_dir[512] = "";
+#define STR_UNDO_MOVE						"Undo move"
+#define STR_UNDO_COPY						"Undo copy"
+// the last paste : what it made (not what was there before it) : the file manager's "Undo move / copy"
+static char **undo_src = NULL, **undo_dst = NULL;
+static int undo_n = 0;
+static u8 undo_cut = NO;
 #define STR_DIRECT_ALL						"PS3 games : direct boot"
 #define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
@@ -39786,6 +39792,63 @@ void show_msg_RootDisplay()
 
 //**** Option ****
 
+// Undo move / copy : the last paste's
+static void undo_clear()
+{
+	int i;
+	for(i = 0; i < undo_n; i++) { FREE(undo_src[i]); FREE(undo_dst[i]); }
+	FREE(undo_src); FREE(undo_dst);
+	undo_n = 0;
+}
+static void undo_begin(int n, u8 cut)
+{
+	undo_clear();
+	undo_src = (char **) calloc(n, sizeof(char *));
+	undo_dst = (char **) calloc(n, sizeof(char *));
+	if(undo_src == NULL || undo_dst == NULL) { FREE(undo_src); FREE(undo_dst); }
+	undo_cut = cut;
+}
+// after one item : kept if the paste made it (it wasn't there before, it is now)
+static void undo_add(char *src, char *dst, u8 existed)
+{
+	if(undo_src == NULL || existed || path_info(dst) == _NOT_EXIST) return;
+	undo_src[undo_n] = strcpy_malloc(src);
+	undo_dst[undo_n] = strcpy_malloc(dst);
+	if(undo_src[undo_n] && undo_dst[undo_n]) undo_n++;
+	else { FREE(undo_src[undo_n]); FREE(undo_dst[undo_n]); }
+}
+// a move : back where it came from (if nothing's there now) ; a copy : the copy deleted (if the original's still there)
+static void undo_last_paste()
+{
+	char q[300];
+	char *name = strrchr(undo_dst[0], '/') ? strrchr(undo_dst[0], '/') + 1 : undo_dst[0];
+	if(undo_cut) snprintf(q, sizeof(q), "Move %d item%s back where %s came from ?\n\n(%.80s%s)", undo_n, undo_n == 1 ? "" : "s",
+		undo_n == 1 ? "it" : "they", name, undo_n > 1 ? ", ..." : "");
+	else snprintf(q, sizeof(q), "Delete the %d cop%s the last paste made ?\n\n(%.80s%s)\n\nThe originals are kept : a copy is deleted only if its original is still there.",
+		undo_n, undo_n == 1 ? "y" : "ies", name, undo_n > 1 ? ", ..." : "");
+	if(DrawDialogYesNo(q) != YES) return;
+	int i, done = 0, left = 0;
+	start_loading();
+	for(i = 0; i < undo_n; i++) {
+		if(undo_cut) {
+			if(path_info(undo_src[i]) != _NOT_EXIST || path_info(undo_dst[i]) == _NOT_EXIST) { left++; continue; }
+			print_load("Moving back : %s", undo_dst[i]);
+			if(Move(undo_dst[i], undo_src[i]) == SUCCESS) done++; else left++;
+		} else {
+			if(path_info(undo_src[i]) == _NOT_EXIST) { left++; continue; } // (its original gone : the copy is kept)
+			print_load("Deleting the copy : %s", undo_dst[i]);
+			Delete(undo_dst[i]);
+			if(path_info(undo_dst[i]) == _NOT_EXIST) done++; else left++;
+		}
+	}
+	end_loading();
+	flow_log("file manager : undo %s : %d done, %d left", undo_cut ? "move" : "copy", done, left);
+	snprintf(q, sizeof(q), "%s : %d done%s", undo_cut ? STR_UNDO_MOVE : STR_UNDO_COPY, done,
+		left ? (undo_cut ? ", some left (something's at their old place, or they're gone)" : ", some kept (their original is gone)") : "");
+	show_msg(q);
+	undo_clear();
+}
+
 void Option(char *item)
 {
 	char temp[512];
@@ -39881,6 +39944,10 @@ void Option(char *item)
 		mamba = install_mamba();
 		if(mamba) show_msg(STR_DONE);
 	} else
+	if((strncmp(item, STR_UNDO_MOVE, strlen(STR_UNDO_MOVE)) == 0 || strncmp(item, STR_UNDO_COPY, strlen(STR_UNDO_COPY)) == 0) && undo_n > 0) {
+		undo_last_paste();
+		Window(".");
+	} else
 	if(strcmp(item, STR_PASTE) == 0 || (strncmp(item, STR_PASTE_INTO, strlen(STR_PASTE_INTO)) == 0 && fm_paste_dir[0])) {
 		// (Paste into folder : the folder under the cursor ; Paste : the window's)
 		char *pdst = (strcmp(item, STR_PASTE) == 0) ? window_path[window_activ] : fm_paste_dir;
@@ -39898,10 +39965,13 @@ void Option(char *item)
 			sprintf(copy_dst, "%s%s", pdst, strrchr(copy_src, '/'));
 			Get_Game_Size(option_copy[0]);
 			end_gathering();
-			
+
+			undo_begin(1, NO);
+			u8 existed = (path_info(copy_dst) != _NOT_EXIST);
 			start_copy_loading();
 			CopyJoin(copy_src, copy_dst);
 			end_copy_loading();
+			undo_add(copy_src, copy_dst, existed);
 			
 		} else {
 			start_gathering();
@@ -39910,16 +39980,19 @@ void Option(char *item)
 			}
 			end_gathering();
 			
+			undo_begin(option_copy_N + 1, option_cut == YES);
 			start_copy_loading();
 			for(i=0; i<=option_copy_N; i++) {
 				strcpy(copy_src, option_copy[i]);
 				sprintf(copy_dst, "%s%s", pdst, strrchr(copy_src, '/'));
+				u8 existed = (path_info(copy_dst) != _NOT_EXIST); // (there before : never undone)
 
 				if(option_cut == YES)
-					Move(copy_src, copy_dst); 
+					Move(copy_src, copy_dst);
 				else {
 					Copy(copy_src, copy_dst);
 				}
+				undo_add(copy_src, copy_dst, existed);
 			}
 			end_copy_loading();
 		}
@@ -40702,7 +40775,12 @@ void Open_option()
 			add_option_item(STR_REFRESH);
 			add_option_item(STR_NEWFOLDER);
 			add_option_item(STR_NEWFILE);
-			
+			if(0 < undo_n) { // "Undo move (3 items)"
+				char lbl[64];
+				snprintf(lbl, sizeof(lbl), "%s (%d item%s)", undo_cut ? STR_UNDO_MOVE : STR_UNDO_COPY, undo_n, undo_n == 1 ? "" : "s");
+				add_option_item(lbl);
+			}
+
 			if(0 <= option_copy_N) {
 				add_option_item(STR_PASTE);
 				// "Paste into folder : <name>" : the folder under the cursor
