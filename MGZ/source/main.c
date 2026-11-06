@@ -1823,7 +1823,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
-#define STR_FAN35							"webMAN fan : dynamic (68 C), 35%% max" // (%% : the menu draws it with DrawFormatString)
+#define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -29256,7 +29256,7 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // the game's background and played its music on a launcher with no game mounted. When the last
 // game is a PSP game, the script mounts it again instead (the black screens were a USB port).
 // (Settings "webMAN fan : fixed 35%" : below)
-// webMAN's dynamic mode (68 C target, 20 % min) with a real 35 % max. webMAN's set_fan_speed() uses a max
+// webMAN's dynamic mode (its own target temperature : webMAN's setup, not set here ; 20 % min) with a real 35 % max. webMAN's set_fan_speed() uses a max
 // under 40 % as 80 % ("if(max_fan_speed < 0x66) max_fan_speed = 0xCC") : that line patched in the XMB's
 // memory (webMAN 1.47.48 : cmplwi r9,101 ; bgt ; li r0,-52 ; stb r0 -> the li a nop), found by its bytes
 // (webMAN's find : nothing written if they're not there, another webMAN version). Lost at each restart :
@@ -29268,7 +29268,7 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // held the system a second at each boot)
 #define MGZ_FAN_MEM_LINE	"/getmem.ps3mapi?proc=0x1000300&addr="
 #define MGZ_FAN_MEM			MGZ_FAN_MEM_LINE "CE0000&stop=CF0000&find="
-#define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|338=68|340=35|342=20|344=35|345=0\n" \
+#define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|340=35|342=20|344=35|345=0\n" \
 							MGZ_FAN_MEM MGZ_FAN_PATCH_FIND "&offset=8&val=60000000\n" \
 							"/cpursx.ps3?m=dyn"
 #define MGZ_FAN_DEFAULTS	"/setup.ps3@340=40|342=25|344=80;" MGZ_FAN_MEM MGZ_FAN_PATCHED "&offset=8&val=3800FFCC;/cpursx.ps3?m=dyn"
@@ -41840,7 +41840,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : unpacked ROMs on any USB drive are given to RetroArch straight from the drive, no copy to the HDD. Off : copied from the drives RetroArch couldn't read (sectors over 512 bytes : the PSX drive). NTFS drives : always copied. Archives (.zip .7z .rar) : always unpacked.");
 	} else
 	if(item_is(STR_FAN35)) {
-		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (68 C target), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
+		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (the target temperature : webMAN's own setting), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
 	} else
 	if(item_is(STR_FLOW_ZOOM)) {
 		DrawStringWrap(x, y, 780, 20, "On : the 3D coverflow's game shown zoomed in, at each start too. L3 in the coverflow changes it and keeps the choice.");
