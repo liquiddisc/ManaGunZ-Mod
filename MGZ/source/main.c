@@ -34210,7 +34210,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
 				";/remap_ps3" MGZ_ROM_REQUEST "&amp;to=" MGZ_JUMP_DIR "/%s.bat;/play.ps3?%s</></P></T>",
-				i, ic, t, list_game_ID[i], lh, sid, sid, ManaGunZ_id);
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, sid, sid, ManaGunZ_id); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
