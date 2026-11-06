@@ -35189,7 +35189,8 @@ static void mf_end()
 void hdd_isos_request()
 {
 	if(path_info(MGZ_HDD_ISOS_FLAG) != _FILE) return;
-	Delete(MGZ_HDD_ISOS_FLAG); // (once)
+	sys_map_path(MGZ_HDD_ISOS_FLAG, NULL); // (a map : once)
+	if(path_info(MGZ_HDD_ISOS_FLAG) == _FILE) Delete(MGZ_HDD_ISOS_FLAG); // (a file left by the first version)
 	flow_log("XMB : ISOs on internal HDD : the tick list opened");
 	hdd_copies_menu();
 }
@@ -35425,16 +35426,14 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		if(fa[x]) fprintf(fa[x], "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
 	}
 	for(x = 0; x < 3; x++) if(fa[x]) fclose(fa[x]);
-	// ManaGunZ opened on its tick list : a flag, then ManaGunZ started (it opens the list, hdd_isos_request)
-	{
-		char pb[300];
-		int l = snprintf(pb, sizeof(pb), "fcopy " MGZ_MADE_SRC "=" MGZ_HDD_ISOS_FLAG "\n/play.ps3?%s\n", ManaGunZ_id);
-		SaveFile(MGZ_SCRIPT_PREFIX "pickdel.bat", pb, l);
-	}
+	// ManaGunZ opened on its tick list : the flag mapped (Cobra) to a file, then ManaGunZ started, as the ROM items do
+	// (a script running /play.ps3?<ID> : 80028F14, it didn't start) : it opens the list (hdd_isos_request)
+	Delete(MGZ_SCRIPT_PREFIX "pickdel.bat");
 	// the root : the tick list, the consoles
 	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_hdd\"><A>%s", inc);
 	xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
-		"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "pickdel.bat</></P></T>", lh);
+		"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
+		";/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
 	for(x = 0; x < 3; x++) if(cn[x]) {
 		char cpng[160];
 		sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, ckey[x]);
