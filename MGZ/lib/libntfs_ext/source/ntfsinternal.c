@@ -135,9 +135,12 @@ void ntfsRemoveDevice (const char *path)
     int i;
 
     // Get the device name from the path
+    // (up to its ':', as ntfsGetDevice)
+    if (!path) return;
+    if (path[0] == '/') path++;
     strncpy(name, path, 127);
-    char *s = strstr(name, ":/");
-	if(s != NULL) 
+    char *s = strchr(name, ':');
+	if(s != NULL)
 		*s = 0;
 
     // Find and remove the specified device from the devoptab table
@@ -164,9 +167,14 @@ const devoptab_t *ntfsGetDevice (const char *path, bool useDefaultDevice)
     char name[128] = {0};
     int i;
 
-    // Get the device name from the path
+    // Get the device name from the path : up to its ':' ("ntfs1:", "ntfs1:/x", "/ntfs1:/x"). It was cut at ":/"
+    // only : "ntfs1:" (a drive's root, its label) matched nothing and got the default device, ntfs0 : two
+    // drives showed the same name and the same files
+    if (!path) return NULL;
+    if (path[0] == '/') path++;
     strncpy(name, path, 127);
-	char *s = strstr(name, ":/");
+	char *s = strchr(name, ':');
+	bool named = (s != NULL);
 	if(s != NULL)
 		*s = 0;
 
@@ -186,8 +194,9 @@ const devoptab_t *ntfsGetDevice (const char *path, bool useDefaultDevice)
     // If we reach here then we couldn't find the device name,
     // chances are that this path has no device name in it.
     // Call GetDeviceOpTab to get our default device (chdir).
-    if (useDefaultDevice) {
-    
+    // (a drive named that isn't mounted : none, not another drive)
+    if (useDefaultDevice && !named) {
+
         for (i = 0; i < STD_MAX; i++) {
         devoptab = devoptab_list[i];
         if (devoptab && devoptab->name) {

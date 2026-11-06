@@ -41263,6 +41263,20 @@ u8 window_input()
 		}
 	}
 	
+	// L1 : back (the parent folder), R1 : forward (the folder came back from) ; on the button's release, when
+	// no direction was pressed while it was held (L1 + left / right, R1 + a direction : as before)
+	{
+		static u8 l1_held = NO, r1_held = NO, l1_combo = NO, r1_combo = NO;
+		u8 dir = NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT) || NewPad(BUTTON_UP) || NewPad(BUTTON_DOWN);
+		u8 l1 = OldPad(BUTTON_L1), r1 = OldPad(BUTTON_R1);
+		if(l1) { if(!l1_held) l1_combo = NO; if(dir) l1_combo = YES; }
+		if(r1) { if(!r1_held) r1_combo = NO; if(dir) r1_combo = YES; }
+		u8 back = (l1_held && !l1 && !l1_combo), fwd = (r1_held && !r1 && !r1_combo);
+		l1_held = l1; r1_held = r1;
+		if(back && 0 <= window_activ) { Window(".."); return CONTINUE; }
+		if(fwd && 0 <= window_activ) { GotoLastPath(); return CONTINUE; }
+	}
+
 	// DOCK screen
 	if(OldPad(BUTTON_R1)) {
 		if(NewPad(BUTTON_LEFT)) {
@@ -41349,6 +41363,8 @@ void Draw_input()
             x=DrawButton(x, y, STR_CLICK, BUTTON_CROSS);
             x=DrawButton(x, y, STR_CURSOR, BUTTON_L);
             x=DrawButton(x, y, STR_REFRESH, BUTTON_L3);
+            x=DrawButton(x, y, "Back", BUTTON_L1);
+            x=DrawButton(x, y, "Forward", BUTTON_R1);
             x=DrawButton(x, y, STR_WINDOW, BUTTON_R);
             x=DrawButton(x, y, STR_SCROLL, BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT);
             x=DrawButton(x, y, STR_CLOSE, BUTTON_CIRCLE);
