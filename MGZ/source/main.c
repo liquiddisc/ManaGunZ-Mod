@@ -12267,6 +12267,18 @@ void ntfs_space_forget(char *path)
 	if(0 <= d) ntfs_space_ok[d] = NO;
 }
 
+// a device's size from its sector count ; 0 : not known (a USB drive's count is all ones : times its sector size, it
+// wrapped round to "18446744 TB")
+static u64 dev_total_size(device_info_t *di)
+{
+	u64 c = di->sector_count, s = di->sector_size;
+	if(c == 0 || s == 0 || c == (u64) -1 || c == 0xFFFFFFFFULL) return 0;
+	if(c > ((u64) -1) / s) return 0;
+	u64 t = c * s;
+	if(t > 1000ULL * 1000 * 1000 * 1000 * 1000) return 0; // (over 1000 TB : not a real drive)
+	return t;
+}
+
 void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 {
 	char temp[64];
@@ -12392,7 +12404,9 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 						u32 total_sector=0;
 						int i;
 						for(i=0; i<4; i++) {
-							if(mbr.mbr_table_entry[i].partition_type == 0xB) { // FAT32
+							u8 pt = mbr.mbr_table_entry[i].partition_type;
+							// FAT32 (0B), FAT32 LBA (0C : most memory cards, a 32 GB CF card : its size was "18446744 TB"), FAT16 (04, 06, 0E)
+							if(pt == 0xB || pt == 0xC || pt == 0x4 || pt == 0x6 || pt == 0xE) {
 								first_sector = ES(mbr.mbr_table_entry[i].first_sector);
 								total_sector = ES(mbr.mbr_table_entry[i].total_sector);
 								break;
@@ -12428,12 +12442,12 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 								}
 							}						
 						} else {
-							DeviceInfo->TotalSpace = (u64) device_info.sector_count * (u64) device_info.sector_size;
+							DeviceInfo->TotalSpace = dev_total_size(&device_info);
 						}
 					}
-					
+
 				} else {
-					DeviceInfo->TotalSpace = (u64) device_info.sector_count * (u64) device_info.sector_size;
+					DeviceInfo->TotalSpace = dev_total_size(&device_info);
 				}
 			}
 		}
@@ -14567,7 +14581,8 @@ static int pick_scan_drives(char *title, char *go_label)
 			int u = NTFS_Test_Device(list_device[i]);
 			if(u >= 0) snprintf(port, sizeof(port), " (dev_usb%03d)", u);
 		}
-		if(di.TotalSpace == NTFS_FREE_UNKNOWN) strcpy(tot, "..."); else size_text(di.TotalSpace, tot, sizeof(tot));
+		if(di.TotalSpace == NTFS_FREE_UNKNOWN) strcpy(tot, "..."); else
+		if(di.TotalSpace == 0) strcpy(tot, "size ?"); else size_text(di.TotalSpace, tot, sizeof(tot));
 		if(di.FreeSpace == NTFS_FREE_UNKNOWN) strcpy(fr, get_ntfs_space() ? "..." : "?"); else size_text(di.FreeSpace, fr, sizeof(fr));
 		snprintf(txt[n], sizeof(txt[n]), "%s%s%s%s : %s, %s (%s free)", list_device[i], port,
 			di.Label[0] ? " " : "", di.Label, fs[0] ? fs : "?", tot, fr);
