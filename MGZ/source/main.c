@@ -20091,6 +20091,8 @@ int rescan_folder_names(char *names)
 	start_loading();
 	refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 	while(tok != NULL && *tok != 0) {
+		// O (the scan's Stop) : the folders after it not scanned (the ones done are kept)
+		if(cancel) { if(strlen(report) + 60 < sizeof(report)) strcat(report, "Stopped : the folders after it weren't scanned\n"); break; }
 		char *comma = strchr(tok, ',');
 		if(comma) *comma = 0;
 
