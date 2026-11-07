@@ -1816,7 +1816,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_HDD_COPIES						"ISOs on internal HDD"
-#define STR_HDD_KEEP						"PS2 / PSP copies kept on the internal drive"
+#define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
 void hdd_isos_request();
 int get_hdd_keep();
