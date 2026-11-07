@@ -31932,6 +31932,138 @@ static void rom_request_launch()
 	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
 }
 
+// The ROM disc : a ROM started (from ManaGunZ or the XMB) is mounted as the disc, as webMAN does with its PKG
+// Launcher : the Game column's first item is the ROM, its console's icon, its cover big on the right when it's
+// selected (PIC0). Selected : ManaGunZ's loader (the disc's EBOOT.BIN) starts ManaGunZ ("mgz_app_home", the disc's
+// PARAM.SFO : ManaGunZ's ID), which starts the ROM again (rom_disc_boot). Another game mounted : it goes, as any.
+int umount_iso();
+#define ROM_DISC_DIR	"/dev_hdd0/tmp/mgz_rom_disc"
+#define ROM_DISC_ROM	ROM_DISC_DIR "/PS3_GAME/USRDIR/mgz_rom.txt"
+#define ROM_DISC_CFG	ROM_DISC_DIR "/PS3_GAME/USRDIR/retroarch.cfg"
+static u8 rom_disc_boot = NO; // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
+static u8 make_icon0_from(imgData *img, char *dst);
+static u8 pic0_from_file(char *pic, char *dst);
+static void rom_disc_make(char *path, char *core)
+{
+	if(!cobra) return;
+	char d[256], s[1100], t[160];
+	mkdir(ROM_DISC_DIR, 0777);
+	mkdir(ROM_DISC_DIR "/PS3_GAME", 0777);
+	mkdir(ROM_DISC_DIR "/PS3_GAME/USRDIR", 0777);
+	// its title : the list's (when it's loaded), else the file's name
+	t[0] = 0;
+	{
+		int i;
+		if(list_game_path && list_game_title)
+			for(i = 0; i <= game_number; i++)
+				if(list_game_path[i] && list_game_title[i] && strcmp(list_game_path[i], path) == 0) { snprintf(t, sizeof(t), "%s", list_game_title[i]); break; }
+		if(t[0] == 0) {
+			char *n = strrchr(path, '/');
+			snprintf(t, sizeof(t), "%s", n ? n + 1 : path);
+			char *e = strrchr(t, '.');
+			if(e && e != t) *e = 0;
+		}
+		t[63] = 0; // (PARAM.SFO's TITLE)
+	}
+	// PARAM.SFO : ManaGunZ's (its ID : the loader starts ManaGunZ), the ROM's title, a disc's category ; also at the
+	// root (/app_home is mapped there : the loader reads its ID from /app_home/PARAM.SFO)
+	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
+	copy_cancel = NO;
+	if(CopyFile(s, ROM_DISC_DIR "/PS3_GAME/PARAM.SFO") == FAILED) { flow_log("ROM disc : no PARAM.SFO"); return; }
+	SetParamSFO("TITLE", t, ROM_DISC_DIR "/PS3_GAME/PARAM.SFO");
+	SetParamSFO("CATEGORY", "DG", ROM_DISC_DIR "/PS3_GAME/PARAM.SFO");
+	CopyFile(ROM_DISC_DIR "/PS3_GAME/PARAM.SFO", ROM_DISC_DIR "/PARAM.SFO");
+	// EBOOT.BIN : ManaGunZ's loader (copied when it changed)
+	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
+	if(get_size(s) != get_size(ROM_DISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) CopyFile(s, ROM_DISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN");
+	// ICON0 : its console's icon (RetroArch's, USRDIR/sys/roms_icons), in a 320x176 picture
+	{
+		char sys[64];
+		rom_system(path, sys, sizeof(sys));
+		snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
+		if(path_info(s) != _FILE) snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/default.png", ManaGunZ_id);
+		imgData img;
+		memset(&img, 0, sizeof(img));
+		u8 ok = NO;
+		if(imgLoadFromFile(s, &img, NO) == SUCCESS && img.bmp_out) ok = (make_icon0_from(&img, ROM_DISC_DIR "/PS3_GAME/ICON0.PNG") == SUCCESS);
+		FREE(img.bmp_out);
+		if(!ok) { snprintf(s, sizeof(s), "/dev_hdd0/game/%s/ICON0.PNG", ManaGunZ_id); CopyFile(s, ROM_DISC_DIR "/PS3_GAME/ICON0.PNG"); }
+	}
+	// PIC0 : its cover, big on the right (ManaGunZ's covers by its ID, else a picture next to the ROM) ; none : none
+	{
+		char id[16], base[1100];
+		static const char *ex[4] = {"jpg", "JPG", "png", "PNG"};
+		u8 ok = NO;
+		int k;
+		rom_id(path, id);
+		for(k = 0; k < 8 && !ok; k++) {
+			if(k < 4) snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/covers/%s.%s", ManaGunZ_id, id, ex[k]);
+			else snprintf(s, sizeof(s), "/dev_hdd0/tmp/covers/%s.%s", id, ex[k - 4]);
+			ok = pic0_from_file(s, ROM_DISC_DIR "/PS3_GAME/PIC0.PNG");
+		}
+		snprintf(base, sizeof(base), "%s", path);
+		char *e = strrchr(base, '.'), *sl = strrchr(base, '/');
+		if(e && (!sl || e > sl)) *e = 0;
+		for(k = 0; k < 4 && !ok; k++) {
+			snprintf(s, sizeof(s), "%s.%s", base, ex[k]);
+			ok = pic0_from_file(s, ROM_DISC_DIR "/PS3_GAME/PIC0.PNG");
+		}
+		if(!ok) Delete(ROM_DISC_DIR "/PS3_GAME/PIC0.PNG");
+		flow_log("ROM disc : %s : cover %s", t, ok ? "on the right" : "none found");
+	}
+	// the ROM, for the loader's start ; RetroArch's config (started from the disc, it may read the disc's)
+	{
+		int n = snprintf(s, sizeof(s), "#MGZROM %s\n", path);
+		SaveFile(ROM_DISC_ROM, s, n);
+		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+		copy_cancel = NO;
+		Delete(ROM_DISC_CFG);
+		CopyFile(d, ROM_DISC_CFG);
+	}
+	// mounted : whatever was mounted before goes (as with any game)
+	umount_iso();
+	usleep(4000);
+	int sm = 0;
+	int r = cobra_map_game(ROM_DISC_DIR, ManaGunZ_id, &sm);
+	flow_log("ROM disc : mounted (cobra_map_game %d) : %s", r, t);
+	(void) core;
+}
+
+// started from the ROM disc (rom_disc_boot) : its ROM started again ; RetroArch's settings changed while it was
+// started from the disc : kept
+static void rom_disc_request()
+{
+	if(!rom_disc_boot) return;
+	rom_disc_boot = NO;
+	char c[128];
+	snprintf(c, sizeof(c), "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+	struct stat a, b;
+	if(stat(ROM_DISC_CFG, &a) == 0 && stat(c, &b) == 0 && a.st_mtime > b.st_mtime) { copy_cancel = NO; Delete(c); CopyFile(ROM_DISC_CFG, c); }
+	int sz = 0;
+	char *m = LoadFile(ROM_DISC_ROM, &sz);
+	if(m == NULL) { flow_log("ROM disc : started from it, no ROM in it"); return; }
+	static char rp[1024];
+	rp[0] = 0;
+	if(sz > 8 && strncmp(m, "#MGZROM ", 8) == 0) {
+		int l = 0;
+		while(8 + l < sz && m[8 + l] != '\n' && m[8 + l] != '\r' && l < (int) sizeof(rp) - 1) { rp[l] = m[8 + l]; l++; }
+		rp[l] = 0;
+	}
+	free(m);
+	if(rp[0] == 0) return;
+	if(path_info(rp) == _NOT_EXIST && path_no_usb(rp) != rp) { // (its drive's number changed)
+		char alt[1024];
+		int u;
+		for(u = 0; u < 128; u++) {
+			snprintf(alt, sizeof(alt), "/dev_usb%03d%s", u, path_no_usb(rp));
+			if(path_info(alt) != _NOT_EXIST) { strcpy(rp, alt); break; }
+		}
+	}
+	flow_log("ROM disc : started from it : %s", rp);
+	recent_add(rp);
+	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
+}
+
 u8 rom_launch(char *path)
 {
 	char sys[64], core[256];
@@ -32123,6 +32255,7 @@ u8 rom_launch(char *path)
 	// at the next startup : this ROM again (webMAN's last game was an older game : out)
 	Delete(WM_LAST_GAME_TXT);
 	mgz_autoexec_rom(path);
+	rom_disc_make(path, core); // (the Game column : the ROM, its console's icon, its cover on the right)
 	char *args[2] = {content, NULL};
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
@@ -33873,17 +34006,14 @@ static void shortcut_icon(int i, char *dst)
 
 // a shortcut's PIC0.PNG : the game's cover big, on the right (the XMB shows a game's PIC0 over the background when
 // it's selected : 1000x560, the rest transparent). NO : no cover
-static u8 shortcut_pic0(int i, char *dst)
+// a PIC0.PNG from one picture (the cover) : YES made, NO not (not there, not read, not written)
+static u8 pic0_from_file(char *pic, char *dst)
 {
-	int k;
-	for(k = 0; ; k++) {
-		char *pic = GetPath_GAMEPIC_COVER2D(i, k);
-		if(pic == NULL) return NO;
+	{
 		imgData img;
 		memset(&img, 0, sizeof(img));
 		u8 got = (path_info(pic) == _FILE && imgLoadFromFile(pic, &img, NO) == SUCCESS && img.bmp_out && img.width && img.height);
-		FREE(pic);
-		if(!got) { FREE(img.bmp_out); continue; }
+		if(!got) { FREE(img.bmp_out); return NO; }
 		const u32 W = 1000, H = 560;
 		u32 h = H - 20, w = (u32) ((u64) img.width * h / img.height);
 		if(w > W / 2) { w = W / 2; h = (u32) ((u64) img.height * w / img.width); }
@@ -33905,6 +34035,17 @@ static u8 shortcut_pic0(int i, char *dst)
 		u8 ret = make_png(dst, out);
 		FREE(out.bmp_out);
 		return ret == SUCCESS ? YES : NO;
+	}
+}
+static u8 shortcut_pic0(int i, char *dst)
+{
+	int k;
+	for(k = 0; ; k++) {
+		char *pic = GetPath_GAMEPIC_COVER2D(i, k);
+		if(pic == NULL) return NO;
+		u8 ok = pic0_from_file(pic, dst);
+		FREE(pic);
+		if(ok) return YES;
 	}
 }
 
@@ -36939,6 +37080,9 @@ int init_ManaGunZ()
 		                  || path_info("/dev_bdvd") != _NOT_EXIST) ? YES : NO;
 	}
 
+	// the ROM disc (rom_disc_make) mounted : mounted again after the unmount below (RetroArch quit comes back here :
+	// it stays in the Game column until another game is mounted)
+	u8 rom_disc_was = (cobra && path_info("/dev_bdvd/PS3_GAME/USRDIR/mgz_rom.txt") == _FILE) ? YES : NO;
 	if(cobra) {
 		print_debug("cobra functions");
 		cobra_lib_init();
@@ -36954,6 +37098,11 @@ int init_ManaGunZ()
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
 		wm_unset_psp_umd();
+		if(rom_disc_was && path_info(ROM_DISC_ROM) == _FILE) {
+			int sm = 0;
+			int r = cobra_map_game(ROM_DISC_DIR, ManaGunZ_id, &sm);
+			flow_log("ROM disc : mounted again (cobra_map_game %d)", r);
+		}
 	}
 	else if(mamba) {
 		print_debug("mamba functions");
@@ -56697,6 +56846,12 @@ int main(int argc, char *argv[])
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strcmp(argv[a], "mgz_app_home") == 0) psp_app_home = YES;
 		}
+		// started from the ROM disc (its loader : "mgz_app_home", /app_home mapped to the ROM disc) : not a PSP game,
+		// its ROM (rom_disc_request). Seen here : init_ManaGunZ unmaps /app_home
+		if(psp_app_home) {
+			sysFSStat st;
+			if(sysLv2FsStat("/app_home/PS3_GAME/USRDIR/mgz_rom.txt", &st) == 0) { rom_disc_boot = YES; psp_app_home = NO; boot_mark("ManaGunZ", "started from the ROM disc"); }
+		}
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strlen(argv[a]) == 9 && argv[a][0] != '/') { strcpy(start_arg_id, argv[a]); break; }
 		}
@@ -56850,6 +57005,7 @@ int main(int argc, char *argv[])
 		int k;
 		for(k = 0; k < 13; k++) { snprintf(mp, sizeof(mp), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, old_maps[k]); sys_map_path(mp, NULL); }
 	}
+	rom_disc_request(); // started from the ROM disc (the Game column) : its ROM started again
 	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
 	rom_request_launch(); // a ROM picked in webMAN's Games folder : started with RetroArch
 	hdd_isos_request(); // the XMB's "ISOs on internal HDD > Pick which ones to delete" : the tick list
