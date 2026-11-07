@@ -432,6 +432,14 @@ static char head_title[128];
 int64_t prog_bar1_value=-1;
 int64_t prog_bar2_value=-1;
 u8 cancel = NO;
+// a long task on the loading screen that can be cancelled (O), set after start_loading (the loading screen sets it back
+// to 0 when it closes) : CANCEL_KEEPS what's done so far is kept ; CANCEL_LOSES nothing's saved : O asks first ("O again
+// to cancel", X keeps going) ; CANCEL_PLAIN nothing to keep
+#define CANCEL_KEEPS	1
+#define CANCEL_LOSES	2
+#define CANCEL_PLAIN	3
+static volatile u8 loading_cancel_ok = 0;
+static volatile u8 cancel_ask = NO;
 uint8_t ERR = FALSE;
 uint8_t WAR = FALSE;
 static u32 LoadIconRot=0;
@@ -11091,6 +11099,16 @@ void Draw_Loading(void *unused)
 		if(AutoM) {
 			x=DrawButton(x, y, STR_GAMEMENU, BUTTON_TRIANGLE);
 		}
+		if(loading_cancel_ok && cancel) {
+			x=DrawFormatString(x, y, "Cancelling... ");
+		} else
+		if(loading_cancel_ok && cancel_ask) { // (CANCEL_LOSES : O asked first)
+			x=DrawButton(x, y, "Cancel : what's done so far won't be saved", BUTTON_CIRCLE);
+			x=DrawButton(x, y, "Keep going", BUTTON_CROSS);
+		} else
+		if(loading_cancel_ok) {
+			x=DrawButton(x, y, loading_cancel_ok == CANCEL_KEEPS ? "Cancel (what's done is kept)" : STR_CANCEL, BUTTON_CIRCLE);
+		} else
 		if(prog_bar1_value >= 0 || task_ProgressBar1_max) {
 			x=DrawButton(x, y, STR_CANCEL, BUTTON_CIRCLE);
 		} else
@@ -11134,6 +11152,22 @@ void Draw_Loading(void *unused)
 		if(NewPad(BUTTON_DOWN)) {
 			bullet_move = 4;
 		}
+		if(loading_cancel_ok) {
+			static u64 ask_t = 0;
+			if(NewPad(BUTTON_CIRCLE) && !cancel) {
+				if(loading_cancel_ok == CANCEL_LOSES && !cancel_ask) {
+					cancel_ask = YES; ask_t = sysGetSystemTime();
+					print_load("O again to cancel : what's been done so far won't be saved (X : keep going)");
+				} else {
+					cancel = YES; cancel_ask = NO;
+					print_load(loading_cancel_ok == CANCEL_KEEPS ? "Cancelling : what's done so far is kept" : "Cancelling...");
+				}
+			} else
+			if(cancel_ask && (NewPad(BUTTON_CROSS) || sysGetSystemTime() - ask_t > 8000000)) { // (X, or 8 s : it goes on)
+				cancel_ask = NO;
+				print_load("Going on");
+			}
+		} else
 		if(NewPad(BUTTON_CIRCLE) && (prog_bar1_value >= 0 || task_ProgressBar1_max || scan_running)) {
 			cancel=YES;
 			if(scan_running) print_load("O : stopping the scan (the games found so far are kept)");
@@ -11180,7 +11214,9 @@ void Draw_Loading(void *unused)
 	prog_bar1_value=-1;
 	prog_bar2_value=-1;
 	cancel=NO;
-	
+	loading_cancel_ok = 0;
+	cancel_ask = NO;
+
 	strcpy(head_title, "\0");
 	show_scene=NO;
 	
@@ -14068,8 +14104,12 @@ void make_fragmented_list()
 	int nf = 0, nomap = 0, mapped = 0;
 	s64 i;
 	start_loading();
+	loading_cancel_ok = CANCEL_LOSES; // (cancelled : no list made)
 	print_load("Reading the games' maps...");
+	u8 stopped = NO;
 	for(i = 0; i <= game_number; i++) {
+		if(cancel) { stopped = YES; break; }
+		if(i % 1000 == 0) print_load("Reading the games' maps : %d / %d games", (int) i, (int) game_number + 1);
 		char *gp = list_game_path[i];
 		u8 pl = list_game_platform[i];
 		if(!(is_ntfs(gp) || is_exFAT(gp))) continue;
@@ -14093,8 +14133,10 @@ void make_fragmented_list()
 		mapped++;
 		if(ns > FRAG_MIN) { fr[nf].pieces = ns; fr[nf].game = i; nf++; }
 	}
-	qsort(fr, nf, sizeof(frag_t), frag_cmp);
+	loading_cancel_ok = 0;
 	end_loading();
+	if(stopped) { free(fr); flow_log("fragmented : cancelled"); DrawDialogOK("Cancelled : no list made, nothing written to the drives."); return; }
+	qsort(fr, nf, sizeof(frag_t), frag_cmp);
 	// the drives they're on (8 at most), each : how many, its worst
 	char droot[8][32]; int dcnt[8], dworst[8], nd = 0, d, k;
 	for(k = 0; k < nf; k++) {
@@ -14109,7 +14151,8 @@ void make_fragmented_list()
 	}
 	flow_log("fragmented : %d of %d games over %d pieces, %d without a map", nf, mapped, FRAG_MIN, nomap);
 	char msg[1200]; int ml = 0;
-	// (a dialog over ~500 bytes doesn't open : short)
+	// (a dialog over ~500 bytes doesn't open : short) ; the question first (some to fix), the drives under it
+	if(nf > 0) ml += snprintf(msg + ml, sizeof(msg) - ml, "Write the list (the games and their folders) and the PC scripts that fix them to each drive ?\n\n");
 	ml += snprintf(msg + ml, sizeof(msg) - ml, "%d of %d NTFS / exFAT games are split in more than %d pieces (a black screen, slow loads).\n",
 		nf, mapped, FRAG_MIN);
 	for(d = 0; d < nd; d++) ml += snprintf(msg + ml, sizeof(msg) - ml, "\n%s : %d games (worst : %d pieces)", droot[d] + 1, dcnt[d], dworst[d]);
@@ -14120,7 +14163,6 @@ void make_fragmented_list()
 		DrawDialogOK(msg);
 		return;
 	}
-	ml += snprintf(msg + ml, sizeof(msg) - ml, "\n\nWrite the list (the games and their folders) and the PC scripts that fix them to each drive ?");
 	if(DrawDialogYesNo(msg) != YES) { free(fr); return; }
 
 	// one list per drive : at its root, the PC script next to it
@@ -14568,7 +14610,13 @@ static int pick_scan_drives(char *title, char *go_label)
 	char *items[32];
 	u8 ticked[32];
 	int i, n = 0;
+	// (each drive read : one that doesn't answer held it here : the loading screen, O cancels between drives)
+	u8 own = (loading == NO);
+	if(own) start_loading();
+	loading_cancel_ok = CANCEL_PLAIN;
+	u8 stopped = NO;
 	for(i = 0; i <= device_number && i < 32; i++) {
+		if(cancel) { stopped = YES; break; }
 		char mp[64], tot[24], fr[24], port[24] = "";
 		DeviceInfo_t di;
 		snprintf(mp, sizeof(mp), "/%s/", list_device[i]);
@@ -14589,6 +14637,9 @@ static int pick_scan_drives(char *title, char *go_label)
 		items[n] = txt[n];
 		n++;
 	}
+	loading_cancel_ok = 0;
+	if(own) end_loading();
+	if(stopped) { flow_log("scan : the drives' list cancelled"); return 0; }
 	if(n == 0) return 0;
 	memset(ticked, 1, sizeof(ticked));
 	int c = ChooseManyFromList(title, "The drives to look at : untick the ones to leave out", items, n, ticked, go_label);
@@ -31820,16 +31871,20 @@ void mame_check_all()
 	mame_known_n = 0;
 	for(i = 0; mame_known && i < n; i++) mame_known[mame_known_n++] = list_game_path[rom[i]];
 	if(mame_known) qsort(mame_known, mame_known_n, sizeof(char *), str_ptr_cmp);
-	char p[128];
+	char p[128], pn[140];
 	mame_res_path_file(p);
-	FILE *f = fopen(p, "wb");
+	snprintf(pn, sizeof(pn), "%s.new", p); // (the results there until the end : cancelled, the last check's kept)
+	FILE *f = fopen(pn, "wb");
 	if(f == NULL) { free(rom); for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); return; }
 	int ok[MAME_NCORES] = {0}, bad = 0, unread = 0, gone = 0;
 	int r_unknown = 0, r_missing = 0, r_parent = 0, r_notwork = 0, r_chd = 0, r_bios = 0;
 	u8 *isbad = (u8 *) calloc(n + 1, 1);
 	u64 t0 = sysGetSystemTime();
 	start_loading();
+	loading_cancel_ok = CANCEL_LOSES; // (cancelled : this check's results not saved)
+	u8 stopped = NO;
 	for(i = 0; i < n; i++) {
+		if(cancel) { stopped = YES; break; }
 		char *pth = list_game_path[rom[i]];
 		if(i % 25 == 0) print_load("Checking MAME ROMs : %d / %d", i, n);
 		char why[200];
@@ -31855,13 +31910,26 @@ void mame_check_all()
 			fputs(line, f);
 		}
 	}
+	int checked = i;
+	loading_cancel_ok = 0;
 	end_loading();
 	fclose(f);
+	if(stopped) Delete(pn);
+	else { Delete(p); rename(pn, p); }
 	zc_clear();
 	FREE(mame_known); mame_known_n = 0;
 	for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]);
 	mame_res_free();
 	mame_bad_games = -2;
+	if(stopped) {
+		flow_log("MAME check : cancelled at %d / %d", checked, n);
+		char cm[200];
+		snprintf(cm, sizeof(cm), "MAME check cancelled (%d of %d checked) : not saved, nothing deleted.\n\nThe last check's results are kept.", checked, n);
+		DrawDialogOK(cm);
+		FREE(isbad);
+		free(rom);
+		return;
+	}
 	int sec = (int) ((sysGetSystemTime() - t0) / 1000000);
 	flow_log("MAME check : %d ROMs in %d s : %d run (%d mame2003_plus, %d fbneo, %d mame2003, %d mame2000), %d won't, %d not connected",
 		n, sec, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad, gone);
@@ -35519,17 +35587,24 @@ void hdd_copies_menu()
 		gone ? "\n\nSome of them aren't on a USB drive too : they'd be gone for good." : "\n\n(they're on the USB drives too : copied again when played)");
 	if(DrawDialogYesNo(q) != YES) { FREE(del); FREE(c); return; }
 	start_loading();
+	loading_cancel_ok = CANCEL_KEEPS; // (the ones deleted so far stay deleted)
 	int done = 0;
+	u8 stopped = NO;
+	u64 fz = 0;
 	for(k = 0; k < n; k++) if(del[k]) {
+		if(cancel) { stopped = YES; break; }
 		print_load("Deleting %s", c[k].path);
 		Delete(c[k].path);
-		if(path_info(c[k].path) == _NOT_EXIST) { done++; flow_log("HDD copies : deleted %s", c[k].path); }
+		if(path_info(c[k].path) == _NOT_EXIST) { done++; fz += c[k].size; flow_log("HDD copies : deleted %s", c[k].path); }
 	}
+	loading_cancel_ok = 0;
 	end_loading();
+	sz = fz; // (what was freed : cancelled, less than the ones ticked)
 	// (the list drops the ones gone when it's read)
 	char (*copies)[256] = hdd_copies_buf;
 	hdd_copies_write(copies, hdd_copies_read(copies, HDD_COPIES_MAX));
-	snprintf(q, sizeof(q), "%d deleted (%.1f GB freed).", done, sz / 1073741824.0);
+	if(stopped) snprintf(q, sizeof(q), "Cancelled : %d of %d deleted (%.1f GB freed), the others kept.", done, nd, sz / 1073741824.0);
+	else snprintf(q, sizeof(q), "%d deleted (%.1f GB freed).", done, sz / 1073741824.0);
 	FREE(del); FREE(c);
 	DrawDialogOK(q);
 }
@@ -42850,19 +42925,19 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of ManaGunZ's Recently played : PS3, PS2, PS1, PSP, ROMS (each system). The XMB's Recently played stays (its own Clear item does it). The games themselves stay.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Checks which MAME ROMs will work (mame2003-plus, FBNeo, mame2003, mame2000 : each then launches with its core), can delete the ones that won't, and makes a list of the missing ones that would. Drive not connected : checked by name from the saved game list.");
+		DrawStringWrap(x, y, 780, 20, "Checks which MAME ROMs will work and with which core (each then starts with it). Can delete the ones that won't, and list the missing ones that would. A drive not connected : checked by name.");
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
 	} else
 	if(item_is(STR_HDD_KEEP)) {
-		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the internal drive (left / right : Unlimited, 1 to 127). Over it, the oldest ManaGunZ copies are deleted (at the next copy, or when ManaGunZ starts). Your own ISOs are never counted nor deleted.");
+		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the HDD (left / right : Unlimited, 1 to 127). Over it, its oldest copies are deleted. Your own ISOs are never counted nor deleted.");
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		DrawStringWrap(x, y, 780, 20, "The PS3, PS2 and PSP ISOs on the internal HDD : tick which ones to delete, or delete them all (or all of one console). Also on the XMB : My Games > ISOs on internal HDD.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces on their drive (a black screen or slow loads) and writes the list to each drive : ManaGunZ_fragmented.txt, with the PC scripts (fix_fragmented : Windows .bat, Linux .sh) that copy them into fewer pieces : all, the worst, or a custom number. Only some games : copy-paste them on the PC (the old one deleted, the copy renamed back).");
+		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces (black screens, slow loads). Writes the list and the PC fix scripts (Windows, Linux) to each drive : on a PC they copy them into fewer pieces.");
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, MAME games missing) from the root of every connected drive and from the HDD. A drive that isn't connected : next time.");
@@ -42883,7 +42958,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : a game mounted from ManaGunZ (PS3, PS2, PS1) is selected on the XMB once it's back : the Game column's disc item (nothing opened, nothing started). PSP : 'PSP : jump to the launcher'.");
 	} else
 	if(item_is(STR_QUIET_START)) {
-		DrawStringWrap(x, y, 780, 20, "On : 2 warnings at startup : 'The last game you mounted wasn't mounted at startup' (after a restart, webMAN didn't mount it) and 'ManaGunZ didn't finish starting last time' (usually a USB drive or hub that didn't answer). Off : not shown, only written in flow.log.");
+		DrawStringWrap(x, y, 780, 20, "On : warns at startup when the last mounted game wasn't mounted again, or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off : only written in flow.log.");
 	} else
 	if(item_is(STR_XMB_BIGCOVER)) {
 		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
@@ -42898,7 +42973,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
 	if(item_is(STR_ROM_NOCOPY)) {
-		DrawStringWrap(x, y, 780, 20, "On : unpacked ROMs on any USB drive are given to RetroArch straight from the drive, no copy to the HDD. Off : copied from the drives RetroArch couldn't read (sectors over 512 bytes : the PSX drive). NTFS drives : always copied. Archives (.zip .7z .rar) : always unpacked.");
+		DrawStringWrap(x, y, 780, 20, "On : ROMs on USB drives go to RetroArch straight from the drive. Off : copied to the HDD from drives RetroArch can't read (4K sectors, like the PSX drive). NTFS : always copied. Archives : unpacked.");
 	} else
 	if(item_is(STR_FAN35)) {
 		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (the target temperature : webMAN's own setting), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
