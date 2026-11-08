@@ -1825,6 +1825,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_CUE_CHECK						"Cue check"
+#define STR_NTFS_MAPS						"Remake NTFS maps"
 #define STR_HDD_COPIES						"ISOs on internal HDD"
 #define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
@@ -36704,6 +36705,105 @@ static u8 have_webman_xml()
 	return path_info(path) == _FILE;
 }
 
+// Settings "Remake NTFS maps" : a drive defragmented with Windows' defragmenter moves the games' pieces, but not their
+// dates : the maps (where each piece is : webMAN's in wmtmp, ManaGunZ's in wmtmp/mgz) still pointed at the old places,
+// and they weren't made again (a map is made again when the game is newer than it) : black screens. The maps of the
+// games on the drive(s) chosen deleted, then (asked) the webMAN XMB folders made again : they make the maps anew.
+// NTFS and exFAT (the PS3 reads FAT32 itself : no maps).
+void remake_ntfs_maps()
+{
+	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	char droot[8][32];
+	int dn[8], nd = 0, d;
+	s64 i;
+	for(i = 0; i <= game_number; i++) {
+		char *p = list_game_path[i];
+		if(p == NULL || !(is_ntfs(p) || is_exFAT(p)) || !is_iso(p)) continue;
+		char *e = strchr(p + 1, '/');
+		if(e == NULL || e - p >= 32) continue;
+		char r[32]; memcpy(r, p, e - p); r[e - p] = 0;
+		for(d = 0; d < nd; d++) if(strcmp(droot[d], r) == 0) break;
+		if(d == nd) { if(nd >= 8) continue; strcpy(droot[nd], r); dn[nd] = 0; nd++; }
+		dn[d]++;
+	}
+	if(nd == 0) { DrawDialogOK("No NTFS / exFAT games in the list."); return; }
+	char lb[9][120], *items[9], *helps[9];
+	int tot = 0, k;
+	for(d = 0; d < nd; d++) tot += dn[d];
+	snprintf(lb[0], sizeof(lb[0]), "All of them (%d games)", tot);
+	helps[0] = "Every NTFS / exFAT drive's games.";
+	for(d = 0; d < nd; d++) {
+		const char *v = is_ntfs(droot[d]) ? ntfsGetVolumeName(droot[d]) : "";
+		snprintf(lb[d + 1], sizeof(lb[0]), "%s%s%s (%d games)", droot[d] + 1, (v && v[0]) ? "  " : "", (v && v[0]) ? v : "", dn[d]);
+		helps[d + 1] = "Only this drive's games (the one defragmented).";
+	}
+	for(k = 0; k <= nd; k++) items[k] = lb[k];
+	int c = ChooseFromList("Remake NTFS maps : which drive was defragmented ?", "O : cancel", items, helps, nd + 1, 0);
+	if(c < 0) return;
+	// the maps deleted : every name a game's map can have (webman_game_path's, ManaGunZ's fake disc's)
+	start_loading();
+	loading_cancel_ok = CANCEL_KEEPS; // (the ones deleted are made again by the XMB folders)
+	print_load("Deleting the games' maps...");
+	int games = 0, maps = 0;
+	u8 stopped = NO;
+	for(i = 0; i <= game_number; i++) {
+		if(cancel) { stopped = YES; break; }
+		char *p = list_game_path[i];
+		if(p == NULL || !(is_ntfs(p) || is_exFAT(p)) || !is_iso(p)) continue;
+		if(c > 0) { int rl = strlen(droot[c - 1]); if(strncmp(p, droot[c - 1], rl) != 0 || p[rl] != '/') continue; }
+		games++;
+		if(games % 200 == 0) print_load("Deleting the games' maps : %d games, %d maps", games, maps);
+		char *q = strstr(p, ":/");
+		if(q == NULL) continue;
+		q += 2;
+		char folder[64], sub[128] = {0}, name[256], stem[256], m[WM_MAX_PATH_LEN];
+		char *slash = strchr(q, '/');
+		if(slash == NULL || slash - q >= (int) sizeof(folder)) continue;
+		strncpy(folder, q, slash - q); folder[slash - q] = 0;
+		char *file = strrchr(p, '/') + 1;
+		if(strlen(file) >= sizeof(name)) continue;
+		strcpy(name, file); strcpy(stem, file);
+		char *dot = strrchr(stem, '.');
+		if(dot) *dot = 0;
+		if(file - 1 != slash) {
+			char *s = file - 1, *s0 = s - 1;
+			while(s0 > slash && *s0 != '/') s0--;
+			if(s - s0 - 1 < (int) sizeof(sub)) { strncpy(sub, s0 + 1, s - s0 - 1); sub[s - s0 - 1] = 0; }
+		}
+		for(k = 0; sub[k]; k++) { if(sub[k] == '[') sub[k] = '('; else if(sub[k] == ']') sub[k] = ')'; }
+		char *bases[2] = {stem, name};
+		for(k = 0; k < 4; k++) {
+			if(k >= 2 && sub[0] == 0) break;
+			if(k < 2) snprintf(m, sizeof(m), "%s/%s.ntfs[%s]", WM_TMP, bases[k], folder);
+			else snprintf(m, sizeof(m), "%s/[%s] %s.ntfs[%s]", WM_TMP, sub, bases[k - 2], folder);
+			if(path_info(m) == _FILE) { Delete(m); maps++; }
+		}
+		// ManaGunZ's own (the fake disc of a PS2 / PSP game, and the PS3 / PS1 ones it made) : "<name without .iso / .0>.ntfs[TAG]"
+		char n0[256];
+		strcpy(n0, name);
+		char *d0 = strrchr(n0, '.');
+		if(d0 && strcasecmp(d0, ".0") == 0) { *d0 = 0; d0 = strrchr(n0, '.'); }
+		if(d0) *d0 = 0;
+		snprintf(m, sizeof(m), "%s/%s.ntfs[%s]", WM_MGZ_DIR, n0, folder);
+		if(path_info(m) == _FILE) { Delete(m); maps++; }
+	}
+	loading_cancel_ok = 0;
+	end_loading();
+	flow_log("NTFS maps : %d maps of %d games deleted%s", maps, games, stopped ? " (cancelled)" : "");
+	char q2[400];
+	snprintf(q2, sizeof(q2), "%s%d maps deleted (%d games).\n\nMake them again now ? (webMAN XMB folders, every script made again : about %d min)\n\n"
+		"Until then, don't play those games from webMAN's XMB folders.", stopped ? "Cancelled : " : "", maps, games, games / 300 + 1);
+	if(DrawDialogYesNo(q2) != YES) {
+		DrawDialogOK("Later : Settings > XMB shortcuts > webMAN XMB folders > Make all new scripts.\n\nThe games' maps are made again then.");
+		return;
+	}
+	char r[600] = {0};
+	start_loading();
+	make_webman_xml(r, sizeof(r), YES);
+	end_loading();
+	DrawDialogOK(r);
+}
+
 void XMB_shortcuts()
 {
 	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
@@ -43249,6 +43349,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		DrawStringWrap(x, y, 780, 20, "The PS3, PS2 and PSP ISOs on the internal HDD : tick which ones to delete, or delete them all (or all of one console). Also on the XMB : My Games > ISOs on internal HDD.");
+	} else
+	if(item_is(STR_NTFS_MAPS)) {
+		DrawStringWrap(x, y, 780, 20, "Fixes black screens after an NTFS drive was defragmented with Windows' defragmenter (not the copy fix) : the games' pieces moved, their maps are made again.");
 	} else
 	if(item_is(STR_CUE_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Finds the CD games (PS1, Sega CD, PC Engine CD, Saturn ...) with a missing or broken .cue. Writes the list and the PC scripts that make the right ones (from Redump's lists) to each drive.");
@@ -50568,6 +50671,7 @@ void init_SETTINGS()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_CUE_CHECK, ITEM_TEXTBOX);
+	add_item_MENU(STR_NTFS_MAPS, ITEM_TEXTBOX);
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
 
@@ -51654,6 +51758,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_CUE_CHECK)) {
 		cue_check();
+	} else
+	if(item_is(STR_NTFS_MAPS)) {
+		remake_ntfs_maps();
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		hdd_copies_menu();
