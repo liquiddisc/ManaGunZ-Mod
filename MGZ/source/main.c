@@ -16777,7 +16777,10 @@ void add_GAMELIST(char *path)
 // Only the internal HDD and the FAT32 drives : RetroArch can't read NTFS / exFAT ones.
 static const char *ROM_SKIP_EXT[] = {"txt", "nfo", "jpg", "jpeg", "png", "bmp", "gif", "xml", "dat", "ini",
 	"cfg", "srm", "sav", "state", "cht", "bak", "log", "pdf", "db", "htm", "html", "url", "md", "rtc", "eep",
-	"fla", "mpk", "ips", "bps", "ups", "m3u8", "lnk", "ds_store", "sfv", "md5", "sha1", "crc"};
+	"fla", "mpk", "ips", "bps", "ups", "m3u8", "lnk", "ds_store", "sfv", "md5", "sha1", "crc",
+	// (scripts, programs, downloads not finished, documents : "merge_all.py" was listed as a game)
+	"py", "sh", "bat", "cmd", "ps1", "exe", "dll", "part", "crdownload", "!qb", "tmp", "torrent", "nzb", "par2",
+	"doc", "docx", "rtf", "csv", "json", "ico", "psd"};
 
 static void rom_system(char *path, char *out, int len);
 // arcade ROMs are named by MAME's short names ("sf2.zip") : their full names (USRDIR/sys/arcade_names.txt,
@@ -16884,17 +16887,98 @@ static u8 rom_is_bios(char *name)
 	return NO;
 }
 
+// The ROMs' file types : a list of what is one (not only what isn't : "merge_all.py" was a game) : every file type a
+// RetroArch core loads (its .info's supported_extensions, RETROARCH/USRDIR/info : all of them, a core not installed
+// yet too), the archives and CD images, ManaGunZ's own. "|nes|fds|...|". The skip list still wins (DOSBox's .exe /
+// .bat, a media core's .mp3 : not games here). No info files : the skip list only, as before.
+static char *rom_white = NULL;
+static int rom_white_n = -1; // -1 : not made yet ; 0 : none (the skip list only)
+static void rom_white_add(const char *x, int l)
+{
+	if(l <= 0 || l > 12) return;
+	char k[16];
+	int i;
+	k[0] = '|';
+	for(i = 0; i < l; i++) k[1 + i] = tolower((u8) x[i]);
+	k[1 + l] = '|'; k[2 + l] = 0;
+	if(strstr(rom_white, k)) return;
+	int n = strlen(rom_white);
+	if(n + l + 3 >= 32768) return;
+	strcpy(rom_white + n, k + (n ? 1 : 0)); // ("|a|" then "b|" : "|a|b|")
+	rom_white_n++;
+}
+static void rom_white_make()
+{
+	rom_white_n = 0;
+	FREE(rom_white);
+	rom_white = (char *) calloc(32768, 1);
+	if(rom_white == NULL) return;
+	int infos = 0;
+	DIR *d = opendir("/dev_hdd0/game/RETROARCH/USRDIR/info");
+	if(d) {
+		struct dirent *e;
+		while((e = readdir(d))) {
+			int nl = strlen(e->d_name);
+			if(nl < 6 || strcasecmp(e->d_name + nl - 5, ".info") != 0) continue;
+			char p[300];
+			snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/info/%s", e->d_name);
+			int sz = 0;
+			char *m = LoadFile(p, &sz);
+			if(m == NULL) continue;
+			char *t = realloc(m, sz + 1);
+			if(t == NULL) { free(m); continue; }
+			m = t; m[sz] = 0;
+			char *s = strstr(m, "supported_extensions");
+			if(s) {
+				s = strchr(s, '"');
+				char *q = s ? strchr(s + 1, '"') : NULL;
+				if(s && q) {
+					char *a = s + 1;
+					while(a < q) {
+						char *b = a;
+						while(b < q && *b != '|') b++;
+						rom_white_add(a, (int) (b - a));
+						a = b + 1;
+					}
+					infos++;
+				}
+			}
+			free(m);
+		}
+		closedir(d);
+	}
+	if(infos < 5) { rom_white_n = 0; FREE(rom_white); flow_log("ROMS : RetroArch's info files not there : file types by the skip list"); return; }
+	// the archives, the CD images, ManaGunZ's own systems' types
+	static const char *own[] = {"zip", "7z", "cue", "ccd", "chd", "m3u", "iso", "bin", "img", "pbp", "gdi", "cdi", "mds", "mdf",
+		// (ROM_EXT_CORES's : the ones ManaGunZ picks a core for)
+		"nes", "fds", "unf", "smc", "sfc", "gb", "gbc", "gba", "n64", "z64", "v64", "md", "gen", "smd", "sms", "gg", "sg", "32x",
+		"pce", "sgx", "a26", "a78", "lnx", "j64", "col", "rom", "mx1", "mx2", "int", "min", "vb", "ws", "wsc", "ngp", "ngc",
+		"tzx", "z80", "sna", "dsk", "adf", "d64", "t64", "prg", "wad", "pak", "vec", "mgw", "xex", "atr"};
+	int i;
+	for(i = 0; i < (int) (sizeof(own) / sizeof(own[0])); i++) rom_white_add(own[i], strlen(own[i]));
+	flow_log("ROMS : %d file types (from %d RetroArch cores' info files)", rom_white_n, infos);
+}
 static u8 rom_file_ok(char *name)
 {
 	if(name[0] == '.') return NO;
 	if(rom_is_bios(name)) return NO;
+	if(rom_white_n < 0) rom_white_make();
 	char *e = strrchr(name, '.');
-	if(e == NULL) return YES;
+	if(e == NULL) return rom_white_n > 0 ? NO : YES; // (no file type : not a ROM, with the list)
 	e++;
 	if(strncasecmp(e, "state", 5) == 0 || (tolower((u8) e[0]) == 's' && tolower((u8) e[1]) == 't' && isdigit((u8) e[2]))) return NO;
 	int i;
 	for(i = 0; i < (int) (sizeof(ROM_SKIP_EXT) / sizeof(ROM_SKIP_EXT[0])); i++)
 		if(strcasecmp(e, ROM_SKIP_EXT[i]) == 0) return NO;
+	if(rom_white_n > 0) {
+		int l = strlen(e);
+		if(l > 12) return NO;
+		char k[16];
+		k[0] = '|';
+		for(i = 0; i < l; i++) k[1 + i] = tolower((u8) e[i]);
+		k[1 + l] = '|'; k[2 + l] = 0;
+		return strstr(rom_white, k) ? YES : NO;
+	}
 	return YES;
 }
 
@@ -17083,9 +17167,16 @@ static void get_ROMS(char *dir, int depth)
 	DIR *d = opendir(dir);
 	if(d == NULL) return;
 	struct dirent *e;
+	// (the files looked at, the ones listed before too : on screen every 100, and a log line for a big folder ; the screen
+	// showed only the new games : on a folder of games listed before, it looked stuck on the last new one)
+	int seen = 0, new0 = rom_new;
+	u64 t0 = sysGetSystemTime();
+	char *rel = strstr(dir, "/ROMS");
+	rel = rel ? rel + 1 : dir;
 	while((e = readdir(d)) && cancel == NO) {
 		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
 		if(game_number + 2 >= MAX_GAME) { print_load("Warning : too many games !"); break; }
+		if(++seen % 100 == 0) print_load("%.80s : %d files looked at (%d new)", rel, seen, rom_new - new0);
 		char p[512];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
 		if(dirent_is_dir(e, p)) {
@@ -17111,6 +17202,7 @@ static void get_ROMS(char *dir, int depth)
 		scan_guard_added();
 	}
 	closedir(d);
+	if(seen >= 300) flow_log("scan ROMS : %s : %d files, %d new, %.1f s", rel, seen, rom_new - new0, (double) (sysGetSystemTime() - t0) / 1000000.0);
 }
 
 static void get_ROMS_all_in();
