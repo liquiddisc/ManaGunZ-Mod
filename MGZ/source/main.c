@@ -122,6 +122,7 @@
 
 #include "npdata_make.h"
 #include "fix_fragmented_sh.h" // (Settings "Fragmented games list" : the PC script it writes to the drives)
+#include "cue_scripts.h" // (Settings "Cue check" : make_cues.sh / .py / .bat, written to the drives)
 
 #define NO_UID		-1
 #define SYSTEM_UID	0
@@ -1823,6 +1824,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
+#define STR_CUE_CHECK						"Cue check"
 #define STR_HDD_COPIES						"ISOs on internal HDD"
 #define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
@@ -14210,6 +14212,192 @@ void make_fragmented_list()
 	DrawDialogOK(msg);
 }
 
+// Settings "Cue check" : the CD games in the list (PS1, Sega CD, PC Engine CD, Saturn ... : as make_cues.py) whose .bin has
+// no .cue, or whose .cue names files that aren't there, counted ; then (asked) each drive with some gets the list
+// (ManaGunZ_cue_list.txt) and the PC scripts (make_cues.sh / .py / .bat) that make the right .cue from Redump's lists.
+static const char *CUE_SYS[][2] = {
+	{"PS1", "|PSXISO|PSXGAMES|PSX|PS1|PLAYSTATION|SONYPLAYSTATION|"},
+	{"Sega CD", "|SEGACD|MEGACD|SEGAMEGACD|SCD|"},
+	{"PC Engine CD", "|PCECD|PCENGINECD|TG16CD|TURBOGRAFXCD|TURBOGRAFX16CD|PCENGINECDROM|"},
+	{"Saturn", "|SATURN|SEGASATURN|SS|"},
+	{"Neo Geo CD", "|NEOGEOCD|NGCD|"},
+	{"3DO", "|3DO|"},
+	{"PC-FX", "|PCFX|"},
+	{"Amiga CD32", "|CD32|AMIGACD32|"},
+	{"CD-i", "|CDI|PHILIPSCDI|"},
+	{"Dreamcast", "|DREAMCAST|DC|SEGADREAMCAST|"},
+	{"PS2 (CD)", "|PS2ISO|PS2|PLAYSTATION2|"},
+};
+#define CUE_SYS_N ((int) (sizeof(CUE_SYS) / sizeof(CUE_SYS[0])))
+// a folder's name as make_cues.py compares it : capitals, without spaces _ - . &
+static void cue_norm(const char *s, int n, char *out, int len)
+{
+	int o = 0, i;
+	for(i = 0; i < n && s[i] && o < len - 1; i++) {
+		char c = s[i];
+		if(c == ' ' || c == '_' || c == '-' || c == '.' || c == '&') continue;
+		out[o++] = toupper((u8) c);
+	}
+	out[o] = 0;
+}
+// the CD system of a game's path (its folder at the drive's root, or ROMS/<folder>) : -1 none
+static int cue_sys_of(char *p)
+{
+	char *a = strchr(p + 1, '/'); // (after the drive)
+	if(a == NULL) return -1;
+	a++;
+	char *b = strchr(a, '/');
+	if(b == NULL) return -1;
+	char n[64], k[72];
+	cue_norm(a, (int) (b - a), n, sizeof(n));
+	if(strcmp(n, "ROMS") == 0) {
+		a = b + 1; b = strchr(a, '/');
+		if(b == NULL) return -1;
+		cue_norm(a, (int) (b - a), n, sizeof(n));
+	}
+	snprintf(k, sizeof(k), "|%s|", n);
+	int s;
+	for(s = 0; s < CUE_SYS_N; s++) if(strstr(CUE_SYS[s][1], k)) return s;
+	return -1;
+}
+// 1 : a .bin with no .cue ; 2 : a .cue naming a file that isn't there ; 0 : fine (or not a .bin / .cue)
+static int cue_problem(char *p)
+{
+	char *e = strrchr(p, '.'), *sl = strrchr(p, '/');
+	if(e == NULL || sl == NULL || e < sl) return 0;
+	char b[1100];
+	if(strcasecmp(e, ".bin") == 0) {
+		int l = (int) (e - p);
+		if(l <= 0 || l > (int) sizeof(b) - 8) return 0;
+		memcpy(b, p, l); b[l] = 0;
+		char *t = strstr(b, " (Track ");
+		if(t) { if(strncmp(t, " (Track 1)", 10) != 0 && strncmp(t, " (Track 01)", 11) != 0) return 0; *t = 0; } // (a game : once, by its track 1)
+		int bl = strlen(b);
+		strcpy(b + bl, ".cue"); if(path_info(b) == _FILE) return 0;
+		strcpy(b + bl, ".CUE"); if(path_info(b) == _FILE) return 0;
+		strcpy(b + bl, ".ccd"); if(path_info(b) == _FILE) return 0;
+		return 1;
+	}
+	if(strcasecmp(e, ".cue") == 0) {
+		int sz = 0;
+		char *m = LoadFile(p, &sz);
+		if(m == NULL) return 0;
+		int ret = 0, dl = (int) (sl - p) + 1;
+		char *c = m, *end = m + sz;
+		while(c < end && ret == 0) {
+			char *nl = memchr(c, '\n', end - c); if(nl == NULL) nl = end;
+			char *q = c;
+			while(q < nl && (*q == ' ' || *q == '\t')) q++;
+			if(nl - q > 5 && strncasecmp(q, "FILE ", 5) == 0) {
+				char *s = q + 5, *f;
+				while(s < nl && *s == ' ') s++;
+				if(*s == '"') { s++; f = memchr(s, '"', nl - s); } else { f = s; while(f < nl && *f != ' ') f++; }
+				if(f && f > s && dl + (f - s) < (int) sizeof(b) - 1) {
+					memcpy(b, p, dl); memcpy(b + dl, s, f - s); b[dl + (f - s)] = 0;
+					if(path_info(b) != _FILE) ret = 2;
+				}
+			}
+			c = nl + 1;
+		}
+		free(m);
+		return ret;
+	}
+	return 0;
+}
+void cue_check()
+{
+	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	u8 *kind = (u8 *) calloc(game_number + 1, 1);
+	signed char *sysi = (signed char *) malloc(game_number + 1);
+	if(kind == NULL || sysi == NULL) { FREE(kind); FREE(sysi); return; }
+	int cnt[CUE_SYS_N][2], checked = 0, total = 0;
+	memset(cnt, 0, sizeof(cnt));
+	s64 i;
+	start_loading();
+	loading_cancel_ok = CANCEL_LOSES; // (cancelled : no list made)
+	print_load("Looking at the CD games' .bin and .cue...");
+	u8 stopped = NO;
+	for(i = 0; i <= game_number; i++) {
+		if(cancel) { stopped = YES; break; }
+		sysi[i] = -1;
+		char *p = list_game_path[i];
+		if(p == NULL || p[0] != '/') continue;
+		if(strncmp(p, "/dev_hdd0/", 10) == 0) continue; // (the drives only : the PC scripts go there)
+		char *e = strrchr(p, '.');
+		if(e == NULL || (strcasecmp(e, ".bin") && strcasecmp(e, ".cue"))) continue;
+		int s = cue_sys_of(p);
+		if(s < 0) continue;
+		checked++;
+		if(checked % 100 == 0) print_load("Looking at the CD games : %d checked, %d to fix", checked, total);
+		int k = cue_problem(p);
+		if(k) { kind[i] = k; sysi[i] = s; cnt[s][k - 1]++; total++; }
+	}
+	loading_cancel_ok = 0;
+	end_loading();
+	if(stopped) { FREE(kind); FREE(sysi); DrawDialogOK("Cancelled : no list made, nothing written to the drives."); return; }
+	flow_log("cue check : %d CD games checked, %d without a .cue or with a broken one", checked, total);
+	if(total == 0) {
+		char m[160];
+		snprintf(m, sizeof(m), "%d CD games checked : each one has its .cue.", checked);
+		FREE(kind); FREE(sysi); DrawDialogOK(m); return;
+	}
+	// the drives they're on (8 at most)
+	char droot[8][32]; int dn[8], nd = 0, d, s;
+	for(i = 0; i <= game_number; i++) {
+		if(!kind[i]) continue;
+		char *p = list_game_path[i], *e = strchr(p + 1, '/');
+		if(e == NULL || e - p >= 32) { kind[i] = 0; continue; }
+		char r[32]; memcpy(r, p, e - p); r[e - p] = 0;
+		for(d = 0; d < nd; d++) if(strcmp(droot[d], r) == 0) break;
+		if(d == nd) { if(nd >= 8) { kind[i] = 0; continue; } strcpy(droot[nd], r); dn[nd] = 0; nd++; }
+		dn[d]++;
+	}
+	// the question first, then each system (a dialog over ~500 bytes doesn't open : short)
+	char msg[600]; int ml = 0;
+	ml += snprintf(msg + ml, sizeof(msg) - ml, "Write the list and the PC scripts that make the right .cue (from Redump's lists) to each drive ?\n\n"
+		"%d of %d CD games :\n", total, checked);
+	for(s = 0; s < CUE_SYS_N && ml < 360; s++) if(cnt[s][0] || cnt[s][1])
+		ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : %d without a .cue, %d broken\n", CUE_SYS[s][0], cnt[s][0], cnt[s][1]);
+	ml += snprintf(msg + ml, sizeof(msg) - ml, "\nOn :");
+	for(d = 0; d < nd && ml < 460; d++) ml += snprintf(msg + ml, sizeof(msg) - ml, " %s (%d)", droot[d] + 1, dn[d]);
+	if(DrawDialogYesNo(msg) != YES) { FREE(kind); FREE(sysi); return; }
+	ml = 0;
+	for(d = 0; d < nd; d++) {
+		char *r = droot[d];
+		int rl = strlen(r), n = 0;
+		char lp[64];
+		snprintf(lp, sizeof(lp), "%s/ManaGunZ_cue_list.txt", r);
+		FILE *f = fopen(lp, "wb");
+		if(f == NULL) { ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : couldn't write the list\n", r + 1); continue; }
+		fputs("# ManaGunZ : the CD games on this drive with no .cue (NOCUE) or a .cue naming files that aren't there (BROKEN).\n"
+			"# On a PC : make_cues.sh (Linux) or make_cues.bat (Windows, needs Python) makes the right .cue from Redump's lists :\n"
+			"# for each system, its Datfile and Cuesheets from redump.org > Downloads, saved to Downloads. (They look at the drive\n"
+			"# themselves : this list is what ManaGunZ found.) Then in ManaGunZ : Settings > Scan games.\n", f);
+		for(i = 0; i <= game_number; i++) {
+			char *p = list_game_path[i];
+			if(!kind[i] || strncmp(p, r, rl) != 0 || p[rl] != '/') continue;
+			char line[1200];
+			snprintf(line, sizeof(line), "%s\t%s\t%s\n", kind[i] == 1 ? "NOCUE" : "BROKEN", CUE_SYS[(int) sysi[i]][0], p + rl + 1);
+			fputs(line, f);
+			n++;
+		}
+		fclose(f);
+		u8 ok = YES;
+		snprintf(lp, sizeof(lp), "%s/make_cues.sh", r);  if(SaveFile(lp, (char *) CUE_SH, CUE_SH_LEN) != SUCCESS) ok = NO;
+		snprintf(lp, sizeof(lp), "%s/make_cues.py", r);  if(SaveFile(lp, (char *) CUE_PY, CUE_PY_LEN) != SUCCESS) ok = NO;
+		snprintf(lp, sizeof(lp), "%s/make_cues.bat", r); if(SaveFile(lp, (char *) CUE_BAT, CUE_BAT_LEN) != SUCCESS) ok = NO;
+		flow_log("cue check : %s : %d games listed%s", r, n, ok ? ", the PC scripts written" : ", the PC scripts NOT all written");
+		ml += snprintf(msg + ml, sizeof(msg) - ml, "%s : %d games listed%s\n", r + 1, n, ok ? "" : " (the PC scripts couldn't all be written)");
+	}
+	FREE(kind); FREE(sysi);
+	ml += snprintf(msg + ml, sizeof(msg) - ml,
+		"\nOn a PC :\n"
+		"1. redump.org > Downloads : each system's Datfile and Cuesheets, to Downloads.\n"
+		"2. Plug the drive in. Windows : make_cues.bat (needs Python). Linux : bash make_cues.sh\n"
+		"3. Pick the systems. Then here : Settings > Scan games.");
+	DrawDialogOK(msg);
+}
+
 // the file manager's triangle menu, a drive highlighted : that one only ("ntfs0:", "exFAT1:", "dev_usb006")
 u8 is_removable_drive(char *name)
 {
@@ -23925,8 +24113,9 @@ static u8 cl_in_scope(int i)
 // Exports (the covers list, the MAME games missing...) : a copy at the root of each USB drive (dev_usbNNN, ntfsN:,
 // exFATN:), each one written noted in setting/exports.txt ; Settings "Clear exports from drives" deletes them
 static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt", "fix_fragmented.sh", "fix_fragmented.ps1", "fix_fragmented.bat",
-	"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt", "move_fragmented.sh"};
-#define EXPORT_NAMES_N 11
+	"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt", "move_fragmented.sh",
+	"ManaGunZ_cue_list.txt", "make_cues.sh", "make_cues.py", "make_cues.bat"};
+#define EXPORT_NAMES_N 15
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
@@ -42956,6 +43145,9 @@ void Draw_HELP()
 	if(item_is(STR_HDD_COPIES)) {
 		DrawStringWrap(x, y, 780, 20, "The PS3, PS2 and PSP ISOs on the internal HDD : tick which ones to delete, or delete them all (or all of one console). Also on the XMB : My Games > ISOs on internal HDD.");
 	} else
+	if(item_is(STR_CUE_CHECK)) {
+		DrawStringWrap(x, y, 780, 20, "Finds the CD games (PS1, Sega CD, PC Engine CD, Saturn ...) with a missing or broken .cue. Writes the list and the PC scripts that make the right ones (from Redump's lists) to each drive.");
+	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces (black screens, slow loads). Writes the list and the PC fix scripts (Windows, Linux) to each drive : on a PC they copy them into fewer pieces.");
 	} else
@@ -50270,6 +50462,7 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_hdd_keep();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
+	add_item_MENU(STR_CUE_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
 
@@ -51353,6 +51546,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		make_fragmented_list();
+	} else
+	if(item_is(STR_CUE_CHECK)) {
+		cue_check();
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		hdd_copies_menu();
