@@ -1825,7 +1825,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_CUE_CHECK						"Cue check"
-#define STR_NTFS_MAPS						"Remake NTFS maps"
+#define STR_NTFS_MAPS						"Remap defragmented NTFS / exFAT drives"
 #define STR_HDD_COPIES						"ISOs on internal HDD"
 #define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
@@ -36738,7 +36738,7 @@ void remake_ntfs_maps()
 		helps[d + 1] = "Only this drive's games (the one defragmented).";
 	}
 	for(k = 0; k <= nd; k++) items[k] = lb[k];
-	int c = ChooseFromList("Remake NTFS maps : which drive was defragmented ?", "O : cancel", items, helps, nd + 1, 0);
+	int c = ChooseFromList("Remap defragmented drives : which one was defragmented ?", "O : cancel", items, helps, nd + 1, 0);
 	if(c < 0) return;
 	// the maps deleted : every name a game's map can have (webman_game_path's, ManaGunZ's fake disc's)
 	start_loading();
