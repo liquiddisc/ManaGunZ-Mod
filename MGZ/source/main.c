@@ -16739,6 +16739,17 @@ static u8 rom_track_file(char *path)
 }
 // the ones listed before : out of the list
 static int remove_GAMELIST_many(u8 *del);
+// (a ROM's file extension only : a track's own extensions, nothing read on the drives)
+static u8 rom_track_ext(char *path)
+{
+	char *e = strrchr(path, '.');
+	char *sl = strrchr(path, '/');
+	if(e == NULL || (sl && e < sl)) return NO;
+	int i;
+	for(i = 0; i < (int) (sizeof(ROM_TRACK_EXT) / sizeof(ROM_TRACK_EXT[0])); i++)
+		if(strcasecmp(e + 1, ROM_TRACK_EXT[i]) == 0) return YES;
+	return NO;
+}
 static int rom_tracks_remove()
 {
 	if(game_number < 0) return 0;
@@ -16746,10 +16757,17 @@ static int rom_tracks_remove()
 	if(del == NULL) return 0;
 	int n = 0;
 	s64 i;
+	// the drives looked at (a .cue next to each .bin / .iso / .img) once : a list saved by a version that listed the
+	// tracks. After that, by their extension only : at each start, 24000 ROMs on the FAT32 PSX drive (3 look-ups each,
+	// in folders of thousands of files) held the start for minutes. (The scans leave the tracks out themselves.)
+	char once[128];
+	sprintf(once, "/dev_hdd0/game/%s/USRDIR/setting/rom_tracks_checked", ManaGunZ_id);
+	u8 full = (path_info(once) != _FILE);
 	for(i = 0; i <= game_number; i++) {
 		if(list_game_platform[i] != ROM_GAME) continue;
-		if(rom_track_file(list_game_path[i])) { del[i] = 1; n++; }
+		if(full ? rom_track_file(list_game_path[i]) : rom_track_ext(list_game_path[i])) { del[i] = 1; n++; }
 	}
+	if(full) SaveFile(once, "1", 1);
 	if(n) remove_GAMELIST_many(del);
 	free(del);
 	if(n) flow_log("ROMS : %d CD tracks (music, subchannel, data next to its .cue) taken out", n);
