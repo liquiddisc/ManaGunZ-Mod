@@ -17162,6 +17162,18 @@ static int path_dups_remove()
 // depth 0 : ROMS* (its folders are the systems) ; 1 : a system ; 2 to 7 : folders in it (an
 // archive extracted in it nests its own folders : 2 levels missed them all)
 #define ROMS_MAX_DEPTH	7
+// the scan going through files that aren't listed (listed before, a CD's tracks, not a game) : "Sifting ." ".." "..."
+// ".." "." ... on the title line, 4 times a second (a new game's name shows instead when there's one)
+static void scan_sift_tick()
+{
+	static u64 last = 0;
+	static int ph = 0;
+	static const char *dots[4] = {".", "..", "...", ".."};
+	u64 now = sysGetSystemTime();
+	if(now - last < 250000) return;
+	last = now;
+	print_head("Sifting %s", dots[ph++ & 3]);
+}
 static void get_ROMS(char *dir, int depth)
 {
 	DIR *d = opendir(dir);
@@ -17177,6 +17189,7 @@ static void get_ROMS(char *dir, int depth)
 		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
 		if(game_number + 2 >= MAX_GAME) { print_load("Warning : too many games !"); break; }
 		if(++seen % 100 == 0) print_load("%.80s : %d files looked at (%d new)", rel, seen, rom_new - new0);
+		scan_sift_tick();
 		char p[512];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
 		if(dirent_is_dir(e, p)) {
@@ -17674,7 +17687,7 @@ void get_GAMELIST(char *scan_path)
 		char temp[512];
 		snprintf(temp, sizeof(temp), "%s/%s" , scan_path, dir->d_name);
 
-		if(!dirent_is_dir(dir, temp) && !maybe_game_file(dir->d_name)) continue;
+		if(!dirent_is_dir(dir, temp) && !maybe_game_file(dir->d_name)) { scan_sift_tick(); continue; } // (not a game : "Sifting")
 
 		if(is_iso(dir->d_name)) {
 			if(scan_is_skipped(temp)) continue;
