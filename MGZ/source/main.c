@@ -24507,6 +24507,81 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	return listed;
 }
 
+// The covers pkg (mgz_covers_pkg, the USB way) brings back the same list, edited : has_2D / has_3D "yes" for the covers
+// it has (its header ends with "mgz_covers_pkg"), installed as USRDIR/setting/covers_list.txt. Read once at the start
+// (its date + size noted in setting/covers_list_applied.txt) : those games' covers marked there, no "Scan all" needed.
+static int cl_id_cmp(const void *a, const void *b)
+{
+	return strcasecmp(list_game_ID[*(const int *) a], list_game_ID[*(const int *) b]);
+}
+void covers_list_from_pkg()
+{
+	char path[160], mark[160], stamp[64];
+	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/covers_list.txt", ManaGunZ_id);
+	sprintf(mark, "/dev_hdd0/game/%s/USRDIR/setting/covers_list_applied.txt", ManaGunZ_id);
+	struct stat st;
+	if(game_number < 0 || stat(path, &st) != 0) return;
+	snprintf(stamp, sizeof(stamp), "%llu %llu", (unsigned long long) st.st_mtime, (unsigned long long) st.st_size);
+	int sz = 0;
+	char *old = LoadFile(mark, &sz);
+	u8 same = (old && sz == (int) strlen(stamp) && memcmp(old, stamp, sz) == 0);
+	FREE(old);
+	if(same) return;
+	char *m = LoadFile(path, &sz);
+	if(m == NULL) return;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	char *eol = strchr(m, '\n');
+	if(eol) *eol = 0;
+	if(eol == NULL || strstr(m, "mgz_covers_pkg") == NULL) { // (ManaGunZ's own list : nothing new in it)
+		free(m); SaveFile(mark, stamp, strlen(stamp)); return;
+	}
+	int n = (int) game_number + 1, k;
+	int *ix = (int *) malloc(n * sizeof(int));
+	if(ix == NULL) { free(m); return; }
+	for(k = 0; k < n; k++) ix[k] = k;
+	qsort(ix, n, sizeof(int), cl_id_cmp);
+	pause_Load_GAMEPIC();
+	int marked = 0, rows = 0;
+	char *l = eol + 1;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		// title \t system \t id \t has_2D \t has_3D \t links...
+		char *f[5]; int nf = 0;
+		char *p = l;
+		while(nf < 5) { f[nf++] = p; p = strchr(p, '\t'); if(p == NULL) break; *p++ = 0; }
+		if(nf == 5) {
+			char *r = strchr(f[4], '\r'); if(r) *r = 0;
+			u8 add = 0;
+			if(strcmp(f[3], "yes") == 0) add |= GAMEPIC_COVER2D;
+			if(strncmp(f[4], "yes", 3) == 0 && strcmp(f[1], "PS3") == 0) add |= GAMEPIC_COVER3D;
+			if(add && f[2][0]) {
+				rows++;
+				// the games with that ID (the same game on two drives : both)
+				int lo = 0, hi = n - 1, at = -1;
+				while(lo <= hi) {
+					int mid = (lo + hi) / 2, c = strcasecmp(list_game_ID[ix[mid]], f[2]);
+					if(c == 0) { at = mid; hi = mid - 1; } else if(c < 0) lo = mid + 1; else hi = mid - 1;
+				}
+				for(; at >= 0 && at < n && strcasecmp(list_game_ID[ix[at]], f[2]) == 0; at++) {
+					int g = ix[at];
+					if((list_game_havepic[g] & add) != add) { list_game_havepic[g] |= add; marked++; }
+				}
+			}
+		}
+		if(!e) break;
+		l = e + 1;
+	}
+	resume_Load_GAMEPIC();
+	free(ix); free(m);
+	if(marked) { havepic_dirty = YES; havepic_save_now = YES; }
+	SaveFile(mark, stamp, strlen(stamp));
+	flow_log("covers list from the pkg : %d rows with covers, %d games marked", rows, marked);
+	if(marked) bg_event("Covers from the pkg : %d games marked", marked);
+}
+
 // Settings > Download covers > Make a covers download list
 static void covers_list_menu()
 {
@@ -57967,6 +58042,8 @@ int main(int argc, char *argv[])
 		// are scrolled through : 20000+ games take a loading screen to save, it came every few games in the
 		// coverflow (a cover found again) : saved once the game shown hasn't changed for 10 s, at least 30 s
 		// after the first change not saved
+		static u8 cl_pkg_read = NO; // (once : the covers pkg's list, when one was installed)
+		if(!cl_pkg_read && game_number >= 0) { cl_pkg_read = YES; covers_list_from_pkg(); }
 		static u64 hp_since = 0, hp_moved = 0;
 		static s64 hp_pos = -2;
 		u64 hp_now = sysGetSystemTime();

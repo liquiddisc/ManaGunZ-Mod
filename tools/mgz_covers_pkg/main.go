@@ -850,6 +850,55 @@ func main() {
 	pause()
 }
 
+// ManaGunZ_covers_list.txt with has_2D / has_3D "yes" for each game whose cover is in coversDir (<ID>.JPG,
+// 3D/<ID>.jpg) ; the rest of each line as it was. The header ends with "mgz_covers_pkg" : ManaGunZ reads it then.
+func markPresent(listPath, coversDir string) ([]byte, int, error) {
+	data, err := os.ReadFile(listPath)
+	if err != nil {
+		return nil, 0, err
+	}
+	have := map[string]bool{}
+	if ents, err := os.ReadDir(coversDir); err == nil {
+		for _, e := range ents {
+			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".jpg") {
+				have["2:"+strings.ToUpper(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))] = true
+			}
+		}
+	}
+	if ents, err := os.ReadDir(filepath.Join(coversDir, "3D")); err == nil {
+		for _, e := range ents {
+			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".jpg") {
+				have["3:"+strings.ToUpper(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))] = true
+			}
+		}
+	}
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n")
+	n := 0
+	for i, line := range lines {
+		if i == 0 {
+			if !strings.Contains(line, "mgz_covers_pkg") {
+				lines[0] = line + "\tmgz_covers_pkg"
+			}
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) < 5 || f[2] == "" {
+			continue
+		}
+		id := strings.ToUpper(f[2])
+		if f[3] != "yes" && have["2:"+id] {
+			f[3] = "yes"
+			n++
+		}
+		if f[4] != "yes" && f[1] == "PS3" && have["3:"+id] {
+			f[4] = "yes"
+			n++
+		}
+		lines[i] = strings.Join(f, "\t")
+	}
+	return []byte(strings.Join(lines, "\n")), n, nil
+}
+
 // the USB way : the covers of the list's games downloaded (kept in <pkg name>/covers, not again
 // next time) and packed in a .pkg ; the pkg's path, or an error
 func pkgRun(listPath, out string, opt options) error {
@@ -874,7 +923,21 @@ func pkgRun(listPath, out string, opt options) error {
 		return fmt.Errorf("no covers")
 	}
 	setProgress("Making the pkg", 0, 0)
+	// the same list, its has_2D / has_3D "yes" for the covers there now : saved over the list (the next run doesn't
+	// look for them again) and put in the pkg, so ManaGunZ knows them once it's installed (no "Scan all" needed)
+	listData, nYes, lerr := markPresent(listPath, coversDir)
+	if lerr == nil {
+		if werr := os.WriteFile(listPath, listData, 0644); werr != nil {
+			logln("Couldn't update", listPath, ":", werr, "(the pkg still has the new list)")
+		} else {
+			logf("%s updated : %d more covers marked \"yes\" (also in the pkg)\n", listPath, nYes)
+		}
+	}
 	items, err := coverItems(coversDir)
+	if err == nil && lerr == nil {
+		items = append(items, pkgItem{rel: "USRDIR/setting", flags: pkgOverwrite | pkgDir},
+			pkgItem{rel: "USRDIR/setting/covers_list.txt", data: listData, size: uint64(len(listData)), flags: pkgOverwrite | pkgRaw})
+	}
 	if err == nil {
 		var size uint64
 		size, err = writePkg(items, out)
@@ -887,8 +950,8 @@ func pkgRun(listPath, out string, opt options) error {
 			}
 			logf("\n%s : %d covers, %.1f MB\n", out, pics, float64(size)/1048576)
 			logln("\nOn the PS3 : copy it to a USB drive, then Package Manager > Install Package Files.\n" +
-				"The covers go into /dev_hdd0/game/MANAGUNZ0/USRDIR/covers (ManaGunZ itself isn't changed).\n" +
-				"Then in ManaGunZ : Settings > Download covers > Scan all covers > None (just check).")
+				"The covers go into /dev_hdd0/game/MANAGUNZ0/USRDIR/covers (ManaGunZ itself isn't changed),\n" +
+				"with the list saying which covers are there : ManaGunZ reads it when it starts (no check needed).")
 		}
 	}
 	if err != nil {

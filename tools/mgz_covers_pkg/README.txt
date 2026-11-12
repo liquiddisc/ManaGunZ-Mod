@@ -51,7 +51,8 @@ The USB way (no network)
 
 3. On the PS3 : copy ManaGunZ_covers.pkg to a USB drive, then
    Package Manager > Install Package Files.
-   Then in ManaGunZ : Settings > Download covers > Scan all covers > None (just check).
+   The pkg also has the list, edited to say which covers are there now (the list
+   next to the program is updated too) : ManaGunZ reads it when it starts, no check needed.
 
 Options
 -------
