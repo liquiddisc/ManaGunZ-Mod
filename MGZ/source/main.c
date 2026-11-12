@@ -36253,6 +36253,32 @@ void hdd_isos_request()
 	hdd_copies_menu();
 }
 
+// "ISOs on internal HDD"'s info line in wm_custom.xml (written with all the webMAN folders only : its counts were old) :
+// the counts of now, and that ManaGunZ updates the list (the XMB reads a file, it doesn't look at the drive)
+static void wm_custom_hdd_info(const char *counts)
+{
+	int sz = 0;
+	char *m = LoadFile(WM_CUSTOM_XML, &sz);
+	if(m == NULL) return;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	char *it = strstr(m, "<T key=\"mgz_hdd\">");
+	char *a = it ? strstr(it, "<P key=\"info\"><>") : NULL;
+	char *b = a ? strstr(a, "</></P>") : NULL;
+	char *te = it ? strstr(it, "</T>") : NULL;
+	if(a == NULL || b == NULL || te == NULL || b > te) { free(m); return; }
+	a += strlen("<P key=\"info\"><>");
+	char info[160];
+	int il = snprintf(info, sizeof(info), "%s : delete them  -  updated when ManaGunZ starts", counts);
+	if(b - a == il && memcmp(a, info, il) == 0) { free(m); return; } // (the same)
+	int head = a - m, tail = sz - (b - m);
+	char *o = (char *) malloc(head + il + tail + 1);
+	if(o == NULL) { free(m); return; }
+	memcpy(o, m, head); memcpy(o + head, info, il); memcpy(o + head + il, b, tail);
+	SaveFile(WM_CUSTOM_XML, o, head + il + tail);
+	free(o); free(m);
+}
 static int xmb_copies_folder(char *view_items, int vlen)
 {
 	hdd_copies_register_xmb();
@@ -36425,6 +36451,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	Delete(MGZ_XML_DIR "/mgz_copies.xml"); // (the old folder, in Games MGZmod)
 	FREE(c);
 	if(view_items && vlen > 0) snprintf(view_items, vlen, "PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]);
+	else { char ci[64]; snprintf(ci, sizeof(ci), "PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]); wm_custom_hdd_info(ci); }
 	flow_log("webMAN folders : ISOs on internal HDD : PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]);
 	return m;
 }
@@ -36930,7 +36957,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
 	if(ncopies) // (under Saved shortcuts)
-		xput(f, "<T key=\"mgz_hdd\">%s<P key=\"title\"><>ISOs on internal HDD</></P><P key=\"info\"><>%s : delete them</></P></T>",
+		xput(f, "<T key=\"mgz_hdd\">%s<P key=\"title\"><>ISOs on internal HDD</></P><P key=\"info\"><>%s : delete them  -  updated when ManaGunZ starts</></P></T>",
 			xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), cinfo);
 	xput(f, "</A><I>");
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
