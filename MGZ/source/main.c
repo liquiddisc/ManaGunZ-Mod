@@ -31752,7 +31752,23 @@ static void recent_games_find(int *g_of, int nr)
 	#define RG_HASH 1024
 	static short head[RG_HASH], nxt[RECENT_KEEP];
 	static u32 rh[RECENT_KEEP];
+	// the last answer : kept while the lists are the same (init_XMB runs at every frame : the whole list went through
+	// 10 times a second, the XMB's Recently played column lagged) ; checked : each game found still has that path
+	static int c_g[RECENT_KEEP], c_nr = -1;
+	static s64 c_games = -2;
+	static char *c_txt = NULL;
+	static u32 c_sum = 0;
 	int r;
+	u32 sum = 5381; // (the recent list's text : a game played changes it)
+	for(r = 0; r < nr; r++) { const u8 *c; for(c = (const u8 *) recent_line[r]; *c; c++) sum = sum * 33 + *c; sum = sum * 33 + '\n'; }
+	if(c_nr == nr && c_games == game_number && c_txt == recent_txt && c_sum == sum && nr > 0) {
+		u8 ok = YES;
+		for(r = 0; r < nr && ok; r++) {
+			int g = c_g[r];
+			if(g > game_number || (g >= 0 && strcmp(list_game_path[g], recent_line[r]) != 0)) ok = NO;
+		}
+		if(ok) { memcpy(g_of, c_g, nr * sizeof(int)); return; }
+	}
 	for(r = 0; r < RG_HASH; r++) head[r] = -1;
 	for(r = 0; r < nr; r++) {
 		g_of[r] = -1;
@@ -31767,6 +31783,7 @@ static void recent_games_find(int *g_of, int nr)
 		for(r = head[h & (RG_HASH - 1)]; r >= 0; r = nxt[r])
 			if(rh[r] == h && g_of[r] < 0 && strcmp(list_game_path[g], recent_line[r]) == 0) g_of[r] = g;
 	}
+	if(nr > 0 && nr <= RECENT_KEEP) { memcpy(c_g, g_of, nr * sizeof(int)); c_nr = nr; c_games = game_number; c_txt = recent_txt; c_sum = sum; }
 	#undef RG_HASH
 }
 static void flow_rec_build()
