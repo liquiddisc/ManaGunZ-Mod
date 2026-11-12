@@ -23778,6 +23778,29 @@ static u8 cover_in_dirs(char *path)
 	}
 	return NO;
 }
+// the drives pick_scan_drives left ticked (no choice made : every drive)
+static u8 cover_on_drives(char *gp)
+{
+	if(!scan_drive_filter) return YES;
+	int d;
+	for(d = 0; d <= device_number && d < 32; d++) {
+		int l = strlen(list_device[d]);
+		if(gp[0] != '/' || strncmp(gp + 1, list_device[d], l) != 0 || gp[1 + l] != '/') continue;
+		return scan_drive_off[d] ? NO : YES;
+	}
+	return NO; // (a drive not connected)
+}
+// the covers screens' title line while games are gone through : "Sifting ." ".." "..." and the counts
+static void cover_sift(const char *what, int i, int n, const char *counts)
+{
+	static u64 last = 0;
+	static int ph = 0;
+	static const char *dots[4] = {".", "..", "...", ".."};
+	u64 now = sysGetSystemTime();
+	if(now - last < 250000) return;
+	last = now;
+	snprintf(head_title, sizeof(head_title), "%s %-3s %d / %d  -  %.70s", what, dots[ph++ & 3], i, n, counts);
+}
 static u32 covers_last_missing = 0; // covers still missing after it (not found / no answer)
 
 // "Refresh" : ManaGunZ's own covers (USRDIR/covers and covers/3D) and the saved results are
@@ -23881,6 +23904,11 @@ u32 Download_covers_v2(u8 auto_new)
 				cover_dirs, &cover_dirs_n, MAX_SCANDIR + 8, cover_dirs_on, "Download");
 			if(c3 < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
 			if(c3 == 0) cover_dirs_n = 0;
+			// 4. which drives (like Scan games) : the games on the unticked ones left out
+			if(pick_scan_drives("Download covers", "Download") <= 0) {
+				scan_drive_filter = NO; cover_dirs_n = 0;
+				start_loading(); FREE(CS); CS_n = CS_max = 0; return 0;
+			}
 		}
 		start_loading();
 
@@ -23907,12 +23935,14 @@ u32 Download_covers_v2(u8 auto_new)
 	}
 
 	print_head(auto_new ? "Downloading the covers of the new games" : "Downloading covers");
+	loading_cancel_ok = CANCEL_KEEPS; // (O : the covers downloaded so far are kept)
 	cover_log("Connecting...  (O : cancel)");
 	host_n = 0;
 	if(http_session_open() == FAILED) {
 		cover_log("Error : network not available");
 		if(auto_new) bg_event("Covers : no network, not downloaded");
 		FREE(CS); CS_n = CS_max = 0;
+		scan_drive_filter = NO; cover_dirs_n = 0;
 		return 0;
 	}
 	cover_log("https : %s", HS.https ? "available" : "not available (http sources only)");
@@ -23933,11 +23963,16 @@ u32 Download_covers_v2(u8 auto_new)
 	for(i = 0; i <= game_number; i++) {
 		if(cancel == YES) break;
 		prog_bar1_value = game_number > 0 ? (i * 100) / game_number : 0;
-		sprintf(head_title, "Covers %d / %d  -  %u new, %u already there, %u not found", i+1, (int) game_number+1, nb_dl, nb_have, nb_fail);
+		{
+			char cnt[100];
+			snprintf(cnt, sizeof(cnt), "%u new, %u already there, %u not found", nb_dl, nb_have, nb_fail);
+			cover_sift("Covers", i+1, (int) game_number+1, cnt);
+			if(i % 500 == 0) print_load("Covers : %d / %d gone through  -  %s", i+1, (int) game_number+1, cnt);
+		}
 		cv_i = i + 1; cv_n = (int) game_number + 1; cv_title = list_game_title[i];
 
-		// (step 3's folders ticked : a game in another folder is left out)
-		if(!auto_new && !cover_in_dirs(list_game_path[i])) continue;
+		// (step 3's folders and step 4's drives ticked : a game elsewhere is left out)
+		if(!auto_new && (!cover_in_dirs(list_game_path[i]) || !cover_on_drives(list_game_path[i]))) continue;
 
 		u8 plat = list_game_platform[i];
 		memset(id, 0, sizeof(id));
@@ -24060,6 +24095,7 @@ u32 Download_covers_v2(u8 auto_new)
 	http_session_close();
 	resume_Load_GAMEPIC();
 	prog_bar1_value = -1;
+	scan_drive_filter = NO; cover_dirs_n = 0; // (the next one : every drive and folder unless asked again)
 	if(rep) fclose(rep);
 	// "Scan all covers" looked at the files : the saved cover check is made again too
 	if(scan_all) recheck_all_covers();
@@ -24205,6 +24241,7 @@ static int cover_links(int i, cover_link_t *L)
 static char **cl_dirs = NULL;
 static int cl_ndirs = 0;
 static u8 cl_fresh = NO;
+#define CL_NEW_ONLY	2 // (cl_fresh : YES every game looked at again, CL_NEW_ONLY the ones never checked)
 static u8 cl_in_scope(int i)
 {
 	if(cl_dirs == NULL && !scan_drive_filter) return YES;
@@ -24355,19 +24392,44 @@ void clear_exports()
 int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report_size)
 {
 	// their covers looked for now (cl_fresh) : what the list says is today's
+	// cl_fresh == CL_NEW_ONLY : only the games never checked (the saved check, kept with the game list, is trusted for
+	// the others : the 34,000 games were all looked at again each time, it took ages)
 	if(cl_fresh) {
 		pause_Load_GAMEPIC();
-		int i, checked = 0;
+		int i, todo = 0, done = 0, checked = 0, missing = 0;
+		for(i = 0; i <= game_number; i++) {
+			if(list_game_platform[i] == BDVD || !cl_in_scope(i)) continue;
+			if(cl_fresh == CL_NEW_ONLY && !(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
+			todo++;
+		}
+		flow_log("covers list : %d games to check (%s)", todo, cl_fresh == CL_NEW_ONLY ? "not checked before" : "all");
+		print_load("%d games to check%s  (O : cancel, the ones checked are remembered)", todo,
+			cl_fresh == CL_NEW_ONLY ? " (the others : the saved check)" : "");
+		loading_cancel_ok = CANCEL_KEEPS;
 		for(i = 0; i <= game_number && cancel == NO; i++) {
 			if(list_game_platform[i] == BDVD || !cl_in_scope(i)) continue;
-			if(checked % 200 == 0) print_load("Looking for the covers : %d / %d", i, (int) game_number + 1);
+			if(cl_fresh == CL_NEW_ONLY && !(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
+			done++;
+			char cnt[80];
+			snprintf(cnt, sizeof(cnt), "%d checked, %d missing a cover", checked, missing);
+			cover_sift("Checking covers", done, todo, cnt);
+			if(done % 200 == 0) print_load("Checking covers : %d / %d  -  %s", done, todo, cnt);
+			prog_bar1_value = todo ? (done * 100) / todo : 0;
 			u8 hp = Have_GAMEPIC(i);
 			if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) continue; // (its drive not there)
 			list_game_havepic[i] = hp;
+			if(!(hp & GAMEPIC_COVER2D)) missing++;
 			checked++;
 		}
-		havepic_dirty = YES;
+		prog_bar1_value = -1;
+		havepic_dirty = YES; // (saved with the game list : the next list doesn't check them again)
+		havepic_save_now = YES;
 		resume_Load_GAMEPIC();
+		if(cancel == YES) {
+			snprintf(report, report_size, "Cancelled : no list made.\n\nThe %d games checked are remembered : "
+				"the next list doesn't check them again.", checked);
+			return -1;
+		}
 	}
 
 	char path_html[160], path_txt[160];
@@ -24470,7 +24532,7 @@ static void covers_list_menu()
 		cl_dirs = NULL; cl_ndirs = 0;
 		scan_drive_filter = NO;
 	}
-	cl_fresh = YES;
+	cl_fresh = (choice == 0) ? CL_NEW_ONLY : YES;
 	char report[480];
 	start_loading();
 	print_head("Covers download list");
