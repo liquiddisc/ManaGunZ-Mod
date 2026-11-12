@@ -29531,11 +29531,14 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local);
 // copies src to /dev_hdd0/PS2ISO|PSPISO ; local = the path to mount. SUCCESS / FAILED (mount_error)
 // Its own loading screen when there's none (the file manager's mount had none : the copy ran
 // with nothing on screen).
+static int xmb_copies_folder(char *view_items, int vlen);
 u8 copy_to_hdd0(char *src, u8 platform, char *local)
 {
 	u8 own = NO;
 	if(loading == NO) { start_loading(); own = YES; }
 	u8 ret = copy_to_hdd0_run(src, platform, local);
+	// the XMB's "ISOs on internal HDD" made again with the new copy (it said "No ISOs" until ManaGunZ's next start)
+	if(ret == SUCCESS) xmb_copies_folder(NULL, 0);
 	if(own) end_loading();
 	return ret;
 }
@@ -50944,7 +50947,19 @@ u8 FM_GetFormatPosition(int row)
 	return 0;
 }
 
+// the Settings' list made again (at each change of a colour filter, the root display's style... too) : the cover thread
+// paused meanwhile : ~25 small setting files read while it went through 93,000 games on the USB drives, ~5 s a change
+static void init_SETTINGS_items();
 void init_SETTINGS()
+{
+	u64 t0 = sysGetSystemTime();
+	pause_Load_GAMEPIC_max(2);
+	init_SETTINGS_items();
+	resume_Load_GAMEPIC();
+	int ms = (int) ((sysGetSystemTime() - t0) / 1000);
+	if(ms > 300) flow_log("Settings list made in %d ms", ms);
+}
+static void init_SETTINGS_items()
 {
 	int i;
 	
@@ -51736,7 +51751,7 @@ void update_SETTINGS()
 	if(item_is(STR_COLOR_NOTIF) && ITEMS_TYPE[ITEMS_POSITION]==ITEM_TOGGLE) {
 		if(FILTER_NOTIF != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FILTER_NOTIF = ITEMS_VALUE_POSITION[ITEMS_POSITION];
-			ReloadTheme(NOTIF);
+			pause_Load_GAMEPIC_max(2); ReloadTheme(NOTIF); resume_Load_GAMEPIC();
 			// J'ajoute ou je retire une option pour changer la couleur avant (theme) donc la position actuelle change aussi.
 			if(FILTER_NOTIF) ITEMS_POSITION++;
 			else ITEMS_POSITION--;
@@ -51746,7 +51761,7 @@ void update_SETTINGS()
 	if(item_is(STR_COLOR_BOXHEAD) && ITEMS_TYPE[ITEMS_POSITION]==ITEM_TOGGLE) {
 		if(FILTER_BOXHEAD != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FILTER_BOXHEAD = ITEMS_VALUE_POSITION[ITEMS_POSITION];
-			ReloadTheme(BOXHEAD);
+			pause_Load_GAMEPIC_max(2); ReloadTheme(BOXHEAD); resume_Load_GAMEPIC();
 			// J'ajoute ou je retire une option pour changer la couleur avant (theme) donc la position actuelle change aussi.
 			if(FILTER_BOXHEAD) ITEMS_POSITION++;
 			else ITEMS_POSITION--;
@@ -51756,7 +51771,7 @@ void update_SETTINGS()
 	if(item_is(STR_COLOR_BOXBODY) && ITEMS_TYPE[ITEMS_POSITION]==ITEM_TOGGLE) {
 		if(FILTER_BOXBODY != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FILTER_BOXBODY = ITEMS_VALUE_POSITION[ITEMS_POSITION];
-			ReloadTheme(BOXBODY);
+			pause_Load_GAMEPIC_max(2); ReloadTheme(BOXBODY); resume_Load_GAMEPIC();
 			// J'ajoute ou je retire une option pour changer la couleur avant (theme) donc la position actuelle change aussi.
 			if(FILTER_BOXBODY) ITEMS_POSITION++;
 			else ITEMS_POSITION--;
@@ -51766,7 +51781,7 @@ void update_SETTINGS()
 	if(item_is(STR_COLOR_SIDEBAR) && ITEMS_TYPE[ITEMS_POSITION]==ITEM_TOGGLE) {
 		if(FILTER_SIDEBAR != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FILTER_SIDEBAR = ITEMS_VALUE_POSITION[ITEMS_POSITION];
-			ReloadTheme(SIDEBAR);
+			pause_Load_GAMEPIC_max(2); ReloadTheme(SIDEBAR); resume_Load_GAMEPIC();
 			// J'ajoute ou je retire une option pour changer la couleur avant (theme) donc la position actuelle change aussi.
 			if(FILTER_SIDEBAR) ITEMS_POSITION++;
 			else ITEMS_POSITION--;
@@ -51776,7 +51791,7 @@ void update_SETTINGS()
 	if(item_is(STR_COLOR_BGS) && ITEMS_TYPE[ITEMS_POSITION]==ITEM_TOGGLE) {
 		if(FILTER_BGS != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FILTER_BGS = ITEMS_VALUE_POSITION[ITEMS_POSITION];
-			ReloadTheme(BGS);
+			pause_Load_GAMEPIC_max(2); ReloadTheme(BGS); resume_Load_GAMEPIC();
 			// J'ajoute ou je retire une option pour changer la couleur avant (theme) donc la position actuelle change aussi.
 			if(FILTER_BGS) ITEMS_POSITION++;
 			else ITEMS_POSITION--;
@@ -51786,7 +51801,7 @@ void update_SETTINGS()
 	if(item_is(STR_COLOR_BG) && ITEMS_TYPE[ITEMS_POSITION]==ITEM_TOGGLE) {
 		if(FILTER_BG != ITEMS_VALUE_POSITION[ITEMS_POSITION]) {
 			FILTER_BG = ITEMS_VALUE_POSITION[ITEMS_POSITION];
-			ReloadTheme(_BG_);
+			pause_Load_GAMEPIC_max(2); ReloadTheme(_BG_); resume_Load_GAMEPIC();
 			// J'ajoute ou je retire une option pour changer la couleur avant (theme) donc la position actuelle change aussi.
 			if(FILTER_BG) ITEMS_POSITION++;
 			else ITEMS_POSITION--;
