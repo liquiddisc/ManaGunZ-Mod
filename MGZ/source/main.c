@@ -30309,8 +30309,9 @@ static void fan35_autoexec()
 		if(!fan_line(l)) { // (the fan lines : left out, put back below)
 			memcpy(txt + o, l, n); o += n;
 			if(n > 0 && txt[o - 1] != '\n') txt[o++] = '\n';
-			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, MGZ_FAN_CMD "\n");
-			if(line == 0 && gc) o += snprintf(txt + o, sizeof(txt) - o, MGZ_GAMECOL_CMD "\n"); // (right after : the XMB moves at once)
+			// (as "%s" : the Game column's line has "%20" in it, as a format "%20n" wrote to memory : ManaGunZ froze)
+			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_FAN_CMD);
+			if(line == 0 && gc) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_GAMECOL_CMD); // (right after : the XMB moves at once)
 		}
 		line++;
 		l += n;
