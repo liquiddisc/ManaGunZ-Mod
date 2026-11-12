@@ -36269,11 +36269,17 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		Delete(b);
 	}
 	Delete(MGZ_SCRIPT_PREFIX "delall.bat");
+	for(k = 0; k < 4096; k++) {
+		char b[128];
+		snprintf(b, sizeof(b), MGZ_XML_DIR "/mgz_hddisos_wo%d.xml", k);
+		if(path_info(b) != _FILE) { if(k > 0) break; else continue; }
+		Delete(b);
+	}
+	Delete(MGZ_XML_DIR "/mgz_hddisos_woall_ps3.xml"); Delete(MGZ_XML_DIR "/mgz_hddisos_woall_ps2.xml"); Delete(MGZ_XML_DIR "/mgz_hddisos_woall_psp.xml");
 	u64 tot = 0;
 	// "ISOs on internal HDD" (webMAN's My Games, under Saved shortcuts) : "Pick which ones to delete" (ManaGunZ's tick
 	// list), then a folder per console (PS3, PS2, PSP) : "Delete all" and an item per ISO
-	FILE *f = fopen(MGZ_XML_DIR "/mgz_hddisos.xml", "wb");
-	if(f == NULL) { FREE(c); return 0; }
+	FILE *f = NULL;
 	static int proxy = -1;
 	if(proxy < 0) proxy = (path_info("/dev_hdd0/tmp/wm_res/wm_proxy.sprx") == _FILE) ? 1 : 0;
 	char *lh = proxy ? "" : "0";
@@ -36281,7 +36287,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	                        : "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>";
 	static const char *cname[3] = {"PS3", "PS2", "PSP"}, *ckey[3] = {"ps3", "ps2", "psp"};
 	int *num = (int *) malloc((n + 1) * sizeof(int)); // (each ISO's script number, -1 : none)
-	if(num == NULL) { fclose(f); FREE(c); return 0; }
+	if(num == NULL) { FREE(c); return 0; }
 	int s = 0, x, cn[3] = {0, 0, 0};
 	u64 ctot[3] = {0, 0, 0};
 	FILE *fa[3] = {NULL, NULL, NULL};
@@ -36291,7 +36297,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	// Another name : a request for ManaGunZ (hdd_isos_request : asked, that file only deleted), as before.
 	u8 *safe = (u8 *) calloc(n + 1, 1);
 	u8 all_safe[3] = {YES, YES, YES};
-	if(safe == NULL) { FREE(num); fclose(f); FREE(c); return 0; }
+	if(safe == NULL) { FREE(num); FREE(c); return 0; }
 	for(k = 0; k < n; k++) {
 		num[k] = -1;
 		char b[96], body[1400];
@@ -36304,8 +36310,9 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		safe[k] = ok;
 		x = hddc_cons_i(c[k].path);
 		int l;
-		if(ok) l = snprintf(body, sizeof(body), "if exist %s\ndel %s\npopup Deleted : %s\nelse\npopup Already deleted : %s\nend if\n",
-			c[k].path, c[k].path, nm, nm);
+		// then the XMB's folder file without it put in place (made below : mgz_hddisos_wo<n>.xml) : its item goes away
+		if(ok) l = snprintf(body, sizeof(body), "if exist %s\ndel %s\npopup Deleted : %s\nelse\npopup Already deleted : %s\nend if\n"
+			"fcopy " MGZ_XML_DIR "/mgz_hddisos_wo%d.xml=" MGZ_XML_DIR "/mgz_hddisos.xml\n", c[k].path, c[k].path, nm, nm, s);
 		else { l = snprintf(body, sizeof(body), "#MGZDEL %s\n", c[k].path); all_safe[x] = NO; }
 		if(l <= 0 || l >= (int) sizeof(body) || SaveFile(b, body, l) != SUCCESS) continue;
 		num[k] = s++;
@@ -36322,74 +36329,97 @@ static int xmb_copies_folder(char *view_items, int vlen)
 			for(k = 0; k < n; k++) if(num[k] >= 0 && safe[k] && hddc_cons_i(c[k].path) == x)
 				fput_fmt(fa[x], "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
 			fput_fmt(fa[x], "popup %s ISOs deleted from the internal HDD\n", cname[x]);
+			fput_fmt(fa[x], "fcopy " MGZ_XML_DIR "/mgz_hddisos_woall_%s.xml=" MGZ_XML_DIR "/mgz_hddisos.xml\n", ckey[x]);
 		}
 		fclose(fa[x]);
 	}
 	// ManaGunZ opened on its tick list : the flag mapped (Cobra) to a file, then ManaGunZ started, as the ROM items do
 	// (a script running /play.ps3?<ID> : 80028F14, it didn't start) : it opens the list (hdd_isos_request)
 	Delete(MGZ_SCRIPT_PREFIX "pickdel.bat");
-	// the root : the tick list, the consoles
-	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_hdd\"><A>%s", inc);
-	if(m == 0) xput(f, "<T key=\"pick\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>No ISOs on the internal HDD</></P>"
-		"<P key=\"info\"><>Nothing to delete</></P></T>");
-	else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
-		"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
-		";/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
-	for(x = 0; x < 3; x++) if(cn[x]) {
-		char cpng[160];
-		sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, ckey[x]);
-		xput(f, "<T key=\"c%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d ISOs, %.1f GB</></P></T>",
-			ckey[x], xmb_icon_file(cpng, x == 2 ? 3 : x), cname[x], cn[x], ctot[x] / 1073741824.0);
-	}
-	xput(f, "</A><I><I class=\"type:x-xmb/module-action\" key=\"pick\" attr=\"pick\"/>");
-	for(x = 0; x < 3; x++) if(cn[x]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%s\" attr=\"c%s\" src=\"#seg_mgz_hdd_%s\"/>", ckey[x], ckey[x], ckey[x]);
-	xput(f, "</I></V>");
-	// each console : delete them all, then each ISO
-	for(x = 0; x < 3; x++) if(cn[x]) {
-		xput(f, "<V id=\"seg_mgz_hdd_%s\"><A>%s", ckey[x], inc);
-		if(all_safe[x]) xput(f, "<T key=\"dall\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s ISOs</></P>"
-			"<P key=\"info\"><>%.1f GB, from the internal HDD (X : then Yes to confirm)</></P></T>", cn[x], cname[x], ctot[x] / 1073741824.0);
-		else xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s ISOs</></P>"
-			"<P key=\"info\"><>%.1f GB, from the internal HDD (ManaGunZ asks first)</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
-			"&amp;to=" MGZ_SCRIPT_PREFIX "delall_%s.bat;/play.ps3?%s</></P></T>",
-			cn[x], cname[x], ctot[x] / 1073741824.0, lh, ckey[x], ManaGunZ_id);
-		for(k = 0; k < n; k++) {
-			if(num[k] < 0 || hddc_cons_i(c[k].path) != x) continue;
-			char t[600];
-			xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
-			if(safe[k]) xput(f, "<T key=\"d%05d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
-				"<P key=\"info\"><>%.2f GB%s (X : then Yes to confirm)</></P></T>",
-				num[k], t, c[k].size / 1073741824.0, c[k].orig ? ", also on a USB drive" : "");
-			else xput(f, "<T key=\"d%05d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
-				"<P key=\"info\"><>%.2f GB%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
-				"&amp;to=" MGZ_SCRIPT_PREFIX "del%d.bat;/play.ps3?%s</></P></T>",
-				num[k], t, c[k].size / 1073741824.0, c[k].orig ? " (also on a USB drive)" : "", lh, num[k], ManaGunZ_id);
+	// the folder file : as it is (mgz_hddisos.xml), then a copy without each ISO webMAN can delete (wo<n>) and one
+	// without each console's (woall_<console>) : the delete scripts put theirs in place
+	int *num0 = (int *) malloc((n + 1) * sizeof(int));
+	if(num0 == NULL) { FREE(num); FREE(safe); FREE(c); return 0; }
+	memcpy(num0, num, (n + 1) * sizeof(int));
+	int cn0[3] = {cn[0], cn[1], cn[2]}, m0 = m, v;
+	for(v = -4; v < n; v++) {
+		char xp[128];
+		if(v == -4) snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos.xml"); else
+		if(v < 0) { int cx = v + 3; if(!cn0[cx] || !all_safe[cx]) continue; snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos_woall_%s.xml", ckey[cx]); }
+		else { if(num0[v] < 0 || !safe[v]) continue; snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos_wo%d.xml", num0[v]); }
+		// this copy's ISOs and counts
+		memcpy(num, num0, (n + 1) * sizeof(int));
+		for(k = 0; k < n; k++) if(num[k] >= 0 && ((v >= 0 && k == v) || (v < 0 && v > -4 && hddc_cons_i(c[k].path) == v + 3))) num[k] = -1;
+		cn[0] = cn[1] = cn[2] = 0; ctot[0] = ctot[1] = ctot[2] = 0; m = 0;
+		for(k = 0; k < n; k++) if(num[k] >= 0) { x = hddc_cons_i(c[k].path); cn[x]++; ctot[x] += c[k].size; m++; }
+		f = fopen(xp, "wb");
+		if(f == NULL) continue;
+		// the root : the tick list, the consoles
+		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_hdd\"><A>%s", inc);
+		if(m == 0) xput(f, "<T key=\"pick\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>No ISOs on the internal HDD</></P>"
+			"<P key=\"info\"><>Nothing to delete</></P></T>");
+		else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
+			"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
+			";/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
+		for(x = 0; x < 3; x++) if(cn[x]) {
+			char cpng[160];
+			sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, ckey[x]);
+			xput(f, "<T key=\"c%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d ISOs, %.1f GB</></P></T>",
+				ckey[x], xmb_icon_file(cpng, x == 2 ? 3 : x), cname[x], cn[x], ctot[x] / 1073741824.0);
 		}
-		if(all_safe[x]) xput(f, "</A><I><Q class=\"type:x-xmb/folder-pixmap\" key=\"dall\" attr=\"dall\" src=\"#seg_mgz_hdd_yall_%s\"/>", ckey[x]);
-		else xput(f, "</A><I><I class=\"type:x-xmb/module-action\" key=\"dall\" attr=\"dall\"/>");
-		for(k = 0; k < n; k++) if(num[k] >= 0 && hddc_cons_i(c[k].path) == x) {
-			if(safe[k]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"d%05d\" attr=\"d%05d\" src=\"#seg_mgz_hdd_y%05d\"/>", num[k], num[k], num[k]);
-			else xput(f, "<I class=\"type:x-xmb/module-action\" key=\"d%05d\" attr=\"d%05d\"/>", num[k], num[k]);
-		}
+		xput(f, "</A><I><I class=\"type:x-xmb/module-action\" key=\"pick\" attr=\"pick\"/>");
+		for(x = 0; x < 3; x++) if(cn[x]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%s\" attr=\"c%s\" src=\"#seg_mgz_hdd_%s\"/>", ckey[x], ckey[x], ckey[x]);
 		xput(f, "</I></V>");
-		// the confirmations : one item, "Yes, delete ..." : webMAN runs the script (/play.ps3<script>)
-		if(all_safe[x]) xput(f, "<V id=\"seg_mgz_hdd_yall_%s\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
-			"<P key=\"title\"><>Yes, delete all %d %s ISOs</></P><P key=\"info\"><>%.1f GB, from the internal HDD (the folder stays)</></P>"
-			"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall_%s.bat</></P></T></A>"
-			"<I><I class=\"type:x-xmb/module-action\" key=\"yes\" attr=\"yes\"/></I></V>",
-			ckey[x], inc, cn[x], cname[x], ctot[x] / 1073741824.0, lh, ckey[x]);
-		for(k = 0; k < n; k++) if(num[k] >= 0 && safe[k] && hddc_cons_i(c[k].path) == x) {
-			char t[600];
-			xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
-			xput(f, "<V id=\"seg_mgz_hdd_y%05d\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
-				"<P key=\"title\"><>Yes, delete it</></P><P key=\"info\"><>%s (%.2f GB)</></P>"
-				"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "del%d.bat</></P></T></A>"
+		// each console : delete them all, then each ISO
+		for(x = 0; x < 3; x++) if(cn[x]) {
+			xput(f, "<V id=\"seg_mgz_hdd_%s\"><A>%s", ckey[x], inc);
+			if(all_safe[x]) xput(f, "<T key=\"dall\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s ISOs</></P>"
+				"<P key=\"info\"><>%.1f GB, from the internal HDD (X : then Yes to confirm)</></P></T>", cn[x], cname[x], ctot[x] / 1073741824.0);
+			else xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s ISOs</></P>"
+				"<P key=\"info\"><>%.1f GB, from the internal HDD (ManaGunZ asks first)</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
+				"&amp;to=" MGZ_SCRIPT_PREFIX "delall_%s.bat;/play.ps3?%s</></P></T>",
+				cn[x], cname[x], ctot[x] / 1073741824.0, lh, ckey[x], ManaGunZ_id);
+			for(k = 0; k < n; k++) {
+				if(num[k] < 0 || hddc_cons_i(c[k].path) != x) continue;
+				char t[600];
+				xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
+				if(safe[k]) xput(f, "<T key=\"d%05d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
+					"<P key=\"info\"><>%.2f GB%s (X : then Yes to confirm)</></P></T>",
+					num[k], t, c[k].size / 1073741824.0, c[k].orig ? ", also on a USB drive" : "");
+				else xput(f, "<T key=\"d%05d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
+					"<P key=\"info\"><>%.2f GB%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
+					"&amp;to=" MGZ_SCRIPT_PREFIX "del%d.bat;/play.ps3?%s</></P></T>",
+					num[k], t, c[k].size / 1073741824.0, c[k].orig ? " (also on a USB drive)" : "", lh, num[k], ManaGunZ_id);
+			}
+			if(all_safe[x]) xput(f, "</A><I><Q class=\"type:x-xmb/folder-pixmap\" key=\"dall\" attr=\"dall\" src=\"#seg_mgz_hdd_yall_%s\"/>", ckey[x]);
+			else xput(f, "</A><I><I class=\"type:x-xmb/module-action\" key=\"dall\" attr=\"dall\"/>");
+			for(k = 0; k < n; k++) if(num[k] >= 0 && hddc_cons_i(c[k].path) == x) {
+				if(safe[k]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"d%05d\" attr=\"d%05d\" src=\"#seg_mgz_hdd_y%05d\"/>", num[k], num[k], num[k]);
+				else xput(f, "<I class=\"type:x-xmb/module-action\" key=\"d%05d\" attr=\"d%05d\"/>", num[k], num[k]);
+			}
+			xput(f, "</I></V>");
+			// the confirmations : one item, "Yes, delete ..." : webMAN runs the script (/play.ps3<script>)
+			if(all_safe[x]) xput(f, "<V id=\"seg_mgz_hdd_yall_%s\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
+				"<P key=\"title\"><>Yes, delete all %d %s ISOs</></P><P key=\"info\"><>%.1f GB, from the internal HDD (the folder stays)</></P>"
+				"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall_%s.bat</></P></T></A>"
 				"<I><I class=\"type:x-xmb/module-action\" key=\"yes\" attr=\"yes\"/></I></V>",
-				num[k], inc, t, c[k].size / 1073741824.0, lh, num[k]);
+				ckey[x], inc, cn[x], cname[x], ctot[x] / 1073741824.0, lh, ckey[x]);
+			for(k = 0; k < n; k++) if(num[k] >= 0 && safe[k] && hddc_cons_i(c[k].path) == x) {
+				char t[600];
+				xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
+				xput(f, "<V id=\"seg_mgz_hdd_y%05d\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
+					"<P key=\"title\"><>Yes, delete it</></P><P key=\"info\"><>%s (%.2f GB)</></P>"
+					"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "del%d.bat</></P></T></A>"
+					"<I><I class=\"type:x-xmb/module-action\" key=\"yes\" attr=\"yes\"/></I></V>",
+					num[k], inc, t, c[k].size / 1073741824.0, lh, num[k]);
+			}
 		}
+		xput(f, "</X>\r\n");
+		fclose(f);
 	}
-	xput(f, "</X>\r\n");
-	fclose(f);
+	memcpy(num, num0, (n + 1) * sizeof(int));
+	cn[0] = cn0[0]; cn[1] = cn0[1]; cn[2] = cn0[2]; m = m0;
+	FREE(num0);
 	FREE(num);
 	FREE(safe);
 	Delete(MGZ_XML_DIR "/mgz_copies.xml"); // (the old folder, in Games MGZmod)
