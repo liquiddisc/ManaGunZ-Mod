@@ -1842,7 +1842,7 @@ static char fm_paste_dir[512] = "";
 static char **undo_src = NULL, **undo_dst = NULL;
 static int undo_n = 0;
 static u8 undo_cut = NO;
-#define STR_DIRECT_ALL						"PS3 games : direct boot"
+#define STR_DIRECT_ALL						"Direct boot : PS3, PS2, PS1 games"
 #define STR_AUTO_SCAN						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
@@ -33284,6 +33284,12 @@ u8 MountGame(char *GamePath)
 			snprintf(mount_error, sizeof(mount_error), "%s. (error %X)", why, psp_umd_ret);
 			return FAILED;
 		}
+		// Settings "Direct boot : PS3, PS2, PS1 games" : the PS2 / PS1 disc started by webMAN once the XMB is there, as the
+		// PS3 games (the XMB's disc item, /play.ps3) ; PSP : no disc, the PSP Launcher is started from the XMB
+		if(emul != EMU_PSP && get_direct_all()) {
+			u8 ok = wm_send_nowait("/wait.ps3?xmb;/wait.ps3?1;/play.ps3");
+			flow_log("mount : direct boot (Settings) : webMAN starts the %s disc once on the XMB : %s", emul == EMU_PS2_DVD ? "PS2" : "PS1", ok == SUCCESS ? "asked" : "FAILED");
+		}
 	} else {
 		print_load("Error : 0x11223344");
 		snprintf(mount_error, sizeof(mount_error), "Unknown kind of game.");
@@ -43703,7 +43709,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : a drive plugged in is scanned for games right away (the list waits), one taken out has its games taken out of the list. Off : the drives are only mounted ; the list stays, Scan for new games when you want.");
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
-		DrawStringWrap(x, y, 780, 20, "On : a PS3 game mounted from ManaGunZ starts by itself : webMAN starts it as soon as the XMB is there (a second). PS1 / PS2 / PSP games still go through the XMB as usual.");
+		DrawStringWrap(x, y, 780, 20, "On : a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself : webMAN starts its disc as soon as the XMB is there (a second). PSP games still go through the PSP Launcher on the XMB.");
 	} else
 	if(item_is(STR_XMB_JUMP)) {
 		DrawStringWrap(x, y, 780, 20, "On : a game mounted from ManaGunZ (PS3, PS2, PS1) is selected on the XMB once it's back : the Game column's disc item (nothing opened, nothing started). PSP : 'PSP : jump to the launcher'.");
