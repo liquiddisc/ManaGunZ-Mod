@@ -28111,6 +28111,7 @@ void cobra_MountISO(int EMU)
 {
 	int i;
 
+	flow_log("Cobra : mount, emulator %d : %s", EMU, GamPath);
 	u8 ntfs = is_ntfs(GamPath);
 	u8 exfat = is_exFAT(GamPath);
 
@@ -28181,13 +28182,17 @@ void cobra_MountISO(int EMU)
 			nb_iso = 1;
 		}
 		
+		// (each Cobra step in flow.log : a PS2 mount hung here, which step wasn't known)
 		cobra_get_disc_type(NULL, &effective_disctype, &iso_disctype);
+		flow_log("Cobra : disc types : effective %d, iso %d", (int) effective_disctype, (int) iso_disctype);
 		if (effective_disctype != DISC_TYPE_NONE)	{
 			cobra_send_fake_disc_eject_event();
+			flow_log("Cobra : the disc ejected");
 			usleep(25000);
 		}
 		if (iso_disctype != DISC_TYPE_NONE)	{
 			cobra_umount_disc_image();
+			flow_log("Cobra : the disc image unmounted");
 			usleep(25000);
 		}
 		
@@ -28198,7 +28203,8 @@ void cobra_MountISO(int EMU)
 			TrackDef tracks[1];
 			tracks[0].lba = 0;
 			tracks[0].is_audio = 0;
-			cobra_mount_ps2_disc_image(iso_path, nb_iso, tracks, 1);
+			int r2 = cobra_mount_ps2_disc_image(iso_path, nb_iso, tracks, 1);
+			flow_log("Cobra : PS2 image mounted (%d) : %s", r2, iso_path[0]);
 		} else 
 		if(EMU == EMU_PSX) {
 			TrackDef tracks[PSX_MAX_TRACKS];
@@ -28221,6 +28227,7 @@ void cobra_MountISO(int EMU)
 		
 		usleep(25000);
 		cobra_send_fake_disc_insert_event();
+		flow_log("Cobra : the disc inserted");
 	}
 }
 
