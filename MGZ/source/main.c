@@ -1854,6 +1854,7 @@ static u8 undo_cut = NO;
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
+#define STR_BOOT_GAMECOL					"Boot to the XMB's Game column"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -5886,6 +5887,16 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 					x1 -= w1/2;
 					y1 -= h1/2;
 				}
+				Draw_Box(x1, y1, z, 0, w1, h1, color, YES);
+				return;
+			} else
+			if(UI_position==XMB && w > 0 && h > 0 && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height) {
+				// the XMB's icon place is wide (an ICON0's) : a cover (PS2's, tall) fitted in it, its shape kept (it was stretched)
+				tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+				float w1 = (GAMEPIC[TextSlot].width * h) / GAMEPIC[TextSlot].height, h1 = h;
+				if(w1 > w) { w1 = w; h1 = (GAMEPIC[TextSlot].height * w) / GAMEPIC[TextSlot].width; }
+				float x1 = center ? x - w1/2 : x + (w - w1)/2;
+				float y1 = center ? y - h1/2 : y + (h - h1)/2;
 				Draw_Box(x1, y1, z, 0, w1, h1, color, YES);
 				return;
 			} else {
@@ -30019,11 +30030,23 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 							MGZ_FAN_MEM MGZ_FAN_PATCH_FIND "&offset=8&val=60000000\n" \
 							"/cpursx.ps3?m=dyn"
 #define MGZ_FAN_DEFAULTS	"/setup.ps3@340=40|342=25|344=80;" MGZ_FAN_MEM MGZ_FAN_PATCHED "&offset=8&val=3800FFCC;/cpursx.ps3?m=dyn"
-// (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one)
+// Settings "Boot to the XMB's Game column" : ManaGunZ's autoexec.bat (webMAN runs it at startup) : once the XMB is there,
+// the Game column focused (another column first : the XMB moves for sure, as webMAN does) ; again 1 s after, should the
+// XMB not have taken it the first time
+#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game;/wait.ps3?1;/xmb.ps3$focus_category%20game"
+static void boot_gamecol_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/boot_game_column.txt", ManaGunZ_id); }
+u8 get_boot_gamecol()
+{
+	char p[128];
+	boot_gamecol_path(p);
+	return path_info(p) == _FILE ? YES : NO;
+}
+// (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one ; or the Game column's)
 static u8 fan_line(const char *l)
 {
 	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM_LINE, strlen(MGZ_FAN_MEM_LINE)) == 0
-		|| strncmp(l, "/cpursx.ps3?m=dyn", 17) == 0 || strncmp(l, "/cpursx.ps3?fan=", 16) == 0;
+		|| strncmp(l, "/cpursx.ps3?m=dyn", 17) == 0 || strncmp(l, "/cpursx.ps3?fan=", 16) == 0
+		|| strncmp(l, "/wait.ps3?xmb;/xmb.ps3$focus_category", 37) == 0;
 }
 static void fan35_autoexec();
 
@@ -30126,15 +30149,15 @@ u8 get_fan35()
 static void fan35_autoexec()
 {
 	if(!mgz_autoexec_ours()) return;
-	u8 on = get_fan35();
+	u8 on = get_fan35(), gc = get_boot_gamecol();
 	int sz = 0;
 	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
 	static char txt[10000];
 	int o = 0;
 	if(old == NULL || sz <= 0) {
 		FREE(old);
-		if(!on) return;
-		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n" MGZ_FAN_CMD "\n");
+		if(!on && !gc) return;
+		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s", on ? MGZ_FAN_CMD "\n" : "", gc ? MGZ_GAMECOL_CMD "\n" : "");
 		SaveFile(MGZ_AUTOEXEC, txt, o);
 		return;
 	}
@@ -30150,6 +30173,7 @@ static void fan35_autoexec()
 			memcpy(txt + o, l, n); o += n;
 			if(n > 0 && txt[o - 1] != '\n') txt[o++] = '\n';
 			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, MGZ_FAN_CMD "\n");
+			if(line == 0 && gc) o += snprintf(txt + o, sizeof(txt) - o, MGZ_GAMECOL_CMD "\n"); // (right after : the XMB moves at once)
 		}
 		line++;
 		l += n;
@@ -30158,6 +30182,14 @@ static void fan35_autoexec()
 	free(old);
 }
 static u8 wm_send_nowait(char *path);
+void set_boot_gamecol(u8 on)
+{
+	char p[128];
+	boot_gamecol_path(p);
+	if(on) SaveFile(p, "1", 1); else Delete(p);
+	fan35_autoexec(); // (its line put in / taken out of autoexec.bat)
+	flow_log("autoexec.bat : the Game column at startup %s", on ? "on" : "off");
+}
 void set_fan35(u8 on)
 {
 	char p[128];
@@ -43473,6 +43505,9 @@ void Draw_HELP()
 	if(item_is(STR_ROM_NOCOPY)) {
 		DrawStringWrap(x, y, 780, 20, "On : ROMs on USB drives go to RetroArch straight from the drive. Off : copied to the HDD from drives RetroArch can't read (4K sectors, like the PSX drive). NTFS : always copied. Archives : unpacked.");
 	} else
+	if(item_is(STR_BOOT_GAMECOL)) {
+		DrawStringWrap(x, y, 780, 20, "On : when the PS3 starts, the XMB goes to the Game column as soon as it's there (webMAN, ManaGunZ's autoexec.bat). Off : the XMB starts where it always does.");
+	} else
 	if(item_is(STR_FAN35)) {
 		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (the target temperature : webMAN's own setting), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
 	} else
@@ -50786,6 +50821,8 @@ void init_SETTINGS()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
 	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
+	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
 
 	int wm_lastp = webman_lastgame_state();
 	if(0 <= wm_lastp) {
@@ -51332,6 +51369,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_FAN35)) {
 		set_fan35(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_BOOT_GAMECOL)) {
+		set_boot_gamecol(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_ROM_NOCOPY)) {
 		set_rom_nocopy(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
