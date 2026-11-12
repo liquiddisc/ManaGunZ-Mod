@@ -5341,6 +5341,7 @@ void hdd_copies_register_xmb();
 int hdd_copies_trim(const char *keep);
 void ra_fds_hotkeys();
 void mgz_autoexec_nojump();
+void hdd_xmb_folder_check();
 void start_Load_GAMEPIC()
 {
 	if(Load_GAMEPIC_flag==NO) {
@@ -5348,7 +5349,7 @@ void start_Load_GAMEPIC()
 		flow_log("start : %d games", (int) game_number+1);
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
-		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -5893,8 +5894,16 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 			if(UI_position==XMB && w > 0 && h > 0 && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height) {
 				// the XMB's icon place is wide (an ICON0's) : a cover (PS2's, tall) fitted in it, its shape kept (it was stretched)
 				tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
-				float w1 = (GAMEPIC[TextSlot].width * h) / GAMEPIC[TextSlot].height, h1 = h;
-				if(w1 > w) { w1 = w; h1 = (GAMEPIC[TextSlot].height * w) / GAMEPIC[TextSlot].width; }
+				// the console's box shape, as the coverflow's (Draw_COVER) : the picture's own size isn't (a PS1 cover came
+				// out as tall as a PS2's) ; another system (ROMs) : the picture's
+				float sw = GAMEPIC[TextSlot].width, sh = GAMEPIC[TextSlot].height;
+				u8 gp = list_game_platform[pos];
+				if(gp == ISO_PS1 || gp == JB_PS1) { sw = 240; sh = 240; } else
+				if(gp == ISO_PS2 || gp == JB_PS2) { sw = 260; sh = 370; } else
+				if(gp == ISO_PS3 || gp == JB_PS3) { sw = 260; sh = 300; } else
+				if(gp == ISO_PSP || gp == JB_PSP) { sw = 200; sh = 340; }
+				float w1 = (sw * h) / sh, h1 = h;
+				if(w1 > w) { w1 = w; h1 = (sh * w) / sw; }
 				float x1 = center ? x - w1/2 : x + (w - w1)/2;
 				float y1 = center ? y - h1/2 : y + (h - h1)/2;
 				Draw_Box(x1, y1, z, 0, w1, h1, color, YES);
@@ -31736,16 +31745,42 @@ static int flow_rec[RECENT_KEEP];
 static u8 *flow_rec_mark = NULL;
 static volatile int flow_rec_games = -2;
 // (flow_rec_n : with the recent list, above)
+// each recent line's game (-1 : not in the list) : one pass over the list with a hash of each path (a strcmp of each
+// recent game with each of the 93,000 games : millions, the Recently played column took long to open)
+static void recent_games_find(int *g_of, int nr)
+{
+	#define RG_HASH 1024
+	static short head[RG_HASH], nxt[RECENT_KEEP];
+	static u32 rh[RECENT_KEEP];
+	int r;
+	for(r = 0; r < RG_HASH; r++) head[r] = -1;
+	for(r = 0; r < nr; r++) {
+		g_of[r] = -1;
+		u32 h = 5381; const u8 *c;
+		for(c = (const u8 *) recent_line[r]; *c; c++) h = h * 33 + *c;
+		rh[r] = h; nxt[r] = head[h & (RG_HASH - 1)]; head[h & (RG_HASH - 1)] = r;
+	}
+	int g;
+	for(g = 0; g <= game_number; g++) {
+		u32 h = 5381; const u8 *c;
+		for(c = (const u8 *) list_game_path[g]; *c; c++) h = h * 33 + *c;
+		for(r = head[h & (RG_HASH - 1)]; r >= 0; r = nxt[r])
+			if(rh[r] == h && g_of[r] < 0 && strcmp(list_game_path[g], recent_line[r]) == 0) g_of[r] = g;
+	}
+	#undef RG_HASH
+}
 static void flow_rec_build()
 {
 	flow_rec_games = -2; // (Show_it : not used while it's made)
 	flow_rec_n = 0;
 	recent_load();
-	int max = recent_shown_max(), r, g;
-	for(r = 0; r < recent_n && r < max && flow_rec_n < RECENT_KEEP; r++) {
-		for(g = 0; g <= game_number; g++) if(strcmp(list_game_path[g], recent_line[r]) == 0) break;
-		if(g <= game_number) flow_rec[flow_rec_n++] = g;
-	}
+	int max = recent_shown_max(), r;
+	static int g_of[RECENT_KEEP];
+	int nr = recent_n < max ? recent_n : max;
+	if(nr > RECENT_KEEP) nr = RECENT_KEEP;
+	if(nr < 0) nr = 0;
+	recent_games_find(g_of, nr);
+	for(r = 0; r < nr && flow_rec_n < RECENT_KEEP; r++) if(g_of[r] >= 0) flow_rec[flow_rec_n++] = g_of[r];
 	u8 *mk = (u8 *) realloc(flow_rec_mark, game_number + 2);
 	if(mk == NULL) return;
 	flow_rec_mark = mk;
@@ -31761,6 +31796,17 @@ static int flow_rec_find(int pos)
 }
 static int flow_rec_around(int pos, int k)
 {
+	// the XMB's Recently played column : its own order (the list's neighbours were loaded : the column lagged)
+	if(UI_position == XMB && XMB_H_position == XMB_COLUMN_RECENT) {
+		int nl = XMB_nb_line, p;
+		if(nl < 0) return -2;
+		if(nl >= RECENT_KEEP) nl = RECENT_KEEP - 1;
+		for(p = 0; p <= nl; p++) if((int) XMB_value_line[p] == pos) break;
+		if(p > nl) p = 0;
+		int q = p + k;
+		if(q < 0 || q > nl) return -1;
+		return XMB_value_line[q];
+	}
 	if(!Only_RECENT || flow_rec_n <= 0 || flow_rec_games != game_number) return -2;
 	int p = flow_rec_find(pos);
 	if(p < 0) p = 0;
@@ -36118,7 +36164,7 @@ static void hdd_isos_delete_request(char *req)
 		int n = hdd_copies_scan(&c), k, gone = 0;
 		u64 sz = 0;
 		for(k = 0; k < n; k++) if(hddc_cons_i(c[k].path) == x && hdd_iso_deletable(c[k].path)) { asked++; sz += c[k].size; if(!c[k].orig) gone++; }
-		if(asked == 0) { FREE(c); DrawDialogOK("Nothing to delete : those ISOs aren't on the internal HDD any more."); }
+		if(asked == 0) { FREE(c); xmb_copies_folder(NULL, 0); DrawDialogOK("Nothing to delete : those ISOs aren't on the internal HDD any more.\n\nThe XMB folder is made again without them."); }
 		else {
 			snprintf(msg, sizeof(msg), "Delete all %d %s ISOs from the internal HDD (%.1f GB) ?%s", asked, cname[x], sz / 1073741824.0,
 				gone ? "\n\nSome of them aren't on a USB drive too : they'd be gone for good." : "\n\n(they're on the USB drives too : copied again when played)");
@@ -36135,7 +36181,9 @@ static void hdd_isos_delete_request(char *req)
 		snprintf(p, sizeof(p), "%s", req + 8);
 		char *e = strpbrk(p, "\r\n"); if(e) *e = 0;
 		if(!hdd_iso_deletable(p)) {
-			snprintf(msg, sizeof(msg), "Not deleted : this ISO isn't on the internal HDD any more :\n%s", p);
+			// (deleted outside ManaGunZ, the file manager : the XMB folder still listed it) : made again without it
+			xmb_copies_folder(NULL, 0);
+			snprintf(msg, sizeof(msg), "This ISO isn't on the internal HDD any more :\n%s\n\nIts XMB item is taken away.", p);
 			DrawDialogOK(msg);
 		} else {
 			u64 sz = get_size(p);
@@ -36223,7 +36271,9 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	Delete(MGZ_SCRIPT_PREFIX "pickdel.bat");
 	// the root : the tick list, the consoles
 	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_hdd\"><A>%s", inc);
-	xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
+	if(m == 0) xput(f, "<T key=\"pick\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>No ISOs on the internal HDD</></P>"
+		"<P key=\"info\"><>Nothing to delete</></P></T>");
+	else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
 		"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
 		";/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
 	for(x = 0; x < 3; x++) if(cn[x]) {
@@ -36259,11 +36309,16 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	fclose(f);
 	FREE(num);
 	Delete(MGZ_XML_DIR "/mgz_copies.xml"); // (the old folder, in Games MGZmod)
-	if(m == 0) Delete(MGZ_XML_DIR "/mgz_hddisos.xml");
 	FREE(c);
 	if(view_items && vlen > 0) snprintf(view_items, vlen, "PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]);
 	flow_log("webMAN folders : ISOs on internal HDD : PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]);
 	return m;
+}
+
+// at the start : the XMB's "ISOs on internal HDD" made again (an ISO deleted elsewhere, the file manager, stayed listed)
+void hdd_xmb_folder_check()
+{
+	if(path_info(MGZ_XML_DIR "/mgz_hddisos.xml") == _FILE) xmb_copies_folder(NULL, 0);
 }
 
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
@@ -55704,9 +55759,14 @@ void init_XMB()
 	if(XMB_H_position == XMB_COLUMN_RECENT) {
 		recent_load();
 		int max = recent_shown_max(), r, g;
-		for(r = 0; r < recent_n && r < max; r++) {
-			for(g = 0; g <= game_number; g++) if(strcmp(list_game_path[g], recent_line[r]) == 0) break;
-			if(g > game_number || Show_it(g) == NO) continue;
+		static int g_of[RECENT_KEEP];
+		int nr = recent_n < max ? recent_n : max;
+		if(nr > RECENT_KEEP) nr = RECENT_KEEP;
+		if(nr < 0) nr = 0;
+		recent_games_find(g_of, nr);
+		for(r = 0; r < nr; r++) {
+			g = g_of[r];
+			if(g < 0 || Show_it(g) == NO) continue;
 			XMB_nb_line++;
 			XMB_value_line[XMB_nb_line] = g;
 			if(XMB_V_position[XMB_H_position] == XMB_nb_line) position = g;
