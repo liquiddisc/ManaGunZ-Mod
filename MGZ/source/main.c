@@ -5891,14 +5891,15 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 				Draw_Box(x1, y1, z, 0, w1, h1, color, YES);
 				return;
 			} else
-			if(UI_position==XMB && w > 0 && h > 0 && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height
-				&& list_game_platform[pos] != ISO_PS1 && list_game_platform[pos] != JB_PS1) { // (PS1 : drawn as before, Draw_COVER)
+			if(UI_position==XMB && w > 0 && h > 0 && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height) {
 				// the XMB's icon place is wide (an ICON0's) : a cover (PS2's, tall) fitted in it, its shape kept (it was stretched)
 				tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
 				// the console's box shape, as the coverflow's (Draw_COVER) : the picture's own size isn't (a PS1 cover came
 				// out as tall as a PS2's) ; another system (ROMs) : the picture's
 				float sw = GAMEPIC[TextSlot].width, sh = GAMEPIC[TextSlot].height;
 				u8 gp = list_game_platform[pos];
+				if(gp == ISO_PS1 || gp == JB_PS1) { sw = 142; sh = 125; } else // (a PS1 jewel case : 142 x 125 mm. The case-framed
+				// cover was stretched wide, a square looked narrow)
 				if(gp == ISO_PS2 || gp == JB_PS2) { sw = 260; sh = 370; } else
 				if(gp == ISO_PS3 || gp == JB_PS3) { sw = 260; sh = 300; } else
 				if(gp == ISO_PSP || gp == JB_PSP) { sw = 200; sh = 340; }
@@ -55998,6 +55999,11 @@ void Draw_XMB_LINES()
 		// the game's cover : big on the right (Settings "XMB : big cover on the right"), else small on the left
 		u8 big = get_xmb_bigcover() && COVER_offset != 0 && !MENU;
 		if(big) {
+			if((list_game_platform[position] == ISO_PS1 || list_game_platform[position] == JB_PS1) && COVER.width && COVER.height) {
+				// PS1 : a jewel case's shape, 142 x 125 (in its case frame, the cover was square : too narrow)
+				tiny3d_SetTexture(0, COVER_offset, COVER.width, COVER.height, COVER.pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+				Draw_Box(X_MAX - 270, 130, 10, 0, 240, 240.0f * 125 / 142, WHITE, YES);
+			} else
 			Draw_COVER(position, X_MAX - 270, 130, 10, 240, 0, COVER_offset, COVER, NO, WHITE);
 		} else
 		if(Show_COVER) {
