@@ -30177,10 +30177,10 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 							MGZ_FAN_MEM MGZ_FAN_PATCH_FIND "&offset=8&val=60000000\n" \
 							"/cpursx.ps3?m=dyn"
 #define MGZ_FAN_DEFAULTS	"/setup.ps3@340=40|342=25|344=80;" MGZ_FAN_MEM MGZ_FAN_PATCHED "&offset=8&val=3800FFCC;/cpursx.ps3?m=dyn"
-// Settings "Boot to the XMB's Game column" : ManaGunZ's autoexec.bat (webMAN runs it at startup) : once the XMB is there,
-// the Game column focused (another column first : the XMB moves for sure, as webMAN does) ; again 1 s after, should the
-// XMB not have taken it the first time
-#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game;/wait.ps3?1;/xmb.ps3$focus_category%20game"
+// Settings "Boot to the XMB's Game column" : ManaGunZ's autoexec.bat (webMAN runs it at startup) : once the XMB is there
+// (webMAN looks once a second), the Game column focused (another column first : the XMB moves for sure, as webMAN's
+// goto_xmb_home does). No second try 1 s later any more : the user saw that wait.
+#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game"
 static void boot_gamecol_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/boot_game_column.txt", ManaGunZ_id); }
 u8 get_boot_gamecol()
 {
