@@ -30190,7 +30190,8 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // Settings "Boot to the XMB's Game column" : ManaGunZ's autoexec.bat (webMAN runs it at startup) : once the XMB is there,
 // the Game column focused (another column first : the XMB moves for sure, as webMAN does) ; again 1 s after, should the
 // XMB not have taken it the first time
-#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game;/wait.ps3?1;/xmb.ps3$focus_category%20game"
+// then webMAN Games (the Game column's xmb_app3 : fb.xml), as webMAN's own goto_xmb_home
+#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20xmb_app3;/wait.ps3?1;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20xmb_app3"
 static void boot_gamecol_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/boot_game_column.txt", ManaGunZ_id); }
 u8 get_boot_gamecol()
 {
@@ -43733,7 +43734,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : ROMs on USB drives go to RetroArch straight from the drive. Off : copied to the HDD from drives RetroArch can't read (4K sectors, like the PSX drive). NTFS : always copied. Archives : unpacked.");
 	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
-		DrawStringWrap(x, y, 780, 20, "On : when the PS3 starts, the XMB goes to the Game column as soon as it's there (webMAN, ManaGunZ's autoexec.bat). Off : the XMB starts where it always does.");
+		DrawStringWrap(x, y, 780, 20, "On : when the PS3 starts, the XMB goes to the Game column's webMAN Games folder as soon as it's there (webMAN, ManaGunZ's autoexec.bat). Off : the XMB starts where it always does.");
 	} else
 	if(item_is(STR_FAN35)) {
 		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (the target temperature : webMAN's own setting), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
