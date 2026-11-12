@@ -5898,7 +5898,7 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 				// out as tall as a PS2's) ; another system (ROMs) : the picture's
 				float sw = GAMEPIC[TextSlot].width, sh = GAMEPIC[TextSlot].height;
 				u8 gp = list_game_platform[pos];
-				if(gp == ISO_PS1 || gp == JB_PS1) { sw = 240; sh = 240; } else
+				if(gp == ISO_PS1 || gp == JB_PS1) { sw = 275; sh = 250; } else // (a PS1 jewel case's shape, as its case picture : a square looked narrow)
 				if(gp == ISO_PS2 || gp == JB_PS2) { sw = 260; sh = 370; } else
 				if(gp == ISO_PS3 || gp == JB_PS3) { sw = 260; sh = 300; } else
 				if(gp == ISO_PSP || gp == JB_PSP) { sw = 200; sh = 340; }
@@ -55998,6 +55998,11 @@ void Draw_XMB_LINES()
 		// the game's cover : big on the right (Settings "XMB : big cover on the right"), else small on the left
 		u8 big = get_xmb_bigcover() && COVER_offset != 0 && !MENU;
 		if(big) {
+			if((list_game_platform[position] == ISO_PS1 || list_game_platform[position] == JB_PS1) && COVER.width && COVER.height) {
+				// PS1 : the cover in a jewel case's shape (275 x 250), as the icons
+				tiny3d_SetTexture(0, COVER_offset, COVER.width, COVER.height, COVER.pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
+				Draw_Box(X_MAX - 270, 130, 10, 0, 240, 240 * 250 / 275, WHITE, YES);
+			} else
 			Draw_COVER(position, X_MAX - 270, 130, 10, 240, 0, COVER_offset, COVER, NO, WHITE);
 		} else
 		if(Show_COVER) {
