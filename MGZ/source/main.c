@@ -28739,8 +28739,11 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	u8 ntfs = is_ntfs(mgz_path), exfat = is_exFAT(mgz_path);
 	if(!ntfs && !exfat) { strcpy(wm_save_status, "not on NTFS / exFAT, HDD0 or a FAT32 USB drive"); return FAILED; }
 
-	// made before for this ISO and it hasn't changed since : reuse it (mapping every sector of
-	// a big ISO takes a while)
+	// made before for this ISO : it's checked against the ISO's sectors now and written again only when they differ
+	// (it was reused when newer than the ISO : a Windows defragment moves the pieces, not the date : the XMB's mount
+	// read the old places (Conan : 965 pieces in the file, 378 on the drive), only ManaGunZ's mount worked ; a drive
+	// on another USB port too)
+	u8 had_file = NO;
 	{
 		char name0[256];
 		char *file0 = strrchr(mgz_path, '/') + 1;
@@ -28749,8 +28752,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
 		if(dot0) *dot0 = 0;
 		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, wm_folder);
-		struct stat so, si;
-		if(stat(out, &so) == 0 && stat(mgz_path, &si) == 0 && so.st_mtime >= si.st_mtime) return SUCCESS;
+		if(path_info(out) == _FILE) had_file = YES;
 	}
 
 	u8 *args = (u8 *) malloc(0x10000);
@@ -28812,6 +28814,17 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 
 	mkdir(WM_MGZ_DIR, 0777);
 	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name, wm_folder);
+	if(had_file) {
+		int osz = 0;
+		u8 *old = (u8 *) LoadFile(out, &osz);
+		u8 same = (old && osz == total && memcmp(old, args, total) == 0);
+		if(old && !same) {
+			u32 on = (osz >= (int) sizeof(rawseciso_args)) ? ((rawseciso_args *) old)->num_sections : 0;
+			flow_log("webMAN's map of %s was old (%u pieces in it, %d on the drive now) : made again", name, on, parts);
+		}
+		FREE(old);
+		if(same) { ret = SUCCESS; goto end; }
+	}
 	FILE *fp = fopen(out, "wb");
 	if(fp == NULL) { strcpy(wm_save_status, "can't write in /dev_hdd0/tmp/wmtmp/mgz"); goto end; }
 	if((int) fwrite(args, 1, total, fp) == total) ret = SUCCESS;
