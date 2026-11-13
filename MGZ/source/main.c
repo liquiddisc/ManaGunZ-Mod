@@ -34795,6 +34795,18 @@ static void xml_escape(char *in, char *out, int len)
 
 // a picture of the game the XMB can show : ManaGunZ's cover on the HDD, or NULL ; free it.
 // (Looking at every place a cover can be, on the USB drives, made it take hours.)
+// PS2 : the XMB stretches every icon to 320x176 (a PS3 game's ICON0) : the tall cover came out squashed wide ;
+// a copy fitted in a transparent 320x176 PNG, its shape kept (covers/xmb/<ID>.PNG, made once, again when the
+// cover is newer), the cover itself when it can't be made. The cover thread paused while they're made
+// (the same picture decoders) : resumed by xmb_icons_done.
+static u8 xmb_icons_paused = NO;
+static int xmb_icons_made = 0;
+static void xmb_icons_done()
+{
+	if(xmb_icons_paused) { resume_Load_GAMEPIC(); xmb_icons_paused = NO; }
+	if(xmb_icons_made) flow_log("webMAN folders : %d PS2 icons fitted (covers/xmb)", xmb_icons_made);
+	xmb_icons_made = 0;
+}
 static char *xmb_game_icon(int i)
 {
 	u8 hp = list_game_havepic[i];
@@ -34802,8 +34814,24 @@ static char *xmb_game_icon(int i)
 	if(!usable_id(list_game_ID[i])) return NULL;
 	char p[256];
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
-	if(path_info(p) == _FILE) return strcpy_malloc(p);
-	return NULL;
+	if(path_info(p) != _FILE) return NULL;
+	if(is_ps2(list_game_platform[i])) {
+		char x[256];
+		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmb/%s.PNG", ManaGunZ_id, list_game_ID[i]);
+		struct stat sx, sp;
+		if(stat(x, &sx) == 0 && stat(p, &sp) == 0 && sx.st_mtime >= sp.st_mtime) return strcpy_malloc(x);
+		if(!xmb_icons_paused) { pause_Load_GAMEPIC_max(5); xmb_icons_paused = YES; }
+		char d[200];
+		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/covers/xmb", ManaGunZ_id);
+		mkdir(d, 0777);
+		imgData img;
+		memset(&img, 0, sizeof(img));
+		u8 ok = NO;
+		if(imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out) ok = (make_icon0_from(&img, x) == SUCCESS);
+		FREE(img.bmp_out);
+		if(ok) { xmb_icons_made++; return strcpy_malloc(x); }
+	}
+	return strcpy_malloc(p);
 }
 
 static int xmb_letter(char *title)
@@ -36736,6 +36764,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		icon[i] = xmb_game_icon(i);
 		ok_n++;
 	}
+	xmb_icons_done(); // (the cover thread going on : the PS2 icons made)
 	wm_path_no_make = NO;
 	prog_bar1_value = -1;
 	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled.\n"); goto end; }
@@ -37139,6 +37168,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
+	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
 	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
