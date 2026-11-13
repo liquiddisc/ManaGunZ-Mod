@@ -34559,13 +34559,16 @@ static void shortcut_title_id(char *path, char *out)
 }
 
 // a picture fitted (aspect kept) in a transparent W x H PNG
-static u8 make_icon_fit(imgData *img, char *dst, u32 W, u32 H);
+static u8 make_icon_fit_sz(imgData *img, char *dst, u32 W, u32 H, u32 fw, u32 fh);
+static u8 make_icon_fit(imgData *img, char *dst, u32 W, u32 H) { return make_icon_fit_sz(img, dst, W, H, 0, 0); }
 static u8 make_icon0_from(imgData *img, char *dst) { return make_icon_fit(img, dst, 320, 176); }
-static u8 make_icon_fit(imgData *img, char *dst, u32 W, u32 H)
+// fw x fh : the picture's size in it (a stored cover whose shape isn't the box's : PS3) ; 0 : its own shape, fitted
+static u8 make_icon_fit_sz(imgData *img, char *dst, u32 W, u32 H, u32 fw, u32 fh)
 {
 	if(img->width == 0 || img->height == 0) return FAILED;
 	u32 w = W, h = (u64) img->height * W / img->width;
 	if(h > H) { h = H; w = (u64) img->width * H / img->height; }
+	if(fw && fh && fw <= W && fh <= H) { w = fw; h = fh; }
 	if(w == 0 || h == 0) return FAILED;
 	imgData small;
 	if(resize_img(img, &small, w, h) == FAILED) return FAILED;
@@ -34761,7 +34764,7 @@ static int xmb_icons_made = 0;
 static void xmb_icons_done()
 {
 	if(xmb_icons_paused) { resume_Load_GAMEPIC(); xmb_icons_paused = NO; }
-	if(xmb_icons_made) flow_log("webMAN folders : %d PS2 / PSP icons made, their shape in 260x300 (covers/xmbfit)", xmb_icons_made);
+	if(xmb_icons_made) flow_log("webMAN folders : %d PS3 / PS2 / PSP icons made, their shape in 260x300 (covers/xmbfit)", xmb_icons_made);
 	xmb_icons_made = 0;
 }
 static char *xmb_game_icon(int i)
@@ -34772,7 +34775,8 @@ static char *xmb_game_icon(int i)
 	char p[256];
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
 	if(path_info(p) != _FILE) return NULL;
-	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i])) { // (PSP's cover is tall too)
+	u8 ps3 = is_ps3(list_game_platform[i]);
+	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
 		char x[256];
 		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/%s.PNG", ManaGunZ_id, list_game_ID[i]);
 		struct stat sx, sp;
@@ -34787,7 +34791,9 @@ static char *xmb_game_icon(int i)
 		// the XMB stretches a game's icon to a PS3 cover's shape (260x300) : the cover at its own shape (PS2 250x350,
 		// PSP 200x340) in a transparent 260x300 PNG, full height, centred : it shows as the real box (the cover as it is
 		// was stretched wide ; in a 320x176 one it was squeezed very narrow ; at 260x300 itself, stretched)
-		if(imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out) ok = (make_icon_fit(&img, x, 260, 300) == SUCCESS);
+		// PS3 : its covers are stored 260x300, wider than a Blu-ray case (135 x 171 mm : 237x300) : narrowed to it
+		if(imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out)
+			ok = (make_icon_fit_sz(&img, x, 260, 300, ps3 ? 237 : 0, ps3 ? 300 : 0) == SUCCESS);
 		FREE(img.bmp_out);
 		if(ok) { xmb_icons_made++; return strcpy_malloc(x); }
 	}
