@@ -34653,16 +34653,15 @@ static void xml_escape(char *in, char *out, int len)
 
 // a picture of the game the XMB can show : ManaGunZ's cover on the HDD, or NULL ; free it.
 // (Looking at every place a cover can be, on the USB drives, made it take hours.)
-// PS2 : the XMB stretches every icon to 320x176 (a PS3 game's ICON0) : the tall cover came out squashed wide ;
-// a copy fitted in a transparent 320x176 PNG, its shape kept (covers/xmb/<ID>.PNG, made once, again when the
-// cover is newer), the cover itself when it can't be made. The cover thread paused while they're made
+// PS2 / PSP : the cover as a PS3 cover's size, 260x300 (covers/xmb260/<ID>.PNG, made once, again when the cover is
+// newer), the cover itself when it can't be made. The cover thread paused while they're made
 // (the same picture decoders) : resumed by xmb_icons_done.
 static u8 xmb_icons_paused = NO;
 static int xmb_icons_made = 0;
 static void xmb_icons_done()
 {
 	if(xmb_icons_paused) { resume_Load_GAMEPIC(); xmb_icons_paused = NO; }
-	if(xmb_icons_made) flow_log("webMAN folders : %d PS2 / PSP icons fitted (covers/xmb)", xmb_icons_made);
+	if(xmb_icons_made) flow_log("webMAN folders : %d PS2 / PSP icons made at a PS3 cover's size (covers/xmb260)", xmb_icons_made);
 	xmb_icons_made = 0;
 }
 static char *xmb_game_icon(int i)
@@ -34675,17 +34674,23 @@ static char *xmb_game_icon(int i)
 	if(path_info(p) != _FILE) return NULL;
 	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i])) { // (PSP's cover is tall too)
 		char x[256];
-		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmb/%s.PNG", ManaGunZ_id, list_game_ID[i]);
+		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmb260/%s.PNG", ManaGunZ_id, list_game_ID[i]);
 		struct stat sx, sp;
 		if(stat(x, &sx) == 0 && stat(p, &sp) == 0 && sx.st_mtime >= sp.st_mtime) return strcpy_malloc(x);
 		if(!xmb_icons_paused) { pause_Load_GAMEPIC_max(5); xmb_icons_paused = YES; }
 		char d[200];
-		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/covers/xmb", ManaGunZ_id);
+		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/covers/xmb260", ManaGunZ_id);
 		mkdir(d, 0777);
 		imgData img;
 		memset(&img, 0, sizeof(img));
 		u8 ok = NO;
-		if(imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out) ok = (make_icon0_from(&img, x) == SUCCESS);
+		// a PS3 cover's size (260x300) : the XMB shows it as it shows the PS3 games' covers (the true box in the wide
+		// icon place, its shape kept, was very narrow : the user wanted them like the PS3 ones)
+		if(imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out) {
+			imgData sm;
+			memset(&sm, 0, sizeof(sm));
+			if(resize_img(&img, &sm, 260, 300) == SUCCESS && sm.bmp_out) { ok = (make_png(x, sm) == SUCCESS); FREE(sm.bmp_out); }
+		}
 		FREE(img.bmp_out);
 		if(ok) { xmb_icons_made++; return strcpy_malloc(x); }
 	}
