@@ -5348,6 +5348,7 @@ void ra_fds_hotkeys();
 void mgz_autoexec_nojump();
 void hdd_xmb_folder_check();
 void recent_keep_apply();
+void webman_mygames_patch();
 void start_Load_GAMEPIC()
 {
 	if(Load_GAMEPIC_flag==NO) {
@@ -5355,7 +5356,7 @@ void start_Load_GAMEPIC()
 		flow_log("start : %d games", (int) game_number+1);
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
-		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); webman_mygames_patch(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -30128,6 +30129,9 @@ static void mgz_autoexec_set(char *psp_enc)
 		fan35_autoexec();
 		return;
 	}
+	// webMAN's "Games MGZmod" entry with its icon and line again (webMAN wrote it plain at its refresh)
+	len += snprintf(txt + len, sizeof(txt) - len, "if exist /dev_hdd0/tmp/mgz_mygames.xml\nwait xmb\nwait 8\n"
+		"fcopy /dev_hdd0/tmp/mgz_mygames.xml=/dev_hdd0/xmlhost/game_plugin/mygames.xml\nend if\n");
 	// the last game is a PS2 game : mounted again (not started) when webMAN didn't (the restart after a PS2 game) ; last :
 	// "abort" ends the script
 	len += snprintf(txt + len, sizeof(txt) - len, "abort if not exist " MGZ_PS2_LAST "\nwait xmb\nwait 5\nwhile mounting\nwait 1\nloop\n"
@@ -36622,6 +36626,53 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	return m;
 }
 
+// webMAN's own "Games MGZmod" entry (its wm_custom item in mygames.xml, under webMAN Setup) : webMAN writes it with a system
+// icon and no line ; ManaGunZ gives it its controller (USRDIR/sys/xmb_controller.png, 128x128 as webMAN Setup's) and a line,
+// its name kept, at each start and after the folders ; a copy (MGZ_MYGAMES_COPY) put back by autoexec.bat after a restart
+// (webMAN writes the file again at its refresh)
+#define WM_MYGAMES_XML		"/dev_hdd0/xmlhost/game_plugin/mygames.xml"
+#define MGZ_MYGAMES_COPY	"/dev_hdd0/tmp/mgz_mygames.xml"
+void webman_mygames_patch()
+{
+	int sz = 0;
+	char *m = LoadFile(WM_MYGAMES_XML, &sz);
+	if(m == NULL) return;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	char *a = strstr(m, "<T key=\"wm_custom\">");
+	char *e = a ? strstr(a, "</T>") : NULL;
+	if(a == NULL || e == NULL) { free(m); return; }
+	e += 4;
+	char title[128] = "Games MGZmod";
+	char *tt = strstr(a, "<P key=\"title\"><>");
+	if(tt && tt < e) {
+		tt += strlen("<P key=\"title\"><>");
+		char *te = strstr(tt, "</>");
+		if(te && te < e && te - tt < (int) sizeof(title)) { memcpy(title, tt, te - tt); title[te - tt] = 0; }
+	}
+	char icon[160], item[700];
+	sprintf(icon, "/dev_hdd0/game/%s/USRDIR/sys/xmb_controller.png", ManaGunZ_id);
+	int il;
+	if(path_info(icon) == _FILE) il = snprintf(item, sizeof(item), "<T key=\"wm_custom\"><P key=\"icon\"><>%s</></P>", icon);
+	else il = snprintf(item, sizeof(item), "<T key=\"wm_custom\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
+	il += snprintf(item + il, sizeof(item) - il, "<P key=\"title\"><>%s</></P><P key=\"info\"><>FAT32 / exFAT drives and ROMS mounted from the XMB "
+		"may need webMAN's USB wait (a few seconds) to remount after a reboot</></P></T>", title);
+	int head = a - m, tail = sz - (e - m);
+	u8 same = ((e - a) == il && memcmp(a, item, il) == 0);
+	char *o = (char *) malloc(head + il + tail + 1);
+	if(o == NULL) { free(m); return; }
+	memcpy(o, m, head); memcpy(o + head, item, il); memcpy(o + head + il, e, tail);
+	int ol = head + il + tail;
+	if(!same) { SaveFile(WM_MYGAMES_XML, o, ol); flow_log("webMAN's Games MGZmod entry : the controller icon and its line put on"); }
+	// the copy for autoexec.bat (when it isn't the same already)
+	int csz = 0;
+	char *c = LoadFile(MGZ_MYGAMES_COPY, &csz);
+	if(c == NULL || csz != ol || memcmp(c, o, ol) != 0) SaveFile(MGZ_MYGAMES_COPY, o, ol);
+	FREE(c);
+	free(o); free(m);
+}
+
 // at the start : the XMB's "ISOs on internal HDD" made again (an ISO deleted elsewhere, the file manager, stayed listed)
 void hdd_xmb_folder_check()
 {
@@ -37146,6 +37197,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	xput(f, "</I></V></X>\r\n");
 	fclose(f);
 	webman_xml_label("Games MGZmod"); // webMAN's "XML" entry
+	webman_mygames_patch(); // (its controller icon and line)
 
 	char absent_s[200] = "";
 	if(absent) snprintf(absent_s, sizeof(absent_s), "\n%d games on drives not connected now : NTFS / exFAT ones work once their "
