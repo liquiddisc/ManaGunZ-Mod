@@ -43830,7 +43830,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of ManaGunZ's Recently played : PS3, PS2, PS1, PSP, ROMS (each system). The XMB's Recently played stays (its own Clear item does it). The games themselves stay.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Checks which MAME ROMs will work and with which core (each then starts with it). Can delete the ones that won't, and list the missing ones that would. A drive not connected : checked by name.");
+		DrawStringWrap(x, y, 780, 20, "Tests your arcade zips against the ROM sets of 4 RetroArch cores : MAME 2003-Plus, FBNeo, MAME 2003 (MAME 0.78 sets) and MAME 2000 (MAME 0.37b5 sets). A game works when all its files match (CRC) ; it then starts with the first core it works in. Can delete the ones that won't and list the missing ones.");
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
