@@ -5245,6 +5245,7 @@ void recheck_all_covers()
 	init_Load_GAMEPIC();
 }
 
+static volatile u8 Load_GAMEPIC_ended = YES; // (the cover thread has ended : end_Load_GAMEPIC)
 void Load_GAMEPIC_thread(void *unused)
 {
 	init_Load_GAMEPIC();
@@ -5321,6 +5322,7 @@ void Load_GAMEPIC_thread(void *unused)
 		usleep(100);
 	}
 	
+	Load_GAMEPIC_ended = YES; // (end_Load_GAMEPIC : joined only then)
 	sysThreadExit(0);
 }
 
@@ -5331,7 +5333,12 @@ void end_Load_GAMEPIC()
 	if(Load_GAMEPIC_flag==YES) {
 		Load_GAMEPIC_flag = NO;
 		GAMEPIC_pause = NO; // a paused thread leaves its safe point and sees the flag
-		sysThreadJoin(Load_GAMEPIC_id, &ret);
+		// 10 s at most : the thread stuck in a drive's read (an NTFS ISO's picture that never came) held the exit
+		// forever (sysThreadJoin waited) ; not joined then : quitting ends it anyway
+		u64 t0 = sysGetSystemTime();
+		while(!Load_GAMEPIC_ended && sysGetSystemTime() - t0 < 10000000ULL) usleep(20000);
+		if(Load_GAMEPIC_ended) sysThreadJoin(Load_GAMEPIC_id, &ret);
+		else flow_log("cover thread : no answer in 10 s (a drive's read : %s) : going on without it", GAMEPIC_LOG);
 	}
 }
 
@@ -5353,7 +5360,13 @@ void start_Load_GAMEPIC()
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
 		// the main thread waits for the screen
+		// (the last one didn't end, stuck in a drive's read : no second one ; that one goes on when the read comes back,
+		// Load_GAMEPIC_flag is YES again)
+		if(!Load_GAMEPIC_ended) flow_log("cover thread : the last one is still in a drive's read : it goes on, no new one");
+		else {
+		Load_GAMEPIC_ended = NO;
 		sysThreadCreate(&Load_GAMEPIC_id, Load_GAMEPIC_thread, NULL, 1300, 0x20000, THREAD_JOINABLE, "Load_GAMEPIC");
+		}
 	}
 }
 
