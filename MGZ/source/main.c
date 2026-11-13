@@ -37129,15 +37129,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		else xput(f, "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>");
 		// (no "Jump to mounted game XMB listing" entry any more : taken out on request)
 	}
-	// Games MGZmod : a controller (USRDIR/sys/xmb_controller.png, ManaGunZ's own drawing ; none : the games' collage),
-	// and why a game on a FAT32 / exFAT drive may not come back after a restart (webMAN's USB wait)
-	char gctl[160];
-	sprintf(gctl, "/dev_hdd0/game/%s/USRDIR/sys/xmb_controller.png", ManaGunZ_id);
-	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games MGZmod</></P><P key=\"info\"><>%d games  -  FAT32 / exFAT drives and ROMS mounted "
-		"from the XMB may need webMAN's USB wait (a few seconds) to remount after a reboot</></P></T>"
+	// (inside webMAN's "Games MGZmod" entry : "Games", as it was before flowfix "Games MGZmod" (the same name twice))
+	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
 		"<T key=\"mgz_recent\">%s<P key=\"title\"><>Recently played</></P><P key=\"info\"><>The games played last : the console played last first</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Saved shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs : PS3, PS2, PS1, PSP, ROMS</></P></T>",
-		path_info(gctl) == _FILE ? xmb_icon_file(gctl, -1) : xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
+		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
 	if(ncopies) // (under Saved shortcuts)
 		xput(f, "<T key=\"mgz_hdd\">%s<P key=\"title\"><>ISOs on internal HDD</></P><P key=\"info\"><>%s : delete them  -  updated when ManaGunZ starts</></P></T>",
