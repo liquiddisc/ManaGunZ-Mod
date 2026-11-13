@@ -5342,6 +5342,7 @@ int hdd_copies_trim(const char *keep);
 void ra_fds_hotkeys();
 void mgz_autoexec_nojump();
 void hdd_xmb_folder_check();
+void recent_keep_apply();
 void start_Load_GAMEPIC()
 {
 	if(Load_GAMEPIC_flag==NO) {
@@ -5349,7 +5350,7 @@ void start_Load_GAMEPIC()
 		flow_log("start : %d games", (int) game_number+1);
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
-		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -35397,6 +35398,96 @@ void recent_clear_menu(u8 xmb)
 // the XMB's clear item : ManaGunZ started with MGZ_CLEAR_REQ mapped : the tick list, then back to the XMB
 void end_Load_GAMEPIC();
 void end_load_CURPIC();
+// The XMB's Recently played : games kept per console (its clear folder's "Games kept per console") :
+// setting/recent_xmb_per.txt, a number, 0 : unlimited (RECENT_KEEP in all) ; none : the Settings' total, as before.
+// A preset is written by webMAN (its copy of setting/recent_keep/<n>.txt), applied when ManaGunZ starts
+// (recent_keep_apply : the folders made again) ; "Custom number" starts ManaGunZ (MGZ_RKEEP_REQ) : the keyboard.
+#define MGZ_RKEEP_REQ	"/dev_hdd0/tmp/mgz_recent_keep.req"		// (only ever a map : the XMB's custom item)
+static void recent_per_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/recent_xmb_per.txt", ManaGunZ_id); }
+static int get_recent_per()
+{
+	char p[128], b[16] = {0};
+	recent_per_path(p);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return -1;
+	if(sz > 15) sz = 15;
+	memcpy(b, m, sz);
+	free(m);
+	if(b[0] < '0' || b[0] > '9') return -1;
+	int v = atoi(b);
+	if(v < 0) return -1;
+	if(v > RECENT_KEEP) v = 0;
+	return v;
+}
+static void set_recent_per(int v)
+{
+	char p[128], b[16];
+	recent_per_path(p);
+	int l = snprintf(b, sizeof(b), "%d", v);
+	SaveFile(p, b, l);
+}
+// the presets' files webMAN copies (made with the folders)
+static void recent_keep_files()
+{
+	char d[128], f[160], b[16];
+	sprintf(d, "/dev_hdd0/game/%s/USRDIR/setting/recent_keep", ManaGunZ_id);
+	mkdir(d, 0777);
+	int v;
+	for(v = 0; v <= 75; v += 5) {
+		snprintf(f, sizeof(f), "%s/%d.txt", d, v);
+		if(path_info(f) == _FILE) continue;
+		int l = snprintf(b, sizeof(b), "%d", v);
+		SaveFile(f, b, l);
+	}
+}
+// at the start : the number changed on the XMB since the folders were made : they're made again
+static void recent_applied_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/recent_xmb_per_applied.txt", ManaGunZ_id); }
+void recent_keep_apply()
+{
+	int v = get_recent_per();
+	char p[128], b[16] = {0};
+	recent_applied_path(p);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	int was = -2; // (never applied : the folders made once, with their "Games kept per console" item)
+	if(m) { if(sz > 15) sz = 15; memcpy(b, m, sz); free(m); was = atoi(b); }
+	if(v == was) return;
+	flow_log("XMB's Recently played : %d games kept per console (was %d) : its folders made again", v, was);
+	make_recent_xml();
+	int l = snprintf(b, sizeof(b), "%d", v);
+	SaveFile(p, b, l);
+}
+// the XMB's "Custom number" : ManaGunZ started with MGZ_RKEEP_REQ mapped : the keyboard, the folders made again, back
+void recent_keep_request()
+{
+	if(path_info(MGZ_RKEEP_REQ) != _FILE) return;
+	sys_map_path(MGZ_RKEEP_REQ, NULL); // (once)
+	int cur = get_recent_per();
+	char in[16];
+	if(cur > 0) snprintf(in, sizeof(in), "%d", cur); else strcpy(in, "");
+	flow_log("XMB's Recently played : custom number asked");
+	if(Get_OSK_String("Games kept per console in the XMB's Recently played (0 : unlimited)", in, 8) == SUCCESS) {
+		int v = atoi(in);
+		u8 ok = (in[0] >= '0' && in[0] <= '9' && v >= 0);
+		if(ok) {
+			if(v > RECENT_KEEP) v = 0;
+			set_recent_per(v);
+			start_loading();
+			print_head("Recently played");
+			print_load("%s games per console : making the XMB's folders again", v ? in : "Unlimited");
+			recent_keep_apply();
+			end_loading();
+		} else show_msg("Not a number : nothing changed");
+	}
+	end_Load_GAMEPIC();
+	end_load_CURPIC();
+	sysModuleUnload(SYSMODULE_PNGDEC);
+	sysModuleUnload(SYSMODULE_JPGDEC);
+	ioPadEnd();
+	exit(0);
+}
+
 void recent_clear_request()
 {
 	if(path_info(MGZ_CLEAR_REQ) != _FILE) return;
@@ -35423,6 +35514,7 @@ void make_recent_xml()
 }
 static void make_recent_xml_list()
 {
+	recent_keep_files();
 	int sz = 0;
 	char *m = LoadFile(MGZ_XML_DIR "/mgz_items.txt", &sz);
 	if(m == NULL) return; // (the webMAN folders not made yet)
@@ -35450,13 +35542,18 @@ static void make_recent_xml_list()
 	int *per[5], pn[5] = {0, 0, 0, 0, 0}, order[5], no = 0;
 	recent_load();
 	int max = recent_shown_max();
-	for(c = 0; c < 5; c++) per[c] = (int *) malloc((max > 0 ? max : 1) * sizeof(int));
+	// the XMB's "Games kept per console" : that many per console (0 : all of them) ; not set : the Settings' total
+	int per_cap = get_recent_per();
+	int room = (per_cap >= 0) ? RECENT_KEEP : (max > 0 ? max : 1);
+	for(c = 0; c < 5; c++) per[c] = (int *) malloc(room * sizeof(int));
 	int shown = 0;
-	for(k = 0; k < recent_n && shown < max; k++) {
+	for(k = 0; k < recent_n && (per_cap >= 0 || shown < max); k++) {
 		recent_item_t key = {recent_line[k], NULL, 0};
 		recent_item_t *h = (recent_item_t *) bsearch(&key, it, ni, sizeof(recent_item_t), recent_item_cmp);
 		if(h == NULL) { flow_log("XMB's Recently played : not in the webMAN folders (rebuild them) : %s", recent_line[k]); continue; }
 		if(h->c < 0 || h->c > 4 || per[h->c] == NULL) continue;
+		if(per_cap > 0 && pn[h->c] >= per_cap) continue;
+		if(pn[h->c] >= room) continue;
 		if(pn[h->c] == 0) order[no++] = h->c;
 		per[h->c][pn[h->c]++] = (int) (h - it);
 		shown++;
@@ -35526,20 +35623,29 @@ static void make_recent_xml_list()
 				snprintf(t, sizeof(t), "Clear %s recent", cname[c]);
 				snprintf(d, sizeof(d), "%s recently played cleared", cname[c]);
 				sprintf(key, "mgz_cl_c%d", c);
-				rc_clear_item(f, key, t, c == 4 ? "Every ROMS system" : "Its recently played games (the games stay)", fp, efp, d, NO, to, NULL);
+				rc_clear_item(f, key, t, c == 4 ? "Every ROMS system (no actual game files will be deleted)" : "Its recently played games (no actual game files will be deleted)", fp, efp, d, NO, to, NULL);
 			}
 			if(!(st & 16)) xput(f, "<T key=\"mgz_cl_roms\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>ROMS</></P>"
 				"<P key=\"info\"><>Clear one system's recently played</></P></T>");
 			rc_file(fp, "", -1, NO);
 			sprintf(efp, MGZ_XML_DIR "/mgz_recent_m31.xml");
+			{
+				int pc = get_recent_per();
+				char now[40];
+				if(pc < 0) snprintf(now, sizeof(now), "%d in all", max >= RECENT_KEEP ? RECENT_KEEP : max); else
+				if(pc == 0) strcpy(now, "Unlimited"); else snprintf(now, sizeof(now), "%d", pc);
+				xput(f, "<T key=\"mgz_cl_keep\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Games kept per console : %s</></P>"
+					"<P key=\"info\"><>5 to 75, unlimited or your own number</></P></T>", now);
+			}
 			xput(f, "<T key=\"mgz_cl_all\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Clear all recent</></P>"
-				"<P key=\"info\"><>Every console and ROMS (the games stay)</></P><P key=\"module_action\"><>/delete_ps3%s;/copy.ps3%s|%s;/remap_ps3%s&amp;to=%s"
+				"<P key=\"info\"><>Every console and ROMS (no actual game files will be deleted)</></P><P key=\"module_action\"><>/delete_ps3%s;/copy.ps3%s|%s;/remap_ps3%s&amp;to=%s"
 				";/popup.ps3?Recently%%20played%%20cleared</></P></T>", fp, efp, fp, fp, efp);
 			xput(f, "</A><I>");
 			for(c = 0; c < 4; c++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_c%d\" attr=\"mgz_cl_c%d\"/>", c, c);
 			if(!(st & 16)) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_cl_roms\" attr=\"mgz_cl_roms\" src=\"xmb://localhost%s#seg_mgz_clroms\"/>", cfile);
 			xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_c4\" attr=\"mgz_cl_c4\"/>");
 			xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_all\" attr=\"mgz_cl_all\"/>");
+			xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_cl_keep\" attr=\"mgz_cl_keep\" src=\"xmb://localhost%s#seg_mgz_rkeep\"/>", cfile);
 			xput(f, "</I></V>");
 			// the ROMS folder : each system in the list
 			xput(f, "<V id=\"seg_mgz_clroms\"><A>%s", inc);
@@ -35549,11 +35655,38 @@ static void make_recent_xml_list()
 				snprintf(t, sizeof(t), "Clear %s recent", rom_sys_label(rsys[k]));
 				snprintf(d, sizeof(d), "%s recently played cleared", rom_sys_label(rsys[k]));
 				sprintf(key, "mgz_cl_r%d", k);
-				rc_clear_item(f, key, t, "This system's recently played games (the games stay)", fp, efp, d, NO, to, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
+				rc_clear_item(f, key, t, "This system's recently played games (no actual game files will be deleted)", fp, efp, d, NO, to, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
 			}
 			xput(f, "</A><I>");
 			for(k = 0; k < nrs && !(st & 16); k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_r%d\" attr=\"mgz_cl_r%d\"/>", k, k);
-			xput(f, "</I></V></X>\r\n");
+			xput(f, "</I></V>");
+			// "Games kept per console" : the presets (webMAN copies the number in, ManaGunZ applies it when it starts), the
+			// custom one (ManaGunZ started : its keyboard)
+			{
+				char sp[128];
+				recent_per_path(sp);
+				int pc = get_recent_per(), v;
+				xput(f, "<V id=\"seg_mgz_rkeep\"><A>%s", inc);
+				for(v = 5; v <= 80; v += 5) {
+					int val = (v == 80) ? 0 : v;
+					char lab[24], pop[64];
+					if(val) snprintf(lab, sizeof(lab), "%d per console", val); else strcpy(lab, "Unlimited");
+					if(val) snprintf(pop, sizeof(pop), "%d%%20per%%20console", val); else strcpy(pop, "unlimited");
+					xput(f, "<T key=\"mgz_kp%d\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>%s%s</></P>"
+						"<P key=\"info\"><>Applied the next time ManaGunZ starts</></P><P key=\"module_action\"><>/delete_ps3%s;"
+						"/copy.ps3/dev_hdd0/game/%s/USRDIR/setting/recent_keep/%d.txt|%s;"
+						"/popup.ps3?Recently%%20played%%20:%%20%s%%20-%%20applied%%20when%%20ManaGunZ%%20starts</></P></T>",
+						val, lab, pc == val ? "  (now)" : "", sp, ManaGunZ_id, val, sp, pop);
+				}
+				xput(f, "<T key=\"mgz_kpc\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Custom number...</></P>"
+					"<P key=\"info\"><>Opens ManaGunZ : type the number, then back to the XMB</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_RKEEP_REQ
+					"&amp;to=/dev_hdd0/game/%s/USRDIR/setting/recent_keep/5.txt;/play.ps3?%s</></P></T>", px ? "" : "0", ManaGunZ_id, ManaGunZ_id);
+				xput(f, "</A><I>");
+				for(v = 5; v <= 80; v += 5) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_kp%d\" attr=\"mgz_kp%d\"/>", v == 80 ? 0 : v, v == 80 ? 0 : v);
+				xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_kpc\" attr=\"mgz_kpc\"/>");
+				xput(f, "</I></V>");
+			}
+			xput(f, "</X>\r\n");
 			fclose(f);
 		}
 		// the main list : the consoles' folders (a cleared one : 0 games), the clear folder last
@@ -58217,6 +58350,7 @@ int main(int argc, char *argv[])
 	LoopBreak=1;
 	main_loop_started = YES;
 	recent_clear_request(); // (the XMB's Clear recently played : the tick list, then back to the XMB)
+	recent_keep_request(); // (the XMB's Recently played : "Custom number" kept per console, then back to the XMB)
 	FLOW_Zoom = get_flow_zoom(); // (Settings "Coverflow (3D) : zoomed in (L3)")
 	startup_stage("running");
 	start_ftpd(); // FTP server while ManaGunZ is open
