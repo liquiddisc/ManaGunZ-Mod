@@ -30122,6 +30122,10 @@ void set_jump_mounted(u8 on)
 // /dev_hdd0/autoexec.bat that isn't ManaGunZ's is never touched.
 #define MGZ_AUTOEXEC		"/dev_hdd0/autoexec.bat"
 #define MGZ_AUTOEXEC_MARK	"; ManaGunZ : the last PSP game mounted again at startup"
+// the last game mounted is a PSP game : its icon (set by the XMB's PSP items' script and ManaGunZ's PSP mount, deleted by
+// every other mount) : at startup, after the launchers' own pictures are put back, it goes on their ICON0.PNG again
+// (webMAN's startup remount of the PSP game doesn't put the game's icon on the launcher)
+#define MGZ_PSP_ICON_LAST	"/dev_hdd0/tmp/mgz_psp_icon_last.png"
 static u8 mgz_autoexec_ours()
 {
 	if(path_info(MGZ_AUTOEXEC) != _FILE) return YES; // none : ManaGunZ may make it
@@ -30276,6 +30280,8 @@ static void mgz_autoexec_set(char *psp_enc)
 		snprintf(f, sizeof(f), "/dev_hdd0/game/%s/USRDIR/backup/%s/ICON0.PNG", ManaGunZ_id, ids[i]);
 		if(path_info(f) == _FILE) len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/game/%s/ICON0.PNG\n"
 			"fcopy %s=/dev_hdd0/game/%s/ICON0.PNG.bak\n", f, ids[i], f, ids[i]); // (webMAN's copy : it puts it back)
+		// the last game is a PSP game (webMAN mounts it again at startup) : its icon on the launcher again
+		len += snprintf(txt + len, sizeof(txt) - len, "if exist " MGZ_PSP_ICON_LAST "\nfcopy " MGZ_PSP_ICON_LAST "=/dev_hdd0/game/%s/ICON0.PNG\nend if\n", ids[i]);
 		len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/ICON1.PAM\n", ids[i]);
 	}
 	if(lines == 0) {
@@ -32723,6 +32729,7 @@ static void rom_disc_request()
 
 u8 rom_launch(char *path)
 {
+	Delete(MGZ_PSP_ICON_LAST); // (the last game isn't a PSP game any more)
 	char sys[64], core[256];
 	rom_system(path, sys, sizeof(sys));
 	// 32X : RetroArch CE's PicoDrive (2022) runs the 32X's SH2s without its dynarec (too slow, the games
@@ -33018,6 +33025,7 @@ u8 MountGame(char *GamePath)
 
 	u8 platform = mount_platform_hint;
 	if(platform == 0) platform = get_platform(GamePath); // (asked again below when it was 0 : cheap)
+	if(platform != ISO_PSP) Delete(MGZ_PSP_ICON_LAST); // (the last game isn't a PSP game any more)
 	if(platform == ISO_PSP && !is_ntfs(GamePath) && !is_exFAT(GamePath)) {
 		char enc0[1100];
 		url_encode_path(GamePath, enc0, sizeof(enc0));
@@ -33298,6 +33306,11 @@ u8 MountGame(char *GamePath)
 			else if(psp_umd_ret == (int) 0x80010003) why = "Cobra isn't running (Mamba can't play PSP ISOs)";
 			snprintf(mount_error, sizeof(mount_error), "%s. (error %X)", why, psp_umd_ret);
 			return FAILED;
+		}
+		// a PSP game mounted : its icon kept for the launchers at the next startup (MGZ_PSP_ICON_LAST)
+		if(emul == EMU_PSP) {
+			if(path_info("/dev_hdd0/tmp/psp_icon.png") == _FILE) CopyFile("/dev_hdd0/tmp/psp_icon.png", MGZ_PSP_ICON_LAST);
+			else CopyFile("/dev_hdd0/game/PSPC66820/ICON0.PNG", MGZ_PSP_ICON_LAST);
 		}
 		// Settings "Direct boot : PS3, PS2, PS1 games" : the PS2 / PS1 disc started by webMAN once the XMB is there, as the
 		// PS3 games (the XMB's disc item, /play.ps3) ; PSP : no disc, the PSP Launcher is started from the XMB
@@ -34804,7 +34817,7 @@ static int xmb_icons_made = 0;
 static void xmb_icons_done()
 {
 	if(xmb_icons_paused) { resume_Load_GAMEPIC(); xmb_icons_paused = NO; }
-	if(xmb_icons_made) flow_log("webMAN folders : %d PS2 icons fitted (covers/xmb)", xmb_icons_made);
+	if(xmb_icons_made) flow_log("webMAN folders : %d PS2 / PSP icons fitted (covers/xmb)", xmb_icons_made);
 	xmb_icons_made = 0;
 }
 static char *xmb_game_icon(int i)
@@ -34815,7 +34828,7 @@ static char *xmb_game_icon(int i)
 	char p[256];
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
 	if(path_info(p) != _FILE) return NULL;
-	if(is_ps2(list_game_platform[i])) {
+	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i])) { // (PSP's cover is tall too)
 		char x[256];
 		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmb/%s.PNG", ManaGunZ_id, list_game_ID[i]);
 		struct stat sx, sp;
@@ -35053,7 +35066,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			if(!pspicon_made) {
 				pspicon_made = YES;
 				static const char pi[] = "fcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/PSPC66820/ICON0.PNG\n"
-					"if exist /dev_hdd0/game/PSPM66820/ICON0.PNG\nfcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/PSPM66820/ICON0.PNG\nend if\n";
+					"if exist /dev_hdd0/game/PSPM66820/ICON0.PNG\nfcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/PSPM66820/ICON0.PNG\nend if\n"
+					"fcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=" MGZ_PSP_ICON_LAST "\n"; // (the startup puts it back : MGZ_PSP_ICON_LAST)
 				mkdir("/dev_hdd0/tmp/wm_combo", 0777);
 				SaveFile(MGZ_SCRIPT_PREFIX "pspicon.bat", (char *) pi, sizeof(pi) - 1);
 			}
@@ -36853,7 +36867,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				}
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
-				len = snprintf(body, sizeof(body), "%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%s.bat\n"
+				// (the last game isn't a PSP game any more : the launchers' icon isn't put back at startup, mgz_psp_icon_last)
+				len = snprintf(body, sizeof(body), "if exist " MGZ_PSP_ICON_LAST "\ndel " MGZ_PSP_ICON_LAST "\nend if\n"
+					"%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%s.bat\n"
 					"/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
