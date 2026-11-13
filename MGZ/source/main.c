@@ -44458,25 +44458,27 @@ void Draw_MENU()
 				FontColor(COLOR_1);
 			}
 			
+			float name_end;
 			if( strcmp(ITEMS[i], STR_PATCH_LIBFS) == 0 ) {
 				DrawChildArrow(x1+5, y, 9, 10, 7, color);
-				DrawFormatString(x1+20, y, ITEMS[i]);
+				name_end = DrawFormatString(x1+20, y, ITEMS[i]);
 			} else {
-				DrawFormatString(x1, y, ITEMS[i]);
+				name_end = DrawFormatString(x1, y, ITEMS[i]);
 			}
 			
 			FontColor(COLOR_1);
 			
 			
 			if( ITEMS_VALUE_NUMBER[i] != -1 ) {
-				float x2_t = x2;
+				// (a long name : its value after it, as the toggles' : "PS2 / PSP copies kept on HDD" had "Unlimited" over it)
+				float x2_t = (name_end + 15 > x2) ? name_end + 15 : x2;
 				
 				if(MENU_LVL==LVL_VALUE && ITEMS_POSITION==i) {
 					FontColor(COLOR_2);
 					
 					float w=WidthFromStr(ITEMS_VALUE[i][ITEMS_VALUE_POSITION[i]]);				
 					
-					if(X_MAX - 5 < x2+w && MENU_ITEMS_X == FINAL_ITEMS_X) {
+					if(X_MAX - 5 < x2_t+w && MENU_ITEMS_X == FINAL_ITEMS_X) {
 						y+=new_line(1);
 						DrawChildArrow(x1+10, y, 9, 10, 7, COLOR_2);
 						x2_t=x1+25;
@@ -44496,7 +44498,7 @@ void Draw_MENU()
 					if(ITEMS_VALUE_SHOW[i]==YES) {
 						float w=WidthFromStr(ITEMS_VALUE[i][ITEMS_VALUE_POSITION[i]]);				
 					
-						if(X_MAX - 5 < x2+w && MENU_ITEMS_X == FINAL_ITEMS_X) {
+						if(X_MAX - 5 < x2_t+w && MENU_ITEMS_X == FINAL_ITEMS_X) {
 							y+=new_line(1);
 							DrawChildArrow(x1+10, y, 9, 10, 7, COLOR_1);
 							x2_t=x1+25;
