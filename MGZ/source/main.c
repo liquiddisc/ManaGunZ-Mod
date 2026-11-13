@@ -53524,10 +53524,12 @@ float FLOW_FakeZoom(float z)
 // LIST
 //*******************************************************
 
+static void ft_step(const char *s);
 void Draw_LIST()
 {
 	if(position == -1) return;
 	
+	ft_step("LIST : pictures"); // (each part's time in flow.log's "frame" lines : the list lagged, 85 ms a frame)
 	if(Show_ICON0) {
 		Draw_GAMEPIC(position, GAMEPIC_ICON0, 630, 30, 100, 141.3, 0, NO, WHITE);
 	}
@@ -53546,7 +53548,9 @@ void Draw_LIST()
 	FontSize(LIST_SizeFont);
 	
 	// the game shown : its system, size and folder (above the titles)
+	ft_step("LIST : info line");
 	draw_game_info_line(position, x, 14, 570, NO);
+	ft_step("LIST : titles");
 	FontColor(COLOR_1);
 	FontSize(LIST_SizeFont);
 	nb_line = (460 - y - LIST_SizeFont) / LIST_SizeFont;
@@ -53557,7 +53561,7 @@ void Draw_LIST()
 		first_line=position;
 		j=0;
 		for(i=first_line; j<=nb_line; i++) {
-			if(game_number < first_line + i) break;
+			if(i > game_number) break; // (was "game_number < first_line + i" : past the list's middle only one game was shown)
 			if(Show_it(i) == NO) continue;
 			j++;
 		}
@@ -53567,7 +53571,7 @@ void Draw_LIST()
 		last_line=position;
 		j=0;
 		for(i=last_line;  j<=nb_line; i--) {
-			if(game_number < last_line - i) break;
+			if(i < 0) break;
 			if(Show_it(i) == NO) continue;
 			j++;
 		}
@@ -53593,7 +53597,7 @@ void Draw_LIST()
 	if(j < nb_line) {
 		j=0;
 		for(i=last_line;  j<=nb_line; i--) {
-			if(game_number < last_line - i) break;
+			if(i < 0) break;
 			if(Show_it(i) == NO) continue;
 			j++;
 		}
@@ -56510,6 +56514,12 @@ void init_GRID()
 	
 	if(GRID_KEEP_PROP==YES) GRID_NB_LINES = (GRID_H+GRID_e) / (GRID_e+GRID_H_ICON0);
 	
+	// the game more than a page away (another view's game : 47990 of 93882) : the grid starts at it (it went a page at a
+	// time, thousands of frames : one game shown, the rest away)
+	if(position >= 0 && (position < GRID_FIRST_ICON - GRID_NB_ICON0 || position > GRID_LAST_ICON + GRID_NB_ICON0)) {
+		GRID_FIRST_ICON = position;
+		GRID_LAST_ICON = position;
+	}
 	if(position < GRID_FIRST_ICON) {
 		j=-1;
 		for(i=GRID_FIRST_ICON; i>=0; i--){
