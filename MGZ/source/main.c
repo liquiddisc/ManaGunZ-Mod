@@ -35014,8 +35014,21 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
 				";/mount.ps3%s;/wait.ps3?1"
+				// the launchers' icon : the game's (webMAN's wm_icons/psp_icon.png, written by its mount) copied over their
+				// ICON0.PNG by a script (fcopy : overwrites ; /copy.ps3 goes through webMAN's mount code), as ManaGunZ's
+				// own mount does (a copy, never a map : maps froze the XMB) ; the original is put back at the next start
+				// (autoexec.bat, from USRDIR/backup)
+				";/play.ps3" MGZ_SCRIPT_PREFIX "pspicon.bat;/wait.ps3?1"
 				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
 				i, ic, t, list_game_ID[i], lh, sid, enc2);
+			static u8 pspicon_made = NO;
+			if(!pspicon_made) {
+				pspicon_made = YES;
+				static const char pi[] = "fcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/PSPC66820/ICON0.PNG\n"
+					"if exist /dev_hdd0/game/PSPM66820/ICON0.PNG\nfcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/PSPM66820/ICON0.PNG\nend if\n";
+				mkdir("/dev_hdd0/tmp/wm_combo", 0777);
+				SaveFile(MGZ_SCRIPT_PREFIX "pspicon.bat", (char *) pi, sizeof(pi) - 1);
+			}
 			xmb_item_keep(i);
 			continue;
 		}
