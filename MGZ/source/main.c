@@ -56780,8 +56780,8 @@ void input_MAIN()
 		sysProcessExitSpawn2("/dev_hdd0/game/MANAGUNZ0/USRDIR/ManaGunZ.self", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 	}
 	
-	// in Flow, R1 jumps to the next letter instead
-	if(OldPad(BUTTON_R1) && UI_position!=FLOW) Display_PIC1=YES;
+	// in Flow (and the XMB view), R1 jumps to the next letter instead
+	if(OldPad(BUTTON_R1) && UI_position!=FLOW && UI_position!=XMB) Display_PIC1=YES;
 	else Display_PIC1=NO;
 	
 	if(OldPad(BUTTON_L1)) {
@@ -56907,6 +56907,44 @@ void input_MAIN()
 	}
 	
 	if(UI_position==XMB) {
+		// L1 / R1 : the previous / next letter, as the coverflow's (L1 when it's released alone : L1 + down refreshes).
+		// The lists sorted by title : not Recently played (by date), the Settings, the ROMS systems' list
+		{
+			static u8 xL1 = NO;
+			int jd = 0;
+			if(NewPad(BUTTON_L1)) xL1 = YES;
+			if(OldPad(BUTTON_L1) && (NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT) || NewPad(BUTTON_UP) || NewPad(BUTTON_DOWN))) xL1 = NO;
+			if(xL1 && !OldPad(BUTTON_L1)) { xL1 = NO; jd = -1; }
+			if(NewPad(BUTTON_R1)) jd = 1;
+			u8 sorted = (XMB_H_position != XMB_COLUMN_SETTINGS && XMB_H_position != XMB_COLUMN_RECENT
+				&& !(XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0));
+			if(jd && sorted && XMB_nb_line > 0) {
+				int v = XMB_V_position[XMB_H_position], k;
+				if(v < 0) v = 0;
+				if(v > XMB_nb_line) v = XMB_nb_line;
+				#define XL(k) xmb_letter(list_game_title[XMB_value_line[k]])
+				int cur = XL(v);
+				if(jd > 0) {
+					for(k = v + 1; k <= XMB_nb_line && XL(k) == cur; k++);
+					if(k <= XMB_nb_line) v = k;
+				} else {
+					k = v;
+					while(k > 0 && XL(k - 1) == cur) k--; // (this letter's first)
+					if(k == v && k > 0) { // already there : the previous letter's first
+						int pl = XL(k - 1);
+						k--;
+						while(k > 0 && XL(k - 1) == pl) k--;
+					}
+					v = k;
+				}
+				#undef XL
+				if(v != XMB_V_position[XMB_H_position]) {
+					XMB_V_position[XMB_H_position] = v;
+					MOVE_animated = NO;
+					COVER_offset = 0;
+				}
+			}
+		}
 		if(R2pad(BUTTON_LEFT) ) {
 			if(XMB_H_position > 0) {
 				XMB_H_position--;
