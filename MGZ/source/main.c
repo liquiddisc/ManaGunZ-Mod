@@ -32273,6 +32273,73 @@ void mame_export_missing()
 
 // Settings "ROMS : check MAME ROMs" : every arcade ROM in the list checked, the results saved, a summary ; then
 // the ones that won't run can be deleted (asked twice)
+// The check's results kept per zip (setting/mame_check_cache.txt : "path \t size \t date \t its folder's date \t core \t why"),
+// headed by the MAME lists' sizes : a zip with the same size and date, in a folder with the same date (a parent / BIOS zip
+// added or taken away changes it), isn't opened again (every zip's directory was read at each check)
+typedef struct { char *path; u64 size; u32 mt, dmt; int cr; char *why; } mcache_t;
+static int mcache_cmp(const void *a, const void *b) { return strcmp(((const mcache_t *) a)->path, ((const mcache_t *) b)->path); }
+static void mame_cache_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/mame_check_cache.txt", ManaGunZ_id); }
+static void mame_cache_sig(char *out, int len)
+{
+	u64 t = 0;
+	int c;
+	for(c = 0; c < MAME_NCORES; c++) {
+		char p[160];
+		sprintf(p, "/dev_hdd0/game/%s/USRDIR/sys/mame/%s", ManaGunZ_id, MAME_IDX[c]);
+		t = t * 1000003ULL + get_size(p);
+	}
+	snprintf(out, len, "#mgzmame1 %llu", (unsigned long long) t);
+}
+// the cache in memory (text kept : the entries point in it) ; n entries, sorted
+static mcache_t *mame_cache_load(char **txt, int *n)
+{
+	*txt = NULL; *n = 0;
+	char p[128], sig[48];
+	mame_cache_path(p);
+	mame_cache_sig(sig, sizeof(sig));
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return NULL;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return NULL; }
+	m = t; m[sz] = 0;
+	char *eol = strchr(m, '\n');
+	if(eol == NULL || (int) (eol - m) != (int) strlen(sig) || strncmp(m, sig, eol - m) != 0) { free(m); return NULL; } // (other lists)
+	int lines = 0, k;
+	for(k = 0; k < sz; k++) if(m[k] == '\n') lines++;
+	mcache_t *e = (mcache_t *) malloc((lines + 1) * sizeof(mcache_t));
+	if(e == NULL) { free(m); return NULL; }
+	int ne = 0;
+	char *l = eol + 1;
+	while(*l) {
+		char *nl = strchr(l, '\n');
+		if(nl) *nl = 0;
+		char *f[6]; int nf = 0;
+		char *q = l;
+		while(nf < 6) { f[nf++] = q; if(nf == 6) break; q = strchr(q, '\t'); if(q == NULL) break; *q++ = 0; }
+		if(nf == 6) {
+			e[ne].path = f[0]; e[ne].size = strtoull(f[1], NULL, 10); e[ne].mt = (u32) strtoul(f[2], NULL, 10);
+			e[ne].dmt = (u32) strtoul(f[3], NULL, 10); e[ne].cr = atoi(f[4]); e[ne].why = f[5];
+			ne++;
+		}
+		if(!nl) break;
+		l = nl + 1;
+	}
+	qsort(e, ne, sizeof(mcache_t), mcache_cmp);
+	*txt = m; *n = ne;
+	return e;
+}
+static u32 dir_mtime(const char *path)
+{
+	char d[512];
+	snprintf(d, sizeof(d), "%s", path);
+	char *sl = strrchr(d, '/');
+	if(sl == NULL) return 0;
+	*sl = 0;
+	struct stat st;
+	return (stat(d, &st) == 0) ? (u32) st.st_mtime : 0;
+}
+
 void mame_check_all()
 {
 	midx_t idx[MAME_NCORES];
@@ -32304,6 +32371,16 @@ void mame_check_all()
 	u8 *isbad = (u8 *) calloc(n + 1, 1);
 	u64 t0 = sysGetSystemTime();
 	start_loading();
+	print_load("Reading the last check's results...");
+	char *mc_txt = NULL;
+	int mc_n = 0, mc_hits = 0;
+	mcache_t *mc = mame_cache_load(&mc_txt, &mc_n);
+	char mcp[128], mcpn[140], mcsig[48];
+	mame_cache_path(mcp);
+	snprintf(mcpn, sizeof(mcpn), "%s.new", mcp);
+	mame_cache_sig(mcsig, sizeof(mcsig));
+	FILE *mcf = fopen(mcpn, "wb");
+	if(mcf) { fputs(mcsig, mcf); fputs("\n", mcf); }
 	loading_cancel_ok = CANCEL_LOSES; // (cancelled : this check's results not saved)
 	u8 stopped = NO;
 	for(i = 0; i < n; i++) {
@@ -32313,9 +32390,24 @@ void mame_check_all()
 		char why[200];
 		int cr;
 		// its drive not connected : by name, from the saved list
-		u8 there = (path_info(pth) == _FILE);
+		struct stat zst;
+		u8 there = (stat(pth, &zst) == 0 && !S_ISDIR(zst.st_mode));
 		if(!there) gone++;
-		cr = mame_check_one(idx, pth, why, sizeof(why), !there);
+		u8 hit = NO;
+		u32 dmt = there ? dir_mtime(pth) : 0;
+		if(there && mc) {
+			mcache_t key; memset(&key, 0, sizeof(key)); key.path = pth;
+			mcache_t *h = (mcache_t *) bsearch(&key, mc, mc_n, sizeof(mcache_t), mcache_cmp);
+			if(h && h->size == (u64) zst.st_size && h->mt == (u32) zst.st_mtime && h->dmt == dmt) {
+				cr = h->cr; snprintf(why, sizeof(why), "%s", h->why); hit = YES; mc_hits++;
+			}
+		}
+		if(!hit) cr = mame_check_one(idx, pth, why, sizeof(why), !there);
+		if(there && mcf) { // (kept for the next check ; not a drive not connected : by name)
+			char cl[1500];
+			snprintf(cl, sizeof(cl), "%s\t%llu\t%u\t%u\t%d\t%s\n", pth, (unsigned long long) zst.st_size, (u32) zst.st_mtime, dmt, cr, why);
+			fputs(cl, mcf);
+		}
 		if(cr >= 0) ok[cr]++;
 		else {
 			bad++;
@@ -32335,6 +32427,9 @@ void mame_check_all()
 	}
 	int checked = i;
 	loading_cancel_ok = 0;
+	if(mcf) { fclose(mcf); if(!stopped) { Delete(mcp); rename(mcpn, mcp); } else Delete(mcpn); }
+	FREE(mc); FREE(mc_txt);
+	flow_log("MAME check : %d of %d from the last check's results (unchanged)", mc_hits, checked);
 	end_loading();
 	fclose(f);
 	if(stopped) Delete(pn);
