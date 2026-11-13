@@ -34786,6 +34786,26 @@ static u8 xmb_collage(int *games, int n, char **icon, char *dst)
 		for(j = a; j < b && j < n; j++) if(icon[games[j]]) { pick[np++] = games[j]; break; }
 	}
 	if(np == 0) return FAILED;
+	// made before from the same covers (their paths and dates) and still there : kept (a thousand collages, each
+	// four covers decoded, were made again at each run : the folders took long even with nothing new)
+	char sigp[200], sig[24];
+	snprintf(sigp, sizeof(sigp), "%s.sig", dst);
+	{
+		u32 hh = 2166136261u;
+		for(k = 0; k < np; k++) {
+			const u8 *c;
+			for(c = (const u8 *) icon[pick[k]]; *c; c++) hh = (hh ^ *c) * 16777619u;
+			struct stat st;
+			u32 mt = (stat(icon[pick[k]], &st) == 0) ? (u32) st.st_mtime : 0;
+			hh = (hh ^ mt) * 16777619u;
+		}
+		snprintf(sig, sizeof(sig), "%08X%d", hh, np);
+		int osz = 0;
+		char *old = LoadFile(sigp, &osz);
+		u8 same = (old && osz == (int) strlen(sig) && memcmp(old, sig, osz) == 0 && path_info(dst) == _FILE);
+		FREE(old);
+		if(same) return SUCCESS;
+	}
 	const u32 W = 320, H = 176, CH = 160;
 	imgData out;
 	memset(&out, 0, sizeof(out));
@@ -34834,6 +34854,7 @@ static u8 xmb_collage(int *games, int n, char **icon, char *dst)
 	mkdir(MGZ_ICON_DIR, 0777);
 	u8 ret = make_png(dst, out);
 	FREE(out.bmp_out);
+	if(ret == SUCCESS) SaveFile(sigp, sig, strlen(sig)); else Delete(sigp);
 	return ret;
 }
 
