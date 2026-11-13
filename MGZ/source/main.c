@@ -36849,7 +36849,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			char rp[160];
 			sprintf(rp, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
 			xput(f, "<T key=\"mgz_5roms\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>ROMS</></P>"
-				"<P key=\"info\"><>%d systems, %d games (RetroArch)</></P></T>", rp, rom_sys_made, rom_total);
+				"<P key=\"info\"><>%d systems, %d games (RetroArch CE)</></P></T>", rp, rom_sys_made, rom_total);
 		}
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) if(count[c])
@@ -36893,7 +36893,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			char rp[160];
 			sprintf(rp, "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
 			xput(f, "<T key=\"sc_5roms\"><P key=\"icon\"><>%s</></P><P key=\"title\"><>ROMS</></P>"
-				"<P key=\"info\"><>%d shortcuts (RetroArch)</></P></T>", rp, sc_roms);
+				"<P key=\"info\"><>%d shortcuts (RetroArch CE)</></P></T>", rp, sc_roms);
 		}
 		xput(f, "</A><I>");
 		for(c = 0; c < 4; c++) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"sc_%d%s\" attr=\"sc_%d%s\" src=\"#seg_mgz_sc_%s\"/>", c + 1, cons[c], c + 1, cons[c], cons[c]);
