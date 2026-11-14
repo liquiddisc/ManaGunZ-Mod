@@ -44038,7 +44038,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Tests your arcade zips against 4 cores' ROM sets : MAME 2003-Plus, FBNeo, MAME 2003 (0.78) and MAME 2000 (0.37b5). A game starts with the first core it fully matches (CRC).");
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
-		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
+		DrawStringWrap(x, y, 780, 20, "Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.");
 	} else
 	if(item_is(STR_HDD_KEEP)) {
 		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the HDD (left / right : Unlimited, 1 to 127). Over it, its oldest copies are deleted. Your own ISOs are never counted nor deleted.");
