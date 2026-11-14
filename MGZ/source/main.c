@@ -44010,29 +44010,29 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Finds your BIOS files on the drives (BIOS / system folders, ROMS/BIOS, next to the ROMs), checks them by MD5 and copies them to RetroArch CE's system folder. Nothing is downloaded.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
-		DrawStringWrap(x, y, 780, 20, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game.");
+		DrawStringWrap(x, y, 780, 20, "Adds your games to the XMB: as webMAN folders, or as a small shortcut pkg per game.");
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
-		DrawStringWrap(x, y, 780, 20, "WARNING : replaces the game list with the one saved before it lost many games (e.g. a drive wasn't ready).");
+		DrawStringWrap(x, y, 780, 20, "WARNING: replaces the game list with the previous saved one. Use it if games went missing (e.g. a drive wasn't ready during a scan).");
 	} else
 	if(item_is(STR_RECHECK_COVERS)) {
-		DrawStringWrap(x, y, 780, 20, "Looks for every game's cover files again (after adding or deleting covers yourself).");
+		DrawStringWrap(x, y, 780, 20, "Looks for every game's cover files again (use it after adding or deleting covers yourself).");
 	} else
 	if(item_is(STR_WM_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawStringWrap(x, y, 780, 20, "New games (folders without games so far), or the folders you pick.");
+		DrawStringWrap(x, y, 780, 20, "Scans for new games only: folders that had no games before, or the folders you pick.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
-		DrawStringWrap(x, y, 780, 20, "Off : covers only when you pick Download covers. On : after a scan adds games, their covers are downloaded.");
+		DrawStringWrap(x, y, 780, 20, "On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers.");
 	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
 		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. "
 			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
 	} else
 	if(item_is(STR_RECENT_CLEAR)) {
-		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of ManaGunZ's Recently played : PS3, PS2, PS1, PSP, ROMS (each system). The XMB's Recently played stays (its own Clear item does it). The games themselves stay.");
+		DrawStringWrap(x, y, 780, 20, "Choose what to remove from ManaGunZ's Recently played: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently played has its own Clear item. No game files are deleted.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Tests your arcade zips against 4 cores' ROM sets : MAME 2003-Plus, FBNeo, MAME 2003 (0.78) and MAME 2000 (0.37b5). A game starts with the first core it fully matches (CRC).");
@@ -44041,76 +44041,76 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.");
 	} else
 	if(item_is(STR_HDD_KEEP)) {
-		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the HDD (left / right : Unlimited, 1 to 127). Over it, its oldest copies are deleted. Your own ISOs are never counted nor deleted.");
+		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the internal HDD (Unlimited, or 1 to 127). Beyond that, its oldest copies are deleted. Your own ISOs are never counted or deleted.");
 	} else
 	if(item_is(STR_HDD_COPIES)) {
-		DrawStringWrap(x, y, 780, 20, "The PS3, PS2 and PSP ISOs on the internal HDD : tick which ones to delete, or delete them all (or all of one console). Also on the XMB : My Games > ISOs on internal HDD.");
+		DrawStringWrap(x, y, 780, 20, "Lists the PS3, PS2 and PSP ISOs on the internal HDD: tick the ones to delete, or delete them all (or one console's). Also on the XMB: My Games > ISOs on internal HDD.");
 	} else
 	if(item_is(STR_NTFS_MAPS)) {
 		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces (black screens, slow loads). Writes the list and the PC fix scripts (Windows, Linux) to each drive : on a PC they copy them into fewer pieces.");
+		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
-		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, MAME games missing) from the root of every connected drive and from the HDD. A drive that isn't connected : next time.");
+		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time.");
 	} else
 	if(item_is(STR_MAME_HIDE)) {
-		DrawStringWrap(x, y, 780, 20, "On : the arcade ROMs the check found won't run aren't in the game list. Off : they're shown.");
+		DrawStringWrap(x, y, 780, 20, "On: arcade ROMs the MAME check found won't run are hidden from the game list. Off: they're shown.");
 	} else
 	if(item_is(STR_NTFS_SPACE)) {
-		DrawStringWrap(x, y, 780, 20, "On : the NTFS drives' free space is read (in the background, about 25 s for a 12 TB drive, and the drive is busy meanwhile : opening it waits). Off : their size only, the free space '?'.");
+		DrawStringWrap(x, y, 780, 20, "On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.");
 	} else
 	if(item_is(STR_AUTO_SCAN)) {
-		DrawStringWrap(x, y, 780, 20, "On : a drive plugged in is scanned for games right away (the list waits), one taken out has its games taken out of the list. Off : the drives are only mounted ; the list stays, Scan for new games when you want.");
+		DrawStringWrap(x, y, 780, 20, "On: a drive you plug in is scanned for games right away, and an unplugged drive's games leave the list. Off: drives are only mounted; use Scan for new games when you want.");
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
-		DrawStringWrap(x, y, 780, 20, "On : a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself : webMAN starts its disc as soon as the XMB is there (a second). PSP games still go through the PSP Launcher on the XMB.");
+		DrawStringWrap(x, y, 780, 20, "On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB.");
 	} else
 	if(item_is(STR_XMB_JUMP)) {
-		DrawStringWrap(x, y, 780, 20, "On : a game mounted from ManaGunZ (PS3, PS2, PS1) is selected on the XMB once it's back : the Game column's disc item (nothing opened, nothing started). PSP : 'PSP : jump to the launcher'.");
+		DrawStringWrap(x, y, 780, 20, "On: after mounting a PS3, PS2 or PS1 game from ManaGunZ, the XMB selects its disc icon in the Game column (nothing is opened or started).");
 	} else
 	if(item_is(STR_QUIET_START)) {
-		DrawStringWrap(x, y, 780, 20, "On : warns at startup when the last mounted game wasn't mounted again, or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off : only written in flow.log.");
+		DrawStringWrap(x, y, 780, 20, "On: at startup, warns if the last game wasn't remounted or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off: only written to flow.log.");
 	} else
 	if(item_is(STR_XMB_BIGCOVER)) {
-		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
+		DrawStringWrap(x, y, 780, 20, "On: in the XMB view, the selected game's cover is shown large on the right. Off: the small cover (if Show covers is on), or none.");
 	} else
 	if(item_is(STR_RECENT_N)) {
 		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's filter (L2 there) and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
 	} else
 	if(item_is(STR_JUMP_LAST)) {
-		DrawStringWrap(x, y, 780, 20, "On : when ManaGunZ starts, the game played last is selected in the list (the XMB : in its column).");
+		DrawStringWrap(x, y, 780, 20, "On: when ManaGunZ starts, the last game played is selected (in the XMB view, in its column).");
 	} else
 	if(item_is(STR_RA_43)) {
-		DrawStringWrap(x, y, 780, 20, "On : RetroArch's picture is 4:3 (an SD TV : composite / component 480i). Off : 16:9. Both RetroArch configs (ManaGunZ's and RetroArch's own).");
+		DrawStringWrap(x, y, 780, 20, "On: RetroArch's picture is 4:3 (for SD TVs: composite / component 480i). Off: 16:9. Applies to both RetroArch configs (ManaGunZ's and RetroArch's own).");
 	} else
 	if(item_is(STR_ROM_NOCOPY)) {
-		DrawStringWrap(x, y, 780, 20, "On : ROMs on USB drives go to RetroArch straight from the drive. Off : copied to the HDD from drives RetroArch can't read (4K sectors, like the PSX drive). NTFS : always copied. Archives : unpacked.");
+		DrawStringWrap(x, y, 780, 20, "On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.");
 	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
-		DrawStringWrap(x, y, 780, 20, "On : when the PS3 starts, the XMB goes to the Game column's webMAN Games folder as soon as it's there (webMAN, ManaGunZ's autoexec.bat). Off : the XMB starts where it always does.");
+		DrawStringWrap(x, y, 780, 20, "On: when the PS3 starts, the XMB jumps to the Game column's webMAN Games folder as soon as it appears. Off: the XMB starts where it normally does.");
 	} else
 	if(item_is(STR_FAN35)) {
-		DrawStringWrap(x, y, 780, 20, "On : webMAN's dynamic fan (the target temperature : webMAN's own setting), 20% to 35% at most, in games too (webMAN 1.47.48 patched in memory at each start ; its overheat warning stays). Off : webMAN's own 25% to 80%.");
+		DrawStringWrap(x, y, 780, 20, "On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%.");
 	} else
 	if(item_is(STR_FLOW_ZOOM)) {
-		DrawStringWrap(x, y, 780, 20, "On : the 3D coverflow's game shown zoomed in, at each start too. L3 in the coverflow changes it and keeps the choice.");
+		DrawStringWrap(x, y, 780, 20, "On: the 3D coverflow shows the selected game zoomed in, from startup too. L3 in the coverflow toggles it and remembers the choice.");
 	} else
 	if(item_is(STR_BG_LOG)) {
-		DrawStringWrap(x, y, 780, 20, "On : the small log in the top right corner of the game list (Loading covers, Checking covers, the game list saved...). Off : not shown (it all still runs).");
+		DrawStringWrap(x, y, 780, 20, "On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run).");
 	} else
 	if(item_is(STR_RA_PAD)) {
-		DrawStringWrap(x, y, 780, 20, "On : every core, the PS3 pad set up (its driver, found by itself) and the left stick works as the D-pad. Off : the D-pad only. Both RetroArch configs.");
+		DrawStringWrap(x, y, 780, 20, "On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.");
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "At startup, no question when the drives changed : the saved list is used.");
+		DrawStringWrap(x, y, 780, 20, "At startup, the saved game list is used without asking, even when the connected drives have changed.");
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
-		DrawStringWrap(x, y, 780, 20, "Type game folder names (e.g. PS2ISO, PSAGAMES) : only they are scanned again.");
+		DrawStringWrap(x, y, 780, 20, "Type game folder names (e.g. PS2ISO, PSAGAMES): only those folders are scanned again.");
 	} else
 	if(item_is(STR_WM_LASTGAME)) {
-		DrawStringWrap(x, y, 780, 20, "webMAN MOD mounts the last game mounted here at every start of the PS3 (hold L2+R2 at start to skip).");
+		DrawStringWrap(x, y, 780, 20, "webMAN MOD remounts the last game mounted here every time the PS3 starts (hold L2+R2 at startup to skip it).");
 	} else
 	if(item_is(STR_UPD_MGZ)) {
 		DrawStringWrap(x, y, 780, 20, STR_UPD_MGZ_DESC);
