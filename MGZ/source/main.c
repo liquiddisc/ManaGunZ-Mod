@@ -44047,7 +44047,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "The PS3, PS2 and PSP ISOs on the internal HDD : tick which ones to delete, or delete them all (or all of one console). Also on the XMB : My Games > ISOs on internal HDD.");
 	} else
 	if(item_is(STR_NTFS_MAPS)) {
-		DrawStringWrap(x, y, 780, 20, "Fixes black screens after an NTFS drive was defragmented with Windows' defragmenter (not the copy fix) : the games' pieces moved, their maps are made again.");
+		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds the NTFS / exFAT games split in many pieces (black screens, slow loads). Writes the list and the PC fix scripts (Windows, Linux) to each drive : on a PC they copy them into fewer pieces.");
