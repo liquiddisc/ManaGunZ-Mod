@@ -5915,7 +5915,8 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 				// cover was stretched wide, a square looked narrow)
 				if(gp == ISO_PS2 || gp == JB_PS2) { sw = 260; sh = 370; } else
 				if(gp == ISO_PS3 || gp == JB_PS3) { sw = 260; sh = 300; } else
-				if(gp == ISO_PSP || gp == JB_PSP) { sw = 200; sh = 340; }
+				if((gp == ISO_PSP || gp == JB_PSP) && strncasecmp(list_game_ID[pos], "NP", 2) != 0) { sw = 200; sh = 340; }
+				// (a PSN game, the minis : its picture isn't a UMD box : its own shape, it was squeezed narrow)
 				float w1 = (sw * h) / sh, h1 = h;
 				if(w1 > w) { w1 = w; h1 = (sh * w) / sw; }
 				float x1 = center ? x - w1/2 : x + (w - w1)/2;
