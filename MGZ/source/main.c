@@ -16836,6 +16836,23 @@ static u8 rom_file_ok(char *name)
 // and its data track (.bin .iso .img) when its .cue / .ccd is next to it ("Game.cue" + "Game.iso",
 // "Game (Track 1).bin" + "Game.cue"). They were listed one by one (1304 .mp3 in SEGACD : "weird sound").
 static const char *ROM_TRACK_EXT[] = {"mp3", "wav", "ogg", "flac", "ape", "aif", "aiff", "sub", "sbi"};
+// the folder being scanned : its file names, sorted (case not counted : FAT), so a track's .cue / .ccd is looked for in
+// them, not on the drive (each look on a FAT32 drive went through the whole folder : the CD folders scanned very slowly)
+static const char *rt_dir = NULL;
+static char **rt_names = NULL;
+static int rt_n = 0;
+static int rt_cmp(const void *a, const void *b) { return strcasecmp(*(char * const *) a, *(char * const *) b); }
+static u8 rt_has(char *path)
+{
+	if(rt_dir && rt_names) {
+		int dl = strlen(rt_dir);
+		if(strncmp(path, rt_dir, dl) == 0 && path[dl] == '/' && strchr(path + dl + 1, '/') == NULL) {
+			char *k = path + dl + 1;
+			return bsearch(&k, rt_names, rt_n, sizeof(char *), rt_cmp) != NULL;
+		}
+	}
+	return path_info(path) == _FILE;
+}
 static u8 rom_track_file(char *path)
 {
 	char *e = strrchr(path, '.');
@@ -16850,13 +16867,13 @@ static u8 rom_track_file(char *path)
 	int l = (int) (e - path);
 	if(l <= 0 || l > (int) sizeof(b) - 8) return NO;
 	memcpy(b, path, l);
-	if(is_ccd) { strcpy(b + l, ".cue"); return path_info(b) == _FILE; } // (the .cue is the game)
-	strcpy(b + l, ".cue"); if(path_info(b) == _FILE) return YES;
-	strcpy(b + l, ".ccd"); if(path_info(b) == _FILE) return YES;
+	if(is_ccd) { strcpy(b + l, ".cue"); return rt_has(b); } // (the .cue is the game)
+	strcpy(b + l, ".cue"); if(rt_has(b)) return YES;
+	strcpy(b + l, ".ccd"); if(rt_has(b)) return YES;
 	// "Game (Track 1).bin" : "Game.cue"
 	b[l] = 0;
 	char *t = strstr(b, " (Track ");
-	if(t) { strcpy(t, ".cue"); if(path_info(b) == _FILE) return YES; }
+	if(t) { strcpy(t, ".cue"); if(rt_has(b)) return YES; }
 	return NO;
 }
 // the ones listed before : out of the list
@@ -17029,42 +17046,68 @@ static void get_ROMS(char *dir, int depth)
 	DIR *d = opendir(dir);
 	if(d == NULL) return;
 	struct dirent *e;
+	// the folder's entries read first (names, folder or not), then gone through : the track check looks in them
+	int fn = 0, fcap = 256, fi;
+	char **fname = (char **) malloc(fcap * sizeof(char *));
+	u8 *fdir = (u8 *) malloc(fcap);
+	if(fname == NULL || fdir == NULL) { FREE(fname); FREE(fdir); closedir(d); return; }
+	while((e = readdir(d)) && cancel == NO) {
+		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+		if(fn == fcap) {
+			char **g = (char **) realloc(fname, fcap * 2 * sizeof(char *)); if(g == NULL) break; fname = g;
+			u8 *h = (u8 *) realloc(fdir, fcap * 2); if(h == NULL) break; fdir = h;
+			fcap *= 2;
+		}
+		char pe[512];
+		snprintf(pe, sizeof(pe), "%s/%s", dir, e->d_name);
+		fdir[fn] = dirent_is_dir(e, pe);
+		fname[fn] = strdup(e->d_name);
+		if(fname[fn]) fn++;
+	}
+	closedir(d);
+	char **sorted = (char **) malloc((fn + 1) * sizeof(char *));
+	if(sorted) { memcpy(sorted, fname, fn * sizeof(char *)); qsort(sorted, fn, sizeof(char *), rt_cmp); }
 	// (the files looked at, the ones listed before too : on screen every 100, and a log line for a big folder ; the screen
 	// showed only the new games : on a folder of games listed before, it looked stuck on the last new one)
 	int seen = 0, new0 = rom_new;
 	u64 t0 = sysGetSystemTime();
 	char *rel = strstr(dir, "/ROMS");
 	rel = rel ? rel + 1 : dir;
-	while((e = readdir(d)) && cancel == NO) {
-		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+	for(fi = 0; fi < fn && cancel == NO; fi++) {
+		char *ename = fname[fi];
 		if(game_number + 2 >= MAX_GAME) { print_load("Warning : too many games !"); break; }
 		if(++seen % 100 == 0) print_load("%.80s : %d files looked at (%d new)", rel, seen, rom_new - new0);
 		scan_sift_tick();
 		char p[512];
-		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
-		if(dirent_is_dir(e, p)) {
-			if(depth == 0 && (!strcasecmp(e->d_name, "BIOS") || !strcasecmp(e->d_name, "system"))) continue;
+		snprintf(p, sizeof(p), "%s/%s", dir, ename);
+		if(fdir[fi]) {
+			if(depth == 0 && (!strcasecmp(ename, "BIOS") || !strcasecmp(ename, "system"))) continue;
 			if(depth < ROMS_MAX_DEPTH) get_ROMS(p, depth + 1);
 			continue;
 		}
-		if(depth == 0 || !rom_file_ok(e->d_name)) continue;
-		if(rom_track_file(p)) continue; // (a CD's track : its .cue / .ccd is the game)
+		if(depth == 0 || !rom_file_ok(ename)) continue;
+		// listed before : nothing more to look at (the track check was done for them too, before)
 		if(rom_known_n > 0) {
 			char *k = p;
 			char **hit = (char **) bsearch(&k, rom_known, rom_known_n, sizeof(char *), cmp_str_ptr);
 			if(hit != NULL) { scan_seen_mark(hit); continue; }
 		}
+		rt_dir = dir; rt_names = sorted; rt_n = sorted ? fn : 0; // (this folder's names : a subfolder's scan changed them)
+		u8 trk = rom_track_file(p);
+		rt_dir = NULL; rt_names = NULL; rt_n = 0;
+		if(trk) continue; // (a CD's track : its .cue / .ccd is the game)
 		if(rom_set) {
 			char rid[20];
 			rom_id(p, rid);
 			if(!rom_set_add((u32) strtoul(rid + 2, NULL, 16))) { rom_set_dup++; continue; } // (on another drive)
 		}
-		print_head("[%03d] %s", game_number + 1, e->d_name);
+		print_head("[%03d] %s", game_number + 1, ename);
 		add_GAMELIST_as(p, ROM_GAME);
 		rom_new++;
 		scan_guard_added();
 	}
-	closedir(d);
+	for(fi = 0; fi < fn; fi++) free(fname[fi]);
+	FREE(fname); FREE(fdir); FREE(sorted);
 	if(seen >= 300) flow_log("scan ROMS : %s : %d files, %d new, %.1f s", rel, seen, rom_new - new0, (double) (sysGetSystemTime() - t0) / 1000000.0);
 }
 
