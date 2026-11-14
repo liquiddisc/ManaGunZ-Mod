@@ -44007,7 +44007,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawStringWrap(x, y, 780, 20, "Finds your BIOS files (BIOS / bios / system folders at the drives' root, ROMS/BIOS, and BIOS-named files next to your ROMs), recognises them by MD5 (libretro's list) and copies them, under the names the cores need, to RetroArch CE's system folder (or the official RetroArch's). Nothing is downloaded.");
+		DrawStringWrap(x, y, 780, 20, "Finds your BIOS files on the drives (BIOS / system folders, ROMS/BIOS, next to the ROMs), checks them by MD5 and copies them to RetroArch CE's system folder. Nothing is downloaded.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		DrawStringWrap(x, y, 780, 20, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game.");
@@ -44035,7 +44035,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Choose which ones to take out of ManaGunZ's Recently played : PS3, PS2, PS1, PSP, ROMS (each system). The XMB's Recently played stays (its own Clear item does it). The games themselves stay.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Tests your arcade zips against the ROM sets of 4 RetroArch cores : MAME 2003-Plus, FBNeo, MAME 2003 (MAME 0.78 sets) and MAME 2000 (MAME 0.37b5 sets). A game works when all its files match (CRC) ; it then starts with the first core it works in. Can delete the ones that won't and list the missing ones.");
+		DrawStringWrap(x, y, 780, 20, "Tests your arcade zips against 4 cores' ROM sets : MAME 2003-Plus, FBNeo, MAME 2003 (0.78) and MAME 2000 (0.37b5). A game starts with the first core it fully matches (CRC).");
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Unmounts the NTFS (and exFAT) drives : what's still to be written goes on them, then they can be unplugged safely. They come back when plugged in again.");
@@ -44077,7 +44077,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
 	} else
 	if(item_is(STR_RECENT_N)) {
-		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : in the XMB view's Recently played column and the coverflow's Recently played filter (L2 turns it on / off in the coverflow). Also the real XMB's Recently played folders, until their own 'Games kept per console' is set. 0 : none.");
+		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's filter (L2 there) and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
 	} else
 	if(item_is(STR_JUMP_LAST)) {
 		DrawStringWrap(x, y, 780, 20, "On : when ManaGunZ starts, the game played last is selected in the list (the XMB : in its column).");
