@@ -29898,8 +29898,21 @@ u8 psp_launcher_guard()
 				sprintf(bak, "/dev_hdd0/game/%s/USRDIR/backup", ManaGunZ_id);
 				mkdir(bak, 0777);
 				sprintf(bak, "/dev_hdd0/game/%s/USRDIR/backup/%s", ManaGunZ_id, ids[i]);
+				// the launcher's own pictures and sound already in the backup are kept : a copy made again later took the
+				// mounted game's (SD Gundam's icon and background became the launchers' "own", put back at each start)
+				static const char *media[5] = {"ICON0.PNG", "PIC0.PNG", "PIC1.PNG", "SND0.AT3", "ICON1.PAM"};
+				char mf[200], kf[210];
+				int k;
+				for(k = 0; k < 5; k++) {
+					snprintf(mf, sizeof(mf), "%s/%s", bak, media[k]); snprintf(kf, sizeof(kf), "%s.keep", mf);
+					if(path_info(mf) == _FILE) rename(mf, kf);
+				}
 				copy_cancel = NO;
 				if(Copy(dir, bak) == SUCCESS) flow_log("PSP launcher %s backed up", ids[i]);
+				for(k = 0; k < 5; k++) {
+					snprintf(mf, sizeof(mf), "%s/%s", bak, media[k]); snprintf(kf, sizeof(kf), "%s.keep", mf);
+					if(path_info(kf) == _FILE) { unlink(mf); rename(kf, mf); }
+				}
 			}
 			continue;
 		}
