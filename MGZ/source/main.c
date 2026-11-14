@@ -44077,7 +44077,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On : in the XMB view, the selected game's cover big on the right. Off : the small cover (Show covers) or none.");
 	} else
 	if(item_is(STR_RECENT_N)) {
-		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : the XMB's first column, the coverflow (L2), the webMAN folders. 0 : none.");
+		DrawStringWrap(x, y, 780, 20, "How many of the games played last are shown, newest first : in the XMB view's Recently played column and the coverflow's Recently played filter (L2 turns it on / off in the coverflow). Also the real XMB's Recently played folders, until their own 'Games kept per console' is set. 0 : none.");
 	} else
 	if(item_is(STR_JUMP_LAST)) {
 		DrawStringWrap(x, y, 780, 20, "On : when ManaGunZ starts, the game played last is selected in the list (the XMB : in its column).");
