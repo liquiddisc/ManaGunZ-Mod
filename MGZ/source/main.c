@@ -44007,7 +44007,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawStringWrap(x, y, 780, 20, "Copies your BIOS files (a BIOS folder at a drive's root, ROMS) to the installed RetroArch's system folder.");
+		DrawStringWrap(x, y, 780, 20, "Finds your BIOS files (BIOS / bios / system folders at the drives' root, ROMS/BIOS, and BIOS-named files next to your ROMs), recognises them by MD5 (libretro's list) and copies them, under the names the cores need, to RetroArch CE's system folder (or the official RetroArch's). Nothing is downloaded.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		DrawStringWrap(x, y, 780, 20, "Puts games on the XMB : webMAN folders, or a small shortcut pkg per game.");
