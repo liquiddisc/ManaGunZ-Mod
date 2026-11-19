@@ -38730,6 +38730,11 @@ u8 R2pad(u32 button)
 	u64 base = 400000 - ((hold > 3000000 ? 3000000 : hold) * 360000) / 3000000;
 	u64 iv = base * (300 - pad_intensity(button)) / 300;
 	if(iv < 40000) iv = 40000;
+	// the left stick : how far it's pushed caps the speed (a light push : 3 a second at most ; full : 25)
+	if(stick_btn && button == stick_btn) {
+		u64 floor_iv = 40000 + (u64) (255 - stick_amt) * 260000 / 255;
+		if(iv < floor_iv) iv = floor_iv;
+	}
 	t_next[b] = now + iv;
 	return YES;
 }
@@ -57031,6 +57036,10 @@ static void dir_accel_input()
 		float in = pad_intensity(b) / 255.0f;
 		u64 hold = now - t0[k];
 		u64 T1 = (u64) (1500000 * (1.0f - 0.5f * in)), T2 = (u64) (3500000 * (1.0f - 0.5f * in));
+		// the left stick : a light push stays game by game, a medium one goes up to pages, a full one to letters
+		u8 from_stick = (stick_btn == b);
+		if(from_stick && in < 0.33f) continue;
+		if(from_stick && in < 0.75f) T2 = (u64) -1;
 		if(hold < T1) continue; // (game by game : the view's own handling)
 		old_pad &= ~b; new_pad &= ~b; // (not game by game any more)
 		if(now < t_next[k]) continue;
