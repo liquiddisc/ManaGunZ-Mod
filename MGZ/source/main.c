@@ -22140,28 +22140,66 @@ static int flow_dir_size(int pos, u64 *size)
 	return 0;
 }
 // the coverflow's lines under the title : the game's size, its folder (worked out once a game, when it's shown)
+// The game's size, read by a thread of its own (gsz_thread), not while the screen is drawn : the drive's read was done
+// in the coverflow's drawing, and when it didn't come back (a drive busy with the cover thread's, paging fast) the
+// screen froze ("FLOW 3D : size / folder"). Read once the game has stayed selected 0.3 s ; until then, nothing shown.
+static volatile int gsz_req = -1, gsz_res = -1;
+static volatile u64 gsz_req_t = 0;
+static char gsz_req_path[600];
+static volatile int gsz_kind = 0; // 1 a file, 2 a folder
+static volatile u64 gsz_val = 0;
+static u8 gsz_started = NO;
+static void gsz_thread(void *unused)
+{
+	char path[600];
+	while(1) {
+		int r = gsz_req;
+		if(r >= 0 && r != gsz_res && sysGetSystemTime() - gsz_req_t > 300000) {
+			strncpy(path, gsz_req_path, sizeof(path) - 1); path[sizeof(path) - 1] = 0;
+			int kind; u64 v = 0;
+			if(path_info(path) == _DIRECTORY) kind = 2; else { kind = 1; v = get_size(path); }
+			if(gsz_req == r) { gsz_kind = kind; gsz_val = v; gsz_res = r; }
+		}
+		usleep(50000);
+	}
+}
 // a game's size and folder texts (worked out once a game, kept ; a folder's size : flow_dir_size)
 static void game_size_dir(int pos, char **size_out, char **dir_out)
 {
 	static int got_pos = -1;
 	static char got_path[16];
 	static char size_str[32], dir_str[600];
+	static u8 have_size = NO;
 	if(pos < 0 || game_number < pos) return;
+	if(!gsz_started) {
+		gsz_started = YES;
+		sys_ppu_thread_t id;
+		sysThreadCreate(&id, gsz_thread, NULL, 2400, 0x4000, 0, "game_size");
+	}
 	// (the list may change : the position and the path's start checked)
 	if(got_pos != pos || strncmp(got_path, list_game_path[pos], sizeof(got_path) - 1) != 0) {
 		got_pos = pos;
 		strncpy(got_path, list_game_path[pos], sizeof(got_path) - 1); got_path[sizeof(got_path) - 1] = 0;
 		size_str[0] = 0;
-		if(path_info(list_game_path[pos]) == _DIRECTORY) strcpy(size_str, "Folder");
+		have_size = NO;
+		// asked of the size thread (nothing read here)
+		gsz_req = -1;
+		strncpy(gsz_req_path, list_game_path[pos], sizeof(gsz_req_path) - 1); gsz_req_path[sizeof(gsz_req_path) - 1] = 0;
+		gsz_req_t = sysGetSystemTime();
+		gsz_req = pos;
+		strncpy(dir_str, list_game_path[pos], sizeof(dir_str) - 1); dir_str[sizeof(dir_str) - 1] = 0;
+		char *sl = strrchr(dir_str, '/');
+		if(sl && sl != dir_str) *sl = 0;
+	}
+	if(!have_size && gsz_res == pos) {
+		have_size = YES;
+		if(gsz_kind == 2) strcpy(size_str, "Folder");
 		else {
-			u64 sz = get_size(list_game_path[pos]);
+			u64 sz = gsz_val;
 			if(sz >= 1024ULL * 1024 * 1024) snprintf(size_str, sizeof(size_str), "%.2f GB", (double) sz / (1024.0 * 1024 * 1024));
 			else if(sz >= 1024ULL * 1024) snprintf(size_str, sizeof(size_str), "%.1f MB", (double) sz / (1024.0 * 1024));
 			else if(sz > 0) snprintf(size_str, sizeof(size_str), "%llu KB", (unsigned long long) ((sz + 1023) / 1024));
 		}
-		strncpy(dir_str, list_game_path[pos], sizeof(dir_str) - 1); dir_str[sizeof(dir_str) - 1] = 0;
-		char *sl = strrchr(dir_str, '/');
-		if(sl && sl != dir_str) *sl = 0;
 	}
 	// a folder's size : added up by a thread (every file read : seconds), "Folder (...)" meanwhile ; kept for the session
 	if(strcmp(size_str, "Folder") == 0 || strcmp(size_str, "Folder (...)") == 0) {
@@ -58136,6 +58174,7 @@ static void main_watchdog(void *unused)
 			t_stuck = now;
 			flow_log("main : no frame for %d s, at \"%s\" (game %d, 3D box %d) ; covers : %.100s",
 				(int) ((now - t_frame) / 1000000), main_step, position, flow3d_box, GAMEPIC_LOG);
+			if(0 <= position && position <= game_number) flow_log("  the game : %.150s", list_game_path[position]);
 			if(0 <= flow3d_box && flow3d_box <= game_number)
 				flow_log("  3D box : platform %d, slot %d : %.120s", (int) list_game_platform[flow3d_box], VRAM_GetSlot(flow3d_box), list_game_path[flow3d_box]);
 			int nst = 0, ncn = 0;
