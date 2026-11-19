@@ -318,6 +318,10 @@ static void DrawTextBox_ttf(float x, float y, float z, float w, float h, u32 rgb
 #define UX 30
 #define UY 24
 
+// where the text drawing is (main.c's watchdog logs them : the coverflow froze drawing a title) : 0 none, 1 a new
+// character's glyph (FreeType : FT_Set_Pixel_Sizes / FT_Load_Glyph), 2 its bitmap, 3 drawing ; the character
+volatile int ttf_stage = 0;
+volatile unsigned int ttf_char_now = 0;
 int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 bkcolor, int sw, int sh)
 {
     int l,n, m, ww, ww2;
@@ -412,6 +416,7 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
 
         if(!(ttf_font_datas[l].flags & 1)) { 
 
+            ttf_stage = 1; ttf_char_now = ttf_char;
             if(f_face[0]) FT_Set_Pixel_Sizes(face[0], UX, UY);
             if(f_face[1]) FT_Set_Pixel_Sizes(face[1], UX, UY);
             if(f_face[2]) FT_Set_Pixel_Sizes(face[2], UX, UY);
@@ -437,6 +442,7 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
             else ttf_char = 0;
     
 
+            ttf_stage = 2;
             if(ttf_char!=0) {
                 ww = ww2 = 0;
 
@@ -470,6 +476,7 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
         }
 
         // displaying the character
+        ttf_stage = 3; ttf_char_now = ttf_char;
         ttf_font_datas[l].flags |= 2; // in use
         ttf_font_datas[l].r_use = r_use;
        
@@ -516,6 +523,7 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
     }
 
     Y_ttf = (float) posy + sh;
+	ttf_stage = 0;
 	
 	if(posx < lenx) posx = lenx;
 	if(line==-1) return c_line;

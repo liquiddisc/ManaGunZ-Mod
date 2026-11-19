@@ -58123,6 +58123,12 @@ static void main_watchdog(void *unused)
 			const char *nnm = ntfs_dir_progress(&nst, &ncn);
 			if(nst) flow_log("  NTFS folder : stage %d (1 opening, 3 readdir), %d entries, last \"%.100s\"", nst, ncn, nnm);
 			flow_log("  files open : %d", ps3ntfs_fds_used());
+			{
+				extern volatile int ttf_stage;
+				extern volatile unsigned int ttf_char_now;
+				if(ttf_stage) flow_log("  text : stage %d (1 a new character's glyph, 2 its bitmap, 3 drawing), character U+%04X, title \"%.100s\"",
+					ttf_stage, ttf_char_now, (0 <= position && position <= game_number) ? list_game_title[position] : "");
+			}
 		}
 	}
 }
