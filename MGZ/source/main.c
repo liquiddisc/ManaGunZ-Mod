@@ -1850,7 +1850,7 @@ static u8 undo_cut = NO;
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
-#define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
+#define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (hold L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_BOOT_GAMECOL					"Boot to the XMB's webMAN Games folder"
@@ -56866,11 +56866,11 @@ void Flow_JumpLetter(int dir)
 	MOVE_animated = NO;
 }
 
-// L2 + R2 (one held, the other pressed) : the next view, coverflow -> XMB -> grid -> list -> coverflow ; as the
+// L3 / R3 (a tap) : the previous / next view, coverflow -> XMB -> grid -> list -> coverflow ; as the
 // Settings' view change does (the theme, the covers), on the same game, saved
 static void filter_fix_position();
-// L2 / R2 : the previous / next page, in every view. A tap (let go within 0.15 s) : one page ; held : a page, then again
-// and again, faster the longer it's held (2.5 to 25 pages a second) and the harder it's pressed. L2 + R2 : the next view.
+// L2 / R2 : the previous / next page, in every view. A press : one page ; held : again and again, faster the longer
+// it's held (2.5 to 25 pages a second) and the harder it's pressed. (The views : L3 / R3 now, not L2 + R2.)
 // (R2 held no longer speeds up the d-pad)
 static int flow_rec_find(int pos);
 // a page : the games one screen moves by (list : its lines, grid : its icons, else 10)
@@ -56921,20 +56921,16 @@ static void view_page_input()
 	static u8 repeating = NO;
 	u64 now = sysGetSystemTime();
 	u8 l2 = OldPad(BUTTON_L2), r2 = OldPad(BUTTON_R2);
-	if(l2 && r2) { held = 0; repeating = NO; return; } // (both : the next view, cycle_UI)
 	if(held == 0) {
 		if(NewPad(BUTTON_L2)) held = -1; else
 		if(NewPad(BUTTON_R2)) held = 1; else return;
 		t_press = now; repeating = NO;
+		view_page(held); // (at once : no L2 + R2 to wait for any more)
 		return;
 	}
 	u8 down = (held < 0) ? l2 : r2;
 	u64 hold = now - t_press;
-	if(!down) { // let go : a tap moves one page
-		if(!repeating) view_page(held);
-		held = 0; repeating = NO;
-		return;
-	}
+	if(!down) { held = 0; repeating = NO; return; }
 	// the wait before the next page : 400 ms at first, down to 40 ms after 3 s held, shorter the harder it's pressed
 	u32 pr = (held < 0) ? paddata.PRE_L2 : paddata.PRE_R2;
 	if(pr > 255) pr = 255;
@@ -56942,7 +56938,7 @@ static void view_page_input()
 	u64 iv = base * (300 - pr) / 300;
 	if(iv < 40000) iv = 40000;
 	if(!repeating) {
-		if(hold < 150000) return; // (L2 + R2 : the other one may still come)
+		if(hold < 300000) return; // (the repeat after 0.3 s, as the d-pad's)
 		repeating = YES;
 		view_page(held);
 		t_next = now + iv;
@@ -57023,13 +57019,13 @@ static void letter_input()
 }
 
 static char * volatile main_step;
-static void cycle_UI()
+static void cycle_UI(int dir) // 1 the next view, -1 the previous one
 {
 	static const u8 order[4] = {FLOW, XMB, GRID, LIST};
 	int k, cur = 0;
 	for(k = 0; k < 4; k++) if(order[k] == UI_position) cur = k;
 	u8 old = UI_position;
-	UI_position = order[(cur + 1) % 4];
+	UI_position = order[(cur + (dir < 0 ? 3 : 1)) % 4];
 	// (each step named for the watchdog : a view change hung, where wasn't known)
 	main_step = "view change : start_loading";
 	start_loading();
@@ -57050,7 +57046,37 @@ static void cycle_UI()
 	main_step = "view change : write_setting";
 	write_setting();
 	main_step = "view change : done";
-	flow_log("view : %d -> %d (L2 + R2)", (int) old, (int) UI_position);
+	flow_log("view : %d -> %d (%s)", (int) old, (int) UI_position, dir < 0 ? "L3" : "R3");
+}
+
+// L3 / R3 : a tap (let go before 0.5 s) the previous / next view ; held 0.5 s in the 3D coverflow : L3 the zoom on / off,
+// R3 the box's back shown or not (their old presses) ; both together : ManaGunZ restarted (input_MAIN), no view change
+static void view_l3r3_input()
+{
+	static const u32 bt[2] = {BUTTON_L3, BUTTON_R3};
+	static u64 t_press[2] = {0, 0};
+	static u8 used[2] = {NO, NO};
+	u64 now = sysGetSystemTime();
+	int i;
+	for(i = 0; i < 2; i++) {
+		u32 b = bt[i], other = bt[1 - i];
+		if(NewPad(b)) { t_press[i] = now; used[i] = OldPad(other) ? YES : NO; if(used[i]) used[1 - i] = YES; continue; }
+		if(t_press[i] == 0) continue;
+		if(OldPad(b)) {
+			if(!used[i] && now - t_press[i] >= 500000) {
+				used[i] = YES;
+				if(UI_position == FLOW && FLOW_3D) {
+					if(b == BUTTON_L3) { FLOW_Zoom = FLOW_Zoom ? NO : YES; set_flow_zoom(FLOW_Zoom); } // (kept : Settings "Coverflow (3D) : zoomed in")
+					else FLOW_ShowBack = FLOW_ShowBack ? NO : YES;
+				}
+			}
+			continue;
+		}
+		// let go
+		u8 tap = !used[i];
+		t_press[i] = 0; used[i] = NO;
+		if(tap) cycle_UI(b == BUTTON_L3 ? -1 : 1);
+	}
 }
 
 void input_MAIN()
@@ -57063,10 +57089,10 @@ void input_MAIN()
 		
 	R2_SyncLeftJoystick();
 
-	// L2 / R2 alone : the previous / next page (held : again and again, faster) ; both : the next view
+	// L2 / R2 : the previous / next page (held : again and again, faster) ; L3 / R3 : the previous / next view
 	view_page_input();
 	letter_input();
-	if((OldPad(BUTTON_R2) && NewPad(BUTTON_L2)) || (OldPad(BUTTON_L2) && NewPad(BUTTON_R2))) { cycle_UI(); return; }
+	view_l3r3_input();
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
 	if(HoldCircleDelay()) {
@@ -57381,15 +57407,7 @@ void input_MAIN()
 				if(Show_it(position) == YES) break;
 			}
 		}
-		if( NewPad(BUTTON_R3) && FLOW_3D) {
-			if(FLOW_ShowBack==YES) FLOW_ShowBack=NO;
-			else FLOW_ShowBack=YES;
-		}
-		if( NewPad(BUTTON_L3) && FLOW_3D) {
-			if(FLOW_Zoom==YES) FLOW_Zoom=NO;
-			else FLOW_Zoom=YES;
-			set_flow_zoom(FLOW_Zoom); // (kept : Settings "Coverflow (3D) : zoomed in (L3)")
-		}
+		// (L3 / R3 held : the zoom / the box's back ; a tap : the view, view_l3r3_input)
 
 		// (L1 / R1 : letter_input)
 
@@ -57435,11 +57453,11 @@ void Draw_MAIN_input()
 
 	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
 	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
-	// "L2+R2 View" (both together : the next view, cycle_UI ; the two icons side by side read as two buttons)
+	// "L3/R3 View" (the previous / next view, view_l3r3_input)
 	FontSize(16);
-	x=Draw_Button_L2(x, y, 0, 16);
-	x=DrawString(x+2, y+1, "+");
-	x=Draw_Button_R2(x+2, y, 0, 16);
+	x=Draw_Button_L3(x, y, 0, 16);
+	x=DrawString(x+2, y+1, "/");
+	x=Draw_Button_R3(x+2, y, 0, 16);
 	x=DrawString(x+5, y+1, "View") + 10;
 	
 	if(Game_stuff) {
