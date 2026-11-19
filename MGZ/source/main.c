@@ -56874,12 +56874,20 @@ static void filter_fix_position();
 // and again, faster the longer it's held (2.5 to 25 pages a second) and the harder it's pressed. L2 + R2 : the next view.
 // (R2 held no longer speeds up the d-pad)
 static int flow_rec_find(int pos);
-static void view_page(int dir)
+// a page : the games one screen moves by (list : its lines, grid : its icons, else 10)
+static int view_page_size()
+{
+	if(UI_position == LIST) return nb_line > 0 ? nb_line : 15;
+	if(UI_position == GRID) return GRID_NB_ICON0 > 0 ? GRID_NB_ICON0 : 12;
+	return 10;
+}
+// n games at once (the left stick's steps between one and a page), dir -1 / 1
+static void view_jump(int dir, int n)
 {
 	int steps, k;
 	if(UI_position == XMB) {
 		if(XMB_H_position == XMB_COLUMN_SETTINGS || XMB_nb_line <= 0) return;
-		int v = XMB_V_position[XMB_H_position] + dir * 10;
+		int v = XMB_V_position[XMB_H_position] + dir * n;
 		if(v < 0) v = 0;
 		if(v > XMB_nb_line) v = XMB_nb_line;
 		if(v != XMB_V_position[XMB_H_position]) { XMB_V_position[XMB_H_position] = v; MOVE_animated = NO; COVER_offset = 0; }
@@ -56889,14 +56897,14 @@ static void view_page(int dir)
 	if(UI_position == FLOW && Only_RECENT && flow_rec_n > 0) { // (Recently played : its order)
 		int r = flow_rec_find(position);
 		if(r < 0) r = 0;
-		r += dir * 10;
+		r += dir * n;
 		if(r < 0) r = 0;
 		if(r >= flow_rec_n) r = flow_rec_n - 1;
 		position = flow_rec[r];
 		COVER_offset = 0;
 		return;
 	}
-	steps = (UI_position == LIST) ? (nb_line > 0 ? nb_line : 15) : (UI_position == GRID) ? (GRID_NB_ICON0 > 0 ? GRID_NB_ICON0 : 12) : 10;
+	steps = n;
 	int p = position;
 	for(k = 0; k < steps; k++) { // (the games shown only ; it stops at the list's ends)
 		int q = p + dir;
@@ -56906,6 +56914,7 @@ static void view_page(int dir)
 	}
 	if(p != position) { position = p; COVER_offset = 0; }
 }
+static void view_page(int dir) { view_jump(dir, view_page_size()); }
 static void view_page_input()
 {
 	static u64 t_press = 0, t_next = 0;
@@ -57057,6 +57066,15 @@ static void dir_accel_input()
 		if(letters && UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)))
 			letters = NO; // (not by title : pages)
 		u64 since = letters ? hold_l - T2 : hold - T1;
+		// the stick, before pages : 2 games at a time, then more every 2 s (3, 4, 5, 6, 8, 10, 12, 15, 20...) up to
+		// a page, 0.3 s apart ; pages from then (gradually : it went from one game to a page at once)
+		if(from_stick && !letters) {
+			static const int jsz[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
+			int pg = view_page_size(), lv = (int) (since / 2000000), j;
+			for(j = 0; j < (int) (sizeof(jsz) / sizeof(jsz[0])) && jsz[j] < pg; j++) ;
+			if(lv < j) { view_jump(dir, jsz[lv]); t_next[k] = now + 300000; continue; }
+			since -= (u64) j * 2000000; // (the pages' speed-up from when they start)
+		}
 		float r = since > 2000000 ? 1.0f : since / 2000000.0f;
 		u64 iv;
 		if(letters) { letter_jump(dir); iv = (u64) ((400000 - 200000 * r) * (1.0f - 0.4f * in)); }
