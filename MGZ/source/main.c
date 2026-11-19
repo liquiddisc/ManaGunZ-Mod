@@ -57048,15 +57048,21 @@ static void dir_accel_input()
 		u64 hold = now - t0[k];
 		u64 T1 = (u64) (1500000 * (1.0f - 0.5f * in)), T2 = (u64) (3500000 * (1.0f - 0.5f * in));
 		u64 hold_l = hold; // (held for the letters)
-		// the left stick : under 75 % game by game ; 75 % held 2 s : pages ; all the way (95 %, it never quite reads
-		// 100) held 6 s : letters. Each wait from when the push got there. (It went too fast too easily.)
+		// the left stick : under 75 % game by game ; 75 % held 2 s : more games at a time, then pages (below) ; all the
+		// way (95 %, it never quite reads 100) : letters 4 s after the pages started. (It went too fast too easily.)
 		u8 from_stick = (stick_btn == b);
 		if(from_stick) {
 			if(in < 0.75f) { t75[k] = t100[k] = 0; continue; }
 			if(t75[k] == 0) t75[k] = now;
 			if(in < 0.95f) t100[k] = 0; else if(t100[k] == 0) t100[k] = now;
 			hold = now - t75[k]; T1 = 2000000;
-			hold_l = t100[k] ? now - t100[k] : 0; T2 = t100[k] ? 6000000 : (u64) -1;
+			hold_l = hold - (hold < T1 ? hold : T1); T2 = (u64) -1;
+			if(t100[k]) { // (pages from T1 + 2 s a step size below a page : letters 4 s after)
+				static const int jsz0[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
+				int pg = view_page_size(), j;
+				for(j = 0; j < (int) (sizeof(jsz0) / sizeof(jsz0[0])) && jsz0[j] < pg; j++) ;
+				T2 = (u64) j * 2000000 + 4000000;
+			}
 		}
 		if(hold < T1) continue; // (game by game : the view's own handling)
 		old_pad &= ~b; new_pad &= ~b; // (not game by game any more)
