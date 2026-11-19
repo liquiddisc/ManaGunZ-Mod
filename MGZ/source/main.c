@@ -56867,6 +56867,75 @@ static void view_page_input()
 	t_next = now + iv;
 }
 
+// L1 / R1 : the previous / next letter, in every view. A tap : one letter ; held : again and again, faster the longer
+// it's held (350 ms to 60 ms). L1 + a d-pad press : that shortcut (L1 + down : refresh), no letter.
+void Flow_JumpLetter(int dir);
+static int xmb_letter(char *title);
+static void xmb_letter_jump(int jd)
+{
+	u8 sorted = (XMB_H_position != XMB_COLUMN_SETTINGS && XMB_H_position != XMB_COLUMN_RECENT
+		&& !(XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0));
+	if(!sorted || XMB_nb_line <= 0) return;
+	int v = XMB_V_position[XMB_H_position], k;
+	if(v < 0) v = 0;
+	if(v > XMB_nb_line) v = XMB_nb_line;
+	#define XL(k) xmb_letter(list_game_title[XMB_value_line[k]])
+	int cur = XL(v);
+	if(jd > 0) {
+		for(k = v + 1; k <= XMB_nb_line && XL(k) == cur; k++);
+		if(k <= XMB_nb_line) v = k;
+	} else {
+		k = v;
+		while(k > 0 && XL(k - 1) == cur) k--; // (this letter's first)
+		if(k == v && k > 0) { // already there : the previous letter's first
+			int pl = XL(k - 1);
+			k--;
+			while(k > 0 && XL(k - 1) == pl) k--;
+		}
+		v = k;
+	}
+	#undef XL
+	if(v != XMB_V_position[XMB_H_position]) { XMB_V_position[XMB_H_position] = v; MOVE_animated = NO; COVER_offset = 0; }
+}
+static void letter_jump(int dir)
+{
+	if(UI_position == XMB) xmb_letter_jump(dir);
+	else if(position >= 0) Flow_JumpLetter(dir);
+}
+static void letter_input()
+{
+	static u64 t_press = 0, t_next = 0;
+	static int held = 0; // -1 L1, 1 R1
+	static u8 repeating = NO, spoiled = NO;
+	u64 now = sysGetSystemTime();
+	if(held == 0) {
+		if(NewPad(BUTTON_L1)) held = -1; else
+		if(NewPad(BUTTON_R1)) held = 1; else return;
+		t_press = now; repeating = NO; spoiled = NO;
+		return;
+	}
+	u8 down = OldPad(held < 0 ? BUTTON_L1 : BUTTON_R1);
+	if(held < 0 && (NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT) || NewPad(BUTTON_UP) || NewPad(BUTTON_DOWN))) spoiled = YES;
+	if(!down) {
+		if(!repeating && !spoiled) letter_jump(held); // a tap
+		held = 0; repeating = NO;
+		return;
+	}
+	if(spoiled) return;
+	u64 hold = now - t_press;
+	u64 iv = 350000 - ((hold > 3000000 ? 3000000 : hold) * 290000) / 3000000;
+	if(!repeating) {
+		if(hold < 250000) return; // (a tap, or an L1 + d-pad shortcut coming)
+		repeating = YES;
+		letter_jump(held);
+		t_next = now + iv;
+		return;
+	}
+	if(now < t_next) return;
+	letter_jump(held);
+	t_next = now + iv;
+}
+
 static void cycle_UI()
 {
 	static const u8 order[4] = {FLOW, XMB, GRID, LIST};
@@ -56901,6 +56970,7 @@ void input_MAIN()
 
 	// L2 / R2 alone : the previous / next page (held : again and again, faster) ; both : the next view
 	view_page_input();
+	letter_input();
 	if((OldPad(BUTTON_R2) && NewPad(BUTTON_L2)) || (OldPad(BUTTON_L2) && NewPad(BUTTON_R2))) { cycle_UI(); return; }
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
@@ -56919,9 +56989,8 @@ void input_MAIN()
 		sysProcessExitSpawn2("/dev_hdd0/game/MANAGUNZ0/USRDIR/ManaGunZ.self", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 	}
 	
-	// in Flow (and the XMB view), R1 jumps to the next letter instead
-	if(OldPad(BUTTON_R1) && UI_position!=FLOW && UI_position!=XMB) Display_PIC1=YES;
-	else Display_PIC1=NO;
+	// (R1 held showed the background in the list and grid : R1 is the next letter in every view now)
+	Display_PIC1=NO;
 	
 	if(OldPad(BUTTON_L1)) {
 		// (L1 + LEFT / RIGHT turned the memory monitor on / off : taken out, L1 is the flow's letter jump)
@@ -57046,44 +57115,7 @@ void input_MAIN()
 	}
 	
 	if(UI_position==XMB) {
-		// L1 / R1 : the previous / next letter, as the coverflow's (L1 when it's released alone : L1 + down refreshes).
-		// The lists sorted by title : not Recently played (by date), the Settings, the ROMS systems' list
-		{
-			static u8 xL1 = NO;
-			int jd = 0;
-			if(NewPad(BUTTON_L1)) xL1 = YES;
-			if(OldPad(BUTTON_L1) && (NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT) || NewPad(BUTTON_UP) || NewPad(BUTTON_DOWN))) xL1 = NO;
-			if(xL1 && !OldPad(BUTTON_L1)) { xL1 = NO; jd = -1; }
-			if(NewPad(BUTTON_R1)) jd = 1;
-			u8 sorted = (XMB_H_position != XMB_COLUMN_SETTINGS && XMB_H_position != XMB_COLUMN_RECENT
-				&& !(XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0));
-			if(jd && sorted && XMB_nb_line > 0) {
-				int v = XMB_V_position[XMB_H_position], k;
-				if(v < 0) v = 0;
-				if(v > XMB_nb_line) v = XMB_nb_line;
-				#define XL(k) xmb_letter(list_game_title[XMB_value_line[k]])
-				int cur = XL(v);
-				if(jd > 0) {
-					for(k = v + 1; k <= XMB_nb_line && XL(k) == cur; k++);
-					if(k <= XMB_nb_line) v = k;
-				} else {
-					k = v;
-					while(k > 0 && XL(k - 1) == cur) k--; // (this letter's first)
-					if(k == v && k > 0) { // already there : the previous letter's first
-						int pl = XL(k - 1);
-						k--;
-						while(k > 0 && XL(k - 1) == pl) k--;
-					}
-					v = k;
-				}
-				#undef XL
-				if(v != XMB_V_position[XMB_H_position]) {
-					XMB_V_position[XMB_H_position] = v;
-					MOVE_animated = NO;
-					COVER_offset = 0;
-				}
-			}
-		}
+		// (L1 / R1 : letter_input)
 		if(R2pad(BUTTON_LEFT) ) {
 			if(XMB_H_position > 0) {
 				XMB_H_position--;
@@ -57264,17 +57296,7 @@ void input_MAIN()
 			set_flow_zoom(FLOW_Zoom); // (kept : Settings "Coverflow (3D) : zoomed in (L3)")
 		}
 
-		// L1 / R1 : previous / next letter.
-		// L1 acts when it's released without a d-pad press, so the L1 + d-pad
-		// shortcuts above (memory monitor, refresh) still work.
-		static u8 L1_jump = NO;
-		if(NewPad(BUTTON_L1)) L1_jump = YES;
-		if(OldPad(BUTTON_L1) && (NewPad(BUTTON_LEFT) || NewPad(BUTTON_RIGHT) || NewPad(BUTTON_UP) || NewPad(BUTTON_DOWN))) L1_jump = NO;
-		if(L1_jump && !OldPad(BUTTON_L1)) {
-			L1_jump = NO;
-			Flow_JumpLetter(-1);
-		}
-		if(NewPad(BUTTON_R1)) Flow_JumpLetter(1);
+		// (L1 / R1 : letter_input)
 
 		// (L2 : the previous page now ; Recently played on / off : the filter's first line)
 
