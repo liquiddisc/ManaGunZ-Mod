@@ -38737,10 +38737,12 @@ u8 R2pad(u32 button)
 	u64 base = 400000 - ((hold > 3000000 ? 3000000 : hold) * 360000) / 3000000;
 	u64 iv = base * (300 - pad_intensity(button)) / 300;
 	if(iv < 40000) iv = 40000;
-	// the left stick : how far it's pushed caps the speed (a light push : 3 a second at most ; full : 25)
+	// the left stick : how far it's pushed caps the speed, gradually (a curve : a light push 2 a second, half 2.6,
+	// 75 % 4, full 25 ; it jumped up past the middle)
 	if(stick_btn && button == stick_btn) {
-		u64 floor_iv = 40000 + (u64) (255 - stick_amt) * 260000 / 255;
-		if(iv < floor_iv) iv = floor_iv;
+		float sp = stick_amt / 255.0f;
+		u64 floor_iv = 40000 + (u64) ((1.0f - sp * sp) * 460000.0f);
+		iv = base > floor_iv ? base : floor_iv;
 	}
 	t_next[b] = now + iv;
 	return YES;
@@ -57013,13 +57015,14 @@ static void letter_input()
 }
 
 // A held d-pad direction / left stick in the game views : game by game (R2pad's curve), then after ~1.5 s by pages,
-// after ~3.5 s by letters ; the harder it's pressed (or the further the stick is pushed), the sooner (half the time at
+// after ~3.5 s by letters (the stick : its own, below) ; the harder it's pressed (or the further the stick is pushed), the sooner (half the time at
 // most) and the faster. The views' own handling of that direction is left out meanwhile. Settings, menus : not here.
 static u8 pad_intensity(u32 button);
 static void dir_accel_input()
 {
 	static const u32 btn[4] = {BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT};
 	static u64 t0[4] = {0, 0, 0, 0}, t_next[4] = {0, 0, 0, 0};
+	static u64 t75[4] = {0, 0, 0, 0}, t100[4] = {0, 0, 0, 0}; // (the stick : since when it's pushed 75 % / all the way)
 	u64 now = sysGetSystemTime();
 	int k;
 	for(k = 0; k < 4; k++) {
@@ -57030,25 +57033,30 @@ static void dir_accel_input()
 		if(UI_position == LIST) used = (k < 2); else
 		if(UI_position == FLOW) used = (k >= 2); else
 		if(UI_position == GRID) used = YES;
-		if(!used || !OldPad(b)) { t0[k] = 0; continue; }
+		if(!used || !OldPad(b)) { t0[k] = t75[k] = t100[k] = 0; continue; }
 		if(NewPad(b) || t0[k] == 0) { t0[k] = now; t_next[k] = 0; continue; }
 		float in = pad_intensity(b) / 255.0f;
 		u64 hold = now - t0[k];
 		u64 T1 = (u64) (1500000 * (1.0f - 0.5f * in)), T2 = (u64) (3500000 * (1.0f - 0.5f * in));
-		// the left stick : a light push stays game by game, a medium one goes up to pages, a full one to letters
+		u64 hold_l = hold; // (held for the letters)
+		// the left stick : under 75 % game by game ; 75 % held 2 s : pages ; all the way (95 %, it never quite reads
+		// 100) held 6 s : letters. Each wait from when the push got there. (It went too fast too easily.)
 		u8 from_stick = (stick_btn == b);
-		if(from_stick && in < 0.33f) continue;
-		// (the stick : 2 s held before pages, 2 more before letters, however far it's pushed : it went too fast too easily)
-		if(from_stick) { T1 = 2000000; T2 = 4000000; }
-		if(from_stick && in < 0.75f) T2 = (u64) -1;
+		if(from_stick) {
+			if(in < 0.75f) { t75[k] = t100[k] = 0; continue; }
+			if(t75[k] == 0) t75[k] = now;
+			if(in < 0.95f) t100[k] = 0; else if(t100[k] == 0) t100[k] = now;
+			hold = now - t75[k]; T1 = 2000000;
+			hold_l = t100[k] ? now - t100[k] : 0; T2 = t100[k] ? 6000000 : (u64) -1;
+		}
 		if(hold < T1) continue; // (game by game : the view's own handling)
 		old_pad &= ~b; new_pad &= ~b; // (not game by game any more)
 		if(now < t_next[k]) continue;
 		int dir = (b == BUTTON_UP || b == BUTTON_LEFT) ? -1 : 1;
-		u8 letters = (hold >= T2);
+		u8 letters = (hold_l >= T2);
 		if(letters && UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)))
 			letters = NO; // (not by title : pages)
-		u64 since = letters ? hold - T2 : hold - T1;
+		u64 since = letters ? hold_l - T2 : hold - T1;
 		float r = since > 2000000 ? 1.0f : since / 2000000.0f;
 		u64 iv;
 		if(letters) { letter_jump(dir); iv = (u64) ((400000 - 200000 * r) * (1.0f - 0.4f * in)); }
