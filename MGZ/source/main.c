@@ -57049,7 +57049,7 @@ static void cycle_UI(int dir) // 1 the next view, -1 the previous one
 }
 
 // L3 / R3 : a tap (let go before 0.5 s) the previous / next view ; held 0.5 s in the 3D coverflow : L3 the zoom on / off,
-// R3 the box's back shown or not (their old presses) ; both together : ManaGunZ restarted (input_MAIN), no view change
+// R3 the box's back shown or not (their old presses) ; both together : nothing
 static void view_l3r3_input()
 {
 	static const u32 bt[2] = {BUTTON_L3, BUTTON_R3};
@@ -57105,9 +57105,7 @@ void input_MAIN()
 		exit(0);
 	}
 	
-	if(ComboNewPad(BUTTON_L3, BUTTON_R3)) {
-		sysProcessExitSpawn2("/dev_hdd0/game/MANAGUNZ0/USRDIR/ManaGunZ.self", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
-	}
+	// (L3 + R3 restarted ManaGunZ : taken out, L3 / R3 are the views now and both got pressed by accident)
 	
 	// (R1 held showed the background in the list and grid : R1 is the next letter in every view now)
 	Display_PIC1=NO;
