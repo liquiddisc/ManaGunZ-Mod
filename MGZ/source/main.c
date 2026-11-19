@@ -695,6 +695,7 @@ static u8 AutoM = NO;
 static char shortcut_id[10] = {0};
 // the ID the shortcut's loader passed (argv) : game.dat didn't always name the shortcut
 static char start_arg_id[10] = {0};
+static char start_self_id[10] = {0}; // (the ID in ManaGunZ's own path, argv[0] : /dev_hdd0/game/<ID>/USRDIR/...)
 static u8 gui_called = NO;
 
 //************** PICTURE ******************************
@@ -53005,6 +53006,7 @@ void open_SETTINGS()
 // MODE AutoMount
 //*******************************************************
 
+static void boot_mark(const char *who, const char *what);
 u8 is_AutoMount()
 {
 
@@ -53012,12 +53014,29 @@ u8 is_AutoMount()
 	
 	if(start_arg_id[0]) strcpy(ManaGunZ_id, start_arg_id); // started by a shortcut's loader
 	else {
+		// the XMB's last started item (vsh/pushlist/game.dat) ; not there after some restarts or when started another way :
+		// ManaGunZ_id stayed empty, its paths "/dev_hdd0/game//USRDIR/..." : no settings, no game list : a whole new start
+		memset(ManaGunZ_id, 0, sizeof(ManaGunZ_id));
 		fp = fopen("/dev_hdd0/vsh/pushlist/game.dat", "rb");
-		if(fp==NULL) return FAILED;
-		fread(ManaGunZ_id, 9, 1, fp);
-		fclose(fp);
+		if(fp) { fread(ManaGunZ_id, 9, 1, fp); fclose(fp); }
 	}
 	ManaGunZ_id[9]=0;
+	{
+		// an ID is ManaGunZ's when its folder has ManaGunZ, or is one of its shortcuts (mgz_home.txt) ; else ManaGunZ's own
+		// path's (argv[0]), else MANAGUNZ0
+		char t1[96], t2[96];
+		const char *cand[3] = {ManaGunZ_id, start_self_id, "MANAGUNZ0"};
+		int c;
+		for(c = 0; c < 3; c++) {
+			if(strlen(cand[c]) != 9) continue;
+			snprintf(t1, sizeof(t1), "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", cand[c]);
+			snprintf(t2, sizeof(t2), "/dev_hdd0/game/%s/USRDIR/mgz_home.txt", cand[c]);
+			if(path_info(t1) == _FILE || path_info(t2) == _FILE) {
+				if(c) { char was[10]; strcpy(was, ManaGunZ_id); strcpy(ManaGunZ_id, cand[c]); boot_mark("ManaGunZ ID (the XMB's was)", was[0] ? was : "none"); }
+				break;
+			}
+		}
+	}
 	
 	// an XMB shortcut made by ManaGunZ (USRDIR/mgz_home.txt) : ManaGunZ's own folder is the
 	// one named there, the game to mount is in the shortcut's AutoMount
@@ -58291,6 +58310,10 @@ int main(int argc, char *argv[])
 		}
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strlen(argv[a]) == 9 && argv[a][0] != '/') { strcpy(start_arg_id, argv[a]); break; }
+		}
+		if(argc > 0 && argv && argv[0] && strncmp(argv[0], "/dev_hdd0/game/", 15) == 0) {
+			const char *q = argv[0] + 15, *sl = strchr(q, '/');
+			if(sl && sl - q == 9) { memcpy(start_self_id, q, 9); start_self_id[9] = 0; }
 		}
 	}
 	AutoM = is_AutoMount(); // ManaGunZ_id
