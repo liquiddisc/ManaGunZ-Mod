@@ -38107,9 +38107,14 @@ void write_setting()
 	
 	write_RootSetting();
 	
-	char sfo[64];
-	sprintf(sfo, "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
-	SetParamSFO("ITEM_PRIORITY", (char *) &XMB_priority, sfo);
+	// PARAM.SFO rewritten only when its value changed (each save rewrote it : slow)
+	static int sfo_priority = -1;
+	if(sfo_priority != (int) XMB_priority) {
+		char sfo[64];
+		sprintf(sfo, "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
+		SetParamSFO("ITEM_PRIORITY", (char *) &XMB_priority, sfo);
+		sfo_priority = (int) XMB_priority;
+	}
 	
 	if(lang_code != lang_code_loaded) update_lang();
 	
@@ -53199,18 +53204,25 @@ void AutoMount()
 //*******************************************************
 
 static u8 filter_opened = NO; // (the Square that opened it : not 'tick / untick all' too)
+// what the filter changes that setting.bin keeps, as it was when it opened : saved at the close only when changed
+// (closing it was slow : setting.bin and PARAM.SFO written each time, 0.8 s)
+static u8 filter_was[5];
+static float filter_was_x, filter_was_y;
 void open_filter()
 {
 	filter = YES;
 	filter_opened = YES;
 	read_setting();
+	filter_was[0] = Show_PS3; filter_was[1] = Show_PS2; filter_was[2] = Show_PS1; filter_was[3] = Show_PSP; filter_was[4] = Only_FAV;
+	filter_was_x = filter_x; filter_was_y = filter_y;
 }
 
 void close_filter()
 {
 	filter=NO;
 	filter_roms=NO;
-	write_setting();
+	if(filter_was[0] != Show_PS3 || filter_was[1] != Show_PS2 || filter_was[2] != Show_PS1 || filter_was[3] != Show_PSP
+	|| filter_was[4] != Only_FAV || filter_was_x != filter_x || filter_was_y != filter_y) write_setting();
 }
 
 // the shown game : moved to the nearest shown one when a filter hid it (not in the XMB)
@@ -57453,45 +57465,55 @@ void Draw_MAIN_input()
 	FontColor(COLOR_1);
 	SetFontZ(0);
 
-	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
-	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
-	// "Hold L3 Prev view  Hold R3 Next view" (1.5 s, view_l3r3_input)
-	FontSize(16);
-	x=DrawString(x, y+1, "Hold") + 4;
-	x=Draw_Button_L3(x, y, 0, 16);
-	x=DrawString(x+5, y+1, "Prev view") + 10;
-	x=DrawString(x, y+1, "Hold") + 4;
-	x=Draw_Button_R3(x, y, 0, 16);
-	x=DrawString(x+5, y+1, "Next view") + 10;
-	
-	if(Game_stuff) {
-		x=DrawButton(x, y, STR_GAMEMENU, BUTTON_TRIANGLE);
-		if(can_be_mounted(list_game_platform[position])) {
-			x=DrawButton(x, y, STR_MOUNTGAME, BUTTON_CROSS);
+	// the buttons' hints, a | between them ; on more lines (going up) when they don't fit before the tags on the right
+	// (the game's PS3 / ISO / NTFS0 / USB6 tags were drawn over the last ones)
+	{
+		struct { const char *pre; char *str; int button; u8 spam; } it[16];
+		int n = 0, i;
+		#define HINT(P, S, B) do { it[n].pre = (P); it[n].str = (S); it[n].button = (B); it[n].spam = NO; n++; } while(0)
+		HINT(NULL, STR_SETTINGS, BUTTON_SELECT);
+		HINT(NULL, STR_FILTER, BUTTON_SQUARE);
+		HINT("Hold", "Prev view", BUTTON_L3); // (1.5 s, view_l3r3_input)
+		HINT("Hold", "Next view", BUTTON_R3);
+		if(Game_stuff) {
+			HINT(NULL, STR_GAMEMENU, BUTTON_TRIANGLE);
+			if(can_be_mounted(list_game_platform[position])) HINT(NULL, STR_MOUNTGAME, BUTTON_CROSS);
 		}
-	}
-	x=DrawButton(x, y, STR_FILEMANAGER, BUTTON_START);
-	
-	x=DrawSpam(x, y);
-	x=DrawButton(x, y, STR_EXIT, BUTTON_CIRCLE);
-	// the XMB's ROMS : left goes back out of a system's folder
-	if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
-
-	if(Game_stuff && !(UI_position == XMB && XMB_H_position == XMB_COLUMN_SETTINGS)) {
-		// L1 / R1 : the previous / next letter (where the list is by title), L2 / R2 : the previous / next page, in every
-		// view. On the same line if there's room before the tags on the right, else just above the tags.
-		u8 az = !(UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)));
-		float tags_x = X_MAX-10-4*tagbox_min_width;
+		HINT(NULL, STR_FILEMANAGER, BUTTON_START);
+		HINT(NULL, STR_EXIT, BUTTON_CIRCLE); it[n-1].spam = YES; // (O held : the ring that quits)
+		// the XMB's ROMS : left goes back out of a system's folder
+		if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) HINT(NULL, STR_BACK, BUTTON_LEFT);
+		if(Game_stuff && !(UI_position == XMB && XMB_H_position == XMB_COLUMN_SETTINGS)) {
+			// L1 / R1 : the previous / next letter (where the list is by title), L2 / R2 : the previous / next page
+			u8 az = !(UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)));
+			if(az) HINT(NULL, "A-Z", BUTTON_L1 | BUTTON_R1);
+			HINT(NULL, "Page", BUTTON_L2 | BUTTON_R2);
+		}
+		#undef HINT
 		FontSize(16);
-		float need = az ? 16*2 + 5 + WidthFromStr("A-Z") + 10 : 0;
-		float need2 = 16*2 + 5 + WidthFromStr("Page") + 10;
-		if(x + need + need2 <= tags_x) {
-			if(az) x=DrawButton(x, y, "A-Z", BUTTON_L1 | BUTTON_R1);
-			x=DrawButton(x, y, "Page", BUTTON_L2 | BUTTON_R2);
-		} else {
-			float xa = tags_x, ya = y - INPUT_SIZE - 6;
-			if(az) xa = DrawButton(xa, ya, "A-Z", BUTTON_L1 | BUTTON_R1);
-			DrawButton(xa, ya, "Page", BUTTON_L2 | BUTTON_R2);
+		float sep = WidthFromStr("|") + 10;
+		float limit = X_MAX - 10 - 4*tagbox_min_width - 10;
+		float w[16];
+		int line[16], nl = 1;
+		float lx = INPUT_X;
+		for(i = 0; i < n; i++) {
+			int nb = 0, bb = it[i].button, k;
+			for(k = 0; k < 18; k++) if(bb & (1 << k)) nb++;
+			if(bb & (BUTTON_LEFT | BUTTON_RIGHT | BUTTON_UP | BUTTON_DOWN)) nb = 1;
+			w[i] = (it[i].pre ? WidthFromStr((char *) it[i].pre) + 4 : 0) + nb * 16 + 5 + WidthFromStr(it[i].str) + 10;
+			float need = (lx > INPUT_X ? sep : 0) + w[i];
+			if(lx > INPUT_X && lx + need > limit) { nl++; lx = INPUT_X; need = w[i]; }
+			line[i] = nl - 1;
+			lx += need;
+		}
+		x = INPUT_X;
+		for(i = 0; i < n; i++) {
+			float ly = INPUT_Y - (nl - 1 - line[i]) * (INPUT_SIZE + 6);
+			if(i > 0 && line[i] != line[i-1]) x = INPUT_X;
+			else if(i > 0) { FontSize(16); x = DrawString(x, ly+1, "|") + 10; }
+			if(it[i].pre) { FontSize(16); x = DrawString(x, ly+1, (char *) it[i].pre) + 4; }
+			if(it[i].spam) x = DrawSpam(x, ly);
+			x = DrawButton(x, ly, it[i].str, it[i].button);
 		}
 	}
 
