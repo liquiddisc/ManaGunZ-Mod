@@ -57057,11 +57057,11 @@ static void dir_accel_input()
 			if(in < 0.95f) t100[k] = 0; else if(t100[k] == 0) t100[k] = now;
 			hold = now - t75[k]; T1 = 2000000;
 			hold_l = hold - (hold < T1 ? hold : T1); T2 = (u64) -1;
-			if(t100[k]) { // (pages from T1 + 2 s a step size below a page : letters 4 s after)
+			if(t100[k]) { // (pages from T1 + 1 s a step size below a page : letters 4 s after)
 				static const int jsz0[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
 				int pg = view_page_size(), j;
 				for(j = 0; j < (int) (sizeof(jsz0) / sizeof(jsz0[0])) && jsz0[j] < pg; j++) ;
-				T2 = (u64) j * 2000000 + 4000000;
+				T2 = (u64) j * 1000000 + 4000000;
 			}
 		}
 		if(hold < T1) continue; // (game by game : the view's own handling)
@@ -57072,14 +57072,14 @@ static void dir_accel_input()
 		if(letters && UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)))
 			letters = NO; // (not by title : pages)
 		u64 since = letters ? hold_l - T2 : hold - T1;
-		// the stick, before pages : 2 games at a time, then more every 2 s (3, 4, 5, 6, 8, 10, 12, 15, 20...) up to
+		// the stick, before pages : 2 games at a time, then more every 1 s (3, 4, 5, 6, 8, 10, 12, 15, 20...) up to
 		// a page, 0.3 s apart ; pages from then (gradually : it went from one game to a page at once)
 		if(from_stick && !letters) {
 			static const int jsz[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
-			int pg = view_page_size(), lv = (int) (since / 2000000), j;
+			int pg = view_page_size(), lv = (int) (since / 1000000), j;
 			for(j = 0; j < (int) (sizeof(jsz) / sizeof(jsz[0])) && jsz[j] < pg; j++) ;
 			if(lv < j) { view_jump(dir, jsz[lv]); t_next[k] = now + 300000; continue; }
-			since -= (u64) j * 2000000; // (the pages' speed-up from when they start)
+			since -= (u64) j * 1000000; // (the pages' speed-up from when they start)
 		}
 		float r = since > 2000000 ? 1.0f : since / 2000000.0f;
 		u64 iv;
