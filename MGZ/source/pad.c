@@ -30,7 +30,10 @@ unsigned ps3pad_read()
                     
             ioPadGetData(n, &paddata);
             pad_alive = 1;
-            old_pad = (paddata.button[2] << 8) | (paddata.button[3] & 0xff);
+            // no new data from the pad this frame (len 0) : the buttons as they were (read as all let go, a held
+            // button looked let go and pressed again : R3 held for the coverflow's box back changed the view)
+            if(paddata.len == 0) old_pad = temp_pad;
+            else old_pad = (paddata.button[2] << 8) | (paddata.button[3] & 0xff);
             
 			break;        
         }

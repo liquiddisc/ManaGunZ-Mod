@@ -57053,15 +57053,16 @@ static void cycle_UI(int dir) // 1 the next view, -1 the previous one
 static void view_l3r3_input()
 {
 	static const u32 bt[2] = {BUTTON_L3, BUTTON_R3};
-	static u64 t_press[2] = {0, 0};
+	static u64 t_press[2] = {0, 0}, t_up[2] = {0, 0};
 	static u8 used[2] = {NO, NO};
 	u64 now = sysGetSystemTime();
 	int i;
 	for(i = 0; i < 2; i++) {
 		u32 b = bt[i], other = bt[1 - i];
-		if(NewPad(b)) { t_press[i] = now; used[i] = OldPad(other) ? YES : NO; if(used[i]) used[1 - i] = YES; continue; }
+		if(NewPad(b) && t_press[i] == 0) { t_press[i] = now; t_up[i] = 0; used[i] = OldPad(other) ? YES : NO; if(used[i]) used[1 - i] = YES; continue; }
 		if(t_press[i] == 0) continue;
 		if(OldPad(b)) {
+			t_up[i] = 0;
 			if(!used[i] && now - t_press[i] >= 1500000) {
 				used[i] = YES;
 				if(UI_position == FLOW && FLOW_3D) {
@@ -57071,8 +57072,11 @@ static void view_l3r3_input()
 			}
 			continue;
 		}
-		// let go
+		// let go : up for 0.1 s (a frame or two read as up while held changed the view)
+		if(t_up[i] == 0) { t_up[i] = now; continue; }
+		if(now - t_up[i] < 100000) continue;
 		u8 tap = !used[i];
+		flow_log("%s : let go after %d ms : %s", b == BUTTON_L3 ? "L3" : "R3", (int) ((t_up[i] - t_press[i]) / 1000), tap ? "the view" : "held (zoom / box back) or both");
 		t_press[i] = 0; used[i] = NO;
 		if(tap) cycle_UI(b == BUTTON_L3 ? -1 : 1);
 	}
