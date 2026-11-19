@@ -38701,33 +38701,37 @@ u8 HoldCircleDelay()
 	return NO;
 }
 
+// A held button (d-pad, the left stick as the d-pad...) repeated as L1 / R1 / L2 / R2 are : a press, then after 0.3 s
+// again and again, 400 ms apart at first, down to 40 ms after 3 s held ; shorter the harder the d-pad is pressed or
+// the further the stick is pushed. (Its own steps before, over 4 s ; R2 held made it faster : R2 pages now.)
+static u32 stick_btn = 0;	// the d-pad direction the left stick stands for (R2_SyncLeftJoystick), 0 : none
+static int stick_amt = 0;	// how far it's pushed past the dead zone, 0 to 255
+static u8 pad_intensity(u32 button)
+{
+	if(stick_btn && button == stick_btn) return (u8) stick_amt;
+	u32 pr = 0;
+	if(button == BUTTON_UP) pr = paddata.PRE_UP; else
+	if(button == BUTTON_DOWN) pr = paddata.PRE_DOWN; else
+	if(button == BUTTON_LEFT) pr = paddata.PRE_LEFT; else
+	if(button == BUTTON_RIGHT) pr = paddata.PRE_RIGHT;
+	return pr > 255 ? 255 : (u8) pr;
+}
 u8 R2pad(u32 button)
 {
-	
-	if(NewPad(button)) return YES;	
-	
-	u64 t = OldPadDelay(button, n_ms(50));
-	if(0<t) {
-		u64 slow = GetSlow(button);
-		
-		if( R2speed == 6 ) { // the user don't use R2
-			if( n_s(4.0) < t ) {SetSlow(button, 0); return YES; } else
-			if( n_s(3.5) < t && 0 < slow)  {SetSlow(button, 0); return YES; } else
-			if( n_s(3.0) < t && 1 < slow ) {SetSlow(button, 0); return YES; } else
-			if( n_s(2.5) < t && 2 < slow ) {SetSlow(button, 0); return YES; } else
-			if( n_s(2.0) < t && 3 < slow ) {SetSlow(button, 0); return YES; } else
-			if( n_s(1.5) < t && 4 < slow ) {SetSlow(button, 0); return YES; } else
-			if( n_s(1.0) < t && 5 < slow ) {SetSlow(button, 0); return YES; }
-		} else 
-		if(R2speed < slow) {
-			SetSlow(button, 0);
-			return YES;
-		}
-		slow++;
-		SetSlow(button, slow);
-	} else SetSlow(button, 0);
-		
-	return NO;
+	static u64 t_press[32], t_next[32];
+	int b = 0;
+	while(b < 31 && !(button & (1u << b))) b++;
+	u64 now = sysGetSystemTime();
+	if(NewPad(button)) { t_press[b] = now; t_next[b] = now + 300000; return YES; }
+	if(!OldPad(button)) { t_press[b] = 0; return NO; } // (let go : the next hold starts slow again)
+	if(t_press[b] == 0) { t_press[b] = now; t_next[b] = now + 300000; return NO; } // (held since before)
+	if(now < t_next[b]) return NO;
+	u64 hold = now - t_press[b];
+	u64 base = 400000 - ((hold > 3000000 ? 3000000 : hold) * 360000) / 3000000;
+	u64 iv = base * (300 - pad_intensity(button)) / 300;
+	if(iv < 40000) iv = 40000;
+	t_next[b] = now + iv;
+	return YES;
 }
 
 u8 ComboNewPad(u32 button1, u32 button2)
@@ -38752,6 +38756,16 @@ void R2_SyncLeftJoystick()
 	
 	x_L = (paddata.button[6] - 128);
 	y_L = (paddata.button[7] - 128);
+	// (R2pad : the direction it stands for and how far it's pushed past the dead zone, 28 to 128 -> 0 to 255)
+	{
+		int ay = y_L < 0 ? -y_L : y_L, ax = x_L < 0 ? -x_L : x_L;
+		int m = 0;
+		stick_btn = 0;
+		if(ay > 28) { stick_btn = y_L < 0 ? BUTTON_UP : BUTTON_DOWN; m = ay; } else
+		if(ax > 28) { stick_btn = x_L < 0 ? BUTTON_LEFT : BUTTON_RIGHT; m = ax; }
+		stick_amt = stick_btn ? ((m - 28) * 255) / 100 : 0;
+		if(stick_amt > 255) stick_amt = 255;
+	}
 	
 	if (y_L < -28) {
 		if(old_y == 0) new_pad |= BUTTON_UP; else
