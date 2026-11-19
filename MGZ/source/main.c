@@ -57048,7 +57048,7 @@ static void cycle_UI(int dir) // 1 the next view, -1 the previous one
 	flow_log("view : %d -> %d (%s)", (int) old, (int) UI_position, dir < 0 ? "L3" : "R3");
 }
 
-// L3 / R3 : a tap (let go before 0.5 s) the previous / next view ; held 0.5 s in the 3D coverflow : L3 the zoom on / off,
+// L3 / R3 : a tap (let go before 1.5 s) the previous / next view ; held 1.5 s in the 3D coverflow : L3 the zoom on / off,
 // R3 the box's back shown or not (their old presses) ; both together : nothing
 static void view_l3r3_input()
 {
@@ -57062,7 +57062,7 @@ static void view_l3r3_input()
 		if(NewPad(b)) { t_press[i] = now; used[i] = OldPad(other) ? YES : NO; if(used[i]) used[1 - i] = YES; continue; }
 		if(t_press[i] == 0) continue;
 		if(OldPad(b)) {
-			if(!used[i] && now - t_press[i] >= 500000) {
+			if(!used[i] && now - t_press[i] >= 1500000) {
 				used[i] = YES;
 				if(UI_position == FLOW && FLOW_3D) {
 					if(b == BUTTON_L3) { FLOW_Zoom = FLOW_Zoom ? NO : YES; set_flow_zoom(FLOW_Zoom); } // (kept : Settings "Coverflow (3D) : zoomed in")
