@@ -57072,14 +57072,15 @@ static void dir_accel_input()
 		if(letters && UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)))
 			letters = NO; // (not by title : pages)
 		u64 since = letters ? hold_l - T2 : hold - T1;
-		// the stick, before pages : game by game, faster every 1 s (as fast as 2, 3, 4, 5, 6, 8, 10... games every
-		// 0.3 s : 7, 10, 13, 17, 20, 27, 33 a second, 33 at most) until that reaches a page ; pages from then
+		// the stick, before pages : game by game, faster every 1 s (10, 15, 20, 25, 30, 40, 50, 60 a second : 60, a
+		// game a frame, at most) as many steps as the jumps of 2, 3, 4, 5, 6, 8... games below a page ; pages from then
 		// (gradually : it went from one game to a page at once ; jumping by a few games was worse than scrolling)
 		if(from_stick && !letters) {
 			static const int jsz[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
 			int pg = view_page_size(), lv = (int) (since / 1000000), j;
 			for(j = 0; j < (int) (sizeof(jsz) / sizeof(jsz[0])) && jsz[j] < pg; j++) ;
-			if(lv < j) { u64 gi = 300000 / jsz[lv]; view_jump(dir, 1); t_next[k] = now + (gi < 30000 ? 30000 : gi); continue; }
+			static const int gps[] = {10, 15, 20, 25, 30, 40, 50, 60};
+			if(lv < j) { int g = gps[lv < 8 ? lv : 7]; view_jump(dir, 1); t_next[k] = now + 1000000 / g - 2000; continue; }
 			since -= (u64) j * 1000000; // (the pages' speed-up from when they start)
 		}
 		float r = since > 2000000 ? 1.0f : since / 2000000.0f;
