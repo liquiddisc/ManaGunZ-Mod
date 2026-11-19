@@ -57038,6 +57038,8 @@ static void dir_accel_input()
 		// the left stick : a light push stays game by game, a medium one goes up to pages, a full one to letters
 		u8 from_stick = (stick_btn == b);
 		if(from_stick && in < 0.33f) continue;
+		// (the stick : 2 s held before pages, 2 more before letters, however far it's pushed : it went too fast too easily)
+		if(from_stick) { T1 = 2000000; T2 = 4000000; }
 		if(from_stick && in < 0.75f) T2 = (u64) -1;
 		if(hold < T1) continue; // (game by game : the view's own handling)
 		old_pad &= ~b; new_pad &= ~b; // (not game by game any more)
