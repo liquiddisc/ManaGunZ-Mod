@@ -44120,7 +44120,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: in the XMB view, the selected game's cover is shown large on the right. Off: the small cover (if Show covers is on), or none.");
 	} else
 	if(item_is(STR_RECENT_N)) {
-		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's filter (L2 there) and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
+		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's Recently played filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
 	} else
 	if(item_is(STR_JUMP_LAST)) {
 		DrawStringWrap(x, y, 780, 20, "On: when ManaGunZ starts, the last game played is selected (in the XMB view, in its column).");
@@ -56792,6 +56792,81 @@ void Flow_JumpLetter(int dir)
 // L2 + R2 (one held, the other pressed) : the next view, coverflow -> XMB -> grid -> list -> coverflow ; as the
 // Settings' view change does (the theme, the covers), on the same game, saved
 static void filter_fix_position();
+// L2 / R2 : the previous / next page, in every view. A tap (let go within 0.15 s) : one page ; held : a page, then again
+// and again, faster the longer it's held (2.5 to 25 pages a second) and the harder it's pressed. L2 + R2 : the next view.
+// (R2 held no longer speeds up the d-pad)
+static int flow_rec_find(int pos);
+static void view_page(int dir)
+{
+	int steps, k;
+	if(UI_position == XMB) {
+		if(XMB_H_position == XMB_COLUMN_SETTINGS || XMB_nb_line <= 0) return;
+		int v = XMB_V_position[XMB_H_position] + dir * 10;
+		if(v < 0) v = 0;
+		if(v > XMB_nb_line) v = XMB_nb_line;
+		if(v != XMB_V_position[XMB_H_position]) { XMB_V_position[XMB_H_position] = v; MOVE_animated = NO; COVER_offset = 0; }
+		return;
+	}
+	if(position < 0 || game_number < 0) return;
+	if(UI_position == FLOW && Only_RECENT && flow_rec_n > 0) { // (Recently played : its order)
+		int r = flow_rec_find(position);
+		if(r < 0) r = 0;
+		r += dir * 10;
+		if(r < 0) r = 0;
+		if(r >= flow_rec_n) r = flow_rec_n - 1;
+		position = flow_rec[r];
+		COVER_offset = 0;
+		return;
+	}
+	steps = (UI_position == LIST) ? (nb_line > 0 ? nb_line : 15) : (UI_position == GRID) ? (GRID_NB_ICON0 > 0 ? GRID_NB_ICON0 : 12) : 10;
+	int p = position;
+	for(k = 0; k < steps; k++) { // (the games shown only ; it stops at the list's ends)
+		int q = p + dir;
+		while(q >= 0 && q <= game_number && Show_it(q) == NO) q += dir;
+		if(q < 0 || q > game_number) break;
+		p = q;
+	}
+	if(p != position) { position = p; COVER_offset = 0; }
+}
+static void view_page_input()
+{
+	static u64 t_press = 0, t_next = 0;
+	static int held = 0; // -1 L2, 1 R2, 0 none
+	static u8 repeating = NO;
+	u64 now = sysGetSystemTime();
+	u8 l2 = OldPad(BUTTON_L2), r2 = OldPad(BUTTON_R2);
+	if(l2 && r2) { held = 0; repeating = NO; return; } // (both : the next view, cycle_UI)
+	if(held == 0) {
+		if(NewPad(BUTTON_L2)) held = -1; else
+		if(NewPad(BUTTON_R2)) held = 1; else return;
+		t_press = now; repeating = NO;
+		return;
+	}
+	u8 down = (held < 0) ? l2 : r2;
+	u64 hold = now - t_press;
+	if(!down) { // let go : a tap moves one page
+		if(!repeating) view_page(held);
+		held = 0; repeating = NO;
+		return;
+	}
+	// the wait before the next page : 400 ms at first, down to 40 ms after 3 s held, shorter the harder it's pressed
+	u32 pr = (held < 0) ? paddata.PRE_L2 : paddata.PRE_R2;
+	if(pr > 255) pr = 255;
+	u64 base = 400000 - ((hold > 3000000 ? 3000000 : hold) * 360000) / 3000000;
+	u64 iv = base * (300 - pr) / 300;
+	if(iv < 40000) iv = 40000;
+	if(!repeating) {
+		if(hold < 150000) return; // (L2 + R2 : the other one may still come)
+		repeating = YES;
+		view_page(held);
+		t_next = now + iv;
+		return;
+	}
+	if(now < t_next) return;
+	view_page(held);
+	t_next = now + iv;
+}
+
 static void cycle_UI()
 {
 	static const u8 order[4] = {FLOW, XMB, GRID, LIST};
@@ -56824,7 +56899,8 @@ void input_MAIN()
 		
 	R2_SyncLeftJoystick();
 
-	// L2 + R2 : the next view
+	// L2 / R2 alone : the previous / next page (held : again and again, faster) ; both : the next view
+	view_page_input();
 	if((OldPad(BUTTON_R2) && NewPad(BUTTON_L2)) || (OldPad(BUTTON_L2) && NewPad(BUTTON_R2))) { cycle_UI(); return; }
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
@@ -57200,16 +57276,7 @@ void input_MAIN()
 		}
 		if(NewPad(BUTTON_R1)) Flow_JumpLetter(1);
 
-		// L2 : Recently played on / off (the games in the order played, newest first)
-		if(NewPad(BUTTON_L2)) {
-			if(Only_RECENT) { Only_RECENT = NO; filter_fix_position(); }
-			else {
-				flow_rec_build();
-				if(flow_rec_n > 0) { Only_RECENT = YES; Only_FAV = NO; position = flow_rec[0]; }
-				else show_msg("No game played yet (or Settings : Recently played games is 0).");
-			}
-			MOVE_animated = NO;
-		}
+		// (L2 : the previous page now ; Recently played on / off : the filter's first line)
 
 	}
 
@@ -57274,8 +57341,8 @@ void Draw_MAIN_input()
 		float need = 16*2 + 5 + WidthFromStr("A-Z") + 10;
 		if(x + need <= tags_x) x=DrawButton(x, y, "A-Z", BUTTON_L1 | BUTTON_R1);
 		else DrawButton(tags_x, y - INPUT_SIZE - 6, "A-Z", BUTTON_L1 | BUTTON_R1);
-		float need2 = 16 + 5 + WidthFromStr(Only_RECENT ? "All games" : "Recent") + 10;
-		if(x + need2 <= tags_x) x=DrawButton(x, y, Only_RECENT ? "All games" : "Recent", BUTTON_L2);
+		float need2 = 16*2 + 5 + WidthFromStr("Page") + 10;
+		if(x + need2 <= tags_x) x=DrawButton(x, y, "Page", BUTTON_L2 | BUTTON_R2);
 	}
 
 	x=X_MAX-10-4*tagbox_min_width;
