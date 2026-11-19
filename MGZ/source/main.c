@@ -57057,13 +57057,6 @@ static void view_l3r3_input()
 	static u8 used[2] = {NO, NO};
 	u64 now = sysGetSystemTime();
 	int i;
-	// (L3 / R3 didn't change the view : each press / let go logged, with the pad's raw byte)
-	static u32 last_bits = 0;
-	if((old_pad & (BUTTON_L3 | BUTTON_R3)) != last_bits) {
-		last_bits = old_pad & (BUTTON_L3 | BUTTON_R3);
-		flow_log("L3 / R3 : held %X, new %X, raw %02X %02X, len %d", last_bits, new_pad & (BUTTON_L3 | BUTTON_R3),
-			(int) (paddata.button[2] & 0xff), (int) (paddata.button[3] & 0xff), (int) paddata.len);
-	}
 	for(i = 0; i < 2; i++) {
 		u32 b = bt[i], other = bt[1 - i];
 		if(NewPad(b)) { t_press[i] = now; used[i] = OldPad(other) ? YES : NO; if(used[i]) used[1 - i] = YES; continue; }
@@ -57081,7 +57074,6 @@ static void view_l3r3_input()
 		// let go
 		u8 tap = !used[i];
 		t_press[i] = 0; used[i] = NO;
-		flow_log("L3 / R3 : %s let go, %s", b == BUTTON_L3 ? "L3" : "R3", tap ? "a tap : the view changed" : "used (held / both)");
 		if(tap) cycle_UI(b == BUTTON_L3 ? -1 : 1);
 	}
 }
@@ -57458,12 +57450,12 @@ void Draw_MAIN_input()
 
 	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
 	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
-	// "L3/R3 View" (the previous / next view, view_l3r3_input)
+	// "L3 Prev view  R3 Next view" (view_l3r3_input)
 	FontSize(16);
 	x=Draw_Button_L3(x, y, 0, 16);
-	x=DrawString(x+2, y+1, "/");
-	x=Draw_Button_R3(x+2, y, 0, 16);
-	x=DrawString(x+5, y+1, "View") + 10;
+	x=DrawString(x+5, y+1, "Prev view") + 10;
+	x=Draw_Button_R3(x, y, 0, 16);
+	x=DrawString(x+5, y+1, "Next view") + 10;
 	
 	if(Game_stuff) {
 		x=DrawButton(x, y, STR_GAMEMENU, BUTTON_TRIANGLE);
