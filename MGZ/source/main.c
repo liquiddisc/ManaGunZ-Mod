@@ -1853,7 +1853,7 @@ static u8 undo_cut = NO;
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
-#define STR_BOOT_GAMECOL					"Boot to the XMB's Game column"
+#define STR_BOOT_GAMECOL					"Boot to the XMB's webMAN Games folder"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -9369,6 +9369,7 @@ static int xmb_bigcover = -1;
 static void xmb_bigcover_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/xmb_bigcover.txt", ManaGunZ_id); }
 u8 get_xmb_bigcover()
 {
+	return YES; // (always : the Settings' toggle taken out ; a saved "off" no longer counts)
 	if(xmb_bigcover < 0) {
 		char p[128];
 		xmb_bigcover_path(p);
@@ -44175,9 +44176,6 @@ void Draw_HELP()
 	if(item_is(STR_QUIET_START)) {
 		DrawStringWrap(x, y, 780, 20, "On: at startup, warns if the last game wasn't remounted or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off: only written to flow.log.");
 	} else
-	if(item_is(STR_XMB_BIGCOVER)) {
-		DrawStringWrap(x, y, 780, 20, "On: in the XMB view, the selected game's cover is shown large on the right. Off: the small cover (if Show covers is on), or none.");
-	} else
 	if(item_is(STR_RECENT_N)) {
 		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's Recently played filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
 	} else
@@ -51503,8 +51501,6 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
 	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
-	add_item_MENU(STR_XMB_BIGCOVER, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_bigcover();
 	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
 	add_item_MENU(STR_RA_43, ITEM_TOGGLE);
@@ -52073,9 +52069,6 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_ROM_NOCOPY)) {
 		set_rom_nocopy(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
-	} else
-	if(item_is(STR_XMB_BIGCOVER)) {
-		set_xmb_bigcover(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_QUIET_START)) {
 		set_show_start_warnings(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
