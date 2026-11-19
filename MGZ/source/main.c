@@ -38708,44 +38708,43 @@ u8 HoldCircleDelay()
 	return NO;
 }
 
-// A held button (d-pad, the left stick as the d-pad...) repeated as L1 / R1 / L2 / R2 are : a press, then after 0.3 s
-// again and again, 400 ms apart at first, down to 40 ms after 3 s held ; shorter the harder the d-pad is pressed or
-// the further the stick is pushed. (Its own steps before, over 4 s ; R2 held made it faster : R2 pages now.)
+// A held button (d-pad, the left stick as the d-pad...) repeated : see R2pad. Pages and letters : L2 / R2 and L1 / R1
+// only (the d-pad / stick jumping by pages and letters taken out : the user wanted them game by game).
 static u32 stick_btn = 0;	// the d-pad direction the left stick stands for (R2_SyncLeftJoystick), 0 : none
 static int stick_amt = 0;	// how far it's pushed past the dead zone, 0 to 255
-static u8 pad_intensity(u32 button)
-{
-	if(stick_btn && button == stick_btn) return (u8) stick_amt;
-	u32 pr = 0;
-	if(button == BUTTON_UP) pr = paddata.PRE_UP; else
-	if(button == BUTTON_DOWN) pr = paddata.PRE_DOWN; else
-	if(button == BUTTON_LEFT) pr = paddata.PRE_LEFT; else
-	if(button == BUTTON_RIGHT) pr = paddata.PRE_RIGHT;
-	return pr > 255 ? 255 : (u8) pr;
-}
 u8 R2pad(u32 button)
 {
-	static u64 t_press[32], t_next[32];
-	int b = 0;
-	while(b < 31 && !(button & (1u << b))) b++;
-	u64 now = sysGetSystemTime();
-	if(NewPad(button)) { t_press[b] = now; t_next[b] = now + 300000; return YES; }
-	if(!OldPad(button)) { t_press[b] = 0; return NO; } // (let go : the next hold starts slow again)
-	if(t_press[b] == 0) { t_press[b] = now; t_next[b] = now + 300000; return NO; } // (held since before)
-	if(now < t_next[b]) return NO;
-	u64 hold = now - t_press[b];
-	u64 base = 400000 - ((hold > 3000000 ? 3000000 : hold) * 360000) / 3000000;
-	u64 iv = base * (300 - pad_intensity(button)) / 300;
-	if(iv < 40000) iv = 40000;
-	// the left stick : how far it's pushed caps the speed, gradually (a curve : a light push 2 a second, half 2.6,
-	// 75 % 4, full 25 ; it jumped up past the middle)
-	if(stick_btn && button == stick_btn) {
-		float sp = stick_amt / 255.0f;
-		u64 floor_iv = 40000 + (u64) ((1.0f - sp * sp) * 460000.0f);
-		iv = base > floor_iv ? base : floor_iv;
-	}
-	t_next[b] = now + iv;
-	return YES;
+	// the repeat from before 2026-11-18 (the user's choice : one game at a time, it goes faster the longer it's held) :
+	// a press, then from 1 s held every 7th frame, faster every 0.5 s, every frame from 4 s ; the left stick : faster
+	// the further it's pushed, from the start (R2_SyncLeftJoystick sets R2speed). R2 no longer speeds the d-pad up :
+	// it pages now.
+	if(NewPad(button)) return YES;
+	
+	int speed = R2speed;
+	if(!(stick_btn && button == stick_btn)) speed = 6;
+	
+	u64 t = OldPadDelay(button, n_ms(50));
+	if(0<t) {
+		u64 slow = GetSlow(button);
+		
+		if( speed == 6 ) { // the stick isn't used
+			if( n_s(4.0) < t ) {SetSlow(button, 0); return YES; } else
+			if( n_s(3.5) < t && 0 < slow)  {SetSlow(button, 0); return YES; } else
+			if( n_s(3.0) < t && 1 < slow ) {SetSlow(button, 0); return YES; } else
+			if( n_s(2.5) < t && 2 < slow ) {SetSlow(button, 0); return YES; } else
+			if( n_s(2.0) < t && 3 < slow ) {SetSlow(button, 0); return YES; } else
+			if( n_s(1.5) < t && 4 < slow ) {SetSlow(button, 0); return YES; } else
+			if( n_s(1.0) < t && 5 < slow ) {SetSlow(button, 0); return YES; }
+		} else 
+		if(speed < (int) slow) {
+			SetSlow(button, 0);
+			return YES;
+		}
+		slow++;
+		SetSlow(button, slow);
+	} else SetSlow(button, 0);
+		
+	return NO;
 }
 
 u8 ComboNewPad(u32 button1, u32 button2)
@@ -57023,74 +57022,6 @@ static void letter_input()
 	t_next = now + iv;
 }
 
-// A held d-pad direction / left stick in the game views : game by game (R2pad's curve), then after ~1.5 s by pages,
-// after ~3.5 s by letters (the stick : its own, below) ; the harder it's pressed (or the further the stick is pushed), the sooner (half the time at
-// most) and the faster. The views' own handling of that direction is left out meanwhile. Settings, menus : not here.
-static u8 pad_intensity(u32 button);
-static void dir_accel_input()
-{
-	static const u32 btn[4] = {BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT};
-	static u64 t0[4] = {0, 0, 0, 0}, t_next[4] = {0, 0, 0, 0};
-	static u64 t75[4] = {0, 0, 0, 0}, t100[4] = {0, 0, 0, 0}; // (the stick : since when it's pushed 75 % / all the way)
-	u64 now = sysGetSystemTime();
-	int k;
-	for(k = 0; k < 4; k++) {
-		u32 b = btn[k];
-		// the direction this view scrolls along (XMB / list : up, down ; coverflow : left, right ; grid : all four)
-		u8 used = NO;
-		if(UI_position == XMB) used = (k < 2 && XMB_H_position != XMB_COLUMN_SETTINGS); else
-		if(UI_position == LIST) used = (k < 2); else
-		if(UI_position == FLOW) used = (k >= 2); else
-		if(UI_position == GRID) used = YES;
-		if(!used || !OldPad(b)) { t0[k] = t75[k] = t100[k] = 0; continue; }
-		if(NewPad(b) || t0[k] == 0) { t0[k] = now; t_next[k] = 0; continue; }
-		float in = pad_intensity(b) / 255.0f;
-		u64 hold = now - t0[k];
-		u64 T1 = (u64) (1500000 * (1.0f - 0.5f * in)), T2 = (u64) (3500000 * (1.0f - 0.5f * in));
-		u64 hold_l = hold; // (held for the letters)
-		// the left stick : under 75 % game by game ; 75 % held 2 s : more games at a time, then pages (below) ; all the
-		// way (95 %, it never quite reads 100) : letters 4 s after the pages started. (It went too fast too easily.)
-		u8 from_stick = (stick_btn == b);
-		if(from_stick) {
-			if(in < 0.75f) { t75[k] = t100[k] = 0; continue; }
-			if(t75[k] == 0) t75[k] = now;
-			if(in < 0.95f) t100[k] = 0; else if(t100[k] == 0) t100[k] = now;
-			hold = now - t75[k]; T1 = 2000000;
-			hold_l = hold - (hold < T1 ? hold : T1); T2 = (u64) -1;
-			if(t100[k]) { // (pages from T1 + 1 s a step size below a page : letters 4 s after)
-				static const int jsz0[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
-				int pg = view_page_size(), j;
-				for(j = 0; j < (int) (sizeof(jsz0) / sizeof(jsz0[0])) && jsz0[j] < pg; j++) ;
-				T2 = (u64) j * 1000000 + 4000000;
-			}
-		}
-		if(hold < T1) continue; // (game by game : the view's own handling)
-		old_pad &= ~b; new_pad &= ~b; // (not game by game any more)
-		if(now < t_next[k]) continue;
-		int dir = (b == BUTTON_UP || b == BUTTON_LEFT) ? -1 : 1;
-		u8 letters = (hold_l >= T2);
-		if(letters && UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)))
-			letters = NO; // (not by title : pages)
-		u64 since = letters ? hold_l - T2 : hold - T1;
-		// the stick, before pages : game by game, faster every 1 s (10, 15, 20, 25, 30, 40, 50, 60 a second : 60, a
-		// game a frame, at most) as many steps as the jumps of 2, 3, 4, 5, 6, 8... games below a page ; pages from then
-		// (gradually : it went from one game to a page at once ; jumping by a few games was worse than scrolling)
-		if(from_stick && !letters) {
-			static const int jsz[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50};
-			int pg = view_page_size(), lv = (int) (since / 1000000), j;
-			for(j = 0; j < (int) (sizeof(jsz) / sizeof(jsz[0])) && jsz[j] < pg; j++) ;
-			static const int gps[] = {10, 15, 20, 25, 30, 40, 50, 60};
-			if(lv < j) { int g = gps[lv < 8 ? lv : 7]; view_jump(dir, 1); t_next[k] = now + 1000000 / g - 2000; continue; }
-			since -= (u64) j * 1000000; // (the pages' speed-up from when they start)
-		}
-		float r = since > 2000000 ? 1.0f : since / 2000000.0f;
-		u64 iv;
-		if(letters) { letter_jump(dir); iv = (u64) ((400000 - 200000 * r) * (1.0f - 0.4f * in)); }
-		else { view_page(dir); iv = (u64) ((250000 - 150000 * r) * (1.0f - 0.4f * in)); }
-		t_next[k] = now + iv;
-	}
-}
-
 static char * volatile main_step;
 static void cycle_UI()
 {
@@ -57135,7 +57066,6 @@ void input_MAIN()
 	// L2 / R2 alone : the previous / next page (held : again and again, faster) ; both : the next view
 	view_page_input();
 	letter_input();
-	dir_accel_input();
 	if((OldPad(BUTTON_R2) && NewPad(BUTTON_L2)) || (OldPad(BUTTON_L2) && NewPad(BUTTON_R2))) { cycle_UI(); return; }
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
