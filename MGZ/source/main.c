@@ -1850,7 +1850,7 @@ static u8 undo_cut = NO;
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
-#define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (hold L3)"
+#define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_BOOT_GAMECOL					"Boot to the XMB's webMAN Games folder"
@@ -57048,8 +57048,8 @@ static void cycle_UI(int dir) // 1 the next view, -1 the previous one
 	flow_log("view : %d -> %d (%s)", (int) old, (int) UI_position, dir < 0 ? "L3" : "R3");
 }
 
-// L3 / R3 : a tap (let go before 1.5 s) the previous / next view ; held 1.5 s in the 3D coverflow : L3 the zoom on / off,
-// R3 the box's back shown or not (their old presses) ; both together : nothing
+// L3 / R3 held 2 s : the previous / next view (at 2 s, still held) ; a shorter press in the 3D coverflow : L3 the zoom
+// on / off, R3 the box's back shown or not (their old presses) ; both together : nothing
 static void view_l3r3_input()
 {
 	static const u32 bt[2] = {BUTTON_L3, BUTTON_R3};
@@ -57063,12 +57063,10 @@ static void view_l3r3_input()
 		if(t_press[i] == 0) continue;
 		if(OldPad(b)) {
 			t_up[i] = 0;
-			if(!used[i] && now - t_press[i] >= 1500000) {
+			if(!used[i] && now - t_press[i] >= 2000000) {
 				used[i] = YES;
-				if(UI_position == FLOW && FLOW_3D) {
-					if(b == BUTTON_L3) { FLOW_Zoom = FLOW_Zoom ? NO : YES; set_flow_zoom(FLOW_Zoom); } // (kept : Settings "Coverflow (3D) : zoomed in")
-					else FLOW_ShowBack = FLOW_ShowBack ? NO : YES;
-				}
+				flow_log("%s : held 2 s : the view", b == BUTTON_L3 ? "L3" : "R3");
+				cycle_UI(b == BUTTON_L3 ? -1 : 1);
 			}
 			continue;
 		}
@@ -57076,9 +57074,12 @@ static void view_l3r3_input()
 		if(t_up[i] == 0) { t_up[i] = now; continue; }
 		if(now - t_up[i] < 100000) continue;
 		u8 tap = !used[i];
-		flow_log("%s : let go after %d ms : %s", b == BUTTON_L3 ? "L3" : "R3", (int) ((t_up[i] - t_press[i]) / 1000), tap ? "the view" : "held (zoom / box back) or both");
+		flow_log("%s : let go after %d ms : %s", b == BUTTON_L3 ? "L3" : "R3", (int) ((t_up[i] - t_press[i]) / 1000), tap ? "a press (coverflow : zoom / box back)" : "held (the view) or both");
 		t_press[i] = 0; used[i] = NO;
-		if(tap) cycle_UI(b == BUTTON_L3 ? -1 : 1);
+		if(tap && UI_position == FLOW && FLOW_3D) {
+			if(b == BUTTON_L3) { FLOW_Zoom = FLOW_Zoom ? NO : YES; set_flow_zoom(FLOW_Zoom); } // (kept : Settings "Coverflow (3D) : zoomed in")
+			else FLOW_ShowBack = FLOW_ShowBack ? NO : YES;
+		}
 	}
 }
 
@@ -57454,10 +57455,12 @@ void Draw_MAIN_input()
 
 	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
 	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
-	// "L3 Prev view  R3 Next view" (view_l3r3_input)
+	// "Hold L3 Prev view  Hold R3 Next view" (2 s, view_l3r3_input)
 	FontSize(16);
+	x=DrawString(x, y+1, "Hold") + 4;
 	x=Draw_Button_L3(x, y, 0, 16);
 	x=DrawString(x+5, y+1, "Prev view") + 10;
+	x=DrawString(x, y+1, "Hold") + 4;
 	x=Draw_Button_R3(x, y, 0, 16);
 	x=DrawString(x+5, y+1, "Next view") + 10;
 	
