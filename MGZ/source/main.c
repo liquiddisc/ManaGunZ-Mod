@@ -57008,6 +57008,45 @@ static void letter_input()
 	t_next = now + iv;
 }
 
+// A held d-pad direction / left stick in the game views : game by game (R2pad's curve), then after ~1.5 s by pages,
+// after ~3.5 s by letters ; the harder it's pressed (or the further the stick is pushed), the sooner (half the time at
+// most) and the faster. The views' own handling of that direction is left out meanwhile. Settings, menus : not here.
+static u8 pad_intensity(u32 button);
+static void dir_accel_input()
+{
+	static const u32 btn[4] = {BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT};
+	static u64 t0[4] = {0, 0, 0, 0}, t_next[4] = {0, 0, 0, 0};
+	u64 now = sysGetSystemTime();
+	int k;
+	for(k = 0; k < 4; k++) {
+		u32 b = btn[k];
+		// the direction this view scrolls along (XMB / list : up, down ; coverflow : left, right ; grid : all four)
+		u8 used = NO;
+		if(UI_position == XMB) used = (k < 2 && XMB_H_position != XMB_COLUMN_SETTINGS); else
+		if(UI_position == LIST) used = (k < 2); else
+		if(UI_position == FLOW) used = (k >= 2); else
+		if(UI_position == GRID) used = YES;
+		if(!used || !OldPad(b)) { t0[k] = 0; continue; }
+		if(NewPad(b) || t0[k] == 0) { t0[k] = now; t_next[k] = 0; continue; }
+		float in = pad_intensity(b) / 255.0f;
+		u64 hold = now - t0[k];
+		u64 T1 = (u64) (1500000 * (1.0f - 0.5f * in)), T2 = (u64) (3500000 * (1.0f - 0.5f * in));
+		if(hold < T1) continue; // (game by game : the view's own handling)
+		old_pad &= ~b; new_pad &= ~b; // (not game by game any more)
+		if(now < t_next[k]) continue;
+		int dir = (b == BUTTON_UP || b == BUTTON_LEFT) ? -1 : 1;
+		u8 letters = (hold >= T2);
+		if(letters && UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)))
+			letters = NO; // (not by title : pages)
+		u64 since = letters ? hold - T2 : hold - T1;
+		float r = since > 2000000 ? 1.0f : since / 2000000.0f;
+		u64 iv;
+		if(letters) { letter_jump(dir); iv = (u64) ((400000 - 200000 * r) * (1.0f - 0.4f * in)); }
+		else { view_page(dir); iv = (u64) ((250000 - 150000 * r) * (1.0f - 0.4f * in)); }
+		t_next[k] = now + iv;
+	}
+}
+
 static char * volatile main_step;
 static void cycle_UI()
 {
@@ -57052,6 +57091,7 @@ void input_MAIN()
 	// L2 / R2 alone : the previous / next page (held : again and again, faster) ; both : the next view
 	view_page_input();
 	letter_input();
+	dir_accel_input();
 	if((OldPad(BUTTON_R2) && NewPad(BUTTON_L2)) || (OldPad(BUTTON_L2) && NewPad(BUTTON_R2))) { cycle_UI(); return; }
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
