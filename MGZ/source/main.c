@@ -57340,7 +57340,12 @@ void Draw_MAIN_input()
 
 	x=DrawButton(x, y, STR_SETTINGS, BUTTON_SELECT);
 	x=DrawButton(x, y, STR_FILTER, BUTTON_SQUARE);
-	x=DrawButton(x, y, "View", BUTTON_L2 | BUTTON_R2); // (L2 + R2 : the next view, cycle_UI)
+	// "L2+R2 View" (both together : the next view, cycle_UI ; the two icons side by side read as two buttons)
+	FontSize(16);
+	x=Draw_Button_L2(x, y, 0, 16);
+	x=DrawString(x+2, y+1, "+");
+	x=Draw_Button_R2(x+2, y, 0, 16);
+	x=DrawString(x+5, y+1, "View") + 10;
 	
 	if(Game_stuff) {
 		x=DrawButton(x, y, STR_GAMEMENU, BUTTON_TRIANGLE);
@@ -57355,16 +57360,22 @@ void Draw_MAIN_input()
 	// the XMB's ROMS : left goes back out of a system's folder
 	if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
 
-	if(UI_position==FLOW && Game_stuff) {
-		// L1 / R1 : jump to the previous / next letter. On the same line if there's
-		// room before the tags on the right, else just above the tags.
+	if(Game_stuff && !(UI_position == XMB && XMB_H_position == XMB_COLUMN_SETTINGS)) {
+		// L1 / R1 : the previous / next letter (where the list is by title), L2 / R2 : the previous / next page, in every
+		// view. On the same line if there's room before the tags on the right, else just above the tags.
+		u8 az = !(UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)));
 		float tags_x = X_MAX-10-4*tagbox_min_width;
 		FontSize(16);
-		float need = 16*2 + 5 + WidthFromStr("A-Z") + 10;
-		if(x + need <= tags_x) x=DrawButton(x, y, "A-Z", BUTTON_L1 | BUTTON_R1);
-		else DrawButton(tags_x, y - INPUT_SIZE - 6, "A-Z", BUTTON_L1 | BUTTON_R1);
+		float need = az ? 16*2 + 5 + WidthFromStr("A-Z") + 10 : 0;
 		float need2 = 16*2 + 5 + WidthFromStr("Page") + 10;
-		if(x + need2 <= tags_x) x=DrawButton(x, y, "Page", BUTTON_L2 | BUTTON_R2);
+		if(x + need + need2 <= tags_x) {
+			if(az) x=DrawButton(x, y, "A-Z", BUTTON_L1 | BUTTON_R1);
+			x=DrawButton(x, y, "Page", BUTTON_L2 | BUTTON_R2);
+		} else {
+			float xa = tags_x, ya = y - INPUT_SIZE - 6;
+			if(az) xa = DrawButton(xa, ya, "A-Z", BUTTON_L1 | BUTTON_R1);
+			DrawButton(xa, ya, "Page", BUTTON_L2 | BUTTON_R2);
+		}
 	}
 
 	x=X_MAX-10-4*tagbox_min_width;
