@@ -2769,7 +2769,13 @@ void LoadFont()
 	
 	texture_pointer = texture_mem + TEXTURE_POINTER_FONT;
 	
-	TTFLoadFont(0, Font, NULL, 0);
+	// the main font read into memory once (FreeType read it from the file at each new character : the screen froze
+	// there, "text : stage 1") ; kept for FreeType until the next LoadFont ; the file way when it can't be read
+	static char *font0_mem = NULL;
+	int f0 = 0;
+	char *f0m = LoadFile(Font, &f0);
+	if(f0m && f0 > 0 && TTFLoadFont(0, NULL, f0m, f0) == 0) { FREE(font0_mem); font0_mem = f0m; }
+	else { FREE(f0m); TTFLoadFont(0, Font, NULL, 0); }
 	TTFLoadFont(1, "/dev_flash/data/font/SCE-PS3-DH-R-CGB.TTF", NULL, 0);
 	TTFLoadFont(2, "/dev_flash/data/font/SCE-PS3-SR-R-JPN.TTF", NULL, 0);
 	TTFLoadFont(3, "/dev_flash/data/font/SCE-PS3-YG-R-KOR.TTF", NULL, 0);
