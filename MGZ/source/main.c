@@ -38715,13 +38715,12 @@ static int stick_amt = 0;	// how far it's pushed past the dead zone, 0 to 255
 u8 R2pad(u32 button)
 {
 	// the repeat from before 2026-11-18 (the user's choice : one game at a time, it goes faster the longer it's held) :
-	// a press, then from 1 s held every 7th frame, faster every 0.5 s, every frame from 4 s ; the left stick : faster
-	// the further it's pushed, from the start (R2_SyncLeftJoystick sets R2speed). R2 no longer speeds the d-pad up :
-	// it pages now.
+	// a press, then from 1 s held every 7th frame, faster every 0.5 s, every frame from 4 s ; the left stick the same
+	// (not faster the further it's pushed any more : the user wanted the d-pad's steps). R2 no longer speeds the d-pad
+	// up : it pages now.
 	if(NewPad(button)) return YES;
 	
-	int speed = R2speed;
-	if(!(stick_btn && button == stick_btn)) speed = 6;
+	int speed = 6;
 	
 	u64 t = OldPadDelay(button, n_ms(50));
 	if(0<t) {
