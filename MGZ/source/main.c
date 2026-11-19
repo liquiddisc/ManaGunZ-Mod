@@ -4451,8 +4451,8 @@ static void flow_log(char *format, ...)
 		char old[128];
 		sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/flow.log", ManaGunZ_id);
 		sprintf(old, "/dev_hdd0/game/%s/USRDIR/setting/flow.old.log", ManaGunZ_id);
-		unlink(old);
-		rename(path, old);
+		sysLv2FsUnlink(old);
+		sysLv2FsRename(path, old);
 		flow_log_lines = -1;
 	}
 
@@ -4464,13 +4464,14 @@ static void flow_log(char *format, ...)
 	strcat(line, "\n");
 
 	sprintf(path, "/dev_hdd0/game/%s/USRDIR/setting/flow.log", ManaGunZ_id);
-	// (a new log : the old one deleted first : "wb" didn't cut it, the last session's lines stayed after the new ones)
-	if(flow_log_lines < 0) unlink(path);
-	FILE *fp = fopen(path, flow_log_lines < 0 ? "wb" : "ab");
-	if(flow_log_lines < 0) flow_log_lines = 0;
-	if(fp == NULL) return;
-	fwrite(line, 1, strlen(line), fp);
-	fclose(fp);
+	// written with the system's own calls, not ManaGunZ's file library (its 32 files open at most : when they were all
+	// taken, every thread waited at its next file, this log and its watchdog too, and nothing said why)
+	s32 fd = -1;
+	u64 wr = 0;
+	if(flow_log_lines < 0) { sysLv2FsUnlink(path); flow_log_lines = 0; } // (a new log : the old one deleted first)
+	if(sysLv2FsOpen(path, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_APPEND, &fd, 0666, NULL, 0) != 0) return;
+	sysLv2FsWrite(fd, line, strlen(line), &wr);
+	sysLv2FsClose(fd);
 	flow_log_lines++;
 }
 
