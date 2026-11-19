@@ -56994,6 +56994,7 @@ static void letter_input()
 	t_next = now + iv;
 }
 
+static char * volatile main_step;
 static void cycle_UI()
 {
 	static const u8 order[4] = {FLOW, XMB, GRID, LIST};
@@ -57001,18 +57002,26 @@ static void cycle_UI()
 	for(k = 0; k < 4; k++) if(order[k] == UI_position) cur = k;
 	u8 old = UI_position;
 	UI_position = order[(cur + 1) % 4];
+	// (each step named for the watchdog : a view change hung, where wasn't known)
+	main_step = "view change : start_loading";
 	start_loading();
 	print_load("Changing the view...");
 	if(old == XMB) filter_fix_position(); // (the XMB shows hidden ones : the game shown now, else the nearest)
 	else if(UI_position == XMB && position < 0) position = 0;
 	// the cover thread paused : it and the theme's load share texture_pointer (a cover written in the theme's
 	// place, or a theme picture at the wrong address : the tags' static)
+	main_step = "view change : pause the cover thread";
 	pause_Load_GAMEPIC();
+	main_step = "view change : Load_Theme";
 	Load_Theme();
+	main_step = "view change : init_Load_GAMEPIC";
 	init_Load_GAMEPIC();
 	resume_Load_GAMEPIC();
+	main_step = "view change : end_loading";
 	end_loading();
+	main_step = "view change : write_setting";
 	write_setting();
+	main_step = "view change : done";
 	flow_log("view : %d -> %d (L2 + R2)", (int) old, (int) UI_position);
 }
 
