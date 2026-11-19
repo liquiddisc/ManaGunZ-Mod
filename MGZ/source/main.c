@@ -58207,6 +58207,7 @@ static void ft_step(const char *s)
 }
 #define MAIN_STEP(s) do { main_step = (char *) (s); ft_step(s); } while(0)
 
+static sys_ppu_thread_t main_tid = 0; // (the watchdog says which thread a frozen text drawing was in)
 static void main_watchdog(void *unused)
 {
 	u32 last = main_frames;
@@ -58257,6 +58258,21 @@ static void main_watchdog(void *unused)
 				extern volatile unsigned int ttf_char_now;
 				if(ttf_stage) flow_log("  text : stage %d (1 a new character's glyph, 2 its bitmap, 3 drawing), character U+%04X, title \"%.100s\"",
 					ttf_stage, ttf_char_now, (0 <= position && position <= game_number) ? list_game_title[position] : "");
+				// where in FreeType (the counts the same 30 s later : waiting ; growing : a loop)
+				extern volatile int ttf_step, ttf_in_mem, ttf_in_read;
+				extern volatile unsigned int ttf_thread, ttf_mem_calls, ttf_reads;
+				extern volatile unsigned long ttf_read_off, ttf_read_len;
+				if(ttf_stage) flow_log("  FreeType : step %d (10+ size set, 20+ character looked for, 30+ glyph loaded ; + the font 0-3), memory call now %d (1 alloc 2 free 3 realloc), %u so far ; font file read now %d (font + 1) at %lu, %lu bytes, %u so far ; thread %X (main %X)",
+					ttf_step, ttf_in_mem, ttf_mem_calls, ttf_in_read, ttf_read_off, ttf_read_len, ttf_reads, ttf_thread, (unsigned int) main_tid);
+			}
+			// (once, at the second line : the memory can be had ? the lines stop after "memory test" when it can't)
+			static u8 mem_tested = NO;
+			if(!mem_tested && now - t_frame > 30000000) {
+				mem_tested = YES;
+				flow_log("  memory test (a line after this one : it's free)");
+				void *mp = malloc(64);
+				free(mp);
+				flow_log("  memory test : free");
 			}
 		}
 	}
@@ -58790,6 +58806,7 @@ int main(int argc, char *argv[])
 	mgz_autoexec_drop_old(); // ManaGunZ's old startup PSP remount (autoexec.bat : it mounted the game itself)
 	{
 		sys_ppu_thread_t wd;
+		sysThreadGetId(&main_tid);
 		sysThreadCreate(&wd, main_watchdog, NULL, 2000, 0x4000, 0, "main_watchdog");
 	}
 	while(LoopBreak) {

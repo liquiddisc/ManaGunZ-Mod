@@ -4,6 +4,9 @@
 #include <ft2build.h>
 #include <freetype/freetype.h> 
 #include <freetype/ftglyph.h>
+#include <freetype/ftmodapi.h>
+#include <sys/file.h>
+#include <sys/thread.h>
 #include "ttf_render.h"
 
 /******************************************************************************************************************************************************/
@@ -16,17 +19,68 @@ static FT_Library freetype;
 static FT_Face face[4];
 static int f_face[4] = {0, 0, 0, 0};
 
+// What FreeType is doing, for main.c's watchdog (the game list froze in "text : stage 1", a new character's glyph,
+// with the main font in memory : FreeType's memory or its other fonts' file reads, or a loop) : its memory calls
+// and the fonts' file reads counted, and set while they run (in : 1 alloc, 2 free, 3 realloc ; the read's face + 1)
+volatile unsigned int ttf_mem_calls = 0, ttf_reads = 0;
+volatile int ttf_in_mem = 0, ttf_in_read = 0;
+volatile unsigned long ttf_read_off = 0, ttf_read_len = 0;
+
+static void *ttf_alloc(FT_Memory m, long size) { ttf_in_mem = 1; void *p = malloc(size); ttf_in_mem = 0; ttf_mem_calls++; return p; }
+static void ttf_free(FT_Memory m, void *b) { ttf_in_mem = 2; free(b); ttf_in_mem = 0; ttf_mem_calls++; }
+static void *ttf_realloc(FT_Memory m, long cur, long size, void *b) { ttf_in_mem = 3; void *p = realloc(b, size); ttf_in_mem = 0; ttf_mem_calls++; return p; }
+static struct FT_MemoryRec_ ttf_memory = { NULL, ttf_alloc, ttf_free, ttf_realloc };
+
+// the fonts' files read with the system's own calls (not the C library's, which goes through ManaGunZ's file
+// table) ; count 0 : a seek only (0 when it worked)
+static FT_StreamRec ttf_stream[4];
+static unsigned long ttf_stream_io(FT_Stream st, unsigned long off, unsigned char *buf, unsigned long n)
+{
+    s32 fd = (s32) st->descriptor.value;
+    u64 pos = 0, rd = 0;
+    ttf_read_off = off; ttf_read_len = n;
+    ttf_in_read = (int) (st - ttf_stream) + 1;
+    s32 r = sysLv2FsLSeek64(fd, (s64) off, 0, &pos);
+    if(n == 0) { ttf_in_read = 0; return r == 0 ? 0 : 1; }
+    if(r == 0 && sysLv2FsRead(fd, buf, n, &rd) != 0) rd = 0;
+    ttf_in_read = 0;
+    ttf_reads++;
+    return (unsigned long) rd;
+}
+static void ttf_stream_close(FT_Stream st)
+{
+    if(st->descriptor.value >= 0) sysLv2FsClose((s32) st->descriptor.value);
+    st->descriptor.value = -1;
+}
+
 int TTFLoadFont(int set, char * path, void * from_memory, int size_from_memory)
 {
    
-    if(!ttf_inited)
-        FT_Init_FreeType(&freetype);
+    if(!ttf_inited) {
+        if(FT_New_Library(&ttf_memory, &freetype) != 0) return -1;
+        FT_Add_Default_Modules(freetype);
+    }
     ttf_inited = 1;
 
     f_face[set] = 0;
 
     if(path) {
-        if(FT_New_Face(freetype, path, 0, &face[set])<0) return -1;
+        s32 fd = -1;
+        sysFSStat fst;
+        if(sysLv2FsOpen(path, SYS_O_RDONLY, &fd, 0, NULL, 0) != 0) return -1;
+        if(sysLv2FsFStat(fd, &fst) != 0 || fst.st_size <= 0) { sysLv2FsClose(fd); return -1; }
+        FT_Stream st = &ttf_stream[set];
+        memset(st, 0, sizeof(*st));
+        st->size = (unsigned long) fst.st_size;
+        st->descriptor.value = fd;
+        st->read = ttf_stream_io;
+        st->close = ttf_stream_close;
+        FT_Open_Args args;
+        memset(&args, 0, sizeof(args));
+        args.flags = FT_OPEN_STREAM;
+        args.stream = st;
+        // (FreeType closes the stream itself when the face fails)
+        if(FT_Open_Face(freetype, &args, 0, &face[set]) != 0) return -1;
     } else {
         if(FT_New_Memory_Face(freetype, from_memory, size_from_memory, 0, &face[set])) return -1;
     }
@@ -41,8 +95,9 @@ int TTFLoadFont(int set, char * path, void * from_memory, int size_from_memory)
 void TTFUnloadFont()
 {
    if(!ttf_inited) return;
-   FT_Done_FreeType(freetype);
+   FT_Done_Library(freetype); // (FT_Done_FreeType would free ttf_memory, a static)
    ttf_inited = 0;
+   f_face[0] = f_face[1] = f_face[2] = f_face[3] = 0;
 }
 
 /* function to render the character
@@ -322,6 +377,10 @@ static void DrawTextBox_ttf(float x, float y, float z, float w, float h, u32 rgb
 // character's glyph (FreeType : FT_Set_Pixel_Sizes / FT_Load_Glyph), 2 its bitmap, 3 drawing ; the character
 volatile int ttf_stage = 0;
 volatile unsigned int ttf_char_now = 0;
+// in stage 1, the FreeType call : 10 + face its size set, 20 + face the character looked for, 30 + face its glyph
+// loaded ; the thread drawing (only the main thread should : FreeType isn't made for two at once)
+volatile int ttf_step = 0;
+volatile unsigned int ttf_thread = 0;
 int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 bkcolor, int sw, int sh)
 {
     int l,n, m, ww, ww2;
@@ -417,10 +476,9 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
         if(!(ttf_font_datas[l].flags & 1)) { 
 
             ttf_stage = 1; ttf_char_now = ttf_char;
-            if(f_face[0]) FT_Set_Pixel_Sizes(face[0], UX, UY);
-            if(f_face[1]) FT_Set_Pixel_Sizes(face[1], UX, UY);
-            if(f_face[2]) FT_Set_Pixel_Sizes(face[2], UX, UY);
-            if(f_face[3]) FT_Set_Pixel_Sizes(face[3], UX, UY);
+            { sys_ppu_thread_t me = 0; sysThreadGetId(&me); ttf_thread = (unsigned int) me; }
+            int fc;
+            for(fc = 0; fc < 4; fc++) if(f_face[fc]) { ttf_step = 10 + fc; FT_Set_Pixel_Sizes(face[fc], UX, UY); }
 
             FT_GlyphSlot slot = NULL;
             
@@ -431,16 +489,15 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
 
             FT_UInt index;
 
-            if(f_face[0] && (index = FT_Get_Char_Index(face[0], ttf_char))!=0 
-                && !FT_Load_Glyph(face[0], index, FT_LOAD_RENDER )) slot = face[0]->glyph;
-            else if(f_face[1] && (index = FT_Get_Char_Index(face[1], ttf_char))!=0 
-                && !FT_Load_Glyph(face[1], index, FT_LOAD_RENDER )) slot = face[1]->glyph;
-            else if(f_face[2] && (index = FT_Get_Char_Index(face[2], ttf_char))!=0 
-                && !FT_Load_Glyph(face[2], index, FT_LOAD_RENDER )) slot = face[2]->glyph;
-            else if(f_face[3] && (index = FT_Get_Char_Index(face[3], ttf_char))!=0 
-                && !FT_Load_Glyph(face[3], index, FT_LOAD_RENDER )) slot = face[3]->glyph;
-            else ttf_char = 0;
-    
+            for(fc = 0; fc < 4; fc++) {
+                if(!f_face[fc]) continue;
+                ttf_step = 20 + fc;
+                if((index = FT_Get_Char_Index(face[fc], ttf_char)) == 0) continue;
+                ttf_step = 30 + fc;
+                if(!FT_Load_Glyph(face[fc], index, FT_LOAD_RENDER)) { slot = face[fc]->glyph; break; }
+            }
+            if(fc == 4) ttf_char = 0;
+            ttf_step = 0;
 
             ttf_stage = 2;
             if(ttf_char!=0) {
