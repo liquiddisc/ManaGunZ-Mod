@@ -37378,6 +37378,39 @@ void hdd_xmb_folder_check()
 	if(path_info(MGZ_XML_DIR "/mgz_hddisos.xml") == _FILE) xmb_copies_folder(NULL, 0);
 }
 
+// A job's time left from its speed over the last minute ("about 4 min left") ; rough : a range (its items don't all
+// take the same time : the webMAN folders' first part, an icon made or already there)
+typedef struct { u64 t[32]; int d[32]; int n, k; } eta_t;
+static void eta_begin(eta_t *e) { memset(e, 0, sizeof(*e)); }
+static void eta_text(eta_t *e, int done, int total, u8 rough, char *out, int len)
+{
+	u64 now = sysGetSystemTime();
+	int last = (e->k + 31) % 32;
+	if(e->n == 0 || now - e->t[last] >= 2000000ULL) { // (a sample every 2 s at most)
+		e->t[e->k] = now; e->d[e->k] = done; e->k = (e->k + 1) % 32;
+		if(e->n < 32) e->n++;
+	}
+	out[0] = 0;
+	if(e->n < 3 || done <= 0 || total <= done) return;
+	int i, o = -1;
+	for(i = 0; i < e->n; i++) { int j = (e->k - e->n + i + 64) % 32; if(now - e->t[j] <= 60000000ULL) { o = j; break; } }
+	if(o < 0) return;
+	double dt = (double) (now - e->t[o]) / 1000000.0;
+	int dd = done - e->d[o];
+	if(dt < 6 || dd <= 0) return;
+	double left = (double) (total - done) * dt / dd;
+	if(left < 60) { snprintf(out, len, "  -  under a minute left"); return; }
+	int lo = (int) (left / 60 + 0.5), hi = lo;
+	if(rough) { lo = (int) (left * 0.7 / 60 + 0.5); hi = (int) (left * 1.5 / 60 + 0.5); if(lo < 1) lo = 1; }
+	if(hi >= 90) {
+		if(rough && hi > lo) snprintf(out, len, "  -  about %d h %02d to %d h %02d left", lo / 60, lo % 60, hi / 60, hi % 60);
+		else snprintf(out, len, "  -  about %d h %02d min left", lo / 60, lo % 60);
+	} else {
+		if(rough && hi > lo) snprintf(out, len, "  -  about %d to %d min left", lo, hi);
+		else snprintf(out, len, "  -  about %d min left", lo);
+	}
+}
+
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u64 t0 = sysGetSystemTime();
@@ -37414,6 +37447,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	print_head("webMAN XMB folders");
 	wm_path_no_make = YES;
 	int made = 0, absent = 0;
+	eta_t eta;
+	char left[64];
+	eta_begin(&eta);
 	for(i = 0; i < n && cancel == NO; i++) {
 		// a MAME ROM the check found won't run (Settings : hide MAME ROMs that won't run) : not in the folders either
 		if(list_game_platform[i] == ROM_GAME && mame_hidden(i)) continue;
@@ -37453,7 +37489,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				continue;
 			}
 		}
-		if(i % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("%d / %d games  -  %d NTFS / exFAT games prepared for webMAN", i, n, made); }
+		if(i % 200 == 0) {
+			prog_bar1_value = i * 100 / n;
+			eta_text(&eta, i, n, YES, left, sizeof(left));
+			hdd_copy_status("Part 1 of 2 : icons and maps  -  %d / %d games%s", i, n, left);
+		}
 		// RetroArch's games : webMAN mounts them itself (PKGLAUNCH, the core from ROMS/<system>/)
 		if(list_game_platform[i] == ROM_GAME) {
 			char enc[1024];
@@ -37473,8 +37513,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			if(!(is_ntfs(gp) || is_exFAT(gp)) || !is_iso(gp)) { skip++; continue; }
 			// each one shown and logged : a big ISO on exFAT takes a while to map (the screen looked stuck)
 			prog_bar1_value = i * 100 / n;
-			hdd_copy_status("%d / %d  -  preparing for webMAN (%s, %d done, O : stop) : %.50s", i, n,
-				is_ntfs(gp) ? "NTFS" : "exFAT", made, list_game_title[i]);
+			eta_text(&eta, i, n, YES, left, sizeof(left));
+			hdd_copy_status("Part 1 of 2 : %d / %d%s  -  preparing for webMAN (%s, O : stop) : %.50s", i, n, left,
+				is_ntfs(gp) ? "NTFS" : "exFAT", list_game_title[i]);
 			flow_log("webMAN folders : preparing %s", gp);
 			u64 tg = sysGetSystemTime();
 			wm_path_no_make = NO;
@@ -37521,13 +37562,20 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		mf_begin();
 		// the scripts made before the jump : all made again once (they map the jump script now)
 		if(path_info(MGZ_JUMP_DIR "/.scripts_v1") != _FILE) new_scripts = YES;
+		int nb_total = 0; // (the scripts to go through : the time left)
+		for(i = 0; i < n; i++) if(mount[i] && list_game_platform[i] != ROM_GAME && xmb_console(i) != 3) nb_total++;
+		eta_begin(&eta);
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(mount[i] == NULL) continue;
 			if(list_game_platform[i] == ROM_GAME) continue; // (RetroArch's : mounted by webMAN's PKGLAUNCH, no script)
 			// PSP : no script, its mount and jump are webMAN commands in a row (xmb_write_games) : with
 			// a script the game was never mounted, even with ManaGunZ's autoexec.bat gone
 			if(xmb_console(i) == 3) continue;
-			if(nb % 200 == 0) { prog_bar1_value = i * 100 / n; hdd_copy_status("webMAN scripts : %d games", nb); }
+			if(nb % 200 == 0) {
+				prog_bar1_value = nb_total ? nb * 100 / nb_total : i * 100 / n;
+				eta_text(&eta, nb, nb_total, NO, left, sizeof(left));
+				hdd_copy_status("Part 2 of 2 : scripts  -  %d / %d games%s", nb, nb_total, left);
+			}
 			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
 			sprintf(bat, MGZ_SCRIPT_PREFIX "%s.bat", sid);
