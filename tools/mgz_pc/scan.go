@@ -598,6 +598,33 @@ func hasGameDirs(root string) bool {
 	return false
 }
 
+// ManaGunZ's get_ROMS : depth 0 is ROMS (its folders are the systems, BIOS / system left out, its own files not games),
+// folders down to depth 7 ; every file there listed ("ROM"), the PS3 keeps the games among them
+const romsMaxDepth = 7
+
+func (s *scanner) walkROMs(abs, rel string, depth int) {
+	ents, err := os.ReadDir(abs)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		name := e.Name()
+		if e.IsDir() {
+			if depth == 0 && (strings.EqualFold(name, "BIOS") || strings.EqualFold(name, "system")) {
+				continue
+			}
+			if depth < romsMaxDepth {
+				s.walkROMs(filepath.Join(abs, name), rel+"/"+name, depth+1)
+			}
+			continue
+		}
+		if depth == 0 || !e.Type().IsRegular() {
+			continue
+		}
+		s.games = append(s.games, scanGame{rel: rel + "/" + name, kind: "ROM", pics: -1})
+	}
+}
+
 // a drive's list (its file name in ManaGunZ's pc_scan folder, its contents)
 func scanDrive(root string) (string, []byte) {
 	logf("\n%s\n", root)
@@ -613,6 +640,24 @@ func scanDrive(root string) (string, []byte) {
 			fmt.Printf("\r  %-100s\r  %s ...\n", "", d)
 		}
 		s.walk(abs, d)
+	}
+	// the ROMs (ManaGunZ lists them on the internal drive and FAT32 drives only : RetroArch can't read NTFS / exFAT) :
+	// every file in their folders, ManaGunZ Mod sorts out which are games (its file types, tracks, BIOS) with the names
+	if driveFS(root) == "FAT32" {
+		for _, r := range []string{"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"} {
+			abs := findDir(root, r)
+			if abs == "" {
+				continue
+			}
+			if guiMode {
+				logf("  %s ...\n", r)
+			} else {
+				fmt.Printf("\r  %-100s\r  %s ...\n", "", r)
+			}
+			n0 := len(s.games)
+			s.walkROMs(abs, r, 0)
+			logf("  %s : %d files\n", r, len(s.games)-n0)
+		}
 	}
 	if !guiMode {
 		fmt.Printf("\r  %-110s\r", "")
@@ -636,6 +681,11 @@ func scanDrive(root string) (string, []byte) {
 	counts := map[string]int{}
 	for _, g := range s.games {
 		pics := ""
+		if g.kind == "ROM" {
+			fmt.Fprintf(&buf, "%s\t0\tROM\t\t\t\n", g.rel)
+			counts[g.kind]++
+			continue
+		}
 		if p := havePics(root, g); p >= 0 {
 			pics = strconv.Itoa(p)
 			picsKnown++

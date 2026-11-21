@@ -20,12 +20,13 @@ ManaGunZ Mod put this program at the root of your drives (Settings > Put the Man
    It reads every disc image and game folder in the drives' game folders (PS3ISO, PS2ISO, PSXISO, PSXGAMES,
    PSPISO, GAMES, GAMEZ, and your own ones from ManaGunZ_scan_dirs.txt) and leaves one small file at each
    drive's root : ManaGunZ_pc_scan_import.txt.
-3. Plug the drives back into the PS3 (any USB port) and start ManaGunZ Mod. At launch it applies the list (the
-   games in it aren't opened on the PS3, so it's quick), keeps it in its own folder (USRDIR/setting/pc_scan)
-   and deletes the file from the drive. A game added or changed since is read on the PS3 as before.
+3. Plug the drives back into the PS3 (any USB port) and start ManaGunZ Mod. At launch it applies the list
+   straight away : the drive's games are replaced by the list's, without reading the drive's folders (a few
+   files are checked to be sure the list is that drive's). On FAT32 drives the ROMS folders are in the list
+   too. It keeps the list in its own folder (USRDIR/setting/pc_scan) and deletes the file from the drive.
 
-Run it again whenever you add games on the PC. It never changes your games. ROMS folders are left to the PS3
-(they're listed by file name there, already quick).
+Run it again whenever you add or remove games on the PC : until then ManaGunZ Mod shows the drive as the list
+had it (or use Settings > Scan games on the PS3). It never changes your games.
 
   mgz_linux scan -all              every drive with game folders
   mgz_linux scan E:\ F:\           Windows : those drives          (Linux : their folders, /run/media/you/PSX)

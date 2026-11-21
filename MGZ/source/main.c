@@ -26826,7 +26826,7 @@ u8 iso_trust_folder = NO;
 // changed, is read as before. A drive's list : the one whose games are on it (a few looked for, their sizes), not by
 // the USB port. Read once a scan.
 typedef struct { char *rel, *ext, *id, *title; u64 size; int pics; } pcs_t; // (pics : Have_GAMEPIC's result from the PC, -1 none)
-typedef struct { char *txt; pcs_t *e; int n; char date[24]; } pcs_list_t;
+typedef struct { char *txt; pcs_t *e; int n; pcs_t *r; int rn; char date[24]; char name[80]; } pcs_list_t; // (r : its ROM files)
 typedef struct { char root[40]; int list; } pcs_drive_t; // (list : -1 none)
 #define PCS_DRIVES 40
 #define PCS_LISTS 64
@@ -26842,7 +26842,7 @@ static void pcs_dir(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/
 void pc_scan_reset()
 {
 	int i;
-	for(i = 0; i < pcs_ln; i++) { FREE(pcs_l[i].txt); FREE(pcs_l[i].e); }
+	for(i = 0; i < pcs_ln; i++) { FREE(pcs_l[i].txt); FREE(pcs_l[i].e); FREE(pcs_l[i].r); }
 	pcs_ln = -1;
 	pcs_dn = 0;
 	pcs_last_path[0] = 0; pcs_last_hit = NULL;
@@ -26868,6 +26868,7 @@ static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 	for(i = 0; i < sz; i++) if(t[i] == '\n') lines++;
 	x->e = (pcs_t *) malloc((lines + 1) * sizeof(pcs_t));
 	if(x->e == NULL) return NO;
+	x->r = NULL; x->rn = 0;
 	x->txt = t; x->n = 0; x->date[0] = 0;
 	char *h = strchr(t, '\t');
 	if(h) { strncpy(x->date, h + 1, 19); x->date[19] = 0; }
@@ -26880,6 +26881,12 @@ static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 		while(k < 6 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
 		if(k >= 5 && f[0][0]) {
 			pcs_t *y = &x->e[x->n];
+			if(!strcmp(f[2], "ROM")) { // (a file in a ROMS folder : the PS3 keeps the games among them)
+				if(x->r == NULL) x->r = (pcs_t *) malloc((lines + 1) * sizeof(pcs_t));
+				if(x->r) { pcs_t *r = &x->r[x->rn++]; memset(r, 0, sizeof(*r)); r->rel = f[0]; r->pics = -1; }
+				l = e;
+				continue;
+			}
 			y->rel = f[0]; y->size = strtoull(f[1], NULL, 10); y->ext = pcs_kind_ext(f[2]); y->id = f[3]; y->title = f[4];
 			// (the covers the PC found : its 6th field, empty when it couldn't see the PS3's covers folders)
 			y->pics = (k == 6 && isdigit((u8) f[5][0])) ? atoi(f[5]) : -1;
@@ -26891,6 +26898,10 @@ static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 	qsort(x->e, x->n, sizeof(pcs_t), pcs_cmp);
 	return YES;
 }
+// the lists just taken in (at launch : applied to their drives)
+#define PCS_TAKEN 16
+static char pcs_taken_root[PCS_TAKEN][40], pcs_taken_name[PCS_TAKEN][80];
+static int pcs_taken_n = 0;
 // the drives' one-time lists (their roots) into USRDIR/setting/pc_scan, deleted from the drives ; how many taken
 static int pcs_import()
 {
@@ -26923,6 +26934,11 @@ static int pcs_import()
 		if(ok && get_size(out) == (u64) sz) {
 			Delete(p);
 			taken++;
+			if(pcs_taken_n < PCS_TAKEN) {
+				snprintf(pcs_taken_root[pcs_taken_n], 40, "/%s", list_device[d]);
+				strncpy(pcs_taken_name[pcs_taken_n], name, 79); pcs_taken_name[pcs_taken_n][79] = 0;
+				pcs_taken_n++;
+			}
 			flow_log("PC scan : %s taken into ManaGunZ (%s), deleted from the drive", p, name);
 		} else flow_log("PC scan : %s : couldn't be saved in ManaGunZ, left on the drive", p);
 	}
@@ -26949,7 +26965,8 @@ static void pcs_load()
 		if(t == NULL) { free(m); continue; }
 		t[sz] = 0;
 		memset(&pcs_l[pcs_ln], 0, sizeof(pcs_l[pcs_ln]));
-		if(pcs_parse(&pcs_l[pcs_ln], t, sz)) { flow_log("PC scan : %s : %d games", de->d_name, pcs_l[pcs_ln].n); pcs_ln++; }
+		strncpy(pcs_l[pcs_ln].name, de->d_name, sizeof(pcs_l[pcs_ln].name) - 1);
+		if(pcs_parse(&pcs_l[pcs_ln], t, sz)) { flow_log("PC scan : %s : %d games, %d ROM files", de->d_name, pcs_l[pcs_ln].n, pcs_l[pcs_ln].rn); pcs_ln++; }
 		else free(t);
 	}
 	closedir(dd);
@@ -27035,6 +27052,121 @@ u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen)
 	strncpy(id, pc->id[0] ? pc->id : "MGZ_ERROR.404", ilen - 1); id[ilen - 1] = 0;
 	pcs_used++;
 	return YES;
+}
+
+// The lists taken in at launch, applied to their drives : the drive's games out of the list, then every game of
+// its list in (the console, ID, title and covers from the PC), its ROM files through ManaGunZ's own rules (file
+// types, tracks, BIOS, the same ROM on another drive) with the names only : nothing read on the drive but a few
+// sizes (the list is this drive's). Returns the games put in, -1 : a list couldn't be used (a scan needed).
+static const char *pcs_rom_dir_end(const char *rel) { const char *s = strrchr(rel, '/'); return s ? s : rel; }
+static int pcs_rom_cmp(const void *a, const void *b)
+{
+	const char *x = (*(pcs_t * const *) a)->rel, *y = (*(pcs_t * const *) b)->rel;
+	int lx = pcs_rom_dir_end(x) - x, ly = pcs_rom_dir_end(y) - y;
+	int c = strncmp(x, y, lx < ly ? lx : ly);
+	if(c) return c;
+	if(lx != ly) return lx - ly;
+	return strcasecmp(x + lx, y + ly);
+}
+static int pcs_apply_roms(pcs_list_t *x, const char *root)
+{
+	if(x->rn == 0) return 0;
+	pcs_t **o = (pcs_t **) malloc(x->rn * sizeof(pcs_t *));
+	char **names = (char **) malloc(x->rn * sizeof(char *));
+	if(o == NULL || names == NULL) { FREE(o); FREE(names); return 0; }
+	int i, j, k, added = 0;
+	for(i = 0; i < x->rn; i++) o[i] = &x->r[i];
+	qsort(o, x->rn, sizeof(pcs_t *), pcs_rom_cmp);
+	u8 own = (rom_set == NULL);
+	if(own) rom_set_begin();
+	for(i = 0; i < x->rn; i = j) {
+		const char *a = o[i]->rel;
+		int dl = pcs_rom_dir_end(a) - a;
+		for(j = i; j < x->rn && (int) (pcs_rom_dir_end(o[j]->rel) - o[j]->rel) == dl && strncmp(o[j]->rel, a, dl) == 0; j++)
+			names[j - i] = (char *) o[j]->rel + dl + 1;
+		char dir[512];
+		snprintf(dir, sizeof(dir), "%s/%.*s", root, dl, a);
+		for(k = i; k < j && game_number + 2 < MAX_GAME; k++) {
+			char *ename = (char *) o[k]->rel + dl + 1;
+			if(!rom_file_ok(ename)) continue;
+			char p[600];
+			snprintf(p, sizeof(p), "%s/%s", root, o[k]->rel);
+			rt_dir = dir; rt_names = names; rt_n = j - i;
+			u8 trk = rom_track_file(p);
+			rt_dir = NULL; rt_names = NULL; rt_n = 0;
+			if(trk) continue;
+			if(rom_set) {
+				char rid[20];
+				rom_id(p, rid);
+				if(!rom_set_add((u32) strtoul(rid + 2, NULL, 16))) { rom_set_dup++; continue; }
+			}
+			add_GAMELIST_as(p, ROM_GAME);
+			added++;
+		}
+	}
+	if(own) rom_set_end();
+	FREE(o); FREE(names);
+	return added;
+}
+static int pcs_apply_taken()
+{
+	if(pcs_taken_n == 0) return 0;
+	if(pcs_ln < 0) pcs_load();
+	int t, i, total = 0, failed = 0;
+	for(t = 0; t < pcs_taken_n; t++) {
+		char *root = pcs_taken_root[t];
+		pcs_list_t *x = NULL;
+		for(i = 0; i < pcs_ln; i++) if(!strcmp(pcs_l[i].name, pcs_taken_name[t])) x = &pcs_l[i];
+		if(x == NULL || (x->n > 0 && !pcs_on_drive(x, root))) {
+			flow_log("PC list : %s on %s : not this drive's (its games aren't there) : scanned instead", pcs_taken_name[t], root);
+			failed++;
+			continue;
+		}
+		u64 t0 = sysGetSystemTime();
+		// the drive's games out (also its ROMs when the list has them)
+		int rl = strlen(root), out = 0;
+		u8 *del = (u8 *) calloc(game_number + 2, 1);
+		if(del) {
+			s64 g;
+			for(g = 0; g <= game_number; g++) {
+				char *gp = list_game_path[g];
+				if(gp == NULL || strncmp(gp, root, rl) != 0 || gp[rl] != '/') continue;
+				if(list_game_platform[g] == ROM_GAME && x->rn == 0) continue; // (a list without ROMs : they stay)
+				del[g] = 1; out++;
+			}
+			if(out) remove_GAMELIST_many(del);
+			free(del);
+		}
+		// its games in
+		int in = 0;
+		for(i = 0; i < x->n && game_number + 2 < MAX_GAME; i++) {
+			u8 plat = get_platform_from_ext(x->e[i].ext);
+			if(plat == UNK) continue;
+			char p[600];
+			snprintf(p, sizeof(p), "%s/%s", root, x->e[i].rel);
+			pcs_now_v = &x->e[i];
+			add_GAMELIST_as(p, plat);
+			pcs_now_v = NULL;
+			in++;
+		}
+		int roms = pcs_apply_roms(x, root);
+		flow_log("PC list : %s applied to %s : %d games out, %d games + %d ROMs in, %.1f s", pcs_taken_name[t], root, out, in, roms,
+			(double) (sysGetSystemTime() - t0) / 1000000.0);
+		total += in + roms;
+	}
+	pcs_taken_n = 0;
+	path_dups_remove();
+	return failed ? -1 : total;
+}
+// at launch : the lists applied, the list sorted and saved ; a list that couldn't be used : Scan for new games
+int pcs_apply_startup()
+{
+	int n = pcs_apply_taken();
+	if(n < 0) { pc_scan_reset(); return scan_new_games_ex(NO, NULL, 0); }
+	pc_scan_reset();
+	sort_GAMELIST();
+	Save_GAMELIST_CACHE();
+	return n;
 }
 
 char *ISOtype_or_folder(char *isoPath)
@@ -59071,13 +59203,12 @@ int main(int argc, char *argv[])
 	if( pc_lists > 0 ) {
 		print_load("Games list%s from the PC tool : %d drive%s", pc_lists > 1 ? "s" : "", pc_lists, pc_lists > 1 ? "s" : "");
 		flow_log("startup : %d PC tool list(s) taken in, applied now", pc_lists);
-		pc_scan_reset();
 	}
 
 	if( cache_ret == GAMELIST_STALE && pc_lists > 0 ) {
 		if( load_saved_list(YES, cache_reason) == SUCCESS ) {
 			cache_ret = SUCCESS;
-			if( 0 < scan_new_games_ex(NO, NULL, 0) ) new_games = YES; // sorts and saves the list
+			if( 0 < pcs_apply_startup() ) new_games = YES;
 			pc_lists = 0; // (applied)
 		}
 	}
@@ -59129,7 +59260,7 @@ int main(int argc, char *argv[])
 	if( cache_ret == SUCCESS ) {
 		print_load("Game list loaded from cache");
 		if(!GAMELIST_in_order()) sort_GAMELIST(); // (ROMs were after the other games before : by title now)
-		if( pc_lists > 0 && 0 < scan_new_games_ex(NO, NULL, 0) ) new_games = YES; // the PC tool's list(s) applied
+		if( pc_lists > 0 && 0 < pcs_apply_startup() ) new_games = YES; // the PC tool's list(s) applied
 		if( path_info("/dev_bdvd") != _NOT_EXIST ) {
 			add_GAMELIST("/dev_bdvd");
 			sort_GAMELIST();
