@@ -32,6 +32,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -476,7 +478,7 @@ func readFolder(abs, rel, kind string) scanGame {
 type scanner struct {
 	cache  map[string]scanGame // the drive's last list (rel : the game), its unchanged games not read again
 	reused int
-	roms   int // the ROM files read (their fingerprints)
+	fpTodo []fpJob // the ROMs whose fingerprints are read (not in the last list)
 	total  int // the games to read (counted first, from the folders' names only : the window's progress bar)
 	games  []scanGame
 	done   int
@@ -674,6 +676,61 @@ func romFingerprint(path string) string {
 	return fmt.Sprintf("H%08X", h)
 }
 
+type fpJob struct {
+	i    int    // the game (s.games)
+	path string // its file
+}
+
+// romReaders : the ROMs' fingerprints read 4 at a time (a hard drive puts the requests in a better order : on a USB hard
+// drive, about 2 to 3 times faster than one at a time ; more than 8 fight over its head)
+const romReaders = 4
+
+func (s *scanner) romFingerprints() {
+	n := len(s.fpTodo)
+	if n == 0 {
+		return
+	}
+	jobs := make(chan fpJob)
+	var done int64
+	var wg sync.WaitGroup
+	for w := 0; w < romReaders; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				s.games[j.i].id = romFingerprint(j.path)
+				atomic.AddInt64(&done, 1)
+			}
+		}()
+	}
+	stop := make(chan bool)
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				d := int(atomic.LoadInt64(&done))
+				if guiMode {
+					setProgress(fmt.Sprintf("Reading the ROMs : %d / %d files", d, n), d, n)
+				} else {
+					fmt.Printf("\r  %d / %d ROM files read (%s)", d, n, time.Since(s.start).Round(time.Second))
+				}
+			}
+		}
+	}()
+	for _, j := range s.fpTodo {
+		jobs <- j
+	}
+	close(jobs)
+	wg.Wait()
+	close(stop)
+	logf("  %d ROM files read (their fingerprints), %d unchanged since the last list\n", n, s.reused)
+	s.fpTodo = nil
+}
+
 func (s *scanner) walkROMs(abs, rel string, depth int) {
 	ents, err := os.ReadDir(abs)
 	if err != nil {
@@ -702,18 +759,9 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 			g.id = c.id
 			s.reused++
 		} else {
-			g.id = romFingerprint(filepath.Join(abs, name))
+			s.fpTodo = append(s.fpTodo, fpJob{len(s.games), filepath.Join(abs, name)}) // (read after : romFingerprints)
 		}
 		s.games = append(s.games, g)
-		s.roms++
-		if time.Since(s.lastAt) > time.Second {
-			s.lastAt = time.Now()
-			if guiMode {
-				setProgress(fmt.Sprintf("Reading the ROMs : %d files", s.roms), 0, 0)
-			} else {
-				fmt.Printf("\r  %d ROM files read (%s)", s.roms, time.Since(s.start).Round(time.Second))
-			}
-		}
 	}
 }
 
@@ -778,6 +826,7 @@ func scanDrive(root string) (string, []byte) {
 			s.walkROMs(abs, r, 0)
 			logf("  %s : %d files\n", r, len(s.games)-n0)
 		}
+		s.romFingerprints()
 	}
 	if !guiMode {
 		fmt.Printf("\r  %-110s\r", "")
