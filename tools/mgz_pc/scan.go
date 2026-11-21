@@ -25,6 +25,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,6 +47,7 @@ type scanGame struct {
 	kind  string // PS3ISO PS2ISO PS1ISO PSPISO PS3JB PS2JB PS1JB PSPJB ISO
 	id    string
 	title string
+	pics  int // Have_GAMEPIC's result, -1 not known (the PS3's covers folders not seen)
 }
 
 // ---------------------------------------------------------------- reading a disc image
@@ -633,7 +637,11 @@ func scanDrive(root string) (string, []byte) {
 	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), len(s.games), label, name)
 	counts := map[string]int{}
 	for _, g := range s.games {
-		fmt.Fprintf(&buf, "%s\t%d\t%s\t%s\t%s\n", g.rel, g.size, g.kind, g.id, g.title)
+		pics := ""
+		if p := havePics(root, g); p >= 0 {
+			pics = strconv.Itoa(p)
+		}
+		fmt.Fprintf(&buf, "%s\t%d\t%s\t%s\t%s\t%s\n", g.rel, g.size, g.kind, g.id, g.title, pics)
 		counts[g.kind]++
 	}
 	keys := []string{}
@@ -765,6 +773,14 @@ var scanPkg string
 
 func scanRun(roots []string) int {
 	scanPkg = ""
+	var ps *ps3
+	hddPics = nil
+	if !noNet {
+		if ps = findManaGunZ(ps3Addr); ps != nil {
+			hddPics = hddCovers(ps)
+			hddMGZ = ps.mgz
+		}
+	}
 	type list struct {
 		name, root string
 		data       []byte
@@ -784,8 +800,8 @@ func scanRun(roots []string) int {
 		failed = 1
 	} else {
 		sent := false
-		if !noNet {
-			sent = sendLists(ps3Addr, func(put func(name string, data []byte) error) int {
+		if ps != nil {
+			sent = sendLists(ps, func(put func(name string, data []byte) error) int {
 				ok := 0
 				for _, l := range lists {
 					if err := put(l.name, l.data); err != nil {
@@ -896,4 +912,107 @@ func pcDrives() []driveEntry {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Games && !out[j].Games })
 	return out
+}
+
+// ---------------------------------------------------------------- the covers (Have_GAMEPIC)
+
+var hddPics map[string]bool // the covers on the PS3's internal drive (nil : not seen)
+var hddMGZ string           // ManaGunZ's folder there
+
+const (
+	picICON0   = 1
+	pic2D      = 2
+	pic3D      = 4
+	picUnknown = 16
+)
+
+// Get_PICType : what a picture is, by its size
+func picType(w, h int) int {
+	switch {
+	case w == 320 && h == 176:
+		return picICON0
+	case w == 250 && h == 250, w == 450 && h == 450, w == 250 && h == 350, w == 260 && h == 300, w == 200 && h == 340:
+		return pic2D
+	case w == 600 && h == 450, w == 850 && h == 570, w == 950 && h == 520, w == 800 && h == 640:
+		return pic3D
+	}
+	if w <= h {
+		return pic2D
+	}
+	r := float64(w) / float64(h)
+	if d := r - 320.0/176.0; d < 0.02 && d > -0.02 {
+		return picICON0
+	}
+	return pic3D
+}
+
+// Get_PIC : a picture's kind (not a PNG / JPEG : unknown)
+func picKind(path string) int {
+	f, err := os.Open(path)
+	if err != nil {
+		return picUnknown
+	}
+	defer f.Close()
+	c, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return picUnknown
+	}
+	return picType(c.Width, c.Height)
+}
+
+// Have_GAMEPIC for a game, -1 when the PS3's covers folders weren't seen
+func havePics(root string, g scanGame) int {
+	if hddPics == nil {
+		return -1
+	}
+	id := g.id
+	if id == "" {
+		id = "MGZ_ERROR.404"
+	}
+	ret := 0
+	if g.kind == "PS3ISO" || g.kind == "PS3JB" || g.kind == "PSPISO" { // (a PSP folder is a PS2 one to ManaGunZ)
+		ret |= picICON0
+	}
+	exts := []string{".jpg", ".JPG", ".png", ".PNG"}
+	t := ""
+	if g.kind == "PS1ISO" || g.kind == "PS1JB" {
+		t = "_FRONT"
+	}
+	m := "/dev_hdd0/game/" + hddMGZ + "/USRDIR/"
+	for _, e := range exts {
+		if hddPics[m+"covers/3D/"+id+t+e] {
+			ret |= pic3D
+			break
+		}
+	}
+	dirs := []string{m + "covers/", "/dev_hdd0/tmp/covers/", "/dev_hdd0/game/BLES80608/USRDIR/covers/"}
+	found := false
+	for _, d := range dirs {
+		for _, e := range exts {
+			if hddPics[d+id+e] {
+				found = true
+			}
+		}
+	}
+	if !found && g.kind != "PS3ISO" && g.kind != "PS3JB" {
+		for _, e := range exts {
+			if hddPics["/dev_hdd0/game/BLES80608/USRDIR/covers_retro/psx/"+id+"_COV"+e] {
+				found = true
+			}
+		}
+	}
+	if found {
+		ret |= pic2D
+	}
+	// a picture next to the game (its name, its last 4 characters off)
+	if len(g.rel) > 4 {
+		base := filepath.Join(root, filepath.FromSlash(g.rel[:len(g.rel)-4]))
+		for _, e := range exts {
+			if isFile(base + e) {
+				ret |= picKind(base + e)
+				break
+			}
+		}
+	}
+	return ret
 }

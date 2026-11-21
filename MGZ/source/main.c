@@ -16623,6 +16623,7 @@ void sort_GAMELIST()
 
 static void add_GAMELIST_as(char *path, u8 plat);
 u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen);
+int pc_scan_pics();
 static void scan_root_add(char *p);
 static void scan_seen_mark(char **hit);
 
@@ -16640,6 +16641,7 @@ extern u8 iso_trust_folder;
 void *pc_scan_find_v(char *path);
 u8 pc_scan_plat_ok(void *pc, u8 plat);
 u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen);
+int pc_scan_pics();
 void pc_scan_reset();
 extern void *pcs_now_v;
 extern int pcs_used;
@@ -17211,7 +17213,7 @@ static void add_GAMELIST_as(char *path, u8 plat)
 	}
 	}
 	
-	list_game_havepic[game_number] = GAMEPIC_UNCHECKED;
+	{ int pch = pc_scan_pics(); list_game_havepic[game_number] = (pch >= 0) ? (u8) pch : GAMEPIC_UNCHECKED; } // (the PC checked them)
 	rom_sys_set_dirty();
 
 	resume_Load_GAMEPIC();
@@ -26762,7 +26764,7 @@ u8 iso_trust_folder = NO;
 // ID and title from them instead of opening the game (the path and the size the same) ; a game not in them, or
 // changed, is read as before. A drive's list : the one whose games are on it (a few looked for, their sizes), not by
 // the USB port. Read once a scan.
-typedef struct { char *rel, *ext, *id, *title; u64 size; } pcs_t;
+typedef struct { char *rel, *ext, *id, *title; u64 size; int pics; } pcs_t; // (pics : Have_GAMEPIC's result from the PC, -1 none)
 typedef struct { char *txt; pcs_t *e; int n; char date[24]; } pcs_list_t;
 typedef struct { char root[40]; int list; } pcs_drive_t; // (list : -1 none)
 #define PCS_DRIVES 40
@@ -26809,12 +26811,15 @@ static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 	while(l && *(++l)) {
 		char *e = strchr(l, '\n');
 		if(e) { *e = 0; if(e > l && e[-1] == '\r') e[-1] = 0; }
-		char *f[5]; int k = 0; char *c = l;
+		char *f[6]; int k = 0; char *c = l;
 		f[k++] = c;
-		while(k < 5 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
-		if(k == 5 && f[0][0]) {
+		while(k < 6 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
+		if(k >= 5 && f[0][0]) {
 			pcs_t *y = &x->e[x->n];
 			y->rel = f[0]; y->size = strtoull(f[1], NULL, 10); y->ext = pcs_kind_ext(f[2]); y->id = f[3]; y->title = f[4];
+			// (the covers the PC found : its 6th field, empty when it couldn't see the PS3's covers folders)
+			y->pics = (k == 6 && isdigit((u8) f[5][0])) ? atoi(f[5]) : -1;
+			if(y->pics > 0xFF) y->pics = -1;
 			if(y->ext) x->n++;
 		}
 		l = e;
@@ -26937,6 +26942,12 @@ int pcs_used = 0; // (games this scan took from the PC scan : flow.log)
 void *pc_scan_find_v(char *path) { return pc_scan_find(path); }
 u8 pc_scan_plat_ok(void *pc, u8 plat) { return get_platform_from_ext(((pcs_t *) pc)->ext) == plat; }
 // add_GAMELIST_as : the PC scan's title / ID for the game being added (NO : none)
+// add_GAMELIST_as : the PC's cover check for the game being added (-1 none : checked here, by the cover thread)
+int pc_scan_pics()
+{
+	if(pcs_now_v == NULL) return -1;
+	return ((pcs_t *) pcs_now_v)->pics;
+}
 u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen)
 {
 	if(pcs_now_v == NULL) return NO;
