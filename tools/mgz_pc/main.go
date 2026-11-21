@@ -857,6 +857,54 @@ func main() {
 	pause()
 }
 
+// several covers lists put together (lists from several PS3s, or saved at different times) : every game once (by its
+// system and ID, its title when it has none), "yes" when one of them says so ; the first list's header
+func mergeLists(paths []string, out string) error {
+	var order []string
+	rows := map[string][]string{}
+	header := ""
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for i, l := range strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n") {
+			if i == 0 {
+				if header == "" {
+					header = l
+				}
+				continue
+			}
+			f := strings.Split(l, "\t")
+			if len(f) < 5 {
+				continue
+			}
+			k := f[1] + "\t" + strings.ToUpper(f[2])
+			if f[2] == "" {
+				k = f[1] + "\t" + f[0]
+			}
+			if old, ok := rows[k]; ok {
+				if f[3] == "yes" {
+					old[3] = "yes"
+				}
+				if f[4] == "yes" {
+					old[4] = "yes"
+				}
+				continue
+			}
+			rows[k] = f
+			order = append(order, k)
+		}
+	}
+	var buf strings.Builder
+	buf.WriteString(header + "\n")
+	for _, k := range order {
+		buf.WriteString(strings.Join(rows[k], "\t") + "\n")
+	}
+	logf("%d covers lists put together : %d games\n", len(paths), len(order))
+	return os.WriteFile(out, []byte(buf.String()), 0644)
+}
+
 // ManaGunZ_covers_list.txt with has_2D / has_3D "yes" for each game whose cover is in coversDir (<ID>.JPG,
 // 3D/<ID>.jpg) ; the rest of each line as it was. The header ends with "mgz_covers_pkg" : ManaGunZ reads it then.
 func markPresent(listPath, coversDir string) ([]byte, int, error) {

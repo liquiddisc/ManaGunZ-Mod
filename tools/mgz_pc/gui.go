@@ -67,6 +67,7 @@ type listFile struct {
 	Date    string `json:"date"`
 	Games   int    `json:"games"`
 	Missing int    `json:"missing"`
+	Root    bool   `json:"root"` // at the root of a drive connected to this PC
 	mod     time.Time
 }
 
@@ -115,7 +116,7 @@ func findLists() []listFile {
 		if err != nil {
 			continue
 		}
-		lf := listFile{Path: ap, Games: len(games), mod: st.ModTime(), Date: st.ModTime().Format("2006-01-02 15:04")}
+		lf := listFile{Path: ap, Games: len(games), mod: st.ModTime(), Date: st.ModTime().Format("2006-01-02 15:04"), Root: driveRootList(ap)}
 		for _, g := range games {
 			if usableID(g.id) && (g.has2D != "yes" || (g.system == "PS3" && g.has3D != "yes")) {
 				lf.Missing++
@@ -185,21 +186,24 @@ func destChoices() []map[string]string {
 
 // Browse : the system's folder picker (Windows : PowerShell ; Linux : kdialog or zenity) ; "" none picked,
 // nil error when no picker could be started
-func pickFolder() (string, error) {
+func pickFolder(title string) (string, error) {
+	if title == "" {
+		title = "Pick a folder"
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
 		cmd = exec.Command("powershell", "-NoProfile", "-STA", "-Command",
 			"Add-Type -AssemblyName System.Windows.Forms;$d=New-Object System.Windows.Forms.FolderBrowserDialog;"+
-				"$d.Description='Where to put MGZModCovers.pkg';if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}")
+				"$d.Description='"+strings.ReplaceAll(title, "'", "")+"';if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}")
 	case "darwin":
-		cmd = exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "Where to put MGZModCovers.pkg")`)
+		cmd = exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "`+strings.ReplaceAll(title, `"`, "")+`")`)
 	default:
 		home, _ := os.UserHomeDir()
 		if p, err := exec.LookPath("kdialog"); err == nil {
-			cmd = exec.Command(p, "--getexistingdirectory", home, "--title", "Where to put MGZModCovers.pkg")
+			cmd = exec.Command(p, "--getexistingdirectory", home, "--title", title)
 		} else if p, err := exec.LookPath("zenity"); err == nil {
-			cmd = exec.Command(p, "--file-selection", "--directory", "--title=Where to put MGZModCovers.pkg")
+			cmd = exec.Command(p, "--file-selection", "--directory", "--title="+title)
 		} else {
 			return "", fmt.Errorf("no folder picker (install kdialog or zenity)")
 		}
@@ -271,12 +275,33 @@ func runGUI() {
 		json.NewEncoder(w).Encode(destChoices())
 	})
 	mux.HandleFunc("/pickdir", func(w http.ResponseWriter, r *http.Request) {
-		p, err := pickFolder()
+		p, err := pickFolder(r.URL.Query().Get("title"))
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
 		io.WriteString(w, p)
+	})
+	// a folder picked with Browse : its covers list, if it has one
+	mux.HandleFunc("/listat", func(w http.ResponseWriter, r *http.Request) {
+		p := filepath.Join(r.URL.Query().Get("dir"), "ManaGunZ_covers_list.txt")
+		st, err := os.Stat(p)
+		if err != nil {
+			http.Error(w, "No ManaGunZ_covers_list.txt in that folder.", 404)
+			return
+		}
+		games, err := readList(p)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		lf := listFile{Path: p, Games: len(games), Date: st.ModTime().Format("2006-01-02 15:04"), Root: true}
+		for _, g := range games {
+			if usableID(g.id) && (g.has2D != "yes" || (g.system == "PS3" && g.has3D != "yes")) {
+				lf.Missing++
+			}
+		}
+		json.NewEncoder(w).Encode(lf)
 	})
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
 		logMu.Lock()
@@ -349,16 +374,26 @@ func runGUI() {
 			workList := filepath.Join(strings.TrimSuffix(out, filepath.Ext(out)), "ManaGunZ_covers_list.txt")
 			src := r.FormValue("src")
 			list := ""
-			if src == "drives" { // the newest list ManaGunZ Mod left at the root of a drive connected to this PC
-				for _, l := range findLists() {
-					if driveRootList(l.Path) {
-						list = l.Path
-						break
+			if src == "drives" { // the lists ManaGunZ Mod saved at the roots of the drives ticked (several : put together)
+				var picked []string
+				for _, p := range r.Form["dlist"] {
+					if p = strings.TrimSpace(p); p != "" {
+						picked = append(picked, p)
 					}
 				}
-				if list == "" {
-					http.Error(w, "No covers list at the root of the drives connected to this PC. On the PS3 : ManaGunZ Mod > Settings > Download covers, then answer \"Save a list of the missing covers for a PC ?\" ; then connect that drive here.", 400)
+				if len(picked) == 0 {
+					http.Error(w, "Tick a drive's covers list first (none at the root of the drives connected to this PC : on the PS3, ManaGunZ Mod > Settings > Download covers, then answer \"Save a list of the missing covers for a PC ?\" ; or Browse to it).", 400)
 					return
+				}
+				if len(picked) == 1 {
+					list = picked[0]
+				} else {
+					os.MkdirAll(filepath.Dir(workList), 0755)
+					if err := mergeLists(picked, workList); err != nil {
+						http.Error(w, "Can't put the lists together : "+err.Error(), 500)
+						return
+					}
+					list = workList
 				}
 			}
 			if src == "file" {
@@ -492,6 +527,7 @@ footer{display:flex;justify-content:flex-end}
  <p>Makes a list of the games on the selected drives that ManaGunZ Mod will use when it starts : connect the drives to the PS3 and launch ManaGunZ Mod, it applies the list (no slow scan of those games), keeps it in its own folder and deletes the list file from the drive.</p>
  <label>Drives</label>
  <div id="drives">Looking for the drives ...</div>
+ <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
 </div>
 
@@ -503,6 +539,10 @@ footer{display:flex;justify-content:flex-end}
   <label><input type="radio" name="src" value="drives" checked> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
   <label><input type="radio" name="src" value="ftp"> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
   <label><input type="radio" name="src" value="file"> Pick a covers list file</label>
+ </div>
+ <div id="src-drives">
+  <div id="dlists">Looking for the lists ...</div>
+  <button class="small" id="dbrowse" type="button">Browse ...</button>
  </div>
  <div id="src-file" class="hidden">
   <label for="list">Covers list</label>
@@ -544,8 +584,26 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
 });
 const src=()=>document.querySelector('input[name=src]:checked').value;
 document.querySelectorAll('input[name=src]').forEach(r=>r.onchange=()=>{
- $('src-file').classList.toggle('hidden',src()!=='file');
+ $('src-file').classList.toggle('hidden',src()!=='file'); $('src-drives').classList.toggle('hidden',src()!=='drives');
 });
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function addList(l,on){ const e=$('dlists'); if(e.dataset.empty){e.innerHTML='';delete e.dataset.empty;}
+ if([...document.querySelectorAll('.dl')].some(c=>c.value===l.path)) return;
+ const lb=document.createElement('label'); lb.style.fontWeight='400';
+ const c=document.createElement('input'); c.type='checkbox'; c.className='dl'; c.value=l.path; c.checked=on;
+ lb.appendChild(c); lb.appendChild(document.createTextNode(' '+l.path+'  ('+l.date+', '+l.games+' games, '+l.missing+' missing a cover)')); e.appendChild(lb); }
+fetch('/lists').then(r=>r.json()).then(ls=>{ const e=$('dlists'); e.innerHTML='';
+ const roots=(ls||[]).filter(l=>l.root);
+ if(!roots.length){ e.dataset.empty='1'; e.textContent='No covers list at the root of the drives connected to this PC. Connect the drive ManaGunZ Mod saved it on, or Browse to it.'; return; }
+ roots.forEach((l,i)=>addList(l,i===0)); });
+async function browse(title){ const r=await fetch('/pickdir?title='+encodeURIComponent(title)); const p=(await r.text()).trim();
+ if(!r.ok){ show('bad','No folder picker : '+esc(p)); return ''; } return p; }
+$('dbrowse').onclick=async()=>{ const d=await browse('A drive or folder with ManaGunZ_covers_list.txt'); if(!d) return;
+ const r=await fetch('/listat?dir='+encodeURIComponent(d)); if(!r.ok){ show('bad',esc(await r.text())); return; } addList(await r.json(),true); };
+$('gbrowse').onclick=async()=>{ const d=await browse('A drive (or folder) to make the games list of'); if(!d) return;
+ if([...document.querySelectorAll('.drv')].some(c=>c.value===d)) return;
+ const lb=document.createElement('label'); lb.style.fontWeight='400'; const c=document.createElement('input'); c.type='checkbox'; c.className='drv'; c.value=d; c.checked=true;
+ lb.appendChild(c); lb.appendChild(document.createTextNode(' '+d+'  (picked)')); $('drives').appendChild(lb); };
 $('browse').onclick=async()=>{
  const r=await fetch('/pickdir'); const p=(await r.text()).trim();
  if(!r.ok){show('bad','No folder picker : '+p.replace(/</g,'&lt;'));return;}
@@ -576,6 +634,7 @@ $('go').onclick=async()=>{
  if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
+  if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
   if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); } }
  const r=await fetch('/start',{method:'POST',body:fd});
  if(!r.ok){show('bad',await r.text());return;}
