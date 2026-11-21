@@ -1823,6 +1823,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"MAME ROMs check (MAME 2003-Plus, FBNeo, MAME 2003, MAME 2000)"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
+#define STR_DEL_PKGS						"Delete package files"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_PC_SCANNER						"Put the ManaGunZ PC tool on drives"
@@ -24363,6 +24364,61 @@ void put_pc_scanner()
 	DrawDialogOK(msg);
 }
 
+// Settings "Delete package files" : the pkgs in the PS3's packages folder (the XMB's Install Package Files lists them,
+// its Delete Package Files doesn't always delete them), ticked, deleted
+#define PKG_DIR "/dev_hdd0/packages"
+static void delete_package_files()
+{
+	static char names[64][128];
+	static char txt[64][180];
+	char *items[64];
+	u8 ticked[64];
+	int n = 0, i;
+	u64 total = 0;
+	DIR *d = opendir(PKG_DIR);
+	if(d) {
+		struct dirent *e;
+		while((e = readdir(d)) != NULL && n < 64) {
+			int l = strlen(e->d_name);
+			if(l < 5 || strcasecmp(e->d_name + l - 4, ".pkg") != 0) continue;
+			char p[300], sz[24];
+			snprintf(p, sizeof(p), PKG_DIR "/%s", e->d_name);
+			u64 b = get_size(p);
+			total += b;
+			size_text(b, sz, sizeof(sz));
+			strncpy(names[n], e->d_name, sizeof(names[n]) - 1); names[n][sizeof(names[n]) - 1] = 0;
+			snprintf(txt[n], sizeof(txt[n]), "%.120s  (%s)", e->d_name, sz);
+			items[n] = txt[n];
+			ticked[n] = YES;
+			n++;
+		}
+		closedir(d);
+	}
+	if(n == 0) { DrawDialogOK("No package files on the PS3 (" PKG_DIR " is empty)."); return; }
+	char sub[96], all[24];
+	size_text(total, all, sizeof(all));
+	snprintf(sub, sizeof(sub), "%d package file%s in " PKG_DIR ", %s. Ticked ones are deleted.", n, n > 1 ? "s" : "", all);
+	int c = ChooseManyFromList("Delete package files", sub, items, n, ticked, "Delete");
+	if(c <= 0) return;
+	int gone = 0, failed = 0;
+	u64 freed = 0;
+	for(i = 0; i < n; i++) {
+		if(!ticked[i]) continue;
+		char p[300];
+		snprintf(p, sizeof(p), PKG_DIR "/%s", names[i]);
+		u64 b = get_size(p);
+		Delete(p);
+		if(path_info(p) == _NOT_EXIST) { gone++; freed += b; }
+		else failed++;
+	}
+	flow_log("package files : %d deleted, %d failed", gone, failed);
+	char msg[200], fr[24];
+	size_text(freed, fr, sizeof(fr));
+	snprintf(msg, sizeof(msg), "%d package file%s deleted (%s freed).%s", gone, gone == 1 ? "" : "s", fr,
+		failed ? "\n\nSome couldn't be deleted." : "");
+	DrawDialogOK(msg);
+}
+
 // Settings "Clear exports from drives" : every copy noted (its drive connected), the export names at each drive's
 // root, and the HDD's copies (USRDIR/setting) deleted ; a copy on a drive not connected stays noted (next time)
 void clear_exports()
@@ -44486,6 +44542,9 @@ void Draw_HELP()
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
 	} else
+	if(item_is(STR_DEL_PKGS)) {
+		DrawStringWrap(x, y, 780, 20, "Lists the package files on the PS3 (" PKG_DIR ", the ones Install Package Files shows) and deletes the ones you tick.");
+	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time.");
 	} else
@@ -51804,6 +51863,7 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
+	add_item_MENU(STR_DEL_PKGS, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
 	add_item_value_MENU("Unlimited");
@@ -52905,6 +52965,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		hdd_copies_menu();
+	} else
+	if(item_is(STR_DEL_PKGS)) {
+		delete_package_files();
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		if(DrawDialogYesNo("Delete the exported lists (covers lists, MAME games missing) from the connected drives' roots and the HDD ?") == YES) clear_exports();
