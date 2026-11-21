@@ -512,9 +512,26 @@ func runGUI() {
 			}
 		}
 	}()
+	// Quit : as closing the tab with Leave : the games list stops (what's read is kept), a covers pkg is finished first
 	mux.HandleFunc("/quit", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok")
-		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
+		job.Lock()
+		if job.running && job.kind == "scan" {
+			atomic.StoreInt32(&stopReq, 1)
+		}
+		job.Unlock()
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			for {
+				job.Lock()
+				busy := job.running
+				job.Unlock()
+				if !busy {
+					os.Exit(0)
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+		}()
 	})
 
 	fmt.Println("ManaGunZ PC tool : the window is in your web browser.")
@@ -729,5 +746,10 @@ let running=false;
 // still working : the browser asks Leave / Stay (a page can't put its own words there : the line under the bar says what happens)
 addEventListener('beforeunload',e=>{ if(running){ e.preventDefault(); e.returnValue=''; } });
 addEventListener('pagehide',()=>navigator.sendBeacon(running?'/bye?stop=1':'/bye'));
-$('quit').onclick=()=>{fetch('/quit');document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">Closed. You can close this tab.</p></main>';};
+$('quit').onclick=()=>{
+ if(running && !confirm($('closenote').textContent.replace('Closing this tab','Quitting')+'\n\nQuit now ?')) return;
+ const was=running; running=false;
+ fetch('/quit');
+ document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">'+(was?'Stopping, then closed. ':'Closed. ')+'You can close this tab.</p></main>';
+};
 </script></body></html>`

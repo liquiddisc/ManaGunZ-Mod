@@ -899,7 +899,11 @@ func scanDrive(root string) (string, []byte) {
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s %d", k, counts[k]))
 	}
-	logf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
+	if n := counts["ROM"]; n > 0 {
+		logf("  %d games and %d ROM files in %s (%s)\n", len(s.games)-n, n, time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
+	} else {
+		logf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
+	}
 	if picsKnown > 0 {
 		logf("  covers : %d with a 2D cover, %d with a 3D one, %d with neither (ManaGunZ won't check these games' covers again)\n", pics2D, pics3D, picsNone)
 	} else {
