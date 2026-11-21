@@ -3140,8 +3140,9 @@ static int dc_has(const char *path)
 {
 	int k = dc_k();
 	if(k < 0 || path == NULL) return -1;
-	u8 hdd = (strncmp(path, "/dev_hdd0/", 10) == 0);
-	if(!hdd && strncmp(path, "/dev_usb", 8) != 0) return -1;
+	// (not the internal HDD's : Frankie's listed ~34 names a second, the covers folder (100000+) took about an hour)
+	u8 hdd = NO;
+	if(strncmp(path, "/dev_usb", 8) != 0) return -1;
 	const char *sl = strrchr(path, '/');
 	int dl = sl ? (int) (sl - path) : 0;
 	if(dl <= 0 || dl >= 256 || sl[1] == 0) return -1;
@@ -35620,7 +35621,8 @@ static char *xmb_game_icon(int i)
 	char p[256];
 	u64 tc = sysGetSystemTime();
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
-	if(!pic_exists(p)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
+	// the cover check found it (covers/<ID>) : not looked for again (a look-up in the covers folder : ~50 ms each)
+	if(((hp & GAMEPIC_UNCHECKED) || !(hp & GAMEPIC_COVER2D)) && !pic_exists(p)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
 	u8 ps3 = is_ps3(list_game_platform[i]);
 	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
 		char x[256];
