@@ -146,6 +146,7 @@ $(BUILD):
 	@cp -f MGZ/MGZ.self $(PKGFILES)/USRDIR/$(TARGET).self
 	@[ -d $@ ] || mkdir -p $@
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+	@cp -f $(OUTPUT).self $(PKGFILES)/USRDIR/sys/disc_loader.self
 ifeq ($(FILEMANAGER), 1)
 	@cp -fr $(PKGFILES1)/USRDIR/GUI/common $(PKGFILES2)/USRDIR/GUI
 	@cp -fr $(PKGFILES1)/USRDIR/GUI/colorset.ini $(PKGFILES2)/USRDIR/GUI

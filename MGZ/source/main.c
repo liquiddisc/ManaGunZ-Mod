@@ -33565,6 +33565,7 @@ static u8 rom_xdisc_find(char *out, int olen)
 	}
 	char want[16];
 	snprintf(want, sizeof(want), "H%08X", (unsigned int) rom_fp(b, n));
+	flow_log("ROM disc (XMB) : %d bytes read, %s : the PC lists ...", n, want);
 	if(pcs_ln < 0) pcs_load();
 	int L, k, found = 0, cands = 0;
 	u64 t0 = sysGetSystemTime();
@@ -33574,13 +33575,12 @@ static u8 rom_xdisc_find(char *out, int olen)
 			pcs_t *r = &x->r[k];
 			if(r->size != size || r->id == NULL || strcmp(r->id, want) != 0) continue;
 			cands++;
-			int rl = strlen(r->rel);
-			s64 g;
-			for(g = 0; g <= game_number && !found; g++) {
-				if(list_game_platform[g] != ROM_GAME) continue;
-				char *gp = list_game_path[g];
-				int pl = strlen(gp);
-				if(pl <= rl + 1 || strcmp(gp + pl - rl, r->rel) != 0 || gp[pl - rl - 1] != '/' || strchr(gp + 1, '/') != gp + pl - rl - 1) continue;
+			// (at the start the game list isn't read yet : each drive's root with the list's path)
+			int d;
+			for(d = 0; d <= device_number && !found; d++) {
+				if(strncmp(list_device[d], "dev_usb", 7) != 0 && strcmp(list_device[d], "dev_hdd0") != 0) continue;
+				char gp[1100];
+				snprintf(gp, sizeof(gp), "/%s/%s", list_device[d], r->rel);
 				// the same start (two ROMs with the same size and fingerprint : the one that's this one)
 				FILE *f2 = fopen(gp, "rb");
 				int n2 = f2 ? (int) fread(b2, 1, 4096, f2) : -1;
@@ -33600,6 +33600,7 @@ static void rom_disc_request()
 	rom_disc_boot = NO;
 	if(rom_xdisc_boot) {
 		rom_xdisc_boot = NO;
+		flow_log("ROM disc (XMB) : started from it");
 		static char xp[1024];
 		if(rom_xdisc_find(xp, sizeof(xp)) == NO) {
 			end_loading();
@@ -35615,7 +35616,10 @@ static void rom_xdisc_prepare()
 		SetParamSFO("CATEGORY", "DG", ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO");
 		CopyFile(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", ROM_XDISC_DIR "/PARAM.SFO");
 	}
-	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
+	// its EBOOT.BIN : ManaGunZ's loader signed for a disc (USRDIR/sys/disc_loader.self : the HDD's EBOOT.BIN, an NPDRM one,
+	// was refused from the disc : error 80010009)
+	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/disc_loader.self", ManaGunZ_id);
+	if(path_info(s) != _FILE) snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
 	if(get_size(s) != get_size(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) CopyFile(s, ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN");
 	if(path_info(ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG") != _FILE) {
 		snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/retroarch.png", ManaGunZ_id);
@@ -39490,6 +39494,7 @@ int init_ManaGunZ()
 	// the ROM disc (rom_disc_make) mounted : mounted again after the unmount below (RetroArch quit comes back here :
 	// it stays in the Game column until another game is mounted)
 	u8 rom_disc_was = (cobra && path_info("/dev_bdvd/PS3_GAME/USRDIR/mgz_rom.txt") == _FILE) ? YES : NO;
+	u8 rom_xdisc_was = (rom_disc_was && path_info("/dev_bdvd/PS3_GAME/USRDIR/mgz_xdisc.txt") == _FILE) ? YES : NO; // (the XMB's one)
 	if(cobra) {
 		print_debug("cobra functions");
 		cobra_lib_init();
@@ -39505,10 +39510,10 @@ int init_ManaGunZ()
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
 		wm_unset_psp_umd();
-		if(rom_disc_was && path_info(ROM_DISC_ROM) == _FILE) {
+		if(rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
 			int sm = 0;
-			int r = cobra_map_game(ROM_DISC_DIR, ManaGunZ_id, &sm);
-			flow_log("ROM disc : mounted again (cobra_map_game %d)", r);
+			int r = cobra_map_game(rom_xdisc_was ? ROM_XDISC_DIR : ROM_DISC_DIR, ManaGunZ_id, &sm);
+			flow_log("ROM disc%s : mounted again (cobra_map_game %d)", rom_xdisc_was ? " (XMB)" : "", r);
 		}
 	}
 	else if(mamba) {
