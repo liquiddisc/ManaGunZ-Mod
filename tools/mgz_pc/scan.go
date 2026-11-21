@@ -634,12 +634,23 @@ func scanDrive(root string) (string, []byte) {
 	}
 	name = fmt.Sprintf("%s_%dGB.txt", name, size/1000000000)
 	var buf bytes.Buffer
+	picsKnown, pics2D, pics3D, picsNone := 0, 0, 0, 0
 	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), len(s.games), label, name)
 	counts := map[string]int{}
 	for _, g := range s.games {
 		pics := ""
 		if p := havePics(root, g); p >= 0 {
 			pics = strconv.Itoa(p)
+			picsKnown++
+			if p&pic2D != 0 {
+				pics2D++
+			}
+			if p&pic3D != 0 {
+				pics3D++
+			}
+			if p&(pic2D|pic3D) == 0 {
+				picsNone++
+			}
 		}
 		fmt.Fprintf(&buf, "%s\t%d\t%s\t%s\t%s\t%s\n", g.rel, g.size, g.kind, g.id, g.title, pics)
 		counts[g.kind]++
@@ -654,6 +665,11 @@ func scanDrive(root string) (string, []byte) {
 		parts = append(parts, fmt.Sprintf("%s %d", k, counts[k]))
 	}
 	logf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
+	if picsKnown > 0 {
+		logf("  covers : %d with a 2D cover, %d with a 3D one, %d with neither (ManaGunZ won't check these games' covers again)\n", pics2D, pics3D, picsNone)
+	} else {
+		logln("  covers : not checked here (the PS3 wasn't reached) : ManaGunZ checks them at its scan")
+	}
 	return name, buf.Bytes()
 }
 
@@ -709,7 +725,13 @@ func interactive() bool {
 		return false // (the window has its own tick box)
 	}
 	st, err := os.Stdin.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
+	if err != nil || st.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	if nul, err := os.Stat(os.DevNull); err == nil && os.SameFile(st, nul) {
+		return false // (/dev/null, NUL : nobody to answer)
+	}
+	return true
 }
 
 // the one-time list on a drive's root (ManaGunZ moves it into its folder)
@@ -775,12 +797,26 @@ func scanRun(roots []string) int {
 	scanPkg = ""
 	var ps *ps3
 	hddPics = nil
-	if !noNet {
-		if ps = findManaGunZ(ps3Addr); ps != nil {
-			hddPics = hddCovers(ps)
-			hddMGZ = ps.mgz
+	step := func(n int, what string) {
+		logf("\n==== Step %d/4 : %s\n", n, what)
+		if guiMode {
+			setProgress(fmt.Sprintf("Step %d/4 : %s", n, what), 0, 0)
 		}
 	}
+	if !noNet {
+		step(1, "finding the PS3 on the network")
+		if ps = findManaGunZ(ps3Addr); ps != nil {
+			step(2, "reading the covers in ManaGunZ's folders on the PS3")
+			hddPics = hddCovers(ps)
+			hddMGZ = ps.mgz
+		} else {
+			step(2, "the covers : skipped (no PS3), ManaGunZ checks them itself")
+		}
+	} else {
+		step(1, "finding the PS3 : skipped (-nonet)")
+		step(2, "the covers : skipped (no network), ManaGunZ checks them itself")
+	}
+	logf("\n==== Step 3/4 : reading the games on %d drive(s)\n", len(roots))
 	type list struct {
 		name, root string
 		data       []byte
@@ -791,8 +827,15 @@ func scanRun(roots []string) int {
 			logf("\n%s : no game folders (PS3ISO, PS2ISO, PSXISO, PSPISO, GAMES...) at its root, left alone\n", r)
 			continue
 		}
+		if guiMode {
+			setProgress("Step 3/4 : reading the games on "+r, 0, 0)
+		}
 		n, d := scanDrive(r)
 		lists = append(lists, list{n, r, d})
+	}
+	logln("\n==== Step 4/4 : giving the list(s) to ManaGunZ")
+	if guiMode {
+		setProgress("Step 4/4 : giving the list(s) to ManaGunZ", 0, 0)
 	}
 	failed := 0
 	if len(lists) == 0 {
