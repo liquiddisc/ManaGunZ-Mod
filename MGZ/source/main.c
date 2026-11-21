@@ -24239,8 +24239,9 @@ static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_cove
 	"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt", "move_fragmented.sh",
 	"ManaGunZ_cue_list.txt", "make_cues.sh", "make_cues.py", "make_cues.bat",
 	"mgz_scan.exe", "mgz_scan", "mgz_scan_README.txt", "ManaGunZ_scan_dirs.txt",
-	"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt", "ManaGunZ_pc_scan_import.txt", "ManaGunZ_pc_scan.pkg"};
-#define EXPORT_NAMES_N 24
+	"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt", "ManaGunZ_pc_scan_import.txt", "ManaGunZ_pc_scan.pkg",
+	"mgz_windows.exe", "mgz_linux"};
+#define EXPORT_NAMES_N 26
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
@@ -24282,7 +24283,7 @@ static int export_to_drives(const char *src, const char *name, char *where, int 
 // Returns the drives it's on.
 static int export_pc_tools()
 {
-	static const char *names[3] = {"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt"}; // (the ManaGunZ PC tool : covers and game scan)
+	static const char *names[3] = {"mgz_windows.exe", "mgz_linux", "mgz_pc_README.txt"}; // (the ManaGunZ PC tool : covers and game scan)
 	int on = 0, d, k;
 	for(d = 0; d <= device_number; d++) {
 		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
@@ -24307,12 +24308,12 @@ static int export_pc_tools()
 // the drives picked ; on a PC it reads the drive's games and writes ManaGunZ_pc_scan.txt there (pc_scan_find)
 void put_pc_scanner()
 {
-	static const char *names[3] = {"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt"};
+	static const char *names[3] = {"mgz_windows.exe", "mgz_linux", "mgz_pc_README.txt"};
 	int k, d;
 	for(k = 0; k < 3; k++) {
 		char src[160];
 		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
-		if(get_size(src) == 0) { DrawDialogOK("The ManaGunZ PC tool isn't in ManaGunZ (USRDIR/sys/pc/mgz_pc) : install ManaGunZ's pkg again."); return; }
+		if(get_size(src) == 0) { DrawDialogOK("The ManaGunZ PC tool isn't in ManaGunZ (USRDIR/sys/pc/mgz_linux) : install ManaGunZ's pkg again."); return; }
 	}
 	if(pick_scan_drives("Put the ManaGunZ PC tool on drives", "Put it there") <= 0) { scan_drive_filter = NO; return; }
 	start_loading();
@@ -24350,8 +24351,8 @@ void put_pc_scanner()
 	snprintf(msg, sizeof(msg),
 		"The ManaGunZ PC tool is on : %s%s\n\n"
 		"1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n"
-		"2. Windows : open the drive and double-click mgz_pc.exe : its window opens in the web browser.\n"
-		"   Linux : double-click mgz_pc, or run ./mgz_pc in a terminal in the drive's folder.\n"
+		"2. Windows : open the drive and double-click mgz_windows.exe : its window opens in the web browser.\n"
+		"   Linux : double-click mgz_linux, or run ./mgz_linux in a terminal in the drive's folder.\n"
 		"3. Tab 'Create games list for ManaGunZ' : tick the drives, press the button, wait for 'Done'.\n"
 		"   It reads every disc image and game folder and leaves one small list file on each drive.\n"
 		"4. Plug the drives back into the PS3 and start ManaGunZ Mod : it applies the list at launch\n"
@@ -24533,7 +24534,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	}
 	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
 		".txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)",
-		tools ? "\nWith the ManaGunZ PC tool, for the covers : mgz_pc.exe (Windows), mgz_pc (Linux)." : "");
+		tools ? "\nWith the ManaGunZ PC tool, for the covers : mgz_windows.exe (Windows), mgz_linux (Linux)." : "");
 	return listed;
 }
 
@@ -52795,7 +52796,7 @@ u8 SETTINGS_CROSS()
 		// (with the covers download list : one setting)
 		char *what[2] = {"Download missing covers", "Make a covers download list"};
 		char *what_h[2] = {"The PS3 downloads the covers your games don't have yet.",
-			"For a PC (the ManaGunZ PC tool, mgz_pc / a browser) : ManaGunZ_covers_list.html / .txt at the root of the USB drives, with the download links."};
+			"For a PC (the ManaGunZ PC tool, mgz_windows.exe / mgz_linux, or a browser) : ManaGunZ_covers_list.html / .txt at the root of the USB drives, with the download links."};
 		int w = ChooseFromList("Download covers", "", what, what_h, 2, 0);
 		if(w == 1) covers_list_menu();
 		if(w == 0) {
@@ -52812,10 +52813,10 @@ u8 SETTINGS_CROSS()
 				char *items[3] = {"No", "Games missing a cover", "All games"};
 				char *helps[3] = {
 					"Nothing saved : the covers the PS3 downloaded are already in ManaGunZ.",
-					"ManaGunZ_covers_list.txt at the root of the USB drives, for the ManaGunZ PC tool (mgz_pc) on a PC.",
+					"ManaGunZ_covers_list.txt at the root of the USB drives, for the ManaGunZ PC tool (mgz_windows.exe / mgz_linux) on a PC.",
 					"Every game (to make a pkg with all the covers)."};
 				char sub[120];
-				snprintf(sub, sizeof(sub), "Optional : %u cover%s still missing. A PC can try them (the ManaGunZ PC tool, mgz_pc)",
+				snprintf(sub, sizeof(sub), "Optional : %u cover%s still missing. A PC can try them (the ManaGunZ PC tool)",
 					covers_last_missing, covers_last_missing > 1 ? "s" : "");
 				e = ChooseFromList("Save a list of the missing covers for a PC ?", sub, items, helps, 3, 0) - 1;
 			}
@@ -52826,7 +52827,7 @@ u8 SETTINGS_CROSS()
 				make_covers_list_to(e == 0 ? YES : NO, YES, report, sizeof(report));
 				end_loading();
 				char msg[512];
-				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_pc.exe on the drive (Linux : mgz_pc), the tab 'Make a covers .pkg'. "
+				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_windows.exe on the drive (Linux : mgz_linux), the tab 'Make a covers .pkg'. "
 					"Then install the MGZModCovers.pkg it makes.", report);
 				DrawDialogOK(msg);
 			}

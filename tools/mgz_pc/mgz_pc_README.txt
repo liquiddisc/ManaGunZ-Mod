@@ -1,7 +1,7 @@
-ManaGunZ PC tool (mgz_pc) : ManaGunZ Mod's slow work, done on a PC
-===================================================================
+ManaGunZ PC tool (mgz_windows.exe / mgz_linux) : ManaGunZ Mod's slow work, done on a PC
+====================================================================================
 
-Double-click the program (mgz_pc.exe on Windows ; mgz_pc on Linux, or ./mgz_pc in a terminal) : its window
+Double-click the program (mgz_windows.exe on Windows ; mgz_linux on Linux, or ./mgz_linux in a terminal) : its window
 opens in your web browser. It has two tabs :
 
   Create games list for ManaGunZ : a list of the games on the drives you tick, that ManaGunZ Mod uses at launch.
@@ -27,8 +27,8 @@ ManaGunZ Mod put this program at the root of your drives (Settings > Put the Man
 Run it again whenever you add games on the PC. It never changes your games. ROMS folders are left to the PS3
 (they're listed by file name there, already quick).
 
-  mgz_pc scan -all              every drive with game folders
-  mgz_pc scan E:\ F:\           Windows : those drives          (Linux : their folders, /run/media/you/PSX)
+  mgz_linux scan -all              every drive with game folders
+  mgz_linux scan E:\ F:\           Windows : those drives          (Linux : their folders, /run/media/you/PSX)
 
 
 Make a covers .pkg
@@ -51,10 +51,10 @@ On the PS3 : copy MGZModCovers.pkg to a FAT32 USB drive's root, then Package Man
 It puts the covers in ManaGunZ Mod's folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers) with the list saying which
 are there : they appear the next time ManaGunZ Mod starts. Then delete the pkg.
 
-From a terminal :
-  mgz_pc                        the window
-  mgz_pc -nowait [-ps3 IP]      the pkg, the list read from the PS3
-  mgz_pc -pkg ManaGunZ_covers_list.txt [-o MGZModCovers.pkg]     the pkg from a list file
+From a terminal (Windows : mgz_windows.exe instead of mgz_linux) :
+  mgz_linux                     the window
+  mgz_linux -nowait [-ps3 IP]      the pkg, the list read from the PS3
+  mgz_linux -pkg ManaGunZ_covers_list.txt [-o MGZModCovers.pkg]     the pkg from a list file
   -keep         keep the downloaded pictures (MGZModCovers/covers next to the pkg : not downloaded again next time)
   -check        only read the list from the PS3 and count the missing covers
   -all          every game, also the ones that already have a cover

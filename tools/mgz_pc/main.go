@@ -796,10 +796,10 @@ func main() {
 	noWait = flag.Bool("nowait", false, "don't wait for Enter at the end")
 	check := flag.Bool("check", false, "only read ManaGunZ Mod's list from the PS3 (nothing downloaded)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "mgz_pc                (no options : the window)\n"+
-			"mgz_pc scan [drives] [-all]   (the games list for ManaGunZ Mod, on each drive)\n"+
-			"mgz_pc [-ps3 IP] [-o "+coversPkgName+"] [-all] [-no2d] [-no3d] [-keep]   (covers pkg, the list read from the PS3)\n"+
-			"mgz_pc -pkg [ManaGunZ_covers_list.txt] [-o "+coversPkgName+"] [-keep]   (covers pkg from a list file)\n\n")
+		fmt.Fprintf(os.Stderr, "mgz_windows.exe / mgz_linux   (no options : the window)\n"+
+			"<program> scan [drives] [-all]   (the games list for ManaGunZ Mod, on each drive)\n"+
+			"<program> [-ps3 IP] [-o "+coversPkgName+"] [-all] [-no2d] [-no3d] [-keep]   (covers pkg, the list read from the PS3)\n"+
+			"<program> -pkg [ManaGunZ_covers_list.txt] [-o "+coversPkgName+"] [-keep]   (covers pkg from a list file)\n\n")
 		flag.PrintDefaults()
 	}
 	// options before or after the list's name (Go's flag package stops at the first non-option)

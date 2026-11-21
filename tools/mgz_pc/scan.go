@@ -7,9 +7,9 @@
 //
 // ManaGunZ (Settings > Put the ManaGunZ PC tool on drives) copies this program to the drives' roots.
 //
-//	mgz_pc scan            the drive it's on
-//	mgz_pc scan D:\ E:\    those drives (their roots)
-//	mgz_pc scan -all       every drive with game folders (Windows : C: to Z: ; Linux : /run/media, /media, /mnt)
+//	mgz_linux scan            the drive it's on
+//	mgz_linux scan D:\ E:\    those drives (their roots)
+//	mgz_linux scan -all       every drive with game folders (Windows : C: to Z: ; Linux : /run/media, /media, /mnt)
 //
 // The rules follow ManaGunZ's code (MGZ/source/main.c) : the folders get_GAMELIST scans (read_scan_dir), the files
 // maybe_game_file / is_iso keep, ISOtype_or_folder (the folder's console during a scan), get_ext (game folders),
@@ -737,7 +737,7 @@ func scanMain(args []string) {
 				i++
 			}
 		case "-h", "-help", "--help":
-			logln("mgz_pc scan [drive roots...] [-all] : puts each drive's games list on it for ManaGunZ Mod")
+			logln("<program> scan [drive roots...] [-all] : puts each drive's games list on it for ManaGunZ Mod")
 			return
 		default:
 			roots = append(roots, a)
