@@ -1,15 +1,10 @@
-// mgz_covers_pkg : makes a PS3 .pkg with the covers of the games in ManaGunZ's list.
+// mgz_pc's covers : MGZModCovers.pkg with the missing covers of the games in ManaGunZ Mod's covers list.
 //
-// By default it finds the PS3 on the network (net.go) and puts the missing covers straight into
-// ManaGunZ. The USB way (-pkg) : ManaGunZ (Settings > Download covers, then "Save the covers list for the PC") writes
-// ManaGunZ_covers_list.txt at the root of the USB drives. This tool reads it, downloads the
-// covers on the PC (gamecovers.free.fr, GameTDB, xlenore, libretro-thumbnails), makes them the
-// size ManaGunZ uses, and packs them into ManaGunZ_covers.pkg : installed on the PS3 (Package
-// Manager), the covers go into /dev_hdd0/game/MANAGUNZ0/USRDIR/covers (ManaGunZ isn't changed).
-//
-//	mgz_covers_pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg] [-all] [-no2d] [-no3d] [-j 8]
-//
-// With no list given it looks next to itself and in the current folder (double-click on Windows).
+// The list : read from the PS3 over the network (webMAN's or ManaGunZ's FTP server, net.go), or a list file
+// (ManaGunZ Mod > Settings > Download covers, then "Save a list of the missing covers for a PC ?" : at the root of
+// the USB drives). The covers are downloaded on the PC (gamecovers.free.fr, GameTDB, xlenore, libretro-thumbnails),
+// made the size ManaGunZ uses and packed in the pkg : installed on the PS3 (Package Manager), they go into
+// /dev_hdd0/game/MANAGUNZ0/USRDIR/covers. The downloaded pictures are deleted after (unless -keep).
 package main
 
 import (
@@ -443,7 +438,7 @@ const contentID = "EP0001-MANAGUNZ0_00-0000000000000000"
 var paramSFO, _ = base64.StdEncoding.DecodeString(
 	"AFBTRgEBAADkAAAAbAEAAA0AAAAAAAQCBgAAAAgAAAAAAAAACAAEBAQAAAAEAAAACAAAABIABAQEAAAABAAAAAwAAAAbAAQCAwAA" +
 		"AAQAAAAQAAAAJAAEBAQAAAAEAAAAFAAAADIABAITAQAAAAIAABgAAAA6AAQEBAAAAAQAAAAYAgAASQAEAggAAAAIAAAAHAIAAFgA" +
-		"BAQEAAAABAAAACQCAABjAAQEBAAAAAQAAAAoAgAAcAAEAg8AAACAAAAALAIAAHYABAIKAAAAEAAAAKwCAAB/AAQCBgAAAAgAAAC8" +
+		"BAQEAAAABAAAACQCAABjAAQEBAAAAAQAAAAoAgAAcAAEAhMAAACAAAAALAIAAHYABAIKAAAAEAAAAKwCAAB/AAQCBgAAAAgAAAC8" +
 		"AgAAQVBQX1ZFUgBBVFRSSUJVVEUAQk9PVEFCTEUAQ0FURUdPUlkASVRFTV9QUklPUklUWQBMSUNFTlNFAFBBUkVOVEFMX0xFVkVM" +
 		"AFBTM19TWVNURU1fVkVSAFJFU09MVVRJT04AU09VTkRfRk9STUFUAFRJVExFAFRJVExFX0lEAFZFUlNJT04AADAxLjAwAAAAhQAA" +
 		"AAEAAABIRwAAAAAAAFRoaXMgYXBwbGljYXRpb24gd2FzIGNyZWF0ZWQgd2l0aCB0aGUgb2ZmaWNpYWwgbm9uLW9mZmljaWFsIFNE" +
@@ -453,7 +448,7 @@ var paramSFO, _ = base64.StdEncoding.DecodeString(
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
-		"AAAAADAxLjgwMDAAPwAAABcBAABNYW5hR3VuWiB2MS40MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+		"AAAAADAxLjgwMDAAPwAAABcBAABNYW5hR3VuWiBNb2QgdjEuNDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE1B" +
 		"TkFHVU5aMAAAAAAAAAAwMS4wMAAAAA==")
 
@@ -646,8 +641,12 @@ func findList() string {
 
 type options struct {
 	all, no2d, no3d, check bool
+	clean                  bool // the downloaded pictures deleted once the pkg is made
 	jobs                   int
 }
+
+// the covers pkg's name
+const coversPkgName = "MGZModCovers.pkg"
 
 type result struct {
 	got2, got3, notFound, noID int
@@ -786,22 +785,21 @@ func main() {
 		runGUI()
 		return
 	}
-	out := flag.String("o", "ManaGunZ_covers.pkg", "the package to make (USB way)")
-	all := flag.Bool("all", false, "every game (also the ones ManaGunZ says have a cover)")
+	out := flag.String("o", coversPkgName, "the package to make")
+	all := flag.Bool("all", false, "every game (also the ones ManaGunZ Mod says have a cover)")
 	no2d := flag.Bool("no2d", false, "no 2D covers")
 	no3d := flag.Bool("no3d", false, "no 3D covers (PS3)")
 	jobs := flag.Int("j", 8, "downloads at the same time")
 	ps3IP := flag.String("ps3", "", "the PS3's IP address (else it's looked for on the network)")
-	usePkg := flag.Bool("pkg", false, "the USB way : a pkg from ManaGunZ_covers_list.txt, no network")
+	usePkg := flag.Bool("pkg", false, "from a covers list file (ManaGunZ_covers_list.txt), no network")
+	keep := flag.Bool("keep", false, "keep the downloaded pictures (<pkg name>/covers) after the pkg is made")
 	noWait = flag.Bool("nowait", false, "don't wait for Enter at the end")
-	check := flag.Bool("check", false, "only find the PS3 and read ManaGunZ's list (nothing downloaded or sent)")
+	check := flag.Bool("check", false, "only read ManaGunZ Mod's list from the PS3 (nothing downloaded)")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "mgz_pc                (no options : the window)\n"+
-			"mgz_pc scan [drives] [-all] [-ps3 IP] [-pkg] [-nonet]   (the game scan)\n"+
-			"mgz_pc [-ps3 IP] [-all] [-no2d] [-no3d] [-j 8] [-nowait]   (covers)\n"+
-			"mgz_pc -pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg]\n\n"+
-			"Finds the PS3 on the network, downloads the covers ManaGunZ is missing and puts them on it.\n"+
-			"With -pkg (or a list given) : a .pkg to install from a USB drive instead.\n\n")
+			"mgz_pc scan [drives] [-all]   (the games list for ManaGunZ Mod, on each drive)\n"+
+			"mgz_pc [-ps3 IP] [-o "+coversPkgName+"] [-all] [-no2d] [-no3d] [-keep]   (covers pkg, the list read from the PS3)\n"+
+			"mgz_pc -pkg [ManaGunZ_covers_list.txt] [-o "+coversPkgName+"] [-keep]   (covers pkg from a list file)\n\n")
 		flag.PrintDefaults()
 	}
 	// options before or after the list's name (Go's flag package stops at the first non-option)
@@ -821,31 +819,29 @@ func main() {
 		}
 	}
 	flag.CommandLine.Parse(append(opts, pos...))
-	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check}
+	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check, clean: !*keep}
 	listPath := flag.Arg(0)
 
-	logln("ManaGunZ covers\n===============")
-	// the network way : unless the USB way is asked for (-pkg, or a list given)
+	logln("ManaGunZ Mod covers\n===================")
+	// the list read from the PS3 over the network, unless a list file is given (-pkg, or its name)
 	if !*usePkg && listPath == "" {
-		if networkRun(*ps3IP, opt) {
-			pause()
-			return
+		tmp := filepath.Join(strings.TrimSuffix(*out, filepath.Ext(*out)), "ManaGunZ_covers_list.txt")
+		if fetchCoversList(*ps3IP, tmp) {
+			if opt.check {
+				pause()
+				return
+			}
+			listPath = tmp
+		} else if listPath = findList(); listPath != "" {
+			logln("\nUsing", listPath, "instead.")
 		}
-		listPath = findList()
-		if listPath == "" {
-			pause()
-			return
-		}
-		logln("\nUsing", listPath, "instead (the USB way).")
 	}
-
-	// the USB way : ManaGunZ_covers_list.txt -> ManaGunZ_covers.pkg
 	if listPath == "" {
 		listPath = findList()
 	}
 	if listPath == "" {
-		logln("ManaGunZ_covers_list.txt not found.\n\nOn the PS3 : ManaGunZ > Settings > Download covers, then \"Save the covers list for the PC\".\n" +
-			"It's at the root of the USB drive : put it next to this program, or give its path.")
+		logln("ManaGunZ_covers_list.txt not found.\n\nOn the PS3 : ManaGunZ Mod > Settings > Download covers, then answer\n" +
+			"\"Save a list of the missing covers for a PC ?\" : it's at the root of the USB drive. Put it next to this program, or give its path.")
 		pause()
 		os.Exit(1)
 	}
@@ -956,12 +952,21 @@ func pkgRun(listPath, out string, opt options) error {
 			}
 			logf("\n%s : %d covers, %.1f MB\n", out, pics, float64(size)/1048576)
 			logln("\nOn the PS3 : copy it to a USB drive, then Package Manager > Install Package Files.\n" +
-				"The covers go into /dev_hdd0/game/MANAGUNZ0/USRDIR/covers (ManaGunZ itself isn't changed),\n" +
-				"with the list saying which covers are there : ManaGunZ reads it when it starts (no check needed).")
+				"The covers go into ManaGunZ Mod's folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers ; ManaGunZ Mod itself\n" +
+				"isn't changed), with the list saying which covers are there : they show the next time it starts.")
 		}
 	}
 	if err != nil {
 		logln("Package not made :", err)
+		return err
 	}
-	return err
+	// the pictures are in the pkg now : their folder deleted (unless kept : a later run then doesn't download them again)
+	if opt.clean {
+		if e := os.RemoveAll(outDir); e != nil {
+			logln("Couldn't delete the downloaded pictures :", e)
+		} else {
+			logln("\nThe downloaded pictures deleted (" + outDir + ") : only the pkg is left.")
+		}
+	}
+	return nil
 }

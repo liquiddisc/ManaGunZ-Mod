@@ -1,11 +1,9 @@
-// Network mode : the PS3 is found on the home network (webMAN's or ManaGunZ's FTP server), the
-// covers list is read from ManaGunZ's folder and the covers are put straight into it. Nothing
-// to copy by hand, no pkg to install.
+// The network : the PS3 found on the home network (webMAN's or ManaGunZ's FTP server), ManaGunZ Mod's
+// covers list read from its folder (faster than the PS3 checking the covers itself).
 package main
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"io"
 	"net"
@@ -333,239 +331,63 @@ func ask(q string) string {
 	return strings.TrimSpace(s)
 }
 
-// returns false when no PS3 was found (the caller may try the USB list instead)
-func networkRun(ps3Addr string, opt options) bool {
-	var p *ps3
-	if ps3Addr != "" {
-		for _, port := range []string{"21", "2121"} {
-			addr := ps3Addr
-			if !strings.Contains(addr, ":") {
-				addr = net.JoinHostPort(ps3Addr, port)
-			}
-			if p = checkPS3(addr); p != nil && p.mgz != "" {
-				break
-			}
-			if strings.Contains(ps3Addr, ":") {
-				break
-			}
-		}
-		if p == nil {
-			logln("No PS3 answered at", ps3Addr, "(is it on, with webMAN, or ManaGunZ open ?)")
-			return false
-		}
-	} else {
-		list := findPS3s()
-		var withMGZ []*ps3
-		for _, q := range list {
-			if q.mgz != "" {
-				withMGZ = append(withMGZ, q)
-			}
-		}
-		switch {
-		case len(withMGZ) == 1:
-			p = withMGZ[0]
-		case len(withMGZ) > 1 && guiMode:
-			p = withMGZ[0]
-			logln("\nSeveral PS3s with ManaGunZ : using", p.addr, "(type another one's address in the box to use it)")
-		case len(withMGZ) > 1:
-			logln("\nSeveral PS3s with ManaGunZ :")
-			for i, q := range withMGZ {
-				logf("  %d : %s\n", i+1, q.addr)
-			}
-			n, _ := strconv.Atoi(ask("Which one (number) ? "))
-			if n < 1 || n > len(withMGZ) {
-				return true
-			}
-			p = withMGZ[n-1]
-		case len(list) > 0:
-			p = list[0]
-		default:
-			if guiMode {
-				logln("\nNo PS3 found on the network.\n" +
-					"Check that the PS3 is on and connected, with webMAN running (or ManaGunZ open),\n" +
-					"or type its IP address in the box (ManaGunZ shows it : FTP ftp://<IP>).")
-				return true
-			}
-			logln("\nNo PS3 found on the network.\n" +
-				"Check that the PS3 is on and connected, with webMAN running (or ManaGunZ open),\n" +
-				"or type its IP address (ManaGunZ shows it : FTP ftp://<IP>), e.g. 192.168.1.20 :")
-			ip := ask("IP (Enter to stop) : ")
-			if ip == "" {
-				return false
-			}
-			return networkRun(ip, opt)
-		}
+// ManaGunZ Mod's covers list read from the PS3 (webMAN's or ManaGunZ's FTP server ; addr "" : looked for
+// on the network), each game's has_2D / has_3D set from what's really in its covers folders ; saved to
+// listPath. false : no PS3 or no list (said why).
+func fetchCoversList(ps3Addr, listPath string) bool {
+	p := findManaGunZ(ps3Addr)
+	if p == nil {
+		logln("\nNo PS3 with ManaGunZ Mod answered. Check that it's on and connected, with webMAN running\n" +
+			"(or ManaGunZ Mod open), or type its IP address (ManaGunZ Mod shows it : FTP ftp://<IP>).\n" +
+			"Or use a covers list file saved on the PS3 instead.")
+		return false
 	}
-	if p.mgz == "" {
-		logln("PS3 found at", p.addr, "but not ManaGunZ (no /dev_hdd0/game/*/USRDIR/ManaGunZ.self).")
-		return true
-	}
-	logf("\nPS3 found : %s, ManaGunZ in /dev_hdd0/game/%s\n", p.addr, p.mgz)
-
-	// the list : a connection of its own (the PS3's FTP server closed one left idle during the
-	// downloads, and every cover then failed : "PASV refused")
 	home := "/dev_hdd0/game/" + p.mgz + "/USRDIR"
 	f, err := ftpDial(p.addr, 5*time.Second)
 	if err != nil {
 		logln("Can't connect :", err)
-		return true
-	}
-	data, err := f.retr(home + "/setting/covers_list.txt")
-	if err != nil || len(data) == 0 {
-		f.close()
-		logln("\nManaGunZ hasn't made its covers list yet.\n" +
-			"Open ManaGunZ once and let it check the covers (it says \"Covers checked\"),\n" +
-			"or run Settings > Download covers, then start this again.")
-		return true
-	}
-	games := parseList(data)
-	logf("%d games in ManaGunZ's list\n", len(games))
-	// what's really in ManaGunZ's covers folders (the list's yes / no can be old : 309 of its 347 PS3 games
-	// said "no" with their cover there) : a cover already there isn't downloaded again
-	logln("Reading which covers are already on the PS3 ...")
-	have2D := f.listIDs(home + "/covers")
-	have3D := f.listIDs(home + "/covers/3D")
-	f.close()
-	if have2D != nil {
-		fixed := 0
-		for i := range games {
-			id := strings.ToUpper(games[i].id)
-			if have2D[id] && games[i].has2D != "yes" {
-				games[i].has2D = "yes"
-				fixed++
-			}
-			if have3D != nil && have3D[id] {
-				games[i].has3D = "yes"
-			}
-		}
-		logf("%d covers on the PS3 ; %d the list said were missing\n\n", len(have2D), fixed)
-	} else {
-		logf("(couldn't read the PS3's covers folder : the list's yes / no used)\n\n")
-	}
-	if opt.check {
-		n2, n3 := 0, 0
-		for _, g := range games {
-			if usableID(g.id) && g.has2D != "yes" {
-				n2++
-			}
-			if usableID(g.id) && g.system == "PS3" && g.has3D != "yes" {
-				n3++
-			}
-		}
-		logf("Missing (or not checked yet) : %d 2D, %d 3D. (-check : nothing downloaded or sent)\n", n2, n3)
-		return true
-	}
-
-	// the covers are kept on the PC (ManaGunZ_covers next to the program) : a run stopped halfway
-	// doesn't download them again
-	coversDir := coversCache()
-	logln("Covers kept in", coversDir)
-	r := downloadCovers(games, coversDir, opt)
-	r.print()
-	if len(r.files) == 0 {
-		logln("\nNo new covers to put on the PS3.")
-		return true
-	}
-
-	// to the PS3 : covers/<ID>.JPG, covers/3D/<ID>.jpg ; a new connection, again when it drops
-	logln("\nPutting the covers on the PS3 ...")
-	f = nil
-	connect := func() bool {
-		if f != nil {
-			f.c.Close()
-		}
-		for try := 0; try < 3; try++ {
-			if c, err := ftpDial(p.addr, 10*time.Second); err == nil {
-				f = c
-				return true
-			}
-			time.Sleep(2 * time.Second)
-		}
-		f = nil
 		return false
 	}
-	if !connect() {
-		logln("Can't connect to the PS3 any more : is it still on, with webMAN or ManaGunZ ?")
-		return true
+	defer f.close()
+	setProgress("Reading the covers list on the PS3", 0, 0)
+	data, err := f.retr(home + "/setting/covers_list.txt")
+	if err != nil || len(data) == 0 {
+		logln("\nManaGunZ Mod hasn't made its covers list yet.\n" +
+			"Open ManaGunZ Mod once and let it check the covers (it says \"Covers checked\"),\n" +
+			"or run Settings > Download covers, then start this again.")
+		return false
 	}
-	f.cmd("MKD " + home + "/covers")
-	f.cmd("MKD " + home + "/covers/3D")
-
-	sent, failed := 0, 0
-	var ids []string
-	tell := func() { // ManaGunZ looks at these games again next time it starts
-		if len(ids) == 0 || f == nil {
-			return
+	logf("  ManaGunZ Mod's covers list : %d games\n", len(parseList(data)))
+	// what's really in the covers folders (the list's yes / no can be old) : a cover there isn't downloaded again
+	setProgress("Reading which covers are on the PS3", 0, 0)
+	logln("  Reading which covers are already on the PS3 ...")
+	have := map[string]bool{}
+	for _, d := range []struct{ dir, key string }{{home + "/covers", "2:"}, {home + "/covers/3D", "3:"}} {
+		n := f.names(d.dir)
+		for name := range n {
+			have[d.key+strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))] = true
 		}
-		var buf bytes.Buffer
-		if old, err := f.retr(home + "/setting/covers_added.txt"); err == nil {
-			buf.Write(old)
-		}
-		buf.WriteString(strings.Join(ids, "\n") + "\n")
-		if err := f.stor(home+"/setting/covers_added.txt", buf.Bytes()); err != nil {
-			logln("  (couldn't tell ManaGunZ :", err, ")")
-			return
-		}
-		ids = ids[:0]
+		logf("  %s : %d covers\n", d.dir, len(n))
 	}
-	total := len(r.files)
-	for _, rel := range r.files {
-		b, err := os.ReadFile(filepath.Join(coversDir, filepath.FromSlash(rel)))
-		if err == nil {
-			err = f.stor(home+"/covers/"+rel, b)
-			if err != nil { // the connection dropped : again, once
-				if !connect() {
-					logln("\nLost the connection to the PS3.")
-					break
-				}
-				err = f.stor(home+"/covers/"+rel, b)
-			}
-		}
-		if err != nil {
-			failed++
-			logf("  not sent : %s (%v)\n", rel, err)
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n")
+	for i, line := range lines {
+		fl := strings.Split(line, "\t")
+		if i == 0 || len(fl) < 5 || fl[2] == "" {
 			continue
 		}
-		sent++
-		setProgress("Sending to the PS3", sent, total)
-		ids = append(ids, strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel)))
-		if sent%50 == 0 || sent == total {
-			logf("  %d/%d\n", sent, total)
+		id := strings.ToUpper(fl[2])
+		if have["2:"+id] {
+			fl[3] = "yes"
 		}
-		if len(ids) >= 500 { // told now and then : a run stopped halfway isn't lost
-			tell()
+		if have["3:"+id] {
+			fl[4] = "yes"
 		}
+		lines[i] = strings.Join(fl, "\t")
 	}
-	tell()
-	if f != nil {
-		f.close()
-	}
-	if failed > 0 {
-		logf("\n%d covers put on the PS3, %d not sent (run it again : the ones already sent are kept).\n", sent, failed)
-	} else {
-		logf("\n%d covers put on the PS3.\n", sent)
-	}
-	if sent > 0 {
-		logln("They show the next time ManaGunZ starts (if it's open now : quit it and start it again).")
+	os.MkdirAll(filepath.Dir(listPath), 0755)
+	if err := os.WriteFile(listPath, []byte(strings.Join(lines, "\n")), 0644); err != nil {
+		logln("Can't save the list :", err)
+		return false
 	}
 	return true
-}
-
-// ManaGunZ_covers/covers next to the program, else in the user's cache folder
-func coversCache() string {
-	exe, _ := os.Executable()
-	dirs := []string{filepath.Join(filepath.Dir(exe), "ManaGunZ_covers", "covers")}
-	if c, err := os.UserCacheDir(); err == nil {
-		dirs = append(dirs, filepath.Join(c, "ManaGunZ_covers", "covers"))
-	}
-	for _, d := range dirs {
-		if os.MkdirAll(filepath.Join(d, "3D"), 0755) == nil {
-			test := filepath.Join(d, ".w")
-			if os.WriteFile(test, nil, 0644) == nil {
-				os.Remove(test)
-				return d
-			}
-		}
-	}
-	return dirs[0]
 }

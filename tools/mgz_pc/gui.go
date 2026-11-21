@@ -1,7 +1,7 @@
 // The window : started with nothing (a double-click), the program shows a page in the web
 // browser (served by itself, on this PC only : 127.0.0.1). Nothing to install, the same on
-// Windows, Linux and macOS. Its two ways : a pkg from ManaGunZ's covers list (the PS3 can stay
-// off), or the covers sent to the PS3 over the network.
+// Windows, Linux and macOS. Its two jobs : the games list for ManaGunZ Mod (left once on each drive),
+// and a covers pkg from ManaGunZ Mod's covers list (read from the PS3 over the network, or a list file).
 package main
 
 import (
@@ -151,6 +151,46 @@ func exeDir() string {
 	return "."
 }
 
+// where the covers pkg goes by default : Downloads, else next to the program
+func defaultDest() string {
+	if home, err := os.UserHomeDir(); err == nil {
+		if st, err := os.Stat(filepath.Join(home, "Downloads")); err == nil && st.IsDir() {
+			return filepath.Join(home, "Downloads")
+		}
+	}
+	return exeDir()
+}
+
+// the destinations offered : Downloads, the desktop, next to the program, each drive (a FAT32 USB drive's root
+// is where the PS3's Package Manager looks)
+func destChoices() []map[string]string {
+	var out []map[string]string
+	seen := map[string]bool{}
+	add := func(p, what string) {
+		if p == "" || seen[p] {
+			return
+		}
+		if st, err := os.Stat(p); err != nil || !st.IsDir() {
+			return
+		}
+		seen[p] = true
+		out = append(out, map[string]string{"path": p, "what": what})
+	}
+	add(defaultDest(), "")
+	if home, err := os.UserHomeDir(); err == nil {
+		add(filepath.Join(home, "Desktop"), "")
+	}
+	add(exeDir(), "next to this program")
+	for _, d := range pcDrives() {
+		w := "drive"
+		if d.Label != "" {
+			w = "drive " + d.Label
+		}
+		add(d.Path, w+" ("+d.Size+")")
+	}
+	return out
+}
+
 func startJob(run func() error) bool {
 	job.Lock()
 	defer job.Unlock()
@@ -204,6 +244,9 @@ func runGUI() {
 	mux.HandleFunc("/lists", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(findLists())
 	})
+	mux.HandleFunc("/dests", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(destChoices())
+	})
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
 		logMu.Lock()
 		lines := append([]string(nil), logLines...)
@@ -226,12 +269,13 @@ func runGUI() {
 			return
 		}
 		r.ParseMultipartForm(64 << 20)
-		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1"}
-		if r.FormValue("mode") != "scan" && opt.no2d && opt.no3d {
+		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1",
+			clean: r.FormValue("clean") == "1"}
+		mode := r.FormValue("mode")
+		if mode == "pkg" && opt.no2d && opt.no3d {
 			http.Error(w, "Pick 2D or 3D covers (or both).", 400)
 			return
 		}
-		mode := r.FormValue("mode")
 		var run func() error
 		switch mode {
 		case "scan":
@@ -242,43 +286,57 @@ func runGUI() {
 				}
 			}
 			if len(roots) == 0 {
-				http.Error(w, "Tick the drives to scan first.", 400)
+				http.Error(w, "Tick the drives first.", 400)
 				return
 			}
-			ip := strings.TrimSpace(r.FormValue("ip"))
-			mkPkg := r.FormValue("pkg") == "1"
 			run = func() error {
-				ps3Addr, wantPkg, noNet = ip, mkPkg, false
-				n := scanRun(roots)
-				if scanPkg != "" {
-					job.Lock()
-					job.pkg = scanPkg
-					job.Unlock()
-				}
-				if n > 0 {
+				coversDir = ""
+				if n := scanRun(roots); n > 0 {
 					return fmt.Errorf("%d failed", n)
 				}
 				return nil
 			}
 		case "pkg":
-			list := r.FormValue("list")
-			// a list picked on the page : saved next to the program
-			if f, _, err := r.FormFile("file"); err == nil {
-				data, _ := io.ReadAll(f)
-				f.Close()
-				list = filepath.Join(exeDir(), "ManaGunZ_covers_list.txt")
-				if err := os.WriteFile(list, data, 0644); err != nil {
-					http.Error(w, "Can't save the list : "+err.Error(), 500)
+			dest := strings.TrimSpace(r.FormValue("dest"))
+			if dest == "" {
+				dest = defaultDest()
+			}
+			if st, err := os.Stat(dest); err != nil || !st.IsDir() {
+				http.Error(w, "The destination folder isn't there : "+dest, 400)
+				return
+			}
+			out := filepath.Join(dest, coversPkgName)
+			workList := filepath.Join(strings.TrimSuffix(out, filepath.Ext(out)), "ManaGunZ_covers_list.txt")
+			src := r.FormValue("src")
+			list := ""
+			if src == "file" {
+				list = r.FormValue("list")
+				// a list picked on the page : saved in the work folder
+				if f, _, err := r.FormFile("file"); err == nil {
+					data, _ := io.ReadAll(f)
+					f.Close()
+					os.MkdirAll(filepath.Dir(workList), 0755)
+					list = workList
+					if err := os.WriteFile(list, data, 0644); err != nil {
+						http.Error(w, "Can't save the list : "+err.Error(), 500)
+						return
+					}
+				}
+				if list == "" {
+					http.Error(w, "Pick ManaGunZ Mod's covers list first.", 400)
 					return
 				}
 			}
-			if list == "" {
-				http.Error(w, "Pick ManaGunZ's covers list first.", 400)
-				return
-			}
-			out := filepath.Join(exeDir(), "ManaGunZ_covers.pkg")
+			ip := strings.TrimSpace(r.FormValue("ip"))
 			run = func() error {
-				logln("Making", out)
+				if src != "file" {
+					logln("Reading ManaGunZ Mod's covers list from the PS3 (FTP) ...")
+					if !fetchCoversList(ip, workList) {
+						return fmt.Errorf("no list")
+					}
+					list = workList
+				}
+				logln("\nMaking", out)
 				err := pkgRun(list, out, opt)
 				if err == nil {
 					job.Lock()
@@ -286,12 +344,6 @@ func runGUI() {
 					job.Unlock()
 				}
 				return err
-			}
-		case "net":
-			ip := strings.TrimSpace(r.FormValue("ip"))
-			run = func() error {
-				networkRun(ip, opt)
-				return nil
 			}
 		default:
 			http.Error(w, "?", 400)
@@ -363,47 +415,52 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 footer{display:flex;justify-content:flex-end}
 </style></head><body><main>
 <h1>ManaGunZ PC tool</h1>
-<p class="sub">Does ManaGunZ's slow work on the PC : reads your drives' games, gets the covers.</p>
+<p class="sub">Does ManaGunZ Mod's slow work on the PC.</p>
 
 <div class="tabs">
- <button class="tab on" data-t="scan">Scan games</button>
- <button class="tab" data-t="pkg">Covers : make a pkg</button>
- <button class="tab" data-t="net">Covers : send to the PS3</button>
+ <button class="tab on" data-t="scan">Create games list for ManaGunZ</button>
+ <button class="tab" data-t="pkg">Make a covers .pkg</button>
 </div>
 
 <div class="card" id="t-scan">
- <h2>Scan the games on your drives</h2>
- <p>Reads every disc image and game folder the way ManaGunZ does, and gives ManaGunZ the list : then its Scan for new games / Rescan everything don't open each game on the PS3, so they're much faster. With the PS3 on (webMAN's or ManaGunZ's FTP server) the list goes straight into ManaGunZ ; else it's left once on the drive (ManaGunZ takes it at its next scan and deletes it from the drive).</p>
- <label>Drives to scan</label>
+ <h2>Create games list for ManaGunZ</h2>
+ <p>Makes a list of the games on the selected drives that ManaGunZ Mod will use when it starts : connect the drives to the PS3 and launch ManaGunZ Mod, it applies the list (no slow scan of those games), keeps it in its own folder and deletes the list file from the drive.</p>
+ <label>Drives</label>
  <div id="drives">Looking for the drives ...</div>
- <label for="sip">PS3 address (optional)</label>
- <input type="text" id="sip" placeholder="found by itself, or e.g. 192.168.1.20">
- <div class="row"><label><input type="checkbox" id="spkg"> Also make a pkg (to install the list with the Package Manager instead)</label></div>
 </div>
 
 <div class="card hidden" id="t-pkg">
- <h2>Make a pkg to install</h2>
- <p>Uses ManaGunZ's covers list (on the PS3 : ManaGunZ &gt; Settings &gt; Download covers, then "Save the covers list for the PC" : it's at the root of your USB drive). Then copy the pkg to a USB drive and install it with Package Manager.</p>
- <label for="list">Covers list</label>
- <select id="list"><option value="">Looking for it ...</option></select>
- <label for="file">... or pick the file</label>
- <input type="file" id="file" accept=".txt">
-</div>
-
-<div class="card hidden" id="t-net">
- <h2>Send to the PS3</h2>
- <p>The PS3 must be on, on the same network, with webMAN running (or ManaGunZ open). It's found by itself; the covers go straight into ManaGunZ.</p>
- <label for="ip">PS3 address (optional)</label>
- <input type="text" id="ip" placeholder="found by itself, or e.g. 192.168.1.20">
-</div>
-
-<div class="card">
- <div class="row hidden" id="copts">
+ <h2>Make a covers .pkg</h2>
+ <p>Makes a covers pkg using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads the missing covers and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : it puts the covers in ManaGunZ Mod's folder on the PS3, so they appear.</p>
+ <label>The covers list</label>
+ <div class="row" style="margin-top:4px">
+  <label><input type="radio" name="src" value="ftp" checked> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
+  <label><input type="radio" name="src" value="file"> A covers list file saved on the PS3</label>
+ </div>
+ <div id="src-ftp">
+  <label for="ip">PS3 address (optional)</label>
+  <input type="text" id="ip" placeholder="found by itself, or e.g. 192.168.1.20">
+ </div>
+ <div id="src-file" class="hidden">
+  <label for="list">Covers list</label>
+  <select id="list"><option value="">Looking for it ...</option></select>
+  <label for="file">... or pick the file</label>
+  <input type="file" id="file" accept=".txt">
+ </div>
+ <label for="dest">Destination of MGZModCovers.pkg</label>
+ <select id="dest"><option value="">Downloads</option></select>
+ <label for="destx">... or type a folder</label>
+ <input type="text" id="destx" placeholder="e.g. /run/media/you/USB or E:\">
+ <div class="row">
   <label><input type="checkbox" id="c2" checked> 2D covers (fronts)</label>
   <label><input type="checkbox" id="c3" checked> 3D covers (PS3 boxes)</label>
   <label><input type="checkbox" id="call"> Also games that already have one</label>
+  <label><input type="checkbox" id="clean" checked> Delete the downloaded pictures once the pkg is made</label>
  </div>
- <button class="go" id="go">Scan</button>
+</div>
+
+<div class="card">
+ <button class="go" id="go">Create the games list</button>
  <div class="bar"><div id="fill"></div></div>
  <div id="stage">Ready.</div>
  <div class="result" id="result"></div>
@@ -416,9 +473,16 @@ let mode='scan', polling=null;
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
- mode=b.dataset.t; ['scan','pkg','net'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
- $('copts').classList.toggle('hidden',mode==='scan');
- $('go').textContent = mode==='scan' ? 'Scan' : mode==='pkg' ? 'Make the pkg' : 'Send the covers';
+ mode=b.dataset.t; ['scan','pkg'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
+ $('go').textContent = mode==='scan' ? 'Create the games list' : 'Make the covers .pkg';
+});
+const src=()=>document.querySelector('input[name=src]:checked').value;
+document.querySelectorAll('input[name=src]').forEach(r=>r.onchange=()=>{
+ $('src-ftp').classList.toggle('hidden',src()!=='ftp'); $('src-file').classList.toggle('hidden',src()!=='file');
+});
+fetch('/dests').then(r=>r.json()).then(ds=>{
+ const s=$('dest'); s.innerHTML='';
+ (ds||[]).forEach(d=>{const o=document.createElement('option');o.value=d.path;o.textContent=d.path+(d.what?'  ('+d.what+')':'');s.appendChild(o);});
 });
 fetch('/drives').then(r=>r.json()).then(ds=>{
  const e=$('drives'); e.innerHTML='';
@@ -437,9 +501,10 @@ fetch('/lists').then(r=>r.json()).then(ls=>{
 $('go').onclick=async()=>{
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('ip',$('sip').value); fd.append('pkg',$('spkg').checked?'1':'0'); }
- else if(mode==='pkg'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); }
- else fd.append('ip',$('ip').value);
+ if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); }
+ else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0');
+  fd.append('dest',$('destx').value.trim()||$('dest').value);
+  if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); } }
  const r=await fetch('/start',{method:'POST',body:fd});
  if(!r.ok){show('bad',await r.text());return;}
  $('result').className='result'; $('go').disabled=true; if(!polling) polling=setInterval(poll,700); poll();

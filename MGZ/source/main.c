@@ -1799,7 +1799,8 @@ static char *STR_ADJUST_DESC=NULL;
 static char *STR_DL_COVER=NULL;
 #define STR_DL_COVER_DEFAULT				"Download covers"
 static char *STR_DL_COVER_DESC=NULL;
-#define STR_DL_COVER_DESC_DEFAULT			"Download the missing covers to USRDIR/covers/[gameID].jpg, or make a covers download list (with the links) for a PC."
+#define STR_PC_TOOL_REC						"Highly recommended: PC tool (Windows / Linux) is extremely quick for this operation."
+#define STR_DL_COVER_DESC_DEFAULT			STR_PC_TOOL_REC " Downloads the missing covers into ManaGunZ Mod's covers folder, or saves a covers list for the PC tool."
 static char *STR_PLUGIN_MANAGER=NULL;
 #define STR_PLUGIN_MANAGER_DEFAULT			"Plugin Manager"
 static char *STR_PLUGIN_MANAGER_DESC=NULL;
@@ -14629,7 +14630,7 @@ int scan_games_menu(u8 at_startup, char *title, char *subtitle)
 	int act[3], na = 0;
 	if(at_startup) act[na++] = SCAN_USE_SAVED;
 	items[n] = "Scan for new games";
-	helps[n++] = "Choose folders and drives then searches folders for new games not previously saved in list. Faster.";
+	helps[n++] = "Choose folders and drives then searches folders for new games not previously saved in list. Faster. START during the scan: add more folders.";
 	act[na++] = SCAN_FOLDERS;
 	items[n] = "Rescan everything";
 	helps[n++] = "Backup previous list for reverting setting and starts fresh rescanning all the connected drives using default folders. Slower.";
@@ -23821,18 +23822,18 @@ u32 Download_covers_v2(u8 auto_new)
 	u8 retry = NO, scan_all = NO, use_list = NO, refresh = NO, want2 = YES, want3 = YES;
 	if(!auto_new) {
 		// 1. which games, and how their covers are checked
-		char sub[120];
-		if(misses) snprintf(sub, sizeof(sub), "%d cover%s weren't found last time  -  O : cancel", misses, misses > 1 ? "s" : "");
-		else strcpy(sub, "O : cancel");
+		char upd_help[120];
+		if(misses) snprintf(upd_help, sizeof(upd_help), "New games only ; the %d cover%s not found last time are skipped. Fast.", misses, misses > 1 ? "s" : "");
+		else strcpy(upd_help, "New games only ; covers not found before are skipped. Fast.");
 		char *items[4] = {"Update : new games only", "Scan all : check the drives again, then download",
 			"Use the saved check : no look at the drives", "WARNING Refresh : erases all old covers, downloads new ones"};
 		char *helps[4] = {
-			"New games only ; covers not found before are skipped. Fast.",
+			upd_help,
 			"Looks for every cover on the drives again, downloads the missing. Slow.",
 			"Trusts the last check, downloads what it marked missing. Fastest.",
 			"WARNING : erases ManaGunZ's 2D and 3D covers (USRDIR/covers), then downloads them all again. Slowest."};
 		end_loading();
-		int c = ChooseFromList("Download covers", sub, items, helps, 4, 0);
+		int c = ChooseFromList("Download covers", STR_PC_TOOL_REC, items, helps, 4, 0);
 		if(c < 0) { start_loading(); FREE(CS); CS_n = CS_max = 0; return 0; }
 		if(c == 1) retry = scan_all = YES;
 		if(c == 2) use_list = YES;
@@ -24348,17 +24349,15 @@ void put_pc_scanner()
 	char msg[1600];
 	snprintf(msg, sizeof(msg),
 		"The ManaGunZ PC tool is on : %s%s\n\n"
-		"1. Quit ManaGunZ, turn the PS3 off and plug the drive into your PC.\n"
+		"1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n"
 		"2. Windows : open the drive and double-click mgz_pc.exe : its window opens in the web browser.\n"
 		"   Linux : double-click mgz_pc, or run ./mgz_pc in a terminal in the drive's folder.\n"
-		"   In the window : the Scan games tab, tick the drives, press Scan. (More : mgz_pc_README.txt)\n"
-		"3. Wait for 'Done' : it reads every disc image and game folder and makes the drive's game list.\n"
-		"   With the PS3 on (its FTP server, webMAN's or ManaGunZ's), the list goes straight into ManaGunZ.\n"
-		"   Else it's left once on the drive (ManaGunZ takes it at its next scan and deletes it from the drive),\n"
-		"   and ManaGunZ_pc_scan.pkg is made too, if you'd rather install it (Package Manager).\n"
-		"4. Plug the drive back into the PS3 (any port), start ManaGunZ and use Scan for new games or Rescan everything :"
-		" the games in the list aren't opened again, so the scan is much faster. The lists stay in ManaGunZ.\n\n"
-		"Run it again after adding games on the PC. Settings > Clear exports deletes the scanner from the drives.",
+		"3. Tab 'Create games list for ManaGunZ' : tick the drives, press the button, wait for 'Done'.\n"
+		"   It reads every disc image and game folder and leaves one small list file on each drive.\n"
+		"4. Plug the drives back into the PS3 and start ManaGunZ Mod : it applies the list at launch\n"
+		"   (no slow scan of those games), keeps it in its own folder and deletes the file from the drive.\n\n"
+		"The tab 'Make a covers .pkg' makes a pkg of the missing covers. Run the list again after adding games.\n"
+		"Settings > Clear exports deletes the tool from the drives.",
 		where, failed ? " (some drives failed)" : "");
 	DrawDialogOK(msg);
 }
@@ -26827,9 +26826,10 @@ static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 	qsort(x->e, x->n, sizeof(pcs_t), pcs_cmp);
 	return YES;
 }
-// the drives' one-time lists (their roots) into USRDIR/setting/pc_scan, deleted from the drives
-static void pcs_import()
+// the drives' one-time lists (their roots) into USRDIR/setting/pc_scan, deleted from the drives ; how many taken
+static int pcs_import()
 {
+	int taken = 0;
 	char dir[128];
 	pcs_dir(dir);
 	int d;
@@ -26857,9 +26857,11 @@ static void pcs_import()
 		free(m);
 		if(ok && get_size(out) == (u64) sz) {
 			Delete(p);
+			taken++;
 			flow_log("PC scan : %s taken into ManaGunZ (%s), deleted from the drive", p, name);
 		} else flow_log("PC scan : %s : couldn't be saved in ManaGunZ, left on the drive", p);
 	}
+	return taken;
 }
 static void pcs_load()
 {
@@ -44450,7 +44452,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawStringWrap(x, y, 780, 20, "Scans for new games only: folders that had no games before, or the folders you pick.");
+		DrawStringWrap(x, y, 780, 20, STR_PC_TOOL_REC " Scans the drives for new games, or rescans everything.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawStringWrap(x, y, 780, 20, "On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers.");
@@ -44478,7 +44480,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
 	} else
 	if(item_is(STR_PC_SCANNER)) {
-		DrawStringWrap(x, y, 780, 20, "Copies the ManaGunZ PC tool (Windows and Linux) to the drives you pick : on a PC it reads the drives' games for ManaGunZ's scans (much faster) and gets the covers ManaGunZ is missing.");
+		DrawStringWrap(x, y, 780, 20, "Copies the ManaGunZ PC tool (Windows / Linux) to the drives you pick. On a PC it creates the games list for ManaGunZ Mod and makes a covers .pkg, both much faster than on the PS3.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
@@ -52698,7 +52700,7 @@ u8 SETTING_R1()
 // Settings > Scan games (also before the webMAN XMB folders are made)
 void settings_scan_games()
 {
-	int act = scan_games_menu(NO, "Scan games", "START during a scan : add more folders when it ends");
+	int act = scan_games_menu(NO, "Scan games", STR_PC_TOOL_REC);
 	int typed = 0;
 	u8 only_new = (act == SCAN_NEW) ? YES : NO, full = NO;
 	if(act == SCAN_FOLDERS) {
@@ -52824,8 +52826,8 @@ u8 SETTINGS_CROSS()
 				make_covers_list_to(e == 0 ? YES : NO, YES, report, sizeof(report));
 				end_loading();
 				char msg[512];
-				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_pc.exe on the drive, the Covers tabs (Linux : mgz_pc). "
-					"Then install the ManaGunZ_covers.pkg it makes.", report);
+				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_pc.exe on the drive (Linux : mgz_pc), the tab 'Make a covers .pkg'. "
+					"Then install the MGZModCovers.pkg it makes.", report);
 				DrawDialogOK(msg);
 			}
 		}
@@ -58979,6 +58981,23 @@ int main(int argc, char *argv[])
 
 	u8 new_games = NO; // the list got games it didn't have : their covers are downloaded
 
+	// a games list the ManaGunZ PC tool left on a drive : taken into ManaGunZ's folder (and deleted from the
+	// drive), then applied now : a scan for new games, its games read from the list (no question, nothing opened)
+	int pc_lists = pcs_import();
+	if( pc_lists > 0 ) {
+		print_load("Games list%s from the PC tool : %d drive%s", pc_lists > 1 ? "s" : "", pc_lists, pc_lists > 1 ? "s" : "");
+		flow_log("startup : %d PC tool list(s) taken in, applied now", pc_lists);
+		pc_scan_reset();
+	}
+
+	if( cache_ret == GAMELIST_STALE && pc_lists > 0 ) {
+		if( load_saved_list(YES, cache_reason) == SUCCESS ) {
+			cache_ret = SUCCESS;
+			if( 0 < scan_new_games_ex(NO, NULL, 0) ) new_games = YES; // sorts and saves the list
+			pc_lists = 0; // (applied)
+		}
+	}
+
 	if( cache_ret == GAMELIST_STALE ) {
 		// Something changed since the last scan : ask instead of rescanning thousands
 		// of games on our own. (a system dialog holds 512 characters at most)
@@ -59026,6 +59045,7 @@ int main(int argc, char *argv[])
 	if( cache_ret == SUCCESS ) {
 		print_load("Game list loaded from cache");
 		if(!GAMELIST_in_order()) sort_GAMELIST(); // (ROMs were after the other games before : by title now)
+		if( pc_lists > 0 && 0 < scan_new_games_ex(NO, NULL, 0) ) new_games = YES; // the PC tool's list(s) applied
 		if( path_info("/dev_bdvd") != _NOT_EXIST ) {
 			add_GAMELIST("/dev_bdvd");
 			sort_GAMELIST();

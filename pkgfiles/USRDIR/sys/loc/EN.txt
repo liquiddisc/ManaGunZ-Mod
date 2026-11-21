@@ -200,7 +200,7 @@ STR_GLOB_SETTINGS			{Global settings}
 STR_ADJUST					{Adjust screen}
 STR_ADJUST_DESC				{Calibrate your display.}
 STR_DL_COVER				{Download covers}
-STR_DL_COVER_DESC			{Download every missing game covers to USRDIR/covers/[gameID].jpg}
+STR_DL_COVER_DESC			{Highly recommended: PC tool (Windows / Linux) is extremely quick for this operation. Downloads the missing covers into ManaGunZ Mod's covers folder, or saves a covers list for the PC tool.}
 STR_PLUGIN_MANAGER			{Plugin Manager}
 STR_PLUGIN_MANAGER_DESC		{Manage your plugins stored in /dev_hdd0/plugins.}
 STR_UPD_MGZ					{Update ManaGunZ}
