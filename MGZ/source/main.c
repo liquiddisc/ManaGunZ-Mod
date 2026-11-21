@@ -33719,7 +33719,10 @@ u8 rom_launch(char *path)
 // "Jump to mounted game XMB listing" (Games MGZmod) : it runs MGZ_JUMP_BAT, mapped (Cobra) to the mounted
 // game's own jump script, MGZ_JUMP_DIR/<shortcut ID>.bat, made with the webMAN folders
 #define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
-#define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jump"
+// (in folders by the ID's 3rd-4th characters : ~100000 scripts in one folder, each new file went through all the
+// others : the jump scripts took hours ; the old single folder is deleted once the new ones are made)
+#define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jumps"
+#define MGZ_JUMP_DIR_OLD	"/dev_hdd0/tmp/mgz_jump"
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
 static void shortcut_title_id(char *path, char *out);
 static u8 wm_send_nowait(char *path);
@@ -33747,7 +33750,7 @@ static void mgz_jump_set(char *list_path, u8 go_there)
 {
 	char sid[10], jp[96];
 	shortcut_title_id(list_path, sid);
-	snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%s.bat", sid);
+	snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%.2s/%s.bat", sid + 2, sid);
 	if(path_info(jp) != _FILE || path_info(MGZ_JUMP_BAT) != _FILE) return;
 	sys_map_path(MGZ_JUMP_BAT, NULL);
 	sys_map_path(MGZ_JUMP_BAT, jp);
@@ -35883,7 +35886,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			}
 			enc2[b] = 0;
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat"
 				";/mount.ps3%s;/wait.ps3?1"
 				// the launchers' icon : the game's (webMAN's wm_icons/psp_icon.png, written by its mount) copied over their
 				// ICON0.PNG by a script (fcopy : overwrites ; /copy.ps3 goes through webMAN's mount code), as ManaGunZ's
@@ -35891,7 +35894,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				// (autoexec.bat, from USRDIR/backup)
 				";/play.ps3" MGZ_SCRIPT_PREFIX "pspicon.bat;/wait.ps3?1"
 				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
-				i, ic, t, list_game_ID[i], lh, sid, enc2);
+				i, ic, t, list_game_ID[i], lh, sid + 2, sid, enc2);
 			static u8 pspicon_made = NO;
 			if(!pspicon_made) {
 				pspicon_made = YES;
@@ -35907,15 +35910,15 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		}
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
 		char pre[160] = "";
-		if(!is_script) snprintf(pre, sizeof(pre), "/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat;", sid);
+		if(!is_script) snprintf(pre, sizeof(pre), "/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat;", sid + 2, sid);
 		// a ROM : ManaGunZ starts it (it unpacks a .7z / .zip, maps RetroArch's folders, comes back after) :
 		// MGZ_ROM_REQUEST mapped to the ROM's jump script (its first line : "#MGZROM <path>", a remark for
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
 		if(list_game_platform[i] == ROM_GAME) {
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%s.bat"
-				";/remap_ps3" MGZ_ROM_REQUEST "&amp;to=" MGZ_JUMP_DIR "/%s.bat;/play.ps3?%s</></P></T>",
-				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, sid, sid, ManaGunZ_id); // (an FDS game : its disk side keys under its title)
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat"
+				";/remap_ps3" MGZ_ROM_REQUEST "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat;/play.ps3?%s</></P></T>",
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, sid + 2, sid, sid + 2, sid, ManaGunZ_id); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
@@ -37541,8 +37544,41 @@ void hdd_xmb_folder_check()
 	if(path_info(MGZ_XML_DIR "/mgz_hddisos.xml") == _FILE) xmb_copies_folder(NULL, 0);
 }
 
+// the old jump scripts' folder deleted (names read in chunks, then deleted : deleting while listing can start the
+// listing over) ; low priority, in the background
+static void jump_old_delete_thread(void *unused)
+{
+	int total = 0;
+	u64 t0 = sysGetSystemTime();
+	while(1) {
+		char (*nm)[16] = malloc(4096 * 16);
+		if(nm == NULL) break;
+		int nn = 0;
+		DIR *d = opendir(MGZ_JUMP_DIR_OLD);
+		if(d) {
+			struct dirent *e;
+			while(nn < 4096 && (e = readdir(d))) {
+				if(e->d_name[0] == '.' && (e->d_name[1] == 0 || (e->d_name[1] == '.' && e->d_name[2] == 0))) continue;
+				if(strlen(e->d_name) >= 16) continue;
+				strcpy(nm[nn++], e->d_name);
+			}
+			closedir(d);
+		}
+		char f[80];
+		int k, gone = 0;
+		for(k = 0; k < nn; k++) { snprintf(f, sizeof(f), MGZ_JUMP_DIR_OLD "/%s", nm[k]); if(unlink(f) == 0) gone++; }
+		free(nm);
+		total += gone;
+		if(nn == 0 || gone == 0) break;
+	}
+	u8 ok = (rmdir(MGZ_JUMP_DIR_OLD) == 0);
+	flow_log("old jump scripts folder : %d files deleted in %d s%s", total, (int) ((sysGetSystemTime() - t0) / 1000000), ok ? "" : " (folder kept : something left in it)");
+	sysThreadExit(0);
+}
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
+	u8 cancel_ok_was = loading_cancel_ok;
+	if(loading_cancel_ok == 0) loading_cancel_ok = CANCEL_KEEPS; // (O stops it : what's made is kept)
 	u64 t0 = sysGetSystemTime();
 	int n = game_number + 1, i, c;
 	char **mount = (char **) calloc(n, sizeof(char *));
@@ -37772,11 +37808,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 					snprintf(ps2l, sizeof(ps2l), "fcopy %s=" MGZ_PS2_LAST "\n", pf);
 				} else strcpy(ps2l, "if exist " MGZ_PS2_LAST "\ndel " MGZ_PS2_LAST "\nend if\n");
 				len = snprintf(body, sizeof(body), "if exist " MGZ_PSP_ICON_LAST "\ndel " MGZ_PSP_ICON_LAST "\nend if\n%s"
-					"%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%s.bat\n"
+					"%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%.2s/%s.bat\n"
 					"/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
-					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid, mount[i]);
+					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid + 2, sid, mount[i]);
 			}
 			if(mf_save('B', sid, bat, body, len, new_scripts) == SUCCESS) {
 				FREE(mount[i]);
@@ -38004,10 +38040,18 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			free(mg);
 		}
 		static char jb[2400];
-		int nj = 0;
+		static u8 sub_made[36 * 36];
+		memset(sub_made, 0, sizeof(sub_made));
+		int nj = 0, nj_total = 0;
+		for(i = 0; i < n; i++) if(xmb_jump && xmb_jump[i] && mount[i]) nj_total++;
+		eta_begin(&eta);
 		for(i = 0; i < n && cancel == NO; i++) {
 			if(xmb_jump == NULL || xmb_jump[i] == NULL || mount[i] == NULL) continue;
-			if(nj % 500 == 0) hdd_copy_status("Jump scripts : %d games", nj);
+			if(nj % 200 == 0) {
+				prog_bar1_value = nj_total ? nj * 100 / nj_total : -1;
+				eta_text(&eta, nj, nj_total, NO, left, sizeof(left));
+				hdd_copy_status("Jump scripts  -  %d / %d games%s  (O : stop, what's done is kept)", nj, nj_total, left);
+			}
 			int l0 = (list_game_platform[i] == ROM_GAME) ? snprintf(jb, sizeof(jb), "#MGZROM %s\n", list_game_path[i]) : 0;
 			int l = l0 + snprintf(jb + l0, sizeof(jb) - l0, "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
 				"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
@@ -38027,7 +38071,18 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			}
 			char sid[10], jp[96];
 			shortcut_title_id(list_game_path[i], sid);
-			snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%s.bat", sid);
+			{
+				const char *b36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+				const char *p1 = strchr(b36, sid[2]), *p2 = strchr(b36, sid[3]);
+				int si = (p1 && p2 && sid[2] && sid[3]) ? (int) (p1 - b36) * 36 + (int) (p2 - b36) : -1;
+				if(si < 0 || !sub_made[si]) {
+					char sd[64];
+					snprintf(sd, sizeof(sd), MGZ_JUMP_DIR "/%.2s", sid + 2);
+					mkdir(sd, 0777);
+					if(si >= 0) sub_made[si] = 1;
+				}
+			}
+			snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%.2s/%s.bat", sid + 2, sid);
 			mf_save('J', sid, jp, jb, l, new_scripts);
 			nj++;
 		}
@@ -38037,8 +38092,15 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			char *none = "/popup.ps3?Mount%20a%20game%20from%20Games%20MGZmod%20(or%20ManaGunZ)%20first\n";
 			SaveFile(MGZ_JUMP_BAT, none, strlen(none));
 		}
-		SaveFile(MGZ_JUMP_DIR "/.scripts_v1", "1", 1);
+		prog_bar1_value = -1;
+		// (stopped : the marker not written, every script made again next time)
+		if(cancel == NO) SaveFile(MGZ_JUMP_DIR "/.scripts_v1", "1", 1);
 		mf_end();
+		// the old single folder (~100000 files) : deleted in the background once the new ones are all there
+		if(cancel == NO && path_info(MGZ_JUMP_DIR_OLD) == _DIRECTORY) {
+			sys_ppu_thread_t dt;
+			sysThreadCreate(&dt, jump_old_delete_thread, NULL, 3000, 0x4000, 0, "jump_old_del");
+		}
 		flow_log("webMAN folders : %d jump scripts (webMAN's list : ours at %d)", nj, wmi);
 	}
 
@@ -38089,6 +38151,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
+	loading_cancel_ok = cancel_ok_was;
 	dc_end();
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
 	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
@@ -59548,7 +59611,8 @@ int main(int argc, char *argv[])
 		print_load("webMAN XMB folders : the new games' scripts");
 		u64 t0 = sysGetSystemTime();
 		make_webman_xml(r, sizeof(r), NO);
-		flow_log("startup : webMAN scripts for the new games, %.1f s", (double) (sysGetSystemTime() - t0) / 1000000.0);
+		flow_log("startup : webMAN scripts for the new games, %.1f s%s", (double) (sysGetSystemTime() - t0) / 1000000.0, cancel ? " (stopped)" : "");
+		cancel = NO; // (O stopped the scripts, not the start)
 	}
 
 	// START during the scan : more folders
