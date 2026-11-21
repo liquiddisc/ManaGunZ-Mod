@@ -1824,6 +1824,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
+#define STR_PC_SCANNER						"Put the PC game scanner on drives"
 #define STR_NTFS_MAPS						"Remap defragmented NTFS / exFAT drives"
 #define STR_HDD_COPIES						"ISOs on internal HDD"
 #define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
@@ -16621,6 +16622,7 @@ void sort_GAMELIST()
 }
 
 static void add_GAMELIST_as(char *path, u8 plat);
+u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen);
 static void scan_root_add(char *p);
 static void scan_seen_mark(char **hit);
 
@@ -16635,11 +16637,21 @@ void add_GAMELIST(char *path)
 static u8 rom_path(char *path);
 u8 get_platform_from_ext(char *ext);
 extern u8 iso_trust_folder;
+void *pc_scan_find_v(char *path);
+u8 pc_scan_plat_ok(void *pc, u8 plat);
+u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen);
+void pc_scan_reset();
+extern void *pcs_now_v;
+extern int pcs_used;
 void add_GAMELIST_ext(char *path, char *ext)
 {
 	u8 plat = rom_path(path) ? ROM_GAME : get_platform_from_ext(ext);
 	if(plat == UNK) return;
+	// (the PC scan's console, ID and title : the game not opened for them)
+	void *pc = (plat == ROM_GAME) ? NULL : pc_scan_find_v(path);
+	pcs_now_v = (pc && pc_scan_plat_ok(pc, plat)) ? pc : NULL;
 	add_GAMELIST_as(path, plat);
+	pcs_now_v = NULL;
 }
 
 // ROMS/<system>/... : every file but RetroArch's own and the pictures / notes next to the games.
@@ -17178,6 +17190,12 @@ static void add_GAMELIST_as(char *path, u8 plat)
 	strcpy(title, &strrchr(path, '/')[1]);
 	RemoveExtension(title);
 	
+	// the PC scan read it (its title, ID) : not opened here
+	char ID[20]={0};
+	if(pc_scan_title_id(title, sizeof(title), ID, sizeof(ID))) {
+		list_game_title[game_number] = strcpy_malloc(title);
+		list_game_ID[game_number] = strcpy_malloc(ID);
+	} else {
 	if(plat == ISO_PS3 || plat == JB_PS3 || plat == ISO_PSP || plat == JB_PSP || plat == BDVD) {
 		if( GetParamSFO("TITLE", title, list_game_path[game_number]) == FAILED) {
 			print_debug("Error : failed to get TITLE from %s", list_game_path[game_number]);	
@@ -17186,11 +17204,11 @@ static void add_GAMELIST_as(char *path, u8 plat)
 	if(plat == ROM_GAME) arcade_title(path, title, sizeof(title));
 	list_game_title[game_number] = strcpy_malloc(title);
 	
-	char ID[20]={0};
 	if( Get_ID(list_game_path[game_number], list_game_platform[game_number], ID) == SUCCESS) {
 		list_game_ID[game_number] = strcpy_malloc(ID);
 	} else {
 		list_game_ID[game_number] = strcpy_malloc("MGZ_ERROR.404");
+	}
 	}
 	
 	list_game_havepic[game_number] = GAMEPIC_UNCHECKED;
@@ -17773,6 +17791,7 @@ int scan_new_games()
 int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 {
 	pause_Load_GAMEPIC();
+	pc_scan_reset(); pcs_used = 0; // (the drives' PC scan lists read again)
 	scan_files_seen = scan_dirs_seen = 0;
 	scan_log_names = scan_log_notadded = 0;
 	skip_known_dirs = skip_known;
@@ -17861,6 +17880,8 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	}
 	FREE(scan_seen);
 	scan_seen_base = NULL;
+	if(pcs_used) flow_log("scan : %d games from the PC scan lists (not opened)", pcs_used);
+	pc_scan_reset();
 	FREE(known);
 	scan_drive_filter = NO; // (the next scan : every drive unless asked again)
 	if(cancel == NO) gone += rom_dups_remove();
@@ -17944,6 +17965,7 @@ int GetPosition_GAMELIST(char *path)
 void Load_GAMELIST()
 {
 	pause_Load_GAMEPIC();
+	pc_scan_reset(); pcs_used = 0; // (the drives' PC scan lists read again)
 
 	free_GAMELIST();
 	game_number=-1;
@@ -17972,6 +17994,8 @@ void Load_GAMELIST()
 	char *guard_msg = scan_guard_end();
 	sort_GAMELIST();
 	if(guard_msg) scan_guard_show(guard_msg);
+	if(pcs_used) flow_log("scan : %d games from the PC scan lists (not opened)", pcs_used);
+	pc_scan_reset();
 
 	resume_Load_GAMEPIC();
 }
@@ -24210,8 +24234,9 @@ static u8 cl_in_scope(int i)
 // exFATN:), each one written noted in setting/exports.txt ; Settings "Clear exports from drives" deletes them
 static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt", "fix_fragmented.sh", "fix_fragmented.ps1", "fix_fragmented.bat",
 	"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt", "move_fragmented.sh",
-	"ManaGunZ_cue_list.txt", "make_cues.sh", "make_cues.py", "make_cues.bat"};
-#define EXPORT_NAMES_N 15
+	"ManaGunZ_cue_list.txt", "make_cues.sh", "make_cues.py", "make_cues.bat",
+	"mgz_scan.exe", "mgz_scan", "mgz_scan_README.txt", "ManaGunZ_scan_dirs.txt"};
+#define EXPORT_NAMES_N 19
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
@@ -24274,6 +24299,64 @@ static int export_pc_tools()
 	flow_log("covers list : the PC program on %d drives", on);
 	return on;
 }
+// Settings "Put the PC game scanner on drives" : mgz_scan (Windows .exe, Linux, README : USRDIR/sys/pc) at the root of
+// the drives picked ; on a PC it reads the drive's games and writes ManaGunZ_pc_scan.txt there (pc_scan_find)
+void put_pc_scanner()
+{
+	static const char *names[3] = {"mgz_scan.exe", "mgz_scan", "mgz_scan_README.txt"};
+	int k, d;
+	for(k = 0; k < 3; k++) {
+		char src[160];
+		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
+		if(get_size(src) == 0) { DrawDialogOK("The PC scanner isn't in ManaGunZ (USRDIR/sys/pc/mgz_scan) : install ManaGunZ's pkg again."); return; }
+	}
+	if(pick_scan_drives("Put the PC game scanner on drives", "Put it there") <= 0) { scan_drive_filter = NO; return; }
+	start_loading();
+	int on = 0, failed = 0;
+	char where[400] = "";
+	for(d = 0; d <= device_number && d < 32; d++) {
+		if(scan_drive_off[d]) continue;
+		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue; // (USB drives only)
+		u8 ok = YES;
+		for(k = 0; k < 3; k++) {
+			char src[160], dst[160];
+			snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
+			snprintf(dst, sizeof(dst), "/%s/%s", list_device[d], names[k]);
+			if(get_size(dst) == get_size(src)) continue; // (already there)
+			print_load("Copying %s to %s", names[k], list_device[d]);
+			if(CopyFile(src, dst) != SUCCESS) { ok = NO; continue; }
+			export_note(dst);
+		}
+		// the folders ManaGunZ scans (Settings : scan folders), for the PC to scan the same ones
+		{
+			char sd[160], dd[160];
+			snprintf(sd, sizeof(sd), "/dev_hdd0/game/%s/USRDIR/setting/scan_dir.txt", ManaGunZ_id);
+			snprintf(dd, sizeof(dd), "/%s/ManaGunZ_scan_dirs.txt", list_device[d]);
+			if(get_size(sd) > 0 && CopyFile(sd, dd) == SUCCESS) export_note(dd);
+		}
+		if(ok) { on++; if(strlen(where) + strlen(list_device[d]) + 3 < sizeof(where)) { if(where[0]) strcat(where, ", "); strcat(where, list_device[d]); } }
+		else failed++;
+	}
+	end_loading();
+	scan_drive_filter = NO; // (the drives' choice was for this only)
+	memset(scan_drive_off, 0, sizeof(scan_drive_off));
+	flow_log("PC scanner : put on %d drives (%s), %d failed", on, where, failed);
+	if(on == 0) { DrawDialogOK("The PC scanner couldn't be copied (no USB drive picked, or the copies failed)."); return; }
+	char msg[1600];
+	snprintf(msg, sizeof(msg),
+		"The PC game scanner is on : %s%s\n\n"
+		"1. Quit ManaGunZ, turn the PS3 off and plug the drive into your PC.\n"
+		"2. Windows : open the drive and double-click mgz_scan.exe.\n"
+		"   Linux : open a terminal in the drive's folder and run ./mgz_scan\n"
+		"   (Mac / other drives at once : mgz_scan_README.txt)\n"
+		"3. Wait for 'Done' : it reads every disc image and game folder and writes ManaGunZ_pc_scan.txt at the drive's root.\n"
+		"4. Plug the drive back into the PS3 (any port), start ManaGunZ and use Scan for new games or Rescan everything :"
+		" the games in the list aren't opened again, so the scan is much faster.\n\n"
+		"Run it again after adding games on the PC. Settings > Clear exports deletes the scanner from the drives.",
+		where, failed ? " (some drives failed)" : "");
+	DrawDialogOK(msg);
+}
+
 // Settings "Clear exports from drives" : every copy noted (its drive connected), the export names at each drive's
 // root, and the HDD's copies (USRDIR/setting) deleted ; a copy on a drive not connected stays noted (next time)
 void clear_exports()
@@ -26666,9 +26749,120 @@ int iso_folder_fallbacks = 0;
 // during a scan : an ISO in PS3ISO / PS2ISO / PSXISO / PSPISO is that console's, not opened to find out (each disc
 // image was read twice for it, then once more for its ID : ~3 s a game on a FAT32 drive, 18000 PS1 games)
 u8 iso_trust_folder = NO;
+
+// The PC scan (mgz_scan, the PC program : Settings "Put the PC game scanner on drives") : it read every disc image /
+// game folder of a drive on a PC and wrote ManaGunZ_pc_scan.txt at that drive's root : "MGZ_PC_SCAN 1", then a
+// line a game "path in the drive <TAB> size <TAB> kind <TAB> ID <TAB> title". A scan takes the console, ID and title
+// from it instead of opening the game (the path and the size the same) ; a game not in it, or changed, is read as
+// before. Read once a scan, per drive ; by the drive's own file, whichever port it's in.
+typedef struct { char *rel, *ext, *id, *title; u64 size; } pcs_t;
+typedef struct { char root[40]; char *txt; pcs_t *e; int n; } pcs_drive_t;
+#define PCS_DRIVES 40
+static pcs_drive_t pcs_d[PCS_DRIVES];
+static int pcs_dn = 0;
+static int pcs_cmp(const void *a, const void *b) { return strcmp(((const pcs_t *) a)->rel, ((const pcs_t *) b)->rel); }
+static void flow_log(char *format, ...);
+void pc_scan_reset()
+{
+	int i;
+	for(i = 0; i < pcs_dn; i++) { FREE(pcs_d[i].txt); FREE(pcs_d[i].e); }
+	pcs_dn = 0;
+}
+static char *pcs_kind_ext(const char *k)
+{
+	if(!strcmp(k, "PS3ISO")) return _ISO_PS3;
+	if(!strcmp(k, "PS2ISO")) return _ISO_PS2;
+	if(!strcmp(k, "PS1ISO")) return _ISO_PS1;
+	if(!strcmp(k, "PSPISO")) return _ISO_PSP;
+	if(!strcmp(k, "PS3JB")) return _JB_PS3;
+	if(!strcmp(k, "PS2JB")) return _JB_PS2;
+	if(!strcmp(k, "PS1JB")) return _JB_PS1;
+	if(!strcmp(k, "PSPJB")) return _JB_PSP;
+	if(!strcmp(k, "ISO")) return _ISO;
+	return NULL;
+}
+static pcs_drive_t *pcs_drive(const char *root)
+{
+	int i;
+	for(i = 0; i < pcs_dn; i++) if(!strcmp(pcs_d[i].root, root)) return &pcs_d[i];
+	if(pcs_dn >= PCS_DRIVES) return NULL;
+	pcs_drive_t *d = &pcs_d[pcs_dn++];
+	memset(d, 0, sizeof(*d));
+	strncpy(d->root, root, sizeof(d->root) - 1);
+	char p[80];
+	snprintf(p, sizeof(p), "%s/ManaGunZ_pc_scan.txt", root);
+	if(path_info(p) != _FILE) return d; // (none : remembered, not looked for again this scan)
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return d;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return d; }
+	t[sz] = 0;
+	if(strncmp(t, "MGZ_PC_SCAN 1", 13) != 0) { free(t); flow_log("PC scan : %s : not a list from mgz_scan", p); return d; }
+	int lines = 0;
+	for(i = 0; i < sz; i++) if(t[i] == '\n') lines++;
+	d->e = (pcs_t *) malloc((lines + 1) * sizeof(pcs_t));
+	if(d->e == NULL) { free(t); return d; }
+	d->txt = t;
+	char *l = strchr(t, '\n');
+	while(l && *(++l)) {
+		char *e = strchr(l, '\n');
+		if(e) { *e = 0; if(e > l && e[-1] == '\r') e[-1] = 0; }
+		char *f[5]; int k = 0; char *c = l;
+		f[k++] = c;
+		while(k < 5 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
+		if(k == 5 && f[0][0]) {
+			pcs_t *x = &d->e[d->n];
+			x->rel = f[0]; x->size = strtoull(f[1], NULL, 10); x->ext = pcs_kind_ext(f[2]); x->id = f[3]; x->title = f[4];
+			if(x->ext) d->n++;
+		}
+		l = e;
+	}
+	qsort(d->e, d->n, sizeof(pcs_t), pcs_cmp);
+	flow_log("PC scan : %s : %d games", p, d->n);
+	return d;
+}
+// the PC scan's line for this game (on a USB drive, the same size), NULL none
+static pcs_t *pc_scan_find(char *path)
+{
+	if(path == NULL || path[0] != '/') return NULL;
+	char *s = strchr(path + 1, '/');
+	if(s == NULL) return NULL;
+	int rl = (int) (s - path);
+	if(rl >= 40) return NULL;
+	char root[40];
+	memcpy(root, path, rl); root[rl] = 0;
+	if(!strncmp(root, "/dev_hdd", 8) || !strcmp(root, "/dev_bdvd") || !strncmp(root, "/dev_flash", 10) || !strcmp(root, "/app_home")) return NULL;
+	pcs_drive_t *d = pcs_drive(root);
+	if(d == NULL || d->n == 0) return NULL;
+	pcs_t key; key.rel = s + 1;
+	pcs_t *h = (pcs_t *) bsearch(&key, d->e, d->n, sizeof(pcs_t), pcs_cmp);
+	if(h == NULL) return NULL;
+	if(h->size && get_size(path) != h->size) return NULL; // (changed since the PC read it)
+	return h;
+}
+void *pcs_now_v = NULL; // (add_GAMELIST_ext : the game being added, from the PC scan ; add_GAMELIST_as uses it)
+int pcs_used = 0; // (games this scan took from the PC scan : flow.log)
+void *pc_scan_find_v(char *path) { return pc_scan_find(path); }
+u8 pc_scan_plat_ok(void *pc, u8 plat) { return get_platform_from_ext(((pcs_t *) pc)->ext) == plat; }
+// add_GAMELIST_as : the PC scan's title / ID for the game being added (NO : none)
+u8 pc_scan_title_id(char *title, int tlen, char *id, int ilen)
+{
+	if(pcs_now_v == NULL) return NO;
+	pcs_t *pc = (pcs_t *) pcs_now_v;
+	if(pc->title[0]) { strncpy(title, pc->title, tlen - 1); title[tlen - 1] = 0; }
+	strncpy(id, pc->id[0] ? pc->id : "MGZ_ERROR.404", ilen - 1); id[ilen - 1] = 0;
+	pcs_used++;
+	return YES;
+}
+
 char *ISOtype_or_folder(char *isoPath)
 {
-	if(iso_trust_folder) { char *ft = iso_folder_type(isoPath); if(ft != NULL) return ft; }
+	if(iso_trust_folder) {
+		pcs_t *pc = pc_scan_find(isoPath);
+		if(pc) { pcs_used++; return pc->ext; }
+		char *ft = iso_folder_type(isoPath); if(ft != NULL) return ft;
+	}
 	char *t = ISOtype(isoPath);
 	if(t != NULL && strcmp(t, _ISO) != 0) return t;
 	char *ft = iso_folder_type(isoPath);
@@ -44181,6 +44375,9 @@ void Draw_HELP()
 	if(item_is(STR_NTFS_MAPS)) {
 		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
 	} else
+	if(item_is(STR_PC_SCANNER)) {
+		DrawStringWrap(x, y, 780, 20, "Copies a PC program (Windows and Linux) to the drives you pick. On a PC it reads the drive's games and leaves a list on it; the PS3's scans then use the list instead of opening each game (much faster).");
+	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
 	} else
@@ -51509,6 +51706,7 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_hdd_keep();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
+	add_item_MENU(STR_PC_SCANNER, ITEM_TEXTBOX);
 	add_item_MENU(STR_NTFS_MAPS, ITEM_TEXTBOX);
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
 #endif
@@ -52593,6 +52791,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		make_fragmented_list();
+	} else
+	if(item_is(STR_PC_SCANNER)) {
+		put_pc_scanner();
 	} else
 	if(item_is(STR_NTFS_MAPS)) {
 		remake_ntfs_maps();

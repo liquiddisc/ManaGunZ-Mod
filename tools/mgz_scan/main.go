@@ -1,0 +1,717 @@
+// mgz_scan : reads the games on a drive on a PC, the way ManaGunZ's scan on the PS3 does, and writes
+// ManaGunZ_pc_scan.txt at the drive's root. ManaGunZ's scans (Scan for new games, Rescan everything) then take each
+// game's console, ID and title from that list instead of opening the game on the PS3 (the slow part : ~1 to 3 s a
+// disc image on a USB drive there). A game not in the list, or changed since (its size), is read on the PS3 as before.
+//
+// ManaGunZ (Settings > Put the PC game scanner on drives) copies this program to the drives' roots.
+//
+//	mgz_scan            the drive it's on (double-click on Windows)
+//	mgz_scan D:\ E:\    those drives (their roots)
+//	mgz_scan -all       every drive with game folders (Windows : C: to Z: ; Linux : /run/media, /media, /mnt)
+//
+// The rules follow ManaGunZ's code (MGZ/source/main.c) : the folders get_GAMELIST scans (read_scan_dir), the files
+// maybe_game_file / is_iso keep, ISOtype_or_folder (the folder's console during a scan), get_ext (game folders),
+// get_SectorSize / get_FileOffset / LoadFileFromISO (ISO9660, 2048 / 2352 / 2336 / 2448-byte sectors), GetParamSFO
+// (its TITLE / TITLE_ID / DISC_ID, a key prefix match), Get_ID_from_CNF.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// read_scan_dir : webMAN's game folders, always there ; the user's own come from ManaGunZ_scan_dirs.txt (ManaGunZ
+// puts its scan_dir.txt next to this program)
+var stdDirs = []string{"PS3ISO", "PS2ISO", "PSXISO", "PSXGAMES", "PSPISO", "GAMES", "GAMEZ"}
+
+type game struct {
+	rel   string // its path in the drive, as the PS3 sees it ("PSXISO/x.bin")
+	size  int64  // 0 : a game folder
+	kind  string // PS3ISO PS2ISO PS1ISO PSPISO PS3JB PS2JB PS1JB PSPJB ISO
+	id    string
+	title string
+}
+
+// ---------------------------------------------------------------- reading a disc image
+
+// a disc image, maybe split (x.iso.0, x.iso.1 ... : ManaGunZ's is_splitted_iso ; x.66600, x.66601 ...)
+type disc struct {
+	parts []*os.File
+	sizes []int64
+}
+
+func openDisc(path string) (*disc, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	st, _ := f.Stat()
+	d := &disc{parts: []*os.File{f}, sizes: []int64{st.Size()}}
+	low := strings.ToLower(path)
+	base := ""
+	format := ""
+	if strings.HasSuffix(low, ".0") {
+		base, format = path[:len(path)-1], "%s%d"
+	} else if strings.HasSuffix(low, ".66600") {
+		base, format = path[:len(path)-2], "%s%02d"
+	}
+	if base != "" {
+		for i := 1; i < 100; i++ {
+			g, err := os.Open(fmt.Sprintf(format, base, i))
+			if err != nil {
+				break
+			}
+			gs, _ := g.Stat()
+			d.parts = append(d.parts, g)
+			d.sizes = append(d.sizes, gs.Size())
+		}
+	}
+	return d, nil
+}
+
+func (d *disc) close() {
+	for _, f := range d.parts {
+		f.Close()
+	}
+}
+
+func (d *disc) size() int64 {
+	var t int64
+	for _, s := range d.sizes {
+		t += s
+	}
+	return t
+}
+
+// n bytes at off (zeros past the end, as fread leaves the PS3's buffers)
+func (d *disc) read(off int64, n int) []byte {
+	b := make([]byte, n)
+	got := 0
+	for i, f := range d.parts {
+		if got >= n {
+			break
+		}
+		if off >= d.sizes[i] {
+			off -= d.sizes[i]
+			continue
+		}
+		k, _ := f.ReadAt(b[got:], off)
+		got += k
+		off = 0
+	}
+	return b
+}
+
+var cd001 = []byte{0x01, 0x43, 0x44, 0x30, 0x30, 0x31, 0x01, 0x00}
+
+// get_SectorSize
+func sectorSize(d *disc) (ss int64, jp int64, ok bool) {
+	for _, s := range []int64{0x800, 0x930, 0x920, 0x990} {
+		if bytes.Equal(d.read(s*0x10, 8), cd001) {
+			return s, 0, true
+		}
+		if bytes.Equal(d.read(s*0x10+0x18, 8), cd001) {
+			return s, 0x18, true
+		}
+	}
+	return 0, 0, false
+}
+
+func be32(b []byte) uint32 { return binary.BigEndian.Uint32(b) }
+
+// get_FileOffset : a file's offset and size in the disc image
+func fileOffset(d *disc, path string) (int64, uint32, bool) {
+	ss, jp, ok := sectorSize(d)
+	if !ok {
+		return 0, 0, false
+	}
+	dirLBA := be32(d.read(ss*0x10+0xA2+jp, 4))
+	if dirLBA == 0 {
+		return 0, 0, false
+	}
+	dirSize := be32(d.read(ss*0x10+0xAA+jp, 4))
+	comps := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	for ci, name := range comps {
+		if name == "" {
+			return 0, 0, false
+		}
+		k := len(name)
+		var offset, dsize uint32
+		nsect := (dirSize + 0x7FF) / 0x800
+		if nsect < 1 {
+			nsect = 1
+		}
+		if nsect > 16 {
+			nsect = 16
+		}
+		for sn := uint32(0); sn < nsect && offset == 0; sn++ {
+			sector := d.read(ss*int64(dirLBA+sn), int(ss))
+			rec := sector[jp:]
+			pos := 0
+			for pos+0x21 < 0x800 {
+				recLen := int(rec[pos])
+				if recLen == 0 || recLen < 0x22 || pos+recLen > 0x800 {
+					break
+				}
+				nameLen := int(rec[pos+0x20])
+				if 0x21+nameLen <= recLen && k <= nameLen &&
+					strings.EqualFold(string(rec[pos+0x21:pos+0x21+k]), name) &&
+					(nameLen == k || rec[pos+0x21+k] == ';') {
+					offset = be32(rec[pos+0x06:])
+					dsize = be32(rec[pos+0x0E:])
+					if offset == 0 {
+						break
+					}
+					if ci == len(comps)-1 {
+						return int64(offset)*ss + jp, dsize, true
+					}
+					break
+				}
+				pos += recLen
+			}
+		}
+		if offset == 0 {
+			return 0, 0, false
+		}
+		dirLBA, dirSize = offset, dsize
+	}
+	return 0, 0, false
+}
+
+// LoadFileFromISO
+func loadFromISO(d *disc, name string) []byte {
+	off, size, ok := fileOffset(d, name)
+	if !ok || off == 0 || size == 0 {
+		return nil
+	}
+	if off+int64(size) > d.size() {
+		return nil // (never past the image's end)
+	}
+	isBin := bytes.Equal(d.read(off-0x14, 8), []byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00})
+	out := make([]byte, 0, size)
+	pos := off
+	for uint32(len(out)) < size {
+		n := uint32(2048)
+		if uint32(len(out))+n > size {
+			n = size - uint32(len(out))
+		}
+		out = append(out, d.read(pos, int(n))...)
+		pos += int64(n)
+		if isBin {
+			pos += 0x130
+		}
+	}
+	return out
+}
+
+// GetParamSFO : a value from a PARAM.SFO (sfo at off in r) ; its key matched by prefix, as ManaGunZ does
+func sfoValue(read func(off int64, n int) []byte, start int64, key string) (string, bool) {
+	h := read(start, 20)
+	if !bytes.Equal(h[0:4], []byte{0x00, 0x50, 0x53, 0x46}) {
+		return "", false
+	}
+	keyStart := int64(binary.LittleEndian.Uint32(h[8:]))
+	dataStart := int64(binary.LittleEndian.Uint32(h[12:]))
+	n := int(binary.LittleEndian.Uint32(h[16:]))
+	if n == 0 || n > 256 {
+		return "", false
+	}
+	tab := read(start+20, n*16)
+	for i := 0; i < n; i++ {
+		e := tab[i*16:]
+		kOff := int64(binary.LittleEndian.Uint16(e[0:]))
+		typ := binary.LittleEndian.Uint16(e[2:])
+		maxLen := binary.LittleEndian.Uint32(e[8:])
+		dOff := int64(binary.LittleEndian.Uint32(e[12:]))
+		k := read(start+keyStart+kOff, 64)
+		if z := bytes.IndexByte(k, 0); z >= 0 {
+			k = k[:z]
+		}
+		if !strings.HasPrefix(string(k), key) {
+			continue
+		}
+		v := read(start+dataStart+dOff, 128)
+		switch typ {
+		case 0x004, 0x204:
+			if maxLen > 127 {
+				maxLen = 127
+			}
+			v = v[:maxLen]
+			if z := bytes.IndexByte(v, 0); z >= 0 {
+				v = v[:z]
+			}
+			return string(v), true
+		case 0x404:
+			return strconv.Itoa(int(int32(binary.LittleEndian.Uint32(v)))), true
+		}
+		return "", false
+	}
+	return "", false
+}
+
+func sfoFromISO(d *disc, sfoPath, key string) (string, bool) {
+	off, size, ok := fileOffset(d, sfoPath)
+	if !ok || off == 0 || size == 0 {
+		return "", false
+	}
+	return sfoValue(d.read, off, key)
+}
+
+func sfoFromFile(path, key string) (string, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	read := func(off int64, n int) []byte {
+		out := make([]byte, n)
+		if off < int64(len(b)) {
+			copy(out, b[off:])
+		}
+		return out
+	}
+	return sfoValue(read, 0, key)
+}
+
+// Get_ID_from_CNF
+func idFromCNF(mem []byte) string {
+	s := string(mem)
+	if z := strings.IndexByte(s, 0); z >= 0 {
+		s = s[:z]
+	}
+	line := s
+	if i := strings.Index(s, "BOOT"); i >= 0 {
+		line = s[i:]
+	}
+	if i := strings.IndexAny(line, "\r\n"); i >= 0 {
+		line = line[:i]
+	}
+	start := -1
+	for i := 0; i < len(line); i++ {
+		if line[i] == '\\' || line[i] == ':' || line[i] == '/' {
+			start = i + 1
+		}
+	}
+	if start < 0 {
+		return ""
+	}
+	n := 0
+	for start+n < len(line) && line[start+n] != ';' && line[start+n] != ' ' && line[start+n] != '\t' && n < 19 {
+		n++
+	}
+	return line[start : start+n]
+}
+
+// ---------------------------------------------------------------- what a game is
+
+// iso_folder_type : the console of the folder an ISO is in (any depth)
+func folderKind(rel string) string {
+	up := strings.ToUpper("/" + rel)
+	for i, t := range []string{"/PS3ISO/", "/PS2ISO/", "/PSXISO/", "/PSPISO/"} {
+		if strings.Contains(up, t) {
+			return []string{"PS3ISO", "PS2ISO", "PS1ISO", "PSPISO"}[i]
+		}
+	}
+	if strings.Contains(up, "/PSXGAMES/") {
+		return "PS1ISO"
+	}
+	return ""
+}
+
+// ISOtype : the disc image read
+func isoType(d *disc) string {
+	ss, jp, ok := sectorSize(d)
+	if !ok {
+		return "ISO"
+	}
+	m := d.read(ss*0x10+jp, 0x40)
+	if string(m[0x28:0x31]) == "PS3VOLUME" {
+		return "PS3ISO"
+	}
+	if string(m[0x8:0x10]) == "PSP GAME" {
+		return "PSPISO"
+	}
+	if cnf := loadFromISO(d, "SYSTEM.CNF"); cnf != nil {
+		s := string(cnf)
+		if strings.Contains(s, "BOOT2") {
+			return "PS2ISO"
+		}
+		if strings.Contains(s, "BOOT") {
+			return "PS1ISO"
+		}
+		return "ISO"
+	}
+	if loadFromISO(d, "/PS3_GAME/PARAM.SFO") != nil {
+		return "PS3ISO"
+	}
+	if loadFromISO(d, "/PSP_GAME/PARAM.SFO") != nil {
+		return "PSPISO"
+	}
+	return "ISO"
+}
+
+func isFile(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }
+
+// get_ext for a folder : a game folder's console, "" a plain folder
+func folderGame(abs string) string {
+	if isFile(filepath.Join(abs, "PS3_GAME", "PARAM.SFO")) {
+		return "PS3JB"
+	}
+	if isFile(filepath.Join(abs, "PSP_GAME", "PARAM.SFO")) {
+		return "PSPJB"
+	}
+	if f, err := os.Open(filepath.Join(abs, "SYSTEM.CNF")); err == nil {
+		defer f.Close()
+		line, _ := bufio.NewReader(f).ReadString('\n')
+		if len(line) > 127 {
+			line = line[:127]
+		}
+		if strings.Contains(line, " =") {
+			if i := strings.IndexAny(line, " ="); i >= 0 {
+				line = line[:i]
+			}
+		}
+		if line == "BOOT2" {
+			return "PS2JB"
+		}
+		if line == "BOOT" {
+			return "PS1JB"
+		}
+	}
+	return ""
+}
+
+// maybe_game_file + is_iso
+func maybeGame(name string) bool {
+	low := strings.ToLower(name)
+	for _, e := range []string{".iso", ".bin", ".mdf", ".img", ".iso.0", ".66600"} {
+		if len(low) > len(e) && strings.HasSuffix(low, e) {
+			return true
+		}
+	}
+	return false
+}
+
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+// a disc image's console, ID and title ; as add_GAMELIST_as : the title only from PARAM.SFO (PS3 / PSP), else ""
+// (ManaGunZ then uses the file name, as it does)
+func readISO(abs, rel string, size int64) game {
+	g := game{rel: rel, size: size}
+	g.kind = folderKind(rel)
+	d, err := openDisc(abs)
+	if err != nil {
+		if g.kind == "" {
+			g.kind = "ISO"
+		}
+		return g
+	}
+	defer d.close()
+	if g.kind == "" {
+		g.kind = isoType(d)
+	}
+	switch g.kind {
+	case "PS3ISO":
+		g.title, _ = sfoFromISO(d, "/PS3_GAME/PARAM.SFO", "TITLE")
+		g.id, _ = sfoFromISO(d, "/PS3_GAME/PARAM.SFO", "TITLE_ID")
+	case "PSPISO":
+		g.title, _ = sfoFromISO(d, "/PSP_GAME/PARAM.SFO", "TITLE")
+		g.id, _ = sfoFromISO(d, "/PSP_GAME/PARAM.SFO", "DISC_ID")
+	case "PS2ISO", "PS1ISO":
+		if cnf := loadFromISO(d, "SYSTEM.CNF"); cnf != nil {
+			g.id = idFromCNF(cnf)
+		}
+	}
+	if len(g.id) > 19 {
+		g.id = g.id[:19]
+	}
+	g.title, g.id = clean(g.title), clean(g.id)
+	return g
+}
+
+func readFolder(abs, rel, kind string) game {
+	g := game{rel: rel, kind: kind}
+	switch kind {
+	case "PS3JB":
+		g.title, _ = sfoFromFile(filepath.Join(abs, "PS3_GAME", "PARAM.SFO"), "TITLE")
+		g.id, _ = sfoFromFile(filepath.Join(abs, "PS3_GAME", "PARAM.SFO"), "TITLE_ID")
+	case "PS2JB", "PS1JB":
+		if b, err := os.ReadFile(filepath.Join(abs, "SYSTEM.CNF")); err == nil {
+			g.id = idFromCNF(b)
+		}
+	case "PSPJB":
+		// (ManaGunZ lists a PSP game folder as a PS2 one : no title, no ID read ; the same here)
+	}
+	if len(g.id) > 19 {
+		g.id = g.id[:19]
+	}
+	g.title, g.id = clean(g.title), clean(g.id)
+	return g
+}
+
+// ---------------------------------------------------------------- a drive
+
+type scanner struct {
+	games  []game
+	done   int
+	start  time.Time
+	lastAt time.Time
+}
+
+func (s *scanner) progress(rel string) {
+	s.done++
+	if time.Since(s.lastAt) > time.Second {
+		s.lastAt = time.Now()
+		r := rel
+		if len(r) > 70 {
+			r = r[:70]
+		}
+		fmt.Printf("\r  %d games read (%s)  %-70s", s.done, time.Since(s.start).Round(time.Second), r)
+	}
+}
+
+// get_GAMELIST : a folder's games, its sub-folders gone through
+func (s *scanner) walk(abs, rel string) {
+	ents, err := os.ReadDir(abs)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		name := e.Name()
+		a := filepath.Join(abs, name)
+		r := rel + "/" + name
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 {
+			st, err := os.Stat(a)
+			if err != nil {
+				continue
+			}
+			isDir = st.IsDir()
+		}
+		if isDir {
+			if k := folderGame(a); k != "" {
+				s.games = append(s.games, readFolder(a, r, k))
+				s.progress(r)
+			} else {
+				s.walk(a, r)
+			}
+			continue
+		}
+		if !maybeGame(name) {
+			continue
+		}
+		low := strings.ToLower(name)
+		// is_iso (by GetExtension) : .iso .bin .mdf .img, and the split parts' first (.iso.0 / .66600)
+		ok := false
+		for _, x := range []string{".iso", ".bin", ".mdf", ".img"} {
+			if strings.HasSuffix(low, x) || strings.HasSuffix(low, x+".0") || strings.HasSuffix(low, x+".66600") {
+				ok = true
+			}
+		}
+		if !ok {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		s.games = append(s.games, readISO(a, r, info.Size()))
+		s.progress(r)
+	}
+}
+
+// the folders at a drive's root ManaGunZ scans (case doesn't matter on the drive ; written as ManaGunZ names them)
+func scanDirs(root string) []string {
+	dirs := append([]string{}, stdDirs...)
+	if b, err := os.ReadFile(filepath.Join(root, "ManaGunZ_scan_dirs.txt")); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			l = strings.TrimSpace(l)
+			if l == "" || strings.HasPrefix(strings.ToUpper(l), "ROMS") {
+				continue
+			}
+			known := false
+			for _, d := range dirs {
+				if strings.EqualFold(d, l) {
+					known = true
+				}
+			}
+			if !known {
+				dirs = append(dirs, l)
+			}
+		}
+	}
+	return dirs
+}
+
+// the real folder for a ManaGunZ folder name (FAT32 / NTFS on Linux : the case can differ)
+func findDir(root, name string) string {
+	p := filepath.Join(root, filepath.FromSlash(name))
+	if st, err := os.Stat(p); err == nil && st.IsDir() {
+		return p
+	}
+	if strings.Contains(name, "/") {
+		return ""
+	}
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return ""
+	}
+	for _, e := range ents {
+		if e.IsDir() && strings.EqualFold(e.Name(), name) {
+			return filepath.Join(root, e.Name())
+		}
+	}
+	return ""
+}
+
+func hasGameDirs(root string) bool {
+	for _, d := range scanDirs(root) {
+		if findDir(root, d) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func scanDrive(root string) error {
+	fmt.Printf("\n%s\n", root)
+	s := &scanner{start: time.Now()}
+	for _, d := range scanDirs(root) {
+		abs := findDir(root, d)
+		if abs == "" {
+			continue
+		}
+		fmt.Printf("\r  %-100s\r  %s ...\n", "", d)
+		s.walk(abs, d)
+	}
+	fmt.Printf("\r  %-110s\r", "")
+	sort.Slice(s.games, func(i, j int) bool { return s.games[i].rel < s.games[j].rel })
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\n", time.Now().Format("2006-01-02 15:04"), len(s.games))
+	counts := map[string]int{}
+	for _, g := range s.games {
+		fmt.Fprintf(&buf, "%s\t%d\t%s\t%s\t%s\n", g.rel, g.size, g.kind, g.id, g.title)
+		counts[g.kind]++
+	}
+	out := filepath.Join(root, "ManaGunZ_pc_scan.txt")
+	tmp := out + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0644); err != nil {
+		return err
+	}
+	os.Remove(out)
+	if err := os.Rename(tmp, out); err != nil {
+		return err
+	}
+	keys := []string{}
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := []string{}
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s %d", k, counts[k]))
+	}
+	fmt.Printf("  %d games in %s (%s)\n  written : %s\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "), out)
+	return nil
+}
+
+// ---------------------------------------------------------------- which drives
+
+// the root of the drive this program is on
+func ownRoot() string {
+	exe, err := os.Executable()
+	if err != nil {
+		wd, _ := os.Getwd()
+		return mountRoot(wd)
+	}
+	exe, _ = filepath.EvalSymlinks(exe)
+	return mountRoot(filepath.Dir(exe))
+}
+
+func allRoots() []string {
+	var out []string
+	if runtime.GOOS == "windows" {
+		for c := 'C'; c <= 'Z'; c++ {
+			r := string(c) + `:\`
+			if st, err := os.Stat(r); err == nil && st.IsDir() && hasGameDirs(r) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	user := os.Getenv("USER")
+	for _, pat := range []string{"/run/media/" + user + "/*", "/run/media/*/*", "/media/" + user + "/*", "/media/*", "/mnt/*"} {
+		m, _ := filepath.Glob(pat)
+		for _, r := range m {
+			if st, err := os.Stat(r); err == nil && st.IsDir() && hasGameDirs(r) {
+				dup := false
+				for _, o := range out {
+					if o == r {
+						dup = true
+					}
+				}
+				if !dup {
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func main() {
+	fmt.Println("mgz_scan : ManaGunZ's game scan, on the PC")
+	var roots []string
+	all := false
+	for _, a := range os.Args[1:] {
+		switch a {
+		case "-all", "--all":
+			all = true
+		case "-h", "-help", "--help":
+			fmt.Println("mgz_scan [drive roots...] [-all]  : writes ManaGunZ_pc_scan.txt at each drive's root")
+			return
+		default:
+			roots = append(roots, a)
+		}
+	}
+	if all {
+		roots = append(roots, allRoots()...)
+	}
+	if len(roots) == 0 {
+		roots = []string{ownRoot()}
+	}
+	failed := 0
+	for _, r := range roots {
+		if !hasGameDirs(r) {
+			fmt.Printf("\n%s : no game folders (PS3ISO, PS2ISO, PSXISO, PSPISO, GAMES...) at its root, left alone\n", r)
+			continue
+		}
+		if err := scanDrive(r); err != nil {
+			fmt.Printf("  couldn't write the list : %v\n", err)
+			failed++
+		}
+	}
+	fmt.Println("\nDone. Plug the drive into the PS3 and use Scan for new games or Rescan everything in ManaGunZ.")
+	if runtime.GOOS == "windows" && len(os.Args) == 1 {
+		fmt.Print("Press Enter to close.")
+		bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	if failed > 0 {
+		os.Exit(1)
+	}
+}
