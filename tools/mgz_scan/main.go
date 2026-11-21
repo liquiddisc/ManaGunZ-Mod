@@ -12,7 +12,7 @@
 //	mgz_scan D:\ E:\    those drives (their roots)
 //	mgz_scan -all       every drive with game folders (Windows : C: to Z: ; Linux : /run/media, /media, /mnt)
 //	-ps3 10.0.0.40      the PS3's address (else it's looked for on the network)
-//	-pkg                the pkg too, even when the PS3 got the lists ; -nonet : the pkg only
+//	-pkg                the pkg too (else it's asked at the end) ; -nonet : not over the network
 //
 // The rules follow ManaGunZ's code (MGZ/source/main.c) : the folders get_GAMELIST scans (read_scan_dir), the files
 // maybe_game_file / is_iso keep, ISOtype_or_folder (the folder's console during a scan), get_ext (game folders),
@@ -685,6 +685,12 @@ func allRoots() []string {
 
 var wantPkg, noNet bool
 
+// someone at the keyboard (a double-click or a terminal, not a script) : the pkg question is asked
+func interactive() bool {
+	st, err := os.Stdin.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
 // the one-time list on a drive's root (ManaGunZ moves it into its folder)
 const importName = "ManaGunZ_pc_scan_import.txt"
 
@@ -770,7 +776,14 @@ func main() {
 				return ok
 			})
 		}
-		if !sent || wantPkg {
+		// the pkg : only when asked (-pkg, or yes to the question at the end)
+		if !wantPkg && interactive() {
+			fmt.Print("\nAlso make ManaGunZ_pc_scan.pkg (to install the list with the Package Manager instead) ? (y/N) ")
+			a, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+			a = strings.ToLower(strings.TrimSpace(a))
+			wantPkg = a == "y" || a == "yes"
+		}
+		if wantPkg {
 			var items []pkgItem
 			items = append(items, pkgItem{rel: "PARAM.SFO", data: paramSFO, size: uint64(len(paramSFO)), flags: pkgOverwrite | pkgRaw},
 				pkgItem{rel: "USRDIR", flags: pkgOverwrite | pkgDir}, pkgItem{rel: "USRDIR/setting", flags: pkgOverwrite | pkgDir},
@@ -801,7 +814,7 @@ func main() {
 			fmt.Println("\nDone : the PS3 has the list(s). In ManaGunZ use Scan for new games or Rescan everything.")
 		} else {
 			fmt.Println("\nDone : plug the drive into the PS3 and in ManaGunZ use Scan for new games or Rescan everything" +
-				"\n(or install the pkg first : either way ManaGunZ keeps the list in its folder).")
+				"\n(ManaGunZ keeps the list in its folder and deletes it from the drive).")
 		}
 	}
 	if runtime.GOOS == "windows" && len(os.Args) == 1 {
