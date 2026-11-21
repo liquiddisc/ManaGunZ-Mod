@@ -33356,6 +33356,11 @@ static void rom_request_launch()
 	rp[0] = 0;
 	int sz = 0;
 	char *m = NULL;
+	{
+		static u8 logged = NO;
+		if(!logged) { logged = YES; flow_log("ROM request : %s %s, %s %s", MGZ_ROM_WANT, path_info(MGZ_ROM_WANT) == _FILE ? "there" : "not there",
+			MGZ_ROM_REQUEST, path_info(MGZ_ROM_REQUEST) == _FILE ? "there" : "not there"); }
+	}
 	if(path_info(MGZ_ROM_WANT) == _FILE) {
 		// its ID (webMAN's /write.ps3 from its XMB item) : its line in its sub-folder's roms.txt (the path, the jump script)
 		char sid[16] = {0};
@@ -37570,7 +37575,7 @@ void webman_mygames_patch()
 	int il;
 	if(path_info(icon) == _FILE) il = snprintf(item, sizeof(item), "<T key=\"wm_custom\"><P key=\"icon\"><>%s</></P>", icon);
 	else il = snprintf(item, sizeof(item), "<T key=\"wm_custom\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>");
-	il += snprintf(item + il, sizeof(item) - il, "<P key=\"title\"><>%s</></P><P key=\"info\"><>FAT32 / exFAT drives and ROMS mounted from the XMB "
+	il += snprintf(item + il, sizeof(item) - il, "<P key=\"title\"><>%s</></P><P key=\"info\"><>Games on USB drives (FAT32, exFAT and NTFS) and ROMS mounted from the XMB "
 		"may need webMAN's USB wait (a few seconds) to remount after a reboot</></P></T>", title);
 	int head = a - m, tail = sz - (e - m);
 	u8 same = ((e - a) == il && memcmp(a, item, il) == 0);
@@ -57264,6 +57269,56 @@ void init_XMB()
 		if(XMB_V_position[XMB_H_position] > XMB_nb_line) XMB_V_position[XMB_H_position] = XMB_nb_line < 0 ? 0 : XMB_nb_line;
 		if(XMB_nb_line >= 0) position = XMB_value_line[XMB_V_position[XMB_H_position]];
 		else Game_stuff = NO;
+		return;
+	}
+	// Favorites : the favorite games in the list's order, found once (by a hash of each path) and kept while the list
+	// and the favorites are the same (each found game's path checked) : init_XMB runs at every frame, all 109000
+	// games were compared with every favorite each time (the column lagged)
+	if(XMB_H_position == XMB_COLUMN_FAVORITES) {
+		static int f_g[MAX_FAV + 1], f_n = -1;
+		static s64 f_games = -2;
+		static char **f_list = NULL;
+		static u32 f_sum = 0;
+		int f, g;
+		u32 sum = 5381;
+		for(f = 0; f <= FAV_game_number; f++) { const u8 *c; for(c = (const u8 *) list_FAV_game_path[f]; *c; c++) sum = sum * 33 + *c; sum = sum * 33 + '\n'; }
+		sum += FAV_game_number;
+		u8 ok = (f_n >= 0 && f_games == game_number && f_list == list_game_path && f_sum == sum);
+		for(f = 0; f < f_n && ok; f++) {
+			g = f_g[f];
+			if(g > game_number || list_game_path[g] == NULL) { ok = NO; break; }
+			int j; u8 hit = NO;
+			for(j = 0; j <= FAV_game_number && !hit; j++) if(strcmp(list_FAV_game_path[j], list_game_path[g]) == 0) hit = YES;
+			if(!hit) ok = NO;
+		}
+		if(!ok) {
+			#define FV_HASH 256
+			static short head[FV_HASH], nxt[MAX_FAV + 1];
+			static u32 fh[MAX_FAV + 1];
+			for(f = 0; f < FV_HASH; f++) head[f] = -1;
+			for(f = 0; f <= FAV_game_number && f <= MAX_FAV; f++) {
+				u32 h = 2166136261u; const u8 *c;
+				for(c = (const u8 *) list_FAV_game_path[f]; *c; c++) { h ^= *c; h *= 16777619u; }
+				fh[f] = h; nxt[f] = head[h & (FV_HASH - 1)]; head[h & (FV_HASH - 1)] = f;
+			}
+			f_n = 0;
+			if(FAV_game_number >= 0) for(g = 0; g <= game_number && f_n <= MAX_FAV; g++) {
+				if(list_game_path[g] == NULL) continue;
+				u32 h = 2166136261u; const u8 *c;
+				for(c = (const u8 *) list_game_path[g]; *c; c++) { h ^= *c; h *= 16777619u; }
+				for(f = head[h & (FV_HASH - 1)]; f >= 0; f = nxt[f])
+					if(fh[f] == h && strcmp(list_FAV_game_path[f], list_game_path[g]) == 0) { f_g[f_n++] = g; break; }
+			}
+			#undef FV_HASH
+			f_games = game_number; f_list = list_game_path; f_sum = sum;
+		}
+		for(f = 0; f < f_n; f++) {
+			XMB_nb_line++;
+			XMB_value_line[XMB_nb_line] = f_g[f];
+			if(XMB_V_position[XMB_H_position] == XMB_nb_line) position = f_g[f];
+		}
+		if(XMB_V_position[XMB_H_position] > XMB_nb_line) XMB_V_position[XMB_H_position] = XMB_nb_line < 0 ? 0 : XMB_nb_line;
+		if(XMB_nb_line == -1) Game_stuff = NO;
 		return;
 	}
 	// the ROMS column : its systems first (a line each, the line's game : the system's first one,
