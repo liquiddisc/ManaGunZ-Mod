@@ -1820,7 +1820,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_QUIET_START						"Show startup warnings"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
-#define STR_MAME_CHECK						"MAME ROMs check"
+#define STR_MAME_CHECK						"MAME ROMs check (MAME 2003-Plus, FBNeo, MAME 2003, MAME 2000)"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
@@ -44167,7 +44167,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Choose what to remove from ManaGunZ's Recently played: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently played has its own Clear item. No game files are deleted.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Tests your arcade zips against 4 cores' ROM sets : MAME 2003-Plus, FBNeo, MAME 2003 (0.78) and MAME 2000 (0.37b5). A game starts with the first core it fully matches (CRC).");
+		DrawStringWrap(x, y, 780, 20, "Only for these 4 RetroArch cores : MAME 2003-Plus, FBNeo, MAME 2003 (0.78) and MAME 2000 (0.37b5). Tests your arcade zips against their ROM sets; a game starts with the first core it fully matches (CRC). Other MAME cores' sets aren't checked.");
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.");
@@ -44188,7 +44188,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time.");
 	} else
 	if(item_is(STR_MAME_HIDE)) {
-		DrawStringWrap(x, y, 780, 20, "On: arcade ROMs the MAME check found won't run are hidden from the game list. Off: they're shown.");
+		DrawStringWrap(x, y, 780, 20, "On: arcade ROMs the MAME check found won't run in MAME 2003-Plus, FBNeo, MAME 2003 or MAME 2000 are hidden from the game list. Off: they're shown.");
 	} else
 	if(item_is(STR_NTFS_SPACE)) {
 		DrawStringWrap(x, y, 780, 20, "On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.");
