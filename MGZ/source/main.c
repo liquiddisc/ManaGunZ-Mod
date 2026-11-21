@@ -2249,6 +2249,7 @@ void Draw_FileExplorer();
 void show_msg(char *str);
 char *LoadFileFromISO(u8 prog, char *path, char *filename, int *size);
 char *get_ext(char *file);
+char *ISOtype_or_folder(char *isoPath);
 u8 get_platform(char *file);
 void read_fav();
 void Save_GAMELIST_CACHE();
@@ -17629,7 +17630,9 @@ void get_GAMELIST(char *scan_path)
 		}
 
 		iso_trust_folder = YES;
-		char *ext = get_ext(temp);
+		// a disc image the folder listing says is a file : its type straight away (get_ext would ask the drive
+		// whether it's a folder first : a lookup through the whole folder on FAT32, for each game)
+		char *ext = (dir->d_type == DT_REG && is_iso(dir->d_name)) ? ISOtype_or_folder(temp) : get_ext(temp);
 		iso_trust_folder = NO;
 		
 		if( strcmp(ext, _SDIR) == 0) {
@@ -17756,7 +17759,9 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 		}
 
 		iso_trust_folder = YES;
-		char *ext = get_ext(temp);
+		// a disc image the folder listing says is a file : its type straight away (get_ext would ask the drive
+		// whether it's a folder first : a lookup through the whole folder on FAT32, for each game)
+		char *ext = (dir->d_type == DT_REG && is_iso(dir->d_name)) ? ISOtype_or_folder(temp) : get_ext(temp);
 		iso_trust_folder = NO;
 		if( strcmp(ext, _SDIR) == 0) {
 			get_GAMELIST_new(temp, known, nk, added, seen);
@@ -26829,6 +26834,8 @@ static pcs_list_t pcs_l[PCS_LISTS];
 static int pcs_ln = -1; // (-1 : not read yet this scan)
 static pcs_drive_t pcs_d[PCS_DRIVES];
 static int pcs_dn = 0;
+static char pcs_last_path[512]; // (pc_scan_find : the last game asked for, its answer)
+static pcs_t *pcs_last_hit = NULL;
 static int pcs_cmp(const void *a, const void *b) { return strcmp(((const pcs_t *) a)->rel, ((const pcs_t *) b)->rel); }
 static void flow_log(char *format, ...);
 static void pcs_dir(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/pc_scan", ManaGunZ_id); }
@@ -26838,6 +26845,7 @@ void pc_scan_reset()
 	for(i = 0; i < pcs_ln; i++) { FREE(pcs_l[i].txt); FREE(pcs_l[i].e); }
 	pcs_ln = -1;
 	pcs_dn = 0;
+	pcs_last_path[0] = 0; pcs_last_hit = NULL;
 }
 static char *pcs_kind_ext(const char *k)
 {
@@ -26976,8 +26984,20 @@ static pcs_drive_t *pcs_drive(const char *root)
 	if(d->list >= 0) flow_log("PC scan : %s : its list has %d games (%s)", root, pcs_l[d->list].n, pcs_l[d->list].date);
 	return d;
 }
-// the PC scan's line for this game (on a USB drive, the same size), NULL none
+// the PC scan's line for this game (on a USB drive, the same size), NULL none. The last game's answer kept :
+// the scan asks twice for each game (its type, then its title), and each size check is a lookup in the folder
+// (a FAT32 folder of 12000 files : read from its start each time)
+static pcs_t *pc_scan_find_now(char *path);
 static pcs_t *pc_scan_find(char *path)
+{
+	if(path == NULL) return NULL;
+	if(pcs_last_path[0] && strcmp(path, pcs_last_path) == 0) return pcs_last_hit;
+	pcs_t *h = pc_scan_find_now(path);
+	strncpy(pcs_last_path, path, sizeof(pcs_last_path) - 1); pcs_last_path[sizeof(pcs_last_path) - 1] = 0;
+	pcs_last_hit = h;
+	return h;
+}
+static pcs_t *pc_scan_find_now(char *path)
 {
 	if(path == NULL || path[0] != '/') return NULL;
 	char *s = strchr(path + 1, '/');
