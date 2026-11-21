@@ -479,6 +479,7 @@ type scanner struct {
 	cache  map[string]scanGame // the drive's last list (rel : the game), its unchanged games not read again
 	reused int
 	fpTodo []fpJob // the ROMs whose fingerprints are read (not in the last list)
+	listed int     // the ROM files listed so far (the window shows it)
 	total  int // the games to read (counted first, from the folders' names only : the window's progress bar)
 	games  []scanGame
 	done   int
@@ -780,6 +781,15 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 			s.fpTodo = append(s.fpTodo, fpJob{len(s.games), filepath.Join(abs, name)}) // (read after : romFingerprints)
 		}
 		s.games = append(s.games, g)
+		s.listed++
+		if time.Since(s.lastAt) > time.Second {
+			s.lastAt = time.Now()
+			if guiMode {
+				setProgress(fmt.Sprintf("Listing the files in the ROMS folders : %d files", s.listed), 0, 0)
+			} else {
+				fmt.Printf("\r  %d ROM files listed (%s)", s.listed, time.Since(s.start).Round(time.Second))
+			}
+		}
 	}
 }
 
