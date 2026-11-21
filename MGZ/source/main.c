@@ -3094,6 +3094,105 @@ u8 path_info(char *path)
 	return _FILE;
 }
 
+// Folder cache : a folder's names read once (one listing), then "is this file there ?" answered from memory. The
+// covers folders hold 100000+ files and the ROM folders thousands : each look-up (stat) went through the folder
+// (FAT32 / the internal HDD : no index) : the webMAN folders spent 80 min only looking for icons, the cover check
+// did 1 ROM a second (up to 24 look-ups a game). Only for a thread that turned it on (dc_begin ... dc_end : the
+// cover thread's pass, the webMAN folders) and only the internal HDD's and FAT32 drives' folders (NTFS : as before).
+#define DC_SLOTS 24
+typedef struct { char dir[256]; char **names; char *arena; int n; u8 nocase; u64 used; } dc_t;
+static dc_t dc_slot[2][DC_SLOTS];
+static volatile sys_ppu_thread_t dc_owner[2] = {0, 0};
+static volatile u8 dc_on[2] = {NO, NO};
+static u64 dc_tick = 0;
+static void dc_free(dc_t *c) { FREE(c->names); FREE(c->arena); c->n = 0; c->dir[0] = 0; c->used = 0; }
+static int dc_k()
+{
+	sys_ppu_thread_t me = 0;
+	sysThreadGetId(&me);
+	int k;
+	for(k = 0; k < 2; k++) if(dc_on[k] && dc_owner[k] == me) return k;
+	return -1;
+}
+void dc_begin()
+{
+	sys_ppu_thread_t me = 0;
+	sysThreadGetId(&me);
+	int k, j;
+	for(k = 0; k < 2; k++) if(dc_on[k] && dc_owner[k] == me) break; // (already on : the names read again)
+	if(k == 2) for(k = 0; k < 2; k++) if(!dc_on[k]) break;
+	if(k == 2) return;
+	for(j = 0; j < DC_SLOTS; j++) dc_free(&dc_slot[k][j]);
+	dc_owner[k] = me;
+	dc_on[k] = YES;
+}
+void dc_end()
+{
+	int k = dc_k(), j;
+	if(k < 0) return;
+	dc_on[k] = NO;
+	for(j = 0; j < DC_SLOTS; j++) dc_free(&dc_slot[k][j]);
+}
+static int dc_cmp_case(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
+static int dc_cmp_nocase(const void *a, const void *b) { return strcasecmp(*(char * const *) a, *(char * const *) b); }
+// -1 : not answered here (looked at on the drive), else YES / NO
+static int dc_has(const char *path)
+{
+	int k = dc_k();
+	if(k < 0 || path == NULL) return -1;
+	u8 hdd = (strncmp(path, "/dev_hdd0/", 10) == 0);
+	if(!hdd && strncmp(path, "/dev_usb", 8) != 0) return -1;
+	const char *sl = strrchr(path, '/');
+	int dl = sl ? (int) (sl - path) : 0;
+	if(dl <= 0 || dl >= 256 || sl[1] == 0) return -1;
+	dc_t *S = dc_slot[k], *c = NULL;
+	int j;
+	for(j = 0; j < DC_SLOTS; j++) if(S[j].used && (int) strlen(S[j].dir) == dl && strncmp(S[j].dir, path, dl) == 0) { c = &S[j]; break; }
+	if(c == NULL) {
+		// the least used lately made free, the folder read in
+		c = &S[0];
+		for(j = 1; j < DC_SLOTS; j++) if(S[j].used < c->used) c = &S[j];
+		dc_free(c);
+		memcpy(c->dir, path, dl); c->dir[dl] = 0;
+		c->nocase = !hdd; // (FAT32 : a name in any case is the same file)
+		int cap = 256, an = 0, acap = 8192, n = 0;
+		c->names = (char **) malloc(cap * sizeof(char *));
+		c->arena = (char *) malloc(acap);
+		DIR *d = (c->names && c->arena) ? opendir(c->dir) : NULL;
+		u8 bad = (c->names == NULL || c->arena == NULL);
+		if(d) {
+			struct dirent *e;
+			// (offsets first : the arena moves as it grows)
+			while((e = readdir(d))) {
+				if(e->d_name[0] == '.' && (e->d_name[1] == 0 || (e->d_name[1] == '.' && e->d_name[2] == 0))) continue;
+				int l = strlen(e->d_name) + 1;
+				if(n == cap) { char **g = (char **) realloc(c->names, (cap *= 2) * sizeof(char *)); if(g == NULL) { bad = YES; break; } c->names = g; }
+				if(an + l > acap) { while(an + l > acap) acap *= 2; char *g = (char *) realloc(c->arena, acap); if(g == NULL) { bad = YES; break; } c->arena = g; }
+				memcpy(c->arena + an, e->d_name, l);
+				c->names[n++] = (char *) (intptr_t) an;
+				an += l;
+				if(n > 400000) { bad = YES; break; }
+			}
+			closedir(d);
+		}
+		// (a folder that isn't there : nothing in it, like stat says)
+		if(bad) { dc_free(c); return -1; }
+		for(j = 0; j < n; j++) c->names[j] = c->arena + (intptr_t) c->names[j];
+		c->n = n;
+		qsort(c->names, n, sizeof(char *), c->nocase ? dc_cmp_nocase : dc_cmp_case);
+	}
+	c->used = ++dc_tick;
+	const char *key = sl + 1;
+	return bsearch(&key, c->names, c->n, sizeof(char *), c->nocase ? dc_cmp_nocase : dc_cmp_case) ? YES : NO;
+}
+// a picture's look-up : the folder cache when it's on, else the drive
+u8 pic_exists(char *path)
+{
+	int r = dc_has(path);
+	if(r >= 0) return r == YES;
+	return path_info(path) == _FILE;
+}
+
 u8 exist(char *path)
 {
 	if(path_info(path) == _NOT_EXIST) return NO;
@@ -4614,7 +4713,7 @@ u8 Have_GAMEPIC(int game_pos)
 		char *GAMEPIC_path = GetPath_GAMEPIC_COVER3D(game_pos, n);
 		if( GAMEPIC_path == NULL) break;
 
-		if(path_info(GAMEPIC_path) == _FILE) { ret |= GAMEPIC_COVER3D; FREE(GAMEPIC_path); break; }
+		if(pic_exists(GAMEPIC_path)) { ret |= GAMEPIC_COVER3D; FREE(GAMEPIC_path); break; }
 		FREE(GAMEPIC_path);
 
 		n++;
@@ -4626,7 +4725,7 @@ u8 Have_GAMEPIC(int game_pos)
 		char *GAMEPIC_path = GetPath_GAMEPIC_COVER2D(game_pos, n);
 		if( GAMEPIC_path == NULL) break;
 
-		if(path_info(GAMEPIC_path) == _FILE) { ret |= GAMEPIC_COVER2D; FREE(GAMEPIC_path); break; }
+		if(pic_exists(GAMEPIC_path)) { ret |= GAMEPIC_COVER2D; FREE(GAMEPIC_path); break; }
 		FREE(GAMEPIC_path);
 
 		n++;
@@ -4638,7 +4737,7 @@ u8 Have_GAMEPIC(int game_pos)
 		char *GAMEPIC_path = GetPath_GAMEPIC_UNK(game_pos, n);
 		if( GAMEPIC_path == NULL) break;
 
-		if(path_info(GAMEPIC_path) == _FILE) { ret |= Get_PIC(GAMEPIC_path); FREE(GAMEPIC_path); break; }
+		if(pic_exists(GAMEPIC_path)) { ret |= Get_PIC(GAMEPIC_path); FREE(GAMEPIC_path); break; }
 		FREE(GAMEPIC_path);
 		
 		n++;
@@ -5257,6 +5356,12 @@ void recheck_all_covers()
 	init_Load_GAMEPIC();
 }
 
+static int cover_ord_cmp(const void *a, const void *b)
+{
+	const char *x = list_game_path[*(const int *) a], *y = list_game_path[*(const int *) b];
+	if(x == NULL || y == NULL) return (x == NULL) - (y == NULL);
+	return strcmp(x, y);
+}
 static volatile u8 Load_GAMEPIC_ended = YES; // (the cover thread has ended : end_Load_GAMEPIC)
 void Load_GAMEPIC_thread(void *unused)
 {
@@ -5273,8 +5378,19 @@ void Load_GAMEPIC_thread(void *unused)
 			// the covers around the current game first (checked on the spot), then the rest
 			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
 			u64 check_start = sysGetSystemTime();
-			int i, checked = 0;
-			for(i=0; i<=game_number; i++) {
+			int i, oi, checked = 0;
+			// in folder order (not the list's, by title) : each folder read once by the folder cache (dc_has), the
+			// covers folders too ; by title the ROMs' systems came one after another
+			int n_ord = (int) game_number + 1, o_n = 0;
+			int *ord = n_ord > 0 ? (int *) malloc(n_ord * sizeof(int)) : NULL;
+			if(ord) {
+				for(i = 0; i < n_ord; i++) if(list_game_havepic[i] & GAMEPIC_UNCHECKED) ord[o_n++] = i;
+				if(o_n > 1) qsort(ord, o_n, sizeof(int), cover_ord_cmp);
+			}
+			dc_begin();
+			for(oi = 0; oi < (ord ? o_n : n_ord); oi++) {
+				i = ord ? ord[oi] : oi;
+				if(ord && (int) game_number + 1 != n_ord) break; // the list changed while paused : another pass does it
 				// the result is kept in the game list file : only games not checked yet are looked at
 				if(!(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
 				if(cover_sess_has(i, COVER_SESS_NO_DRIVE)) continue; // (its drive not there : once a session)
@@ -5290,8 +5406,8 @@ void Load_GAMEPIC_thread(void *unused)
 					Load_GAMEPIC_busy = YES;
 					if(game_number < i) break;
 				}
-				if(i % 250 == 0) flow_log("cover check %d/%d : %s", i, (int) game_number+1, list_game_path[i]);
-				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", i, (int) game_number+1);
+				if(oi % 250 == 0) flow_log("cover check %d/%d : %s", oi, ord ? o_n : n_ord, list_game_path[i]);
+				if(checked % 50 == 0) bg_activity("Checking covers %d/%d", oi, ord ? o_n : n_ord);
 				// what's checked so far saved now and then : a pass over thousands of games took
 				// longer than a session, and it started again from the beginning each time
 				if(checked && checked % 2500 == 0) havepic_save_now = YES; // (250 : the loading screen every ~13 s with 40000 games)
@@ -5300,11 +5416,13 @@ void Load_GAMEPIC_thread(void *unused)
 				GAMEPIC_check_i = -1;
 				// "no cover" is remembered : not when the game's drive can't be reached right now
 				// (not ready yet, unplugged...), it's looked at again next time instead
-				if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) { hp = GAMEPIC_UNCHECKED; cover_sess_set(i, COVER_SESS_NO_DRIVE); }
+				if(hp == GAMEPIC_NONE && !(dc_has(list_game_path[i]) == YES || (dc_has(list_game_path[i]) < 0 && path_info(list_game_path[i]) != _NOT_EXIST))) { hp = GAMEPIC_UNCHECKED; cover_sess_set(i, COVER_SESS_NO_DRIVE); }
 				list_game_havepic[i] = hp;
 				checked++;
 			}
-			flow_log("cover check done : %d checked", checked);
+			dc_end();
+			FREE(ord);
+			flow_log("cover check done : %d checked in %d s", checked, (int) ((sysGetSystemTime() - check_start) / 1000000));
 			bg_activity(NULL);
 			// the list for the PC tool (mgz_covers_pkg reads it over the network : nothing to save
 			// or copy by hand) : all games, with what's found
@@ -24052,6 +24170,7 @@ u32 Download_covers_v2(u8 auto_new)
 				cover_net_unsure = NO;
 				if(find_cover_2D(i, id, out, tmp_jpg, tmp_png, source) == SUCCESS) {
 					cover_log("New cover : %s  (%s)", list_game_title[i], source);
+					if(idok) { char xf[200]; snprintf(xf, sizeof(xf), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/%s.PNG", ManaGunZ_id, list_game_ID[i]); unlink(xf); }
 					if(rep) fput_fmt(rep, "NEW 2D\t%s\t%s\t%s\n", idok ? id : "-", list_game_title[i], source);
 				list_game_havepic[i] |= GAMEPIC_UNCHECKED;
 					covers_status_append(key, 2, YES);
@@ -35498,13 +35617,17 @@ static char *xmb_game_icon(int i)
 	char p[256];
 	u64 tc = sysGetSystemTime();
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
-	if(path_info(p) != _FILE) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
+	if(!pic_exists(p)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
 	u8 ps3 = is_ps3(list_game_platform[i]);
 	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
 		char x[256];
 		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/%s.PNG", ManaGunZ_id, list_game_ID[i]);
 		struct stat sx, sp;
-		if(stat(x, &sx) == 0 && stat(p, &sp) == 0 && sx.st_mtime >= sp.st_mtime) { xmb_t_check += sysGetSystemTime() - tc; return strcpy_malloc(x); }
+		// the folder cache on (the webMAN folders) : an icon that's there is used (its cover's date not looked at : 2
+		// more look-ups ; a cover downloaded again has its icon deleted, Download_covers)
+		int hx = dc_has(x);
+		if(hx == YES) { xmb_t_check += sysGetSystemTime() - tc; return strcpy_malloc(x); }
+		if(hx < 0 && stat(x, &sx) == 0 && stat(p, &sp) == 0 && sx.st_mtime >= sp.st_mtime) { xmb_t_check += sysGetSystemTime() - tc; return strcpy_malloc(x); }
 		xmb_t_check += sysGetSystemTime() - tc;
 		if(!xmb_icons_paused) { pause_Load_GAMEPIC_max(5); xmb_icons_paused = YES; }
 		char d[200];
@@ -37449,6 +37572,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	// every game's item kept for the Recently played folders (made_recent_xml)
 	mkdir(MGZ_XML_DIR, 0777);
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
+	dc_begin(); // (the covers folders read once : dc_has)
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
@@ -37965,6 +38089,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
+	dc_end();
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
 	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
