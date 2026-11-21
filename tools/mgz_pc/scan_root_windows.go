@@ -33,3 +33,6 @@ func driveInfo(root string) (string, int64) {
 	}
 	return label, int64(total)
 }
+
+// (Linux only : the mounts list)
+func unescapeMount(s string) string { return s }

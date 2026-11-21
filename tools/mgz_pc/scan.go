@@ -38,7 +38,7 @@ import (
 // puts its scan_dir.txt next to this program)
 var stdDirs = []string{"PS3ISO", "PS2ISO", "PSXISO", "PSXGAMES", "PSPISO", "GAMES", "GAMEZ"}
 
-type game struct {
+type scanGame struct {
 	rel   string // its path in the drive, as the PS3 sees it ("PSXISO/x.bin")
 	size  int64  // 0 : a game folder
 	kind  string // PS3ISO PS2ISO PS1ISO PSPISO PS3JB PS2JB PS1JB PSPJB ISO
@@ -416,8 +416,8 @@ func clean(s string) string {
 
 // a disc image's console, ID and title ; as add_GAMELIST_as : the title only from PARAM.SFO (PS3 / PSP), else ""
 // (ManaGunZ then uses the file name, as it does)
-func readISO(abs, rel string, size int64) game {
-	g := game{rel: rel, size: size}
+func readISO(abs, rel string, size int64) scanGame {
+	g := scanGame{rel: rel, size: size}
 	g.kind = folderKind(rel)
 	d, err := openDisc(abs)
 	if err != nil {
@@ -449,8 +449,8 @@ func readISO(abs, rel string, size int64) game {
 	return g
 }
 
-func readFolder(abs, rel, kind string) game {
-	g := game{rel: rel, kind: kind}
+func readFolder(abs, rel, kind string) scanGame {
+	g := scanGame{rel: rel, kind: kind}
 	switch kind {
 	case "PS3JB":
 		g.title, _ = sfoFromFile(filepath.Join(abs, "PS3_GAME", "PARAM.SFO"), "TITLE")
@@ -472,7 +472,7 @@ func readFolder(abs, rel, kind string) game {
 // ---------------------------------------------------------------- a drive
 
 type scanner struct {
-	games  []game
+	games  []scanGame
 	done   int
 	start  time.Time
 	lastAt time.Time
@@ -486,7 +486,11 @@ func (s *scanner) progress(rel string) {
 		if len(r) > 70 {
 			r = r[:70]
 		}
-		fmt.Printf("\r  %d games read (%s)  %-70s", s.done, time.Since(s.start).Round(time.Second), r)
+		if guiMode {
+			setProgress("Reading the games : "+r, s.done, 0)
+		} else {
+			fmt.Printf("\r  %d games read (%s)  %-70s", s.done, time.Since(s.start).Round(time.Second), r)
+		}
 	}
 }
 
@@ -595,17 +599,23 @@ func hasGameDirs(root string) bool {
 
 // a drive's list (its file name in ManaGunZ's pc_scan folder, its contents)
 func scanDrive(root string) (string, []byte) {
-	fmt.Printf("\n%s\n", root)
+	logf("\n%s\n", root)
 	s := &scanner{start: time.Now()}
 	for _, d := range scanDirs(root) {
 		abs := findDir(root, d)
 		if abs == "" {
 			continue
 		}
-		fmt.Printf("\r  %-100s\r  %s ...\n", "", d)
+		if guiMode {
+			logf("  %s ...\n", d)
+		} else {
+			fmt.Printf("\r  %-100s\r  %s ...\n", "", d)
+		}
 		s.walk(abs, d)
 	}
-	fmt.Printf("\r  %-110s\r", "")
+	if !guiMode {
+		fmt.Printf("\r  %-110s\r", "")
+	}
 	sort.Slice(s.games, func(i, j int) bool { return s.games[i].rel < s.games[j].rel })
 	label, size := driveInfo(root)
 	// its name : the drive's label and size (a drive scanned again replaces its old list)
@@ -635,7 +645,7 @@ func scanDrive(root string) (string, []byte) {
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s %d", k, counts[k]))
 	}
-	fmt.Printf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
+	logf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
 	return name, buf.Bytes()
 }
 
@@ -687,6 +697,9 @@ var wantPkg, noNet bool
 
 // someone at the keyboard (a double-click or a terminal, not a script) : the pkg question is asked
 func interactive() bool {
+	if guiMode {
+		return false // (the window has its own tick box)
+	}
 	st, err := os.Stdin.Stat()
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
@@ -711,11 +724,10 @@ func pkgDirOut() string {
 	return wd
 }
 
-func main() {
-	fmt.Println("mgz_scan : ManaGunZ's game scan, on the PC")
+func scanMain(args []string) {
+	logln("ManaGunZ PC tool : the game scan")
 	var roots []string
 	all := false
-	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch a {
@@ -731,7 +743,7 @@ func main() {
 				i++
 			}
 		case "-h", "-help", "--help":
-			fmt.Println("mgz_scan [drive roots...] [-all] [-ps3 address] [-pkg] [-nonet] : puts each drive's game list in ManaGunZ")
+			logln("mgz_pc scan [drive roots...] [-all] [-ps3 address] [-pkg] [-nonet] : puts each drive's game list in ManaGunZ")
 			return
 		default:
 			roots = append(roots, a)
@@ -743,6 +755,16 @@ func main() {
 	if len(roots) == 0 {
 		roots = []string{ownRoot()}
 	}
+	if scanRun(roots) > 0 {
+		os.Exit(1)
+	}
+}
+
+// the drives scanned, their lists given to ManaGunZ ; how many things failed (scanPkg : the pkg made, if one)
+var scanPkg string
+
+func scanRun(roots []string) int {
+	scanPkg = ""
 	type list struct {
 		name, root string
 		data       []byte
@@ -750,7 +772,7 @@ func main() {
 	var lists []list
 	for _, r := range roots {
 		if !hasGameDirs(r) {
-			fmt.Printf("\n%s : no game folders (PS3ISO, PS2ISO, PSXISO, PSPISO, GAMES...) at its root, left alone\n", r)
+			logf("\n%s : no game folders (PS3ISO, PS2ISO, PSXISO, PSPISO, GAMES...) at its root, left alone\n", r)
 			continue
 		}
 		n, d := scanDrive(r)
@@ -758,7 +780,7 @@ func main() {
 	}
 	failed := 0
 	if len(lists) == 0 {
-		fmt.Println("\nNo games found : nothing to send.")
+		logln("\nNo games found : nothing to send.")
 		failed = 1
 	} else {
 		sent := false
@@ -767,9 +789,9 @@ func main() {
 				ok := 0
 				for _, l := range lists {
 					if err := put(l.name, l.data); err != nil {
-						fmt.Printf("  %s : not sent (%v)\n", l.name, err)
+						logf("  %s : not sent (%v)\n", l.name, err)
 					} else {
-						fmt.Printf("  %s : in ManaGunZ\n", l.name)
+						logf("  %s : in ManaGunZ\n", l.name)
 						ok++
 					}
 				}
@@ -778,7 +800,7 @@ func main() {
 		}
 		// the pkg : only when asked (-pkg, or yes to the question at the end)
 		if !wantPkg && interactive() {
-			fmt.Print("\nAlso make ManaGunZ_pc_scan.pkg (to install the list with the Package Manager instead) ? (y/N) ")
+			logp("\nAlso make ManaGunZ_pc_scan.pkg (to install the list with the Package Manager instead) ? (y/N) ")
 			a, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 			a = strings.ToLower(strings.TrimSpace(a))
 			wantPkg = a == "y" || a == "yes"
@@ -792,11 +814,14 @@ func main() {
 				items = append(items, pkgItem{rel: "USRDIR/setting/pc_scan/" + l.name, data: l.data, size: uint64(len(l.data)), flags: pkgOverwrite | pkgRaw})
 			}
 			out := filepath.Join(pkgDirOut(), "ManaGunZ_pc_scan.pkg")
-			if _, err := writePkg(items, out); err != nil {
-				fmt.Printf("\nThe pkg couldn't be written : %v\n", err)
+			if _, err := writePkg(items, out); err == nil {
+				scanPkg = out
+			}
+			if _, err := os.Stat(out); err != nil || scanPkg == "" {
+				logf("\nThe pkg couldn't be written : %v\n", err)
 				failed = 1
 			} else {
-				fmt.Printf("\nThe pkg : %s\n  On the PS3 : Package Manager > Install Package Files (from a FAT32 USB drive's root),\n  or ManaGunZ's file manager. It puts the list(s) in ManaGunZ ; then delete the pkg.\n", out)
+				logf("\nThe pkg : %s\n  On the PS3 : Package Manager > Install Package Files (from a FAT32 USB drive's root),\n  or ManaGunZ's file manager. It puts the list(s) in ManaGunZ ; then delete the pkg.\n", out)
 			}
 		}
 		// not sent : also once on the drive itself, ManaGunZ takes it into its folder at its next scan and deletes it
@@ -804,24 +829,71 @@ func main() {
 			for _, l := range lists {
 				p := filepath.Join(l.root, importName)
 				if err := os.WriteFile(p, l.data, 0644); err != nil {
-					fmt.Printf("  %s : not written (%v)\n", p, err)
+					logf("  %s : not written (%v)\n", p, err)
 				} else {
-					fmt.Printf("  %s : the list for ManaGunZ (it takes it at its next scan, then deletes it)\n", p)
+					logf("  %s : the list for ManaGunZ (it takes it at its next scan, then deletes it)\n", p)
 				}
 			}
 		}
 		if sent {
-			fmt.Println("\nDone : the PS3 has the list(s). In ManaGunZ use Scan for new games or Rescan everything.")
+			logln("\nDone : the PS3 has the list(s). In ManaGunZ use Scan for new games or Rescan everything.")
 		} else {
-			fmt.Println("\nDone : plug the drive into the PS3 and in ManaGunZ use Scan for new games or Rescan everything" +
+			logln("\nDone : plug the drive into the PS3 and in ManaGunZ use Scan for new games or Rescan everything" +
 				"\n(ManaGunZ keeps the list in its folder and deletes it from the drive).")
 		}
 	}
-	if runtime.GOOS == "windows" && len(os.Args) == 1 {
-		fmt.Print("Press Enter to close.")
-		bufio.NewReader(os.Stdin).ReadString('\n')
+	return failed
+}
+
+// ---------------------------------------------------------------- the window's drive list
+
+type driveEntry struct {
+	Path  string `json:"path"`
+	Label string `json:"label"`
+	Size  string `json:"size"`
+	Games bool   `json:"games"` // game folders at its root
+	Own   bool   `json:"own"`   // this program is on it
+}
+
+// the PC's drives (Windows C: to Z: ; Linux : the mounted ones under /run/media, /media, /mnt), the game ones first
+func pcDrives() []driveEntry {
+	own := ownRoot()
+	var roots []string
+	if runtime.GOOS == "windows" {
+		for c := 'C'; c <= 'Z'; c++ {
+			r := string(c) + `:\`
+			if st, err := os.Stat(r); err == nil && st.IsDir() {
+				roots = append(roots, r)
+			}
+		}
+	} else {
+		if b, err := os.ReadFile("/proc/self/mounts"); err == nil {
+			for _, l := range strings.Split(string(b), "\n") {
+				p := strings.Fields(l)
+				if len(p) < 2 {
+					continue
+				}
+				m := unescapeMount(p[1])
+				if strings.HasPrefix(m, "/run/media/") || strings.HasPrefix(m, "/media/") || strings.HasPrefix(m, "/mnt/") {
+					roots = append(roots, m)
+				}
+			}
+		}
+		found := false
+		for _, r := range roots {
+			if r == own {
+				found = true
+			}
+		}
+		if !found && own != "/" {
+			roots = append(roots, own)
+		}
 	}
-	if failed > 0 {
-		os.Exit(1)
+	var out []driveEntry
+	for _, r := range roots {
+		label, size := driveInfo(r)
+		out = append(out, driveEntry{Path: r, Label: label, Size: fmt.Sprintf("%.0f GB", float64(size)/1e9), Games: hasGameDirs(r), Own: r == own})
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Games && !out[j].Games })
+	return out
 }

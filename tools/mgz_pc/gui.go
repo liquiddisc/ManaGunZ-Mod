@@ -198,6 +198,9 @@ func runGUI() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		io.WriteString(w, pageHTML)
 	})
+	mux.HandleFunc("/drives", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(pcDrives())
+	})
 	mux.HandleFunc("/lists", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(findLists())
 	})
@@ -224,13 +227,39 @@ func runGUI() {
 		}
 		r.ParseMultipartForm(64 << 20)
 		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1"}
-		if opt.no2d && opt.no3d {
+		if r.FormValue("mode") != "scan" && opt.no2d && opt.no3d {
 			http.Error(w, "Pick 2D or 3D covers (or both).", 400)
 			return
 		}
 		mode := r.FormValue("mode")
 		var run func() error
 		switch mode {
+		case "scan":
+			var roots []string
+			for _, d := range r.Form["drive"] {
+				if d = strings.TrimSpace(d); d != "" {
+					roots = append(roots, d)
+				}
+			}
+			if len(roots) == 0 {
+				http.Error(w, "Tick the drives to scan first.", 400)
+				return
+			}
+			ip := strings.TrimSpace(r.FormValue("ip"))
+			mkPkg := r.FormValue("pkg") == "1"
+			run = func() error {
+				ps3Addr, wantPkg, noNet = ip, mkPkg, false
+				n := scanRun(roots)
+				if scanPkg != "" {
+					job.Lock()
+					job.pkg = scanPkg
+					job.Unlock()
+				}
+				if n > 0 {
+					return fmt.Errorf("%d failed", n)
+				}
+				return nil
+			}
 		case "pkg":
 			list := r.FormValue("list")
 			// a list picked on the page : saved next to the program
@@ -290,7 +319,7 @@ func runGUI() {
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
 	})
 
-	fmt.Println("ManaGunZ covers : the window is in your web browser.")
+	fmt.Println("ManaGunZ PC tool : the window is in your web browser.")
 	fmt.Println("If it didn't open, go to", url)
 	fmt.Println("(Close this window, or press Quit on the page, to stop.)")
 	if os.Getenv("MGZ_NOBROWSER") == "" {
@@ -301,7 +330,7 @@ func runGUI() {
 
 const pageHTML = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ManaGunZ covers</title>
+<title>ManaGunZ PC tool</title>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--text:#1d1f23;--muted:#5d636e;--line:#d9dce1;--accent:#2f6fdb;--accent-text:#fff;--ok:#1e8a4c;--bad:#c23b32;--bar:#e6e8ec}
 @media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#202329;--text:#e9ebef;--muted:#a1a7b2;--line:#353a42;--accent:#5b8ff0;--accent-text:#0d1117;--ok:#4cc27e;--bad:#ef6b62;--bar:#2c3038}}
@@ -333,15 +362,26 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 .hidden{display:none}
 footer{display:flex;justify-content:flex-end}
 </style></head><body><main>
-<h1>ManaGunZ covers</h1>
-<p class="sub">Gets the covers ManaGunZ couldn't download on the PS3.</p>
+<h1>ManaGunZ PC tool</h1>
+<p class="sub">Does ManaGunZ's slow work on the PC : reads your drives' games, gets the covers.</p>
 
 <div class="tabs">
- <button class="tab on" data-t="pkg">Make a pkg (PS3 can stay off)</button>
- <button class="tab" data-t="net">Send to the PS3 over the network</button>
+ <button class="tab on" data-t="scan">Scan games</button>
+ <button class="tab" data-t="pkg">Covers : make a pkg</button>
+ <button class="tab" data-t="net">Covers : send to the PS3</button>
 </div>
 
-<div class="card" id="t-pkg">
+<div class="card" id="t-scan">
+ <h2>Scan the games on your drives</h2>
+ <p>Reads every disc image and game folder the way ManaGunZ does, and gives ManaGunZ the list : then its Scan for new games / Rescan everything don't open each game on the PS3, so they're much faster. With the PS3 on (webMAN's or ManaGunZ's FTP server) the list goes straight into ManaGunZ ; else it's left once on the drive (ManaGunZ takes it at its next scan and deletes it from the drive).</p>
+ <label>Drives to scan</label>
+ <div id="drives">Looking for the drives ...</div>
+ <label for="sip">PS3 address (optional)</label>
+ <input type="text" id="sip" placeholder="found by itself, or e.g. 192.168.1.20">
+ <div class="row"><label><input type="checkbox" id="spkg"> Also make a pkg (to install the list with the Package Manager instead)</label></div>
+</div>
+
+<div class="card hidden" id="t-pkg">
  <h2>Make a pkg to install</h2>
  <p>Uses ManaGunZ's covers list (on the PS3 : ManaGunZ &gt; Settings &gt; Download covers, then "Save the covers list for the PC" : it's at the root of your USB drive). Then copy the pkg to a USB drive and install it with Package Manager.</p>
  <label for="list">Covers list</label>
@@ -358,12 +398,12 @@ footer{display:flex;justify-content:flex-end}
 </div>
 
 <div class="card">
- <div class="row">
+ <div class="row hidden" id="copts">
   <label><input type="checkbox" id="c2" checked> 2D covers (fronts)</label>
   <label><input type="checkbox" id="c3" checked> 3D covers (PS3 boxes)</label>
   <label><input type="checkbox" id="call"> Also games that already have one</label>
  </div>
- <button class="go" id="go">Make the pkg</button>
+ <button class="go" id="go">Scan</button>
  <div class="bar"><div id="fill"></div></div>
  <div id="stage">Ready.</div>
  <div class="result" id="result"></div>
@@ -372,12 +412,21 @@ footer{display:flex;justify-content:flex-end}
 <footer><button class="small" id="quit">Quit</button></footer>
 </main>
 <script>
-let mode='pkg', polling=null;
+let mode='scan', polling=null;
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
- mode=b.dataset.t; $('t-pkg').classList.toggle('hidden',mode!=='pkg'); $('t-net').classList.toggle('hidden',mode!=='net');
- $('go').textContent = mode==='pkg' ? 'Make the pkg' : 'Send the covers';
+ mode=b.dataset.t; ['scan','pkg','net'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
+ $('copts').classList.toggle('hidden',mode==='scan');
+ $('go').textContent = mode==='scan' ? 'Scan' : mode==='pkg' ? 'Make the pkg' : 'Send the covers';
+});
+fetch('/drives').then(r=>r.json()).then(ds=>{
+ const e=$('drives'); e.innerHTML='';
+ if(!ds||!ds.length){e.textContent='No drives found.';return;}
+ ds.forEach(d=>{const l=document.createElement('label');l.style.fontWeight='400';
+  const c=document.createElement('input');c.type='checkbox';c.className='drv';c.value=d.path;c.checked=d.games&&(d.own||!ds.some(x=>x.own&&x.games));
+  l.appendChild(c);l.appendChild(document.createTextNode(' '+d.path+'  '+(d.label||'')+'  ('+d.size+')'+(d.games?'  : game folders':'  : no game folders')+(d.own?'  : this program is on it':'')));
+  e.appendChild(l);});
 });
 fetch('/lists').then(r=>r.json()).then(ls=>{
  const s=$('list'); s.innerHTML='';
@@ -388,7 +437,8 @@ fetch('/lists').then(r=>r.json()).then(ls=>{
 $('go').onclick=async()=>{
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='pkg'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); }
+ if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('ip',$('sip').value); fd.append('pkg',$('spkg').checked?'1':'0'); }
+ else if(mode==='pkg'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); }
  else fd.append('ip',$('ip').value);
  const r=await fetch('/start',{method:'POST',body:fd});
  if(!r.ok){show('bad',await r.text());return;}
@@ -409,5 +459,5 @@ async function poll(){
   else show('ok','Finished : see the messages below.');
  }
 }
-$('quit').onclick=()=>{fetch('/quit');document.body.innerHTML='<main><h1>ManaGunZ covers</h1><p class="sub">Closed. You can close this tab.</p></main>';};
+$('quit').onclick=()=>{fetch('/quit');document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">Closed. You can close this tab.</p></main>';};
 </script></body></html>`

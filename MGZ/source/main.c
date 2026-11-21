@@ -1824,7 +1824,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
-#define STR_PC_SCANNER						"Put the PC game scanner on drives"
+#define STR_PC_SCANNER						"Put the ManaGunZ PC tool on drives"
 #define STR_NTFS_MAPS						"Remap defragmented NTFS / exFAT drives"
 #define STR_HDD_COPIES						"ISOs on internal HDD"
 #define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
@@ -24235,8 +24235,9 @@ static u8 cl_in_scope(int i)
 static const char *EXPORT_NAMES[] = {"ManaGunZ_covers_list.html", "ManaGunZ_covers_list.txt", "ManaGunZ_MAME_missing.txt", "ManaGunZ_fragmented.txt", "fix_fragmented.sh", "fix_fragmented.ps1", "fix_fragmented.bat",
 	"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt", "move_fragmented.sh",
 	"ManaGunZ_cue_list.txt", "make_cues.sh", "make_cues.py", "make_cues.bat",
-	"mgz_scan.exe", "mgz_scan", "mgz_scan_README.txt", "ManaGunZ_scan_dirs.txt"};
-#define EXPORT_NAMES_N 19
+	"mgz_scan.exe", "mgz_scan", "mgz_scan_README.txt", "ManaGunZ_scan_dirs.txt",
+	"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt", "ManaGunZ_pc_scan_import.txt", "ManaGunZ_pc_scan.pkg"};
+#define EXPORT_NAMES_N 24
 static void exports_list_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/exports.txt", ManaGunZ_id); }
 static void export_note(const char *path)
 {
@@ -24278,7 +24279,7 @@ static int export_to_drives(const char *src, const char *name, char *where, int 
 // Returns the drives it's on.
 static int export_pc_tools()
 {
-	static const char *names[3] = {"mgz_covers_pkg.exe", "mgz_covers_pkg", "mgz_covers_pkg_README.txt"};
+	static const char *names[3] = {"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt"}; // (the ManaGunZ PC tool : covers and game scan)
 	int on = 0, d, k;
 	for(d = 0; d <= device_number; d++) {
 		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
@@ -24299,18 +24300,18 @@ static int export_pc_tools()
 	flow_log("covers list : the PC program on %d drives", on);
 	return on;
 }
-// Settings "Put the PC game scanner on drives" : mgz_scan (Windows .exe, Linux, README : USRDIR/sys/pc) at the root of
+// Settings "Put the ManaGunZ PC tool on drives" : mgz_scan (Windows .exe, Linux, README : USRDIR/sys/pc) at the root of
 // the drives picked ; on a PC it reads the drive's games and writes ManaGunZ_pc_scan.txt there (pc_scan_find)
 void put_pc_scanner()
 {
-	static const char *names[3] = {"mgz_scan.exe", "mgz_scan", "mgz_scan_README.txt"};
+	static const char *names[3] = {"mgz_pc.exe", "mgz_pc", "mgz_pc_README.txt"};
 	int k, d;
 	for(k = 0; k < 3; k++) {
 		char src[160];
 		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
-		if(get_size(src) == 0) { DrawDialogOK("The PC scanner isn't in ManaGunZ (USRDIR/sys/pc/mgz_scan) : install ManaGunZ's pkg again."); return; }
+		if(get_size(src) == 0) { DrawDialogOK("The ManaGunZ PC tool isn't in ManaGunZ (USRDIR/sys/pc/mgz_pc) : install ManaGunZ's pkg again."); return; }
 	}
-	if(pick_scan_drives("Put the PC game scanner on drives", "Put it there") <= 0) { scan_drive_filter = NO; return; }
+	if(pick_scan_drives("Put the ManaGunZ PC tool on drives", "Put it there") <= 0) { scan_drive_filter = NO; return; }
 	start_loading();
 	int on = 0, failed = 0;
 	char where[400] = "";
@@ -24341,14 +24342,14 @@ void put_pc_scanner()
 	scan_drive_filter = NO; // (the drives' choice was for this only)
 	memset(scan_drive_off, 0, sizeof(scan_drive_off));
 	flow_log("PC scanner : put on %d drives (%s), %d failed", on, where, failed);
-	if(on == 0) { DrawDialogOK("The PC scanner couldn't be copied (no USB drive picked, or the copies failed)."); return; }
+	if(on == 0) { DrawDialogOK("The ManaGunZ PC tool couldn't be copied (no USB drive picked, or the copies failed)."); return; }
 	char msg[1600];
 	snprintf(msg, sizeof(msg),
-		"The PC game scanner is on : %s%s\n\n"
+		"The ManaGunZ PC tool is on : %s%s\n\n"
 		"1. Quit ManaGunZ, turn the PS3 off and plug the drive into your PC.\n"
-		"2. Windows : open the drive and double-click mgz_scan.exe.\n"
-		"   Linux : open a terminal in the drive's folder and run ./mgz_scan\n"
-		"   (Mac / other drives at once : mgz_scan_README.txt)\n"
+		"2. Windows : open the drive and double-click mgz_pc.exe : its window opens in the web browser.\n"
+		"   Linux : double-click mgz_pc, or run ./mgz_pc in a terminal in the drive's folder.\n"
+		"   In the window : the Scan games tab, tick the drives, press Scan. (More : mgz_pc_README.txt)\n"
 		"3. Wait for 'Done' : it reads every disc image and game folder and makes the drive's game list.\n"
 		"   With the PS3 on (its FTP server, webMAN's or ManaGunZ's), the list goes straight into ManaGunZ.\n"
 		"   Else it's left once on the drive (ManaGunZ takes it at its next scan and deletes it from the drive),\n"
@@ -24531,7 +24532,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	}
 	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
 		".txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)",
-		tools ? "\nWith the PC program that makes the covers pkg : mgz_covers_pkg.exe (Windows), mgz_covers_pkg (Linux)." : "");
+		tools ? "\nWith the ManaGunZ PC tool, for the covers : mgz_pc.exe (Windows), mgz_pc (Linux)." : "");
 	return listed;
 }
 
@@ -26753,7 +26754,7 @@ int iso_folder_fallbacks = 0;
 // image was read twice for it, then once more for its ID : ~3 s a game on a FAT32 drive, 18000 PS1 games)
 u8 iso_trust_folder = NO;
 
-// The PC scan (mgz_scan, the PC program : Settings "Put the PC game scanner on drives") : it read every disc image /
+// The PC scan (mgz_scan, the PC program : Settings "Put the ManaGunZ PC tool on drives") : it read every disc image /
 // game folder of a drive on a PC and made the drive's list, "MGZ_PC_SCAN 1 <TAB> date <TAB> n games <TAB> label <TAB>
 // file name", then a line a game "path in the drive <TAB> size <TAB> kind <TAB> ID <TAB> title". The lists are kept
 // in USRDIR/setting/pc_scan (it put them there over the network, or its pkg did ; or it left one once at a drive's
@@ -26834,7 +26835,7 @@ static void pcs_import()
 		if(path_info(p) != _FILE) continue;
 		int sz = 0;
 		char *m = LoadFile(p, &sz);
-		if(m == NULL || sz < 14 || strncmp(m, "MGZ_PC_SCAN 1", 13) != 0) { FREE(m); flow_log("PC scan : %s : not a list from mgz_scan, left there", p); continue; }
+		if(m == NULL || sz < 14 || strncmp(m, "MGZ_PC_SCAN 1", 13) != 0) { FREE(m); flow_log("PC scan : %s : not a list from the ManaGunZ PC tool, left there", p); continue; }
 		// its name : the 5th field of the first line (the drive's label and size), only plain characters kept
 		char name[80] = "", *eol = memchr(m, '\n', sz);
 		int fl = eol ? (int) (eol - m) : sz, tabs = 0, i, k = 0;
@@ -44466,7 +44467,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
 	} else
 	if(item_is(STR_PC_SCANNER)) {
-		DrawStringWrap(x, y, 780, 20, "Copies a PC program (Windows and Linux) to the drives you pick. On a PC it reads the drive's games and gives ManaGunZ their list (network, pkg or once on the drive); the scans then use it instead of opening each game (much faster).");
+		DrawStringWrap(x, y, 780, 20, "Copies the ManaGunZ PC tool (Windows and Linux) to the drives you pick : on a PC it reads the drives' games for ManaGunZ's scans (much faster) and gets the covers ManaGunZ is missing.");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
@@ -52781,7 +52782,7 @@ u8 SETTINGS_CROSS()
 		// (with the covers download list : one setting)
 		char *what[2] = {"Download missing covers", "Make a covers download list"};
 		char *what_h[2] = {"The PS3 downloads the covers your games don't have yet.",
-			"For a PC (mgz_covers_pkg / a browser) : ManaGunZ_covers_list.html / .txt at the root of the USB drives, with the download links."};
+			"For a PC (the ManaGunZ PC tool, mgz_pc / a browser) : ManaGunZ_covers_list.html / .txt at the root of the USB drives, with the download links."};
 		int w = ChooseFromList("Download covers", "", what, what_h, 2, 0);
 		if(w == 1) covers_list_menu();
 		if(w == 0) {
@@ -52798,10 +52799,10 @@ u8 SETTINGS_CROSS()
 				char *items[3] = {"No", "Games missing a cover", "All games"};
 				char *helps[3] = {
 					"Nothing saved : the covers the PS3 downloaded are already in ManaGunZ.",
-					"ManaGunZ_covers_list.txt at the root of the USB drives, for mgz_covers_pkg on a PC.",
+					"ManaGunZ_covers_list.txt at the root of the USB drives, for the ManaGunZ PC tool (mgz_pc) on a PC.",
 					"Every game (to make a pkg with all the covers)."};
 				char sub[120];
-				snprintf(sub, sizeof(sub), "Optional : %u cover%s still missing. A PC can try them (mgz_covers_pkg)",
+				snprintf(sub, sizeof(sub), "Optional : %u cover%s still missing. A PC can try them (the ManaGunZ PC tool, mgz_pc)",
 					covers_last_missing, covers_last_missing > 1 ? "s" : "");
 				e = ChooseFromList("Save a list of the missing covers for a PC ?", sub, items, helps, 3, 0) - 1;
 			}
@@ -52812,7 +52813,7 @@ u8 SETTINGS_CROSS()
 				make_covers_list_to(e == 0 ? YES : NO, YES, report, sizeof(report));
 				end_loading();
 				char msg[512];
-				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_covers_pkg.exe on the drive (Linux : copy mgz_covers_pkg to the PC, run it). "
+				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_pc.exe on the drive, the Covers tabs (Linux : mgz_pc). "
 					"Then install the ManaGunZ_covers.pkg it makes.", report);
 				DrawDialogOK(msg);
 			}

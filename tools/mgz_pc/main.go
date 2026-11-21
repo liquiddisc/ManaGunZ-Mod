@@ -777,7 +777,11 @@ func pause() {
 }
 
 func main() {
-	// started with nothing (a double-click) : the window (a page in the browser)
+	// "scan" : the game scan (scan.go) ; started with nothing (a double-click) : the window (a page in the browser)
+	if len(os.Args) > 1 && os.Args[1] == "scan" {
+		scanMain(os.Args[2:])
+		return
+	}
 	if len(os.Args) == 1 {
 		runGUI()
 		return
@@ -792,8 +796,10 @@ func main() {
 	noWait = flag.Bool("nowait", false, "don't wait for Enter at the end")
 	check := flag.Bool("check", false, "only find the PS3 and read ManaGunZ's list (nothing downloaded or sent)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "mgz_covers_pkg [-ps3 IP] [-all] [-no2d] [-no3d] [-j 8] [-nowait]\n"+
-			"mgz_covers_pkg -pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg]\n\n"+
+		fmt.Fprintf(os.Stderr, "mgz_pc                (no options : the window)\n"+
+			"mgz_pc scan [drives] [-all] [-ps3 IP] [-pkg] [-nonet]   (the game scan)\n"+
+			"mgz_pc [-ps3 IP] [-all] [-no2d] [-no3d] [-j 8] [-nowait]   (covers)\n"+
+			"mgz_pc -pkg [ManaGunZ_covers_list.txt] [-o ManaGunZ_covers.pkg]\n\n"+
 			"Finds the PS3 on the network, downloads the covers ManaGunZ is missing and puts them on it.\n"+
 			"With -pkg (or a list given) : a .pkg to install from a USB drive instead.\n\n")
 		flag.PrintDefaults()
