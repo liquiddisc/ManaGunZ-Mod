@@ -473,6 +473,9 @@ func readFolder(abs, rel, kind string) scanGame {
 // ---------------------------------------------------------------- a drive
 
 type scanner struct {
+	cache  map[string]scanGame // the drive's last list (rel : the game), its unchanged games not read again
+	reused int
+	total  int // the games to read (counted first, from the folders' names only : the window's progress bar)
 	games  []scanGame
 	done   int
 	start  time.Time
@@ -488,7 +491,7 @@ func (s *scanner) progress(rel string) {
 			r = r[:70]
 		}
 		if guiMode {
-			setProgress("Reading the games : "+r, s.done, 0)
+			setProgress("Reading the games : "+r, s.done, s.total)
 		} else {
 			fmt.Printf("\r  %d games read (%s)  %-70s", s.done, time.Since(s.start).Round(time.Second), r)
 		}
@@ -538,6 +541,13 @@ func (s *scanner) walk(abs, rel string) {
 		}
 		info, err := e.Info()
 		if err != nil {
+			continue
+		}
+		if c, ok := s.cache[r]; ok && c.size == info.Size() && c.kind != "ROM" { // (the same name and size : unchanged)
+			c.pics = -1
+			s.games = append(s.games, c)
+			s.reused++
+			s.progress(r)
 			continue
 		}
 		s.games = append(s.games, readISO(a, r, info.Size()))
@@ -598,6 +608,46 @@ func hasGameDirs(root string) bool {
 	return false
 }
 
+// the games walk() will find, by the names only (nothing read in them) : for the progress bar
+func countGames(abs string) int {
+	ents, err := os.ReadDir(abs)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range ents {
+		name := e.Name()
+		a := filepath.Join(abs, name)
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 {
+			st, err := os.Stat(a)
+			if err != nil {
+				continue
+			}
+			isDir = st.IsDir()
+		}
+		if isDir {
+			if folderGame(a) != "" {
+				n++
+			} else {
+				n += countGames(a)
+			}
+			continue
+		}
+		if !maybeGame(name) {
+			continue
+		}
+		low := strings.ToLower(name)
+		for _, x := range []string{".iso", ".bin", ".mdf", ".img"} {
+			if strings.HasSuffix(low, x) || strings.HasSuffix(low, x+".0") || strings.HasSuffix(low, x+".66600") {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
 // ManaGunZ's get_ROMS : depth 0 is ROMS (its folders are the systems, BIOS / system left out, its own files not games),
 // folders down to depth 7 ; every file there listed ("ROM"), the PS3 keeps the games among them
 const romsMaxDepth = 7
@@ -628,7 +678,34 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 // a drive's list (its file name in ManaGunZ's pc_scan folder, its contents)
 func scanDrive(root string) (string, []byte) {
 	logf("\n%s\n", root)
+	label, size := driveInfo(root)
+	// its name : the drive's label and size (a drive scanned again replaces its old list)
+	name := strings.Map(func(r rune) rune {
+		if r < 0x20 || strings.ContainsRune(`\/:*?"<>| `, r) || r > 0x7E {
+			return '_'
+		}
+		return r
+	}, label)
+	if name == "" {
+		name = "drive"
+	}
+	name = fmt.Sprintf("%s_%dGB.txt", name, size/1000000000)
 	s := &scanner{start: time.Now()}
+	if useCache {
+		s.cache = loadCache(name)
+		if len(s.cache) > 0 {
+			logf("  the last list of this drive : %d games (the ones not changed since aren't read again)\n", len(s.cache))
+		}
+	}
+	if guiMode {
+		setProgress("Counting the games on "+root, 0, 0)
+		for _, d := range scanDirs(root) {
+			if abs := findDir(root, d); abs != "" {
+				s.total += countGames(abs)
+			}
+		}
+		setProgress("Reading the games on "+root, 0, s.total)
+	}
 	for _, d := range scanDirs(root) {
 		abs := findDir(root, d)
 		if abs == "" {
@@ -651,6 +728,7 @@ func scanDrive(root string) (string, []byte) {
 			}
 			if guiMode {
 				logf("  %s ...\n", r)
+				setProgress("Listing the files in "+r, 0, 0)
 			} else {
 				fmt.Printf("\r  %-100s\r  %s ...\n", "", r)
 			}
@@ -663,18 +741,9 @@ func scanDrive(root string) (string, []byte) {
 		fmt.Printf("\r  %-110s\r", "")
 	}
 	sort.Slice(s.games, func(i, j int) bool { return s.games[i].rel < s.games[j].rel })
-	label, size := driveInfo(root)
-	// its name : the drive's label and size (a drive scanned again replaces its old list)
-	name := strings.Map(func(r rune) rune {
-		if r < 0x20 || strings.ContainsRune(`\/:*?"<>| `, r) || r > 0x7E {
-			return '_'
-		}
-		return r
-	}, label)
-	if name == "" {
-		name = "drive"
+	if s.reused > 0 {
+		logf("  %d games unchanged since the last list (not read again)\n", s.reused)
 	}
-	name = fmt.Sprintf("%s_%dGB.txt", name, size/1000000000)
 	var buf bytes.Buffer
 	picsKnown, pics2D, pics3D, picsNone := 0, 0, 0, 0
 	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), len(s.games), label, name)
@@ -717,7 +786,53 @@ func scanDrive(root string) (string, []byte) {
 	} else {
 		logln("  covers : ManaGunZ Mod checks them itself")
 	}
+	saveCache(name, buf.Bytes())
 	return name, buf.Bytes()
+}
+
+// -fresh / the window's tick box off : every game read again
+var useCache = true
+
+// the drives' last lists, kept on the PC (the user's cache folder : mgz_pc/lists)
+func cacheFile(name string) string {
+	d, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(d, "mgz_pc", "lists", name)
+}
+
+func loadCache(name string) map[string]scanGame {
+	p := cacheFile(name)
+	if p == "" {
+		return nil
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil
+	}
+	out := map[string]scanGame{}
+	for i, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
+		if i == 0 || len(f) < 5 || f[2] == "ROM" {
+			continue
+		}
+		sz, _ := strconv.ParseInt(f[1], 10, 64)
+		if sz <= 0 {
+			continue
+		}
+		out[f[0]] = scanGame{rel: f[0], size: sz, kind: f[2], id: f[3], title: f[4], pics: -1}
+	}
+	return out
+}
+
+func saveCache(name string, data []byte) {
+	p := cacheFile(name)
+	if p == "" {
+		return
+	}
+	os.MkdirAll(filepath.Dir(p), 0755)
+	os.WriteFile(p, data, 0644)
 }
 
 // ---------------------------------------------------------------- which drives
@@ -781,13 +896,16 @@ func scanMain(args []string) {
 		case "-all", "--all":
 			all = true
 		case "-nonet": // (the scan never uses the network now : kept so old commands still work)
+		case "-fresh":
+			useCache = false
 		case "-covers":
 			if i+1 < len(args) {
 				coversDir = args[i+1]
 				i++
 			}
 		case "-h", "-help", "--help":
-			logln("<program> scan [drive roots...] [-all] : puts each drive's games list on it for ManaGunZ Mod")
+			logln("<program> scan [drive roots...] [-all] [-fresh] : puts each drive's games list on it for ManaGunZ Mod\n" +
+				"  -fresh : every game read again (else the ones unchanged since the last list are taken from it)")
 			return
 		default:
 			roots = append(roots, a)

@@ -306,8 +306,10 @@ func runGUI() {
 				http.Error(w, "Tick the drives first.", 400)
 				return
 			}
+			cache := r.FormValue("cache") != "0"
 			run = func() error {
 				coversDir = ""
+				useCache = cache
 				if n := scanRun(roots); n > 0 {
 					return fmt.Errorf("%d failed", n)
 				}
@@ -463,6 +465,7 @@ footer{display:flex;justify-content:flex-end}
  <p>Makes a list of the games on the selected drives that ManaGunZ Mod will use when it starts : connect the drives to the PS3 and launch ManaGunZ Mod, it applies the list (no slow scan of those games), keeps it in its own folder and deletes the list file from the drive.</p>
  <label>Drives</label>
  <div id="drives">Looking for the drives ...</div>
+ <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
 </div>
 
 <div class="card hidden" id="t-pkg">
@@ -540,7 +543,7 @@ fetch('/lists').then(r=>r.json()).then(ls=>{
 $('go').onclick=async()=>{
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); }
+ if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); } }

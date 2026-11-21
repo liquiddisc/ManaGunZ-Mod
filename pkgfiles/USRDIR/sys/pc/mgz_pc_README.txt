@@ -25,6 +25,10 @@ ManaGunZ Mod put this program at the root of your drives (Settings > Put the Man
    files are checked to be sure the list is that drive's). On FAT32 drives the ROMS folders are in the list
    too. It keeps the list in its own folder (USRDIR/setting/pc_scan) and deletes the file from the drive.
 
+"Only read new or changed games" (ticked by default) : the PC keeps each drive's last list, and a game with the
+same name and size as then is taken from it instead of being read again, so a rescan takes seconds. Untick it
+(or use -fresh in a terminal) to read every game again.
+
 Run it again whenever you add or remove games on the PC : until then ManaGunZ Mod shows the drive as the list
 had it (or use Settings > Scan games on the PS3). It never changes your games.
 
