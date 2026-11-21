@@ -127,6 +127,20 @@ func findLists() []listFile {
 	return found
 }
 
+// a list at the root of a drive (not next to the program, the desktop, Downloads)
+func driveRootList(p string) bool {
+	dir := filepath.Dir(p)
+	if runtime.GOOS == "windows" {
+		return len(dir) <= 3 && strings.HasSuffix(dir, `:\`)
+	}
+	for _, d := range pcDrives() {
+		if d.Path == dir {
+			return true
+		}
+	}
+	return false
+}
+
 // ---------------------------------------------------------------- the page and its requests
 
 var job struct {
@@ -335,6 +349,18 @@ func runGUI() {
 			workList := filepath.Join(strings.TrimSuffix(out, filepath.Ext(out)), "ManaGunZ_covers_list.txt")
 			src := r.FormValue("src")
 			list := ""
+			if src == "drives" { // the newest list ManaGunZ Mod left at the root of a drive connected to this PC
+				for _, l := range findLists() {
+					if driveRootList(l.Path) {
+						list = l.Path
+						break
+					}
+				}
+				if list == "" {
+					http.Error(w, "No covers list at the root of the drives connected to this PC. On the PS3 : ManaGunZ Mod > Settings > Download covers, then answer \"Save a list of the missing covers for a PC ?\" ; then connect that drive here.", 400)
+					return
+				}
+			}
 			if src == "file" {
 				list = r.FormValue("list")
 				// a list picked on the page : saved in the work folder
@@ -355,7 +381,7 @@ func runGUI() {
 			}
 			ip := strings.TrimSpace(r.FormValue("ip"))
 			run = func() error {
-				if src != "file" {
+				if src == "ftp" {
 					logln("Reading ManaGunZ Mod's covers list from the PS3 (FTP) ...")
 					if !fetchCoversList(ip, workList) {
 						return fmt.Errorf("no list")
@@ -475,7 +501,8 @@ footer{display:flex;justify-content:flex-end}
  <label>The covers list</label>
  <div class="row" style="margin-top:4px">
   <label><input type="radio" name="src" value="ftp" checked> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
-  <label><input type="radio" name="src" value="file"> A covers list file saved on the PS3</label>
+  <label><input type="radio" name="src" value="drives"> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
+  <label><input type="radio" name="src" value="file"> Pick a covers list file</label>
  </div>
  <div id="src-file" class="hidden">
   <label for="list">Covers list</label>
