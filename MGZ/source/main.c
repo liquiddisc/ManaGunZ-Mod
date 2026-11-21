@@ -35668,7 +35668,9 @@ static char *xmb_game_icon(int i)
 	u64 tc = sysGetSystemTime();
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
 	// the cover check found it (covers/<ID>) : not looked for again (a look-up in the covers folder : ~50 ms each)
-	if(((hp & GAMEPIC_UNCHECKED) || !(hp & GAMEPIC_COVER2D)) && !pic_exists(p)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
+	// not checked yet : no icon for now (a look-up each : 100000 games took hours ; the next webMAN folders after the cover check has it)
+	// (one checked before and marked again, a new cover from the PC : its cover2D flag kept, used)
+	if(!(hp & GAMEPIC_COVER2D)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
 	u8 ps3 = is_ps3(list_game_platform[i]);
 	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
 		char x[256];
@@ -58935,6 +58937,10 @@ static void ftpd_list(ftpd_client_t *c, char *arg, u8 names_only)
 		DIR *dir = opendir(path);
 		if(dir) {
 			struct dirent *e;
+			// (sent 32 KB at a time : a line each was ~35 names a second)
+			static char lb[32768];
+			int lbn = 0, cnt = 0;
+			u64 t0 = sysGetSystemTime();
 			while((e = readdir(dir))) {
 				if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
 				char full[1400];
@@ -58946,9 +58952,14 @@ static void ftpd_list(ftpd_client_t *c, char *arg, u8 names_only)
 				// (NLST : names only, nothing looked up : a stat each made a 100000-file folder take ~20 min)
 				if(!names_only && stat(full, &st) == 0) { isdir = S_ISDIR(st.st_mode) ? YES : NO; size = st.st_size; mt = st.st_mtime; }
 				ftpd_list_line(line, sizeof(line), e->d_name, isdir, size, mt, names_only);
-				if(ftpd_send_all(d, line, strlen(line)) < 0) break;
+				int ll = strlen(line);
+				if(lbn + ll > (int) sizeof(lb)) { if(ftpd_send_all(d, lb, lbn) < 0) { lbn = -1; break; } lbn = 0; }
+				memcpy(lb + lbn, line, ll); lbn += ll;
+				cnt++;
 			}
+			if(lbn > 0) ftpd_send_all(d, lb, lbn);
 			closedir(dir);
+			flow_log("FTP : %s listed : %d names in %d ms%s", path, cnt, (int) ((sysGetSystemTime() - t0) / 1000), names_only ? " (names only)" : "");
 		}
 	}
 	ftpd_data_close(d);
