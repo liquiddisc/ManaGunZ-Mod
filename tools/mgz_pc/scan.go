@@ -718,6 +718,7 @@ func allRoots() []string {
 }
 
 var wantPkg, noNet bool
+var coversDir string // -covers : the PS3's covers folders' names saved before (covers_2d.txt, covers_3d.txt), the PS3 off
 
 // someone at the keyboard (a double-click or a terminal, not a script) : the pkg question is asked
 func interactive() bool {
@@ -772,6 +773,11 @@ func scanMain(args []string) {
 				ps3Addr = args[i+1]
 				i++
 			}
+		case "-covers":
+			if i+1 < len(args) {
+				coversDir = args[i+1]
+				i++
+			}
 		case "-h", "-help", "--help":
 			logln("mgz_pc scan [drive roots...] [-all] [-ps3 address] [-pkg] [-nonet] : puts each drive's game list in ManaGunZ")
 			return
@@ -814,7 +820,13 @@ func scanRun(roots []string) int {
 		}
 	} else {
 		step(1, "finding the PS3 : skipped (-nonet)")
-		step(2, "the covers : skipped (no network), ManaGunZ checks them itself")
+		if coversDir != "" {
+			step(2, "the covers : from the lists saved in "+coversDir)
+			hddPics = savedCovers(coversDir)
+			hddMGZ = "MANAGUNZ0"
+		} else {
+			step(2, "the covers : skipped (no network), ManaGunZ checks them itself")
+		}
 	}
 	logf("\n==== Step 3/4 : reading the games on %d drive(s)\n", len(roots))
 	type list struct {
@@ -1058,4 +1070,29 @@ func havePics(root string, g scanGame) int {
 		}
 	}
 	return ret
+}
+
+// -covers : the names in ManaGunZ's covers/ and covers/3D/ (curl --list-only), read before the PS3 was turned off
+func savedCovers(dir string) map[string]bool {
+	m := "/dev_hdd0/game/MANAGUNZ0/USRDIR/"
+	all := map[string]bool{}
+	for _, x := range [][2]string{{"covers_2d.txt", m + "covers/"}, {"covers_3d.txt", m + "covers/3D/"}} {
+		b, err := os.ReadFile(filepath.Join(dir, x[0]))
+		if err != nil {
+			logf("  %s : not read (%v)\n", x[0], err)
+			continue
+		}
+		n := 0
+		for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				all[x[1]+l] = true
+				n++
+			}
+		}
+		logf("  %s : %d covers\n", x[0], n)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	return all
 }
