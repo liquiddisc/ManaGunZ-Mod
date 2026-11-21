@@ -31074,6 +31074,7 @@ void set_fan35(u8 on)
 // own XMB items) comes back instead.
 #define MGZ_BOOT_ROM	"/dev_hdd0/tmp/mgz_boot_rom.bat"
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
+#define MGZ_ROM_WANT	"/dev_hdd0/tmp/mgz_rom_want.txt" // (a ROM picked on the XMB : its ID, written by webMAN)
 static void mgz_autoexec_rom(char *path)
 {
 	if(!mgz_autoexec_ours()) return;
@@ -31772,6 +31773,7 @@ static u8 a5200_make_car(char *rom, const char *slot, const char *base, char *ou
 	return ok;
 }
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
+#define MGZ_ROM_WANT	"/dev_hdd0/tmp/mgz_rom_want.txt" // (a ROM picked on the XMB : its ID, written by webMAN)
 s32 sys_map_path(char *oldpath, char *newpath);
 // a RetroArch config file : these lines set to "key = "value"" (replaced, or put at the end) ; written
 // only when something changed
@@ -33344,17 +33346,59 @@ void mame_check_all()
 	FREE(isbad);
 	free(rom);
 }
+#define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
+#define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jumps"
+static int jump_sub(const char *sid);
 // a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
 static void rom_request_launch()
 {
-	if(path_info(MGZ_ROM_REQUEST) != _FILE) return;
+	static char rp[1024];
+	rp[0] = 0;
 	int sz = 0;
-	char *m = LoadFile(MGZ_ROM_REQUEST, &sz);
+	char *m = NULL;
+	if(path_info(MGZ_ROM_WANT) == _FILE) {
+		// its ID (webMAN's /write.ps3 from its XMB item) : its line in its sub-folder's roms.txt (the path, the jump script)
+		char sid[16] = {0};
+		char *w = LoadFile(MGZ_ROM_WANT, &sz);
+		unlink(MGZ_ROM_WANT); // (once)
+		if(w) { w[sz] = 0; int k = 0; while(k < 12 && isalnum((u8) w[k])) { sid[k] = w[k]; k++; } sid[k] = 0; free(w); }
+		if(jump_sub(sid) >= 0) {
+			char ip[96];
+			snprintf(ip, sizeof(ip), MGZ_JUMP_DIR "/%.2s/roms.txt", sid + 2);
+			char *idx = LoadFile(ip, &sz);
+			if(idx) {
+				idx[sz] = 0;
+				int sl = strlen(sid);
+				char *ln = idx;
+				while(ln && *ln) {
+					if(strncmp(ln, sid, sl) == 0 && ln[sl] == '\t') {
+						char *pp = ln + sl + 1, *t2 = strchr(pp, '\t'), *e = strchr(pp, '\n');
+						if(t2 && (e == NULL || t2 < e) && t2 - pp < (int) sizeof(rp)) {
+							memcpy(rp, pp, t2 - pp); rp[t2 - pp] = 0;
+							// its jump script (Jump to mounted game) : written once, MGZ_JUMP_BAT mapped to it
+							char *js = t2 + 1;
+							int jl = e ? (int) (e - js) : (int) strlen(js), z;
+							for(z = 0; z < jl; z++) if(js[z] == '|') js[z] = '\n';
+							if(jl > 0 && SaveFile(MGZ_JUMP_DIR "/rom_last.bat", js, jl) == SUCCESS && path_info(MGZ_JUMP_BAT) == _FILE) {
+								sys_map_path(MGZ_JUMP_BAT, NULL);
+								sys_map_path(MGZ_JUMP_BAT, MGZ_JUMP_DIR "/rom_last.bat");
+							}
+						}
+						break;
+					}
+					ln = strchr(ln, '\n');
+					if(ln) ln++;
+				}
+				free(idx);
+			}
+			if(rp[0] == 0) flow_log("ROM from the XMB : %s not in %s (make the webMAN folders again)", sid, ip);
+		}
+	} else {
+	if(path_info(MGZ_ROM_REQUEST) != _FILE) return;
+	m = LoadFile(MGZ_ROM_REQUEST, &sz);
 	sys_map_path(MGZ_ROM_REQUEST, NULL); // (once)
 	if(m == NULL) return;
 	m[sz] = 0;
-	static char rp[1024];
-	rp[0] = 0;
 	if(strncmp(m, "#MGZROM ", 8) == 0) {
 		char *e = strchr(m + 8, '\n');
 		int l = e ? (int) (e - m - 8) : (int) strlen(m + 8);
@@ -33362,6 +33406,7 @@ static void rom_request_launch()
 		char *cr = strchr(rp, '\r'); if(cr) *cr = 0;
 	}
 	free(m);
+	} // (the old way : MGZ_ROM_REQUEST mapped to the ROM's own script, webMAN folders made before flowfix432)
 	if(rp[0] == 0) return;
 	// its drive's number changed (dev_usb002 one boot, 003 the next) : the same path on the one that has it
 	if(path_info(rp) == _NOT_EXIST && path_no_usb(rp) != rp) {
@@ -33725,6 +33770,7 @@ u8 rom_launch(char *path)
 #define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jumps"
 #define MGZ_JUMP_DIR_OLD	"/dev_hdd0/tmp/mgz_jump"
 #define MGZ_ROM_REQUEST	"/dev_hdd0/tmp/mgz_rom_request.bat" // (only ever a map : a ROM picked on the XMB)
+#define MGZ_ROM_WANT	"/dev_hdd0/tmp/mgz_rom_want.txt" // (a ROM picked on the XMB : its ID, written by webMAN)
 static void shortcut_title_id(char *path, char *out);
 static u8 wm_send_nowait(char *path);
 // Settings "XMB : jump to the mounted game" (on unless off) : once back on the XMB, webMAN goes to
@@ -35918,9 +35964,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
 		if(list_game_platform[i] == ROM_GAME) {
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat"
-				";/remap_ps3" MGZ_ROM_REQUEST "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat;/play.ps3?%s</></P></T>",
-				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, sid + 2, sid, sid + 2, sid, ManaGunZ_id); // (an FDS game : its disk side keys under its title)
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/write.ps3" MGZ_ROM_WANT "&amp;t=%s;/play.ps3?%s</></P></T>",
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, sid, ManaGunZ_id); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
@@ -37577,6 +37622,35 @@ static void jump_old_delete_thread(void *unused)
 	flow_log("old jump scripts folder : %d files deleted in %d s%s", total, (int) ((sysGetSystemTime() - t0) / 1000000), ok ? "" : " (folder kept : something left in it)");
 	sysThreadExit(0);
 }
+// the sub-folder of a game's jump script (its shortcut ID's 3rd-4th characters), 0 - 1295 ; -1 : not an ID
+static int jump_sub(const char *sid)
+{
+	const char *b36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	if(sid[0] == 0 || sid[1] == 0 || sid[2] == 0 || sid[3] == 0) return -1;
+	const char *p1 = strchr(b36, sid[2]), *p2 = strchr(b36, sid[3]);
+	return (p1 && p2) ? (int) (p1 - b36) * 36 + (int) (p2 - b36) : -1;
+}
+// a game's jump script : the Game column, webMAN's Games list (ours at wmi), then the folders down to the game
+static int jump_build(int i, int wmi, char *jb, int cap)
+{
+	int l = snprintf(jb, cap, "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
+		"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
+		"/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
+		"/xmb.ps3$focus_index%%201\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", wmi);
+	char *pth = xmb_jump[i];
+	while(*pth && l < cap - 100) {
+		int idx = atoi(pth);
+		char *cm = strchr(pth, ',');
+		if(cm) {
+			l += snprintf(jb + l, cap - l, "/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", idx);
+			pth = cm + 1;
+		} else {
+			l += snprintf(jb + l, cap - l, "/xmb.ps3$focus_index%%20%d\n", idx);
+			break;
+		}
+	}
+	return l;
+}
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u8 cancel_ok_was = loading_cancel_ok;
@@ -38046,48 +38120,79 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		memset(sub_made, 0, sizeof(sub_made));
 		int nj = 0, nj_total = 0;
 		for(i = 0; i < n; i++) if(xmb_jump && xmb_jump[i] && mount[i]) nj_total++;
+		// ROMs : no file each (~96000 files took hours) : one file per sub-folder, MGZ_JUMP_DIR/<xx>/roms.txt, a line
+		// per ROM : "<ID>\t<path>\t<jump script, | : a line break>" ; its XMB item writes its ID to MGZ_ROM_WANT
+		// (webMAN's /write.ps3) and starts ManaGunZ, which finds it there (rom_request_launch)
+		short *rom_si = (short *) malloc(n * sizeof(short));
+		int rom_n = 0;
 		eta_begin(&eta);
 		for(i = 0; i < n && cancel == NO; i++) {
+			if(rom_si) rom_si[i] = -1;
 			if(xmb_jump == NULL || xmb_jump[i] == NULL || mount[i] == NULL) continue;
 			if(nj % 200 == 0) {
 				prog_bar1_value = nj_total ? nj * 100 / nj_total : -1;
 				eta_text(&eta, nj, nj_total, NO, left, sizeof(left));
 				hdd_copy_status("Jump scripts  -  %d / %d games%s  (O : stop, what's done is kept)", nj, nj_total, left);
 			}
-			int l0 = (list_game_platform[i] == ROM_GAME) ? snprintf(jb, sizeof(jb), "#MGZROM %s\n", list_game_path[i]) : 0;
-			int l = l0 + snprintf(jb + l0, sizeof(jb) - l0, "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%%20game\nwait 1\n"
-				"/xmb.ps3$focus_segment_index%%20xmb_app3\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
-				"/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n"
-				"/xmb.ps3$focus_index%%201\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", wmi);
-			char *pth = xmb_jump[i];
-			while(*pth && l < (int) sizeof(jb) - 100) {
-				int idx = atoi(pth);
-				char *cm = strchr(pth, ',');
-				if(cm) {
-					l += snprintf(jb + l, sizeof(jb) - l, "/xmb.ps3$focus_index%%20%d\nwait 1\n/xmb.ps3$open_list%%20nocheck\nwait 2\n", idx);
-					pth = cm + 1;
-				} else {
-					l += snprintf(jb + l, sizeof(jb) - l, "/xmb.ps3$focus_index%%20%d\n", idx);
-					break;
-				}
-			}
 			char sid[10], jp[96];
 			shortcut_title_id(list_game_path[i], sid);
-			{
-				const char *b36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-				const char *p1 = strchr(b36, sid[2]), *p2 = strchr(b36, sid[3]);
-				int si = (p1 && p2 && sid[2] && sid[3]) ? (int) (p1 - b36) * 36 + (int) (p2 - b36) : -1;
-				if(si < 0 || !sub_made[si]) {
-					char sd[64];
-					snprintf(sd, sizeof(sd), MGZ_JUMP_DIR "/%.2s", sid + 2);
-					mkdir(sd, 0777);
-					if(si >= 0) sub_made[si] = 1;
-				}
+			int si = jump_sub(sid);
+			if(si < 0 || !sub_made[si]) {
+				char sd[64];
+				snprintf(sd, sizeof(sd), MGZ_JUMP_DIR "/%.2s", sid + 2);
+				mkdir(sd, 0777);
+				if(si >= 0) sub_made[si] = 1;
 			}
+			if(list_game_platform[i] == ROM_GAME && rom_si && si >= 0) { rom_si[i] = si; rom_n++; continue; } // (below)
+			int l = jump_build(i, wmi, jb, sizeof(jb));
 			snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%.2s/%s.bat", sid + 2, sid);
 			mf_save('J', sid, jp, jb, l, new_scripts);
 			nj++;
 		}
+		// the ROMs' files : by sub-folder
+		if(rom_n && cancel == NO) {
+			int *ord = (int *) malloc(rom_n * sizeof(int));
+			static int cnt[36 * 36 + 1];
+			memset(cnt, 0, sizeof(cnt));
+			if(ord) {
+				for(i = 0; i < n; i++) if(rom_si[i] >= 0) cnt[rom_si[i] + 1]++;
+				int k;
+				for(k = 1; k <= 36 * 36; k++) cnt[k] += cnt[k - 1];
+				int pos[36 * 36];
+				for(k = 0; k < 36 * 36; k++) pos[k] = cnt[k];
+				for(i = 0; i < n; i++) if(rom_si[i] >= 0) ord[pos[rom_si[i]]++] = i;
+				int cap = 65536, bl;
+				char *buf = (char *) malloc(cap);
+				for(k = 0; k < 36 * 36 && buf && cancel == NO; k++) {
+					if(cnt[k + 1] == cnt[k]) continue;
+					bl = 0;
+					int q;
+					for(q = cnt[k]; q < cnt[k + 1]; q++) {
+						int g = ord[q];
+						if(nj % 200 == 0) {
+							prog_bar1_value = nj_total ? nj * 100 / nj_total : -1;
+							eta_text(&eta, nj, nj_total, NO, left, sizeof(left));
+							hdd_copy_status("Jump scripts  -  %d / %d games%s  (O : stop, what's done is kept)", nj, nj_total, left);
+						}
+						char sid[10];
+						shortcut_title_id(list_game_path[g], sid);
+						int l = jump_build(g, wmi, jb, sizeof(jb)), z;
+						for(z = 0; z < l; z++) if(jb[z] == '\n') jb[z] = '|';
+						int need = 10 + 1 + strlen(list_game_path[g]) + 1 + l + 1;
+						if(bl + need >= cap) { while(bl + need >= cap) cap *= 2; char *g2 = (char *) realloc(buf, cap); if(g2 == NULL) break; buf = g2; }
+						bl += sprintf(buf + bl, "%s\t%s\t%.*s\n", sid, list_game_path[g], l, jb);
+						nj++;
+					}
+					char rp[96], key[4];
+					snprintf(rp, sizeof(rp), MGZ_JUMP_DIR "/%c%c/roms.txt", k / 36 < 10 ? '0' + k / 36 : 'A' + k / 36 - 10, k % 36 < 10 ? '0' + k % 36 : 'A' + k % 36 - 10);
+					key[0] = rp[strlen(MGZ_JUMP_DIR) + 1]; key[1] = rp[strlen(MGZ_JUMP_DIR) + 2]; key[2] = 0;
+					mf_save('R', key, rp, buf, bl, new_scripts);
+				}
+				FREE(buf);
+				free(ord);
+			}
+		}
+		FREE(rom_si);
 		// nothing mounted from the folders yet : it says so (written only when there's none : once
 		// mapped to a game's script, writing it would write that one)
 		if(path_info(MGZ_JUMP_BAT) != _FILE) {
@@ -58838,7 +58943,8 @@ static void ftpd_list(ftpd_client_t *c, char *arg, u8 names_only)
 				u8 isdir = NO;
 				u64 size = 0;
 				time_t mt = 0;
-				if(stat(full, &st) == 0) { isdir = S_ISDIR(st.st_mode) ? YES : NO; size = st.st_size; mt = st.st_mtime; }
+				// (NLST : names only, nothing looked up : a stat each made a 100000-file folder take ~20 min)
+				if(!names_only && stat(full, &st) == 0) { isdir = S_ISDIR(st.st_mode) ? YES : NO; size = st.st_size; mt = st.st_mtime; }
 				ftpd_list_line(line, sizeof(line), e->d_name, isdir, size, mt, names_only);
 				if(ftpd_send_all(d, line, strlen(line)) < 0) break;
 			}
