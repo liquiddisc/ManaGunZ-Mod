@@ -43,13 +43,18 @@ Makes a covers pkg using the ManaGunZ Mod covers list made on the PS3. Two ways 
      "Save a list of the missing covers for a PC ?" : ManaGunZ_covers_list.txt is saved at the root of your
      USB drives. The tool finds it there (or next to it, on the desktop, in Downloads), or pick the file.
 
-Pick the destination of MGZModCovers.pkg (Downloads by default, or a USB drive), press "Make the covers .pkg".
+Pick where to put MGZModCovers.pkg, then press "Make the covers .pkg" :
+  - a FAT32 drive connected to the PC (the list offers only those) : the pkg goes at its root, where the PS3's
+    Package Manager > Install Package Files looks for pkgs. Plug that drive into the PS3 and install it.
+  - The PS3 over the network (FTP) : sent straight into the PS3's packages folder, /dev_hdd0/packages
+    (Package Manager > Install Package Files lists it there too). Nothing is left on the PC.
+  - Browse ... : any other folder. Then copy the pkg to a FAT32 drive's root yourself.
 It downloads the missing covers, makes them the size ManaGunZ uses and packs them in the pkg. With "Delete the
 downloaded pictures once the pkg is made" ticked (the default) only the pkg is left.
 
-On the PS3 : copy MGZModCovers.pkg to a FAT32 USB drive's root, then Package Manager > Install Package Files.
-It puts the covers in ManaGunZ Mod's folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers) with the list saying which
-are there : they appear the next time ManaGunZ Mod starts. Then delete the pkg.
+On the PS3 : Package Manager > Install Package Files, pick MGZModCovers.pkg. It puts the covers in ManaGunZ Mod's
+folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers) with the list saying which are there : they appear the next time
+ManaGunZ Mod starts. Then delete the pkg.
 
 From a terminal (Windows : mgz_windows.exe instead of mgz_linux) :
   mgz_linux                     the window

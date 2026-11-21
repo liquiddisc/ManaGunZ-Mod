@@ -922,6 +922,9 @@ func pkgRun(listPath, out string, opt options) error {
 
 	if _, err := os.Stat(coversDir); err != nil {
 		logln("No covers : no package made.")
+		if opt.clean {
+			os.RemoveAll(outDir)
+		}
 		return fmt.Errorf("no covers")
 	}
 	setProgress("Making the pkg", 0, 0)
@@ -951,7 +954,8 @@ func pkgRun(listPath, out string, opt options) error {
 				}
 			}
 			logf("\n%s : %d covers, %.1f MB\n", out, pics, float64(size)/1048576)
-			logln("\nOn the PS3 : copy it to a USB drive, then Package Manager > Install Package Files.\n" +
+			logln("\nOn the PS3 : Package Manager > Install Package Files (it lists the pkgs at a FAT32 USB drive's root\n" +
+				"and in the PS3's /dev_hdd0/packages).\n" +
 				"The covers go into ManaGunZ Mod's folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers ; ManaGunZ Mod itself\n" +
 				"isn't changed), with the list saying which covers are there : they show the next time it starts.")
 		}

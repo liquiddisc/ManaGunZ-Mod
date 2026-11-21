@@ -144,6 +144,91 @@ func (f *ftpConn) stor(path string, data []byte) error {
 	return err
 }
 
+// a file sent from the disk (a pkg can be hundreds of MB) ; done(sent) now and then
+func (f *ftpConn) storFile(path, src string, done func(int64)) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	d, err := f.pasv()
+	if err != nil {
+		return err
+	}
+	code, line, err := f.cmd("STOR " + path)
+	if err != nil || (code != 150 && code != 125) {
+		d.Close()
+		return fmt.Errorf("%s", line)
+	}
+	buf := make([]byte, 1<<20)
+	var sent int64
+	for {
+		n, rerr := in.Read(buf)
+		if n > 0 {
+			d.SetDeadline(time.Now().Add(2 * time.Minute))
+			if _, werr := d.Write(buf[:n]); werr != nil {
+				d.Close()
+				return werr
+			}
+			sent += int64(n)
+			done(sent)
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			d.Close()
+			return rerr
+		}
+	}
+	d.Close()
+	if code, line, _ = f.reply(); code != 226 && code != 250 {
+		return fmt.Errorf("%s", line)
+	}
+	return nil
+}
+
+// the PS3's packages folder : Package Manager > Install Package Files lists the pkgs there (CFW)
+const ps3Packages = "/dev_hdd0/packages"
+
+// a pkg sent to the PS3's packages folder over FTP (the PS3 found as for the covers list), its size checked
+func sendPkgToPS3(ps3Addr, pkg string) bool {
+	p := findManaGunZ(ps3Addr)
+	if p == nil {
+		logln("\nNo PS3 answered on the network (on, with webMAN or ManaGunZ Mod ?) : the pkg is kept at", pkg)
+		return false
+	}
+	st, err := os.Stat(pkg)
+	if err != nil {
+		return false
+	}
+	f, err := ftpDial(p.addr, 5*time.Second)
+	if err != nil {
+		logln("Can't connect :", err)
+		return false
+	}
+	defer f.close()
+	f.cmd("TYPE I")
+	f.cmd("MKD " + ps3Packages)
+	dst := ps3Packages + "/" + filepath.Base(pkg)
+	logf("\nSending %s to the PS3 (%s) ...\n", filepath.Base(pkg), dst)
+	total := st.Size()
+	if err := f.storFile(dst, pkg, func(n int64) {
+		setProgress("Sending the pkg to the PS3", int(n>>20), int(total>>20))
+	}); err != nil {
+		logln("Not sent :", err, "(the pkg is kept at", pkg+")")
+		return false
+	}
+	if code, line, _ := f.cmd("SIZE " + dst); code == 213 {
+		if got, _ := strconv.ParseInt(strings.TrimSpace(strings.TrimPrefix(line, "213")), 10, 64); got != total {
+			logf("The PS3 has %d bytes of %d : not complete (the pkg is kept at %s)\n", got, total, pkg)
+			return false
+		}
+	}
+	logf("Sent : %s on the PS3 (%.1f MB).\n", dst, float64(total)/1048576)
+	return true
+}
+
 func (f *ftpConn) nlst(path string) []string {
 	d, err := f.pasv()
 	if err != nil {

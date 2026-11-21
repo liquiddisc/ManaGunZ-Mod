@@ -151,44 +151,53 @@ func exeDir() string {
 	return "."
 }
 
-// where the covers pkg goes by default : Downloads, else next to the program
-func defaultDest() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		if st, err := os.Stat(filepath.Join(home, "Downloads")); err == nil && st.IsDir() {
-			return filepath.Join(home, "Downloads")
-		}
-	}
-	return exeDir()
-}
-
-// the destinations offered : Downloads, the desktop, next to the program, each drive (a FAT32 USB drive's root
-// is where the PS3's Package Manager looks)
+// where the covers pkg goes : the FAT32 drives connected (their root : the PS3's Package Manager > Install Package
+// Files lists the pkgs there), and the PS3 itself over the network (its packages folder, listed there too)
 func destChoices() []map[string]string {
 	var out []map[string]string
-	seen := map[string]bool{}
-	add := func(p, what string) {
-		if p == "" || seen[p] {
-			return
-		}
-		if st, err := os.Stat(p); err != nil || !st.IsDir() {
-			return
-		}
-		seen[p] = true
-		out = append(out, map[string]string{"path": p, "what": what})
-	}
-	add(defaultDest(), "")
-	if home, err := os.UserHomeDir(); err == nil {
-		add(filepath.Join(home, "Desktop"), "")
-	}
-	add(exeDir(), "next to this program")
 	for _, d := range pcDrives() {
-		w := "drive"
-		if d.Label != "" {
-			w = "drive " + d.Label
+		if driveFS(d.Path) != "FAT32" {
+			continue
 		}
-		add(d.Path, w+" ("+d.Size+")")
+		w := "FAT32 drive"
+		if d.Label != "" {
+			w = "FAT32 drive " + d.Label
+		}
+		out = append(out, map[string]string{"path": d.Path, "what": w + ", " + d.Size + " : its root"})
 	}
+	out = append(out, map[string]string{"path": "ps3", "what": "The PS3 over the network (FTP) : " + ps3Packages})
 	return out
+}
+
+// Browse : the system's folder picker (Windows : PowerShell ; Linux : kdialog or zenity) ; "" none picked,
+// nil error when no picker could be started
+func pickFolder() (string, error) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("powershell", "-NoProfile", "-STA", "-Command",
+			"Add-Type -AssemblyName System.Windows.Forms;$d=New-Object System.Windows.Forms.FolderBrowserDialog;"+
+				"$d.Description='Where to put MGZModCovers.pkg';if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}")
+	case "darwin":
+		cmd = exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "Where to put MGZModCovers.pkg")`)
+	default:
+		home, _ := os.UserHomeDir()
+		if p, err := exec.LookPath("kdialog"); err == nil {
+			cmd = exec.Command(p, "--getexistingdirectory", home, "--title", "Where to put MGZModCovers.pkg")
+		} else if p, err := exec.LookPath("zenity"); err == nil {
+			cmd = exec.Command(p, "--file-selection", "--directory", "--title=Where to put MGZModCovers.pkg")
+		} else {
+			return "", fmt.Errorf("no folder picker (install kdialog or zenity)")
+		}
+	}
+	b, err := cmd.Output()
+	if _, ok := err.(*exec.ExitError); ok {
+		return "", nil // (cancelled)
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(b)), nil
 }
 
 func startJob(run func() error) bool {
@@ -247,6 +256,14 @@ func runGUI() {
 	mux.HandleFunc("/dests", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(destChoices())
 	})
+	mux.HandleFunc("/pickdir", func(w http.ResponseWriter, r *http.Request) {
+		p, err := pickFolder()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		io.WriteString(w, p)
+	})
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
 		logMu.Lock()
 		lines := append([]string(nil), logLines...)
@@ -298,8 +315,14 @@ func runGUI() {
 			}
 		case "pkg":
 			dest := strings.TrimSpace(r.FormValue("dest"))
+			toPS3 := dest == "ps3"
+			if toPS3 { // made in a folder of its own on the PC, sent, then deleted there
+				dest = filepath.Join(os.TempDir(), "mgz_pc_pkg")
+				os.MkdirAll(dest, 0755)
+			}
 			if dest == "" {
-				dest = defaultDest()
+				http.Error(w, "Pick where to put the pkg first.", 400)
+				return
 			}
 			if st, err := os.Stat(dest); err != nil || !st.IsDir() {
 				http.Error(w, "The destination folder isn't there : "+dest, 400)
@@ -338,6 +361,19 @@ func runGUI() {
 				}
 				logln("\nMaking", out)
 				err := pkgRun(list, out, opt)
+				if err == nil && toPS3 {
+					if !sendPkgToPS3(ip, out) {
+						job.Lock()
+						job.pkg = out
+						job.Unlock()
+						return fmt.Errorf("not sent")
+					}
+					os.Remove(out)
+					job.Lock()
+					job.pkg = "ps3:" + ps3Packages + "/" + coversPkgName
+					job.Unlock()
+					return nil
+				}
 				if err == nil {
 					job.Lock()
 					job.pkg = out
@@ -437,20 +473,17 @@ footer{display:flex;justify-content:flex-end}
   <label><input type="radio" name="src" value="ftp" checked> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
   <label><input type="radio" name="src" value="file"> A covers list file saved on the PS3</label>
  </div>
- <div id="src-ftp">
-  <label for="ip">PS3 address (optional)</label>
-  <input type="text" id="ip" placeholder="found by itself, or e.g. 192.168.1.20">
- </div>
  <div id="src-file" class="hidden">
   <label for="list">Covers list</label>
   <select id="list"><option value="">Looking for it ...</option></select>
   <label for="file">... or pick the file</label>
   <input type="file" id="file" accept=".txt">
  </div>
- <label for="dest">Destination of MGZModCovers.pkg</label>
- <select id="dest"><option value="">Downloads</option></select>
- <label for="destx">... or type a folder</label>
- <input type="text" id="destx" placeholder="e.g. /run/media/you/USB or E:\">
+ <label for="dest">Where to put MGZModCovers.pkg</label>
+ <div style="display:flex;gap:8px"><select id="dest"><option value="">Looking for FAT32 drives ...</option></select><button class="small" id="browse" type="button">Browse ...</button></div>
+ <p style="margin:6px 0 0;font-size:14px">The PS3's Package Manager &gt; Install Package Files lists the pkgs at the root of a FAT32 USB drive, so the list offers the FAT32 drives connected (the pkg goes at their root). "The PS3 over the network" sends it straight into the PS3's packages folder (/dev_hdd0/packages), listed there too. Browse puts it anywhere else (then copy it to a FAT32 drive's root yourself).</p>
+ <label for="ip">PS3 address (optional, for FTP)</label>
+ <input type="text" id="ip" placeholder="found by itself, or e.g. 192.168.1.20">
  <div class="row">
   <label><input type="checkbox" id="c2" checked> 2D covers (fronts)</label>
   <label><input type="checkbox" id="c3" checked> 3D covers (PS3 boxes)</label>
@@ -478,8 +511,14 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
 });
 const src=()=>document.querySelector('input[name=src]:checked').value;
 document.querySelectorAll('input[name=src]').forEach(r=>r.onchange=()=>{
- $('src-ftp').classList.toggle('hidden',src()!=='ftp'); $('src-file').classList.toggle('hidden',src()!=='file');
+ $('src-file').classList.toggle('hidden',src()!=='file');
 });
+$('browse').onclick=async()=>{
+ const r=await fetch('/pickdir'); const p=(await r.text()).trim();
+ if(!r.ok){show('bad','No folder picker : '+p.replace(/</g,'&lt;'));return;}
+ if(!p) return;
+ const o=document.createElement('option'); o.value=p; o.textContent=p+'  (picked)'; $('dest').appendChild(o); $('dest').value=p;
+};
 fetch('/dests').then(r=>r.json()).then(ds=>{
  const s=$('dest'); s.innerHTML='';
  (ds||[]).forEach(d=>{const o=document.createElement('option');o.value=d.path;o.textContent=d.path+(d.what?'  ('+d.what+')':'');s.appendChild(o);});
@@ -503,7 +542,7 @@ $('go').onclick=async()=>{
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
  if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0');
-  fd.append('dest',$('destx').value.trim()||$('dest').value);
+  fd.append('dest',$('dest').value);
   if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); } }
  const r=await fetch('/start',{method:'POST',body:fd});
  if(!r.ok){show('bad',await r.text());return;}
@@ -519,7 +558,8 @@ async function poll(){
  lg.textContent=(s.log||[]).join('\n'); if(atEnd) lg.scrollTop=lg.scrollHeight;
  if(s.finished && !s.running){
   clearInterval(polling); polling=null; $('go').disabled=false;
-  if(s.pkg) show('ok','Done : <b>'+s.pkg.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b><br>Copy it to a USB drive, then on the PS3 : Package Manager &gt; Install Package Files. <button class="small" onclick="fetch(\'/open\')">Open the folder</button>');
+  if(s.pkg && s.pkg.startsWith('ps3:')) show('ok','Done : the pkg is on the PS3 at <b>'+s.pkg.slice(4)+'</b><br>On the PS3 : Package Manager &gt; Install Package Files : it\'s listed there. Delete it there once installed.');
+  else if(s.pkg) show('ok','Done : <b>'+s.pkg.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b><br>On the PS3 (the pkg at a FAT32 USB drive\'s root) : Package Manager &gt; Install Package Files. <button class="small" onclick="fetch(\'/open\')">Open the folder</button>');
   else if(s.failed) show('bad','Not done : see the messages below.');
   else show('ok','Finished : see the messages below.');
  }

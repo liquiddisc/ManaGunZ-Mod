@@ -32,6 +32,30 @@ func mountRoot(dir string) string {
 }
 
 // the drive's label (/dev/disk/by-label) and total size
+// the drive's file system ("FAT32", "NTFS", "exFAT" ...)
+func driveFS(root string) string {
+	b, err := os.ReadFile("/proc/self/mounts")
+	if err != nil {
+		return ""
+	}
+	t := ""
+	for _, l := range strings.Split(string(b), "\n") {
+		p := strings.Fields(l)
+		if len(p) >= 3 && unescapeMount(p[1]) == root {
+			t = p[2]
+		}
+	}
+	switch t {
+	case "vfat", "msdos", "fat":
+		return "FAT32"
+	case "exfat":
+		return "exFAT"
+	case "ntfs", "ntfs3", "fuseblk":
+		return "NTFS"
+	}
+	return t
+}
+
 func driveInfo(root string) (string, int64) {
 	var size int64
 	var fs syscall.Statfs_t

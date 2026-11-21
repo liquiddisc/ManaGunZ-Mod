@@ -34,5 +34,13 @@ func driveInfo(root string) (string, int64) {
 	return label, int64(total)
 }
 
+// the drive's file system ("FAT32", "NTFS", "exFAT" ...)
+func driveFS(root string) string {
+	p, _ := syscall.UTF16PtrFromString(root)
+	var fs [64]uint16
+	kernel32.NewProc("GetVolumeInformationW").Call(uintptr(unsafe.Pointer(p)), 0, 0, 0, 0, 0, uintptr(unsafe.Pointer(&fs[0])), 64)
+	return syscall.UTF16ToString(fs[:])
+}
+
 // (Linux only : the mounts list)
 func unescapeMount(s string) string { return s }
