@@ -672,12 +672,27 @@ $('go').onclick=async()=>{
  if(!r.ok){show('bad',await r.text());return;}
  $('result').className='result'; $('go').disabled=true; if(!polling) polling=setInterval(poll,700); poll();
 };
+// the time left, from the speed over the last minute (a new step starts its own count)
+let etaS=[], etaStage='';
+function etaText(s){
+ const now=Date.now();
+ const st=(s.stage||'').split(' : ')[0]; // (the step, not the game shown after it)
+ if(st!==etaStage || !etaS.length || s.done<etaS[etaS.length-1].d){ etaS=[]; etaStage=st; }
+ if(!etaS.length || now-etaS[etaS.length-1].t>=2000) etaS.push({t:now,d:s.done});
+ while(etaS.length>2 && now-etaS[0].t>60000) etaS.shift();
+ const o=etaS[0], dt=(now-o.t)/1000, dd=s.done-o.d;
+ if(etaS.length<3 || dt<6 || dd<=0 || s.done>=s.total) return '';
+ const left=(s.total-s.done)*dt/dd;
+ if(left<60) return '  -  under a minute left';
+ const m=Math.round(left/60);
+ return m>=90 ? '  -  about '+Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min left' : '  -  about '+m+' min left';
+}
 function show(k,t){const e=$('result');e.className='result '+k;e.innerHTML=t;}
 async function poll(){
  const s=await (await fetch('/status')).json();
  const pct=s.total? Math.round(100*s.done/s.total):(s.finished?100:0);
  $('fill').style.width=pct+'%';
- $('stage').textContent=s.total? s.stage+' : '+s.done+' / '+s.total+' ('+pct+'%)' : s.stage||'';
+ $('stage').textContent=s.total? s.stage+' : '+s.done+' / '+s.total+' ('+pct+'%)'+etaText(s) : s.stage||'';
  const lg=$('log'), atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-20;
  lg.textContent=(s.log||[]).join('\n'); if(atEnd) lg.scrollTop=lg.scrollHeight;
  if(s.finished && !s.running){

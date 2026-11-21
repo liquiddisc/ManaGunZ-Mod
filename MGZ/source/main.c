@@ -23736,6 +23736,39 @@ static u8 find_cover_3D(char *id, char *out, char *tmp_jpg)
 
 // auto_new = YES : after a scan added games. No questions, no network = nothing said,
 // and only the games never checked before (covers_status.txt) are looked at.
+// A job's time left from its speed over the last minute ("about 4 min left") ; rough : a range (its items don't all
+// take the same time : the webMAN folders' first part, an icon made or already there)
+typedef struct { u64 t[32]; int d[32]; int n, k; } eta_t;
+static void eta_begin(eta_t *e) { memset(e, 0, sizeof(*e)); }
+static void eta_text(eta_t *e, int done, int total, u8 rough, char *out, int len)
+{
+	u64 now = sysGetSystemTime();
+	int last = (e->k + 31) % 32;
+	if(e->n == 0 || now - e->t[last] >= 2000000ULL) { // (a sample every 2 s at most)
+		e->t[e->k] = now; e->d[e->k] = done; e->k = (e->k + 1) % 32;
+		if(e->n < 32) e->n++;
+	}
+	out[0] = 0;
+	if(e->n < 3 || done <= 0 || total <= done) return;
+	int i, o = -1;
+	for(i = 0; i < e->n; i++) { int j = (e->k - e->n + i + 64) % 32; if(now - e->t[j] <= 60000000ULL) { o = j; break; } }
+	if(o < 0) return;
+	double dt = (double) (now - e->t[o]) / 1000000.0;
+	int dd = done - e->d[o];
+	if(dt < 6 || dd <= 0) return;
+	double left = (double) (total - done) * dt / dd;
+	if(left < 60) { snprintf(out, len, "  -  under a minute left"); return; }
+	int lo = (int) (left / 60 + 0.5), hi = lo;
+	if(rough) { lo = (int) (left * 0.7 / 60 + 0.5); hi = (int) (left * 1.5 / 60 + 0.5); if(lo < 1) lo = 1; }
+	if(hi >= 90) {
+		if(rough && hi > lo) snprintf(out, len, "  -  about %d h %02d to %d h %02d left", lo / 60, lo % 60, hi / 60, hi % 60);
+		else snprintf(out, len, "  -  about %d h %02d min left", lo / 60, lo % 60);
+	} else {
+		if(rough && hi > lo) snprintf(out, len, "  -  about %d to %d min left", lo, hi);
+		else snprintf(out, len, "  -  about %d min left", lo);
+	}
+}
+
 static char covers_last_summary[800] = {0}; // shown after a Settings "Download covers"
 // "Download covers" step 3 : the game folders offered, the ticked ones ; cover_dirs_n 0 : every game
 static char *cover_dirs[MAX_SCANDIR + 8];
@@ -23935,12 +23968,15 @@ u32 Download_covers_v2(u8 auto_new)
 	// decoders at the same time (and img_no_magick is shared)
 	pause_Load_GAMEPIC();
 
+	eta_t eta;
+	eta_begin(&eta);
 	for(i = 0; i <= game_number; i++) {
 		if(cancel == YES) break;
 		prog_bar1_value = game_number > 0 ? (i * 100) / game_number : 0;
 		{
-			char cnt[100];
-			snprintf(cnt, sizeof(cnt), "%u new, %u already there, %u not found", nb_dl, nb_have, nb_fail);
+			char cnt[160], left[64];
+			eta_text(&eta, i, (int) game_number + 1, YES, left, sizeof(left));
+			snprintf(cnt, sizeof(cnt), "%u new, %u already there, %u not found%s", nb_dl, nb_have, nb_fail, left);
 			cover_sift("Covers", i+1, (int) game_number+1, cnt);
 			if(i % 500 == 0) print_load("Covers : %d / %d gone through  -  %s", i+1, (int) game_number+1, cnt);
 		}
@@ -33067,10 +33103,14 @@ void mame_check_all()
 	if(mcf) { fputs(mcsig, mcf); fputs("\n", mcf); }
 	loading_cancel_ok = CANCEL_LOSES; // (cancelled : this check's results not saved)
 	u8 stopped = NO;
+	eta_t eta;
+	char left[64];
+	eta_begin(&eta);
 	for(i = 0; i < n; i++) {
 		if(cancel) { stopped = YES; break; }
 		char *pth = list_game_path[rom[i]];
-		if(i % 25 == 0) print_load("Checking MAME ROMs : %d / %d", i, n);
+		// (rough : the zips unchanged since the last check go fast)
+		if(i % 25 == 0) { eta_text(&eta, i, n, YES, left, sizeof(left)); print_load("Checking MAME ROMs : %d / %d%s", i, n, left); }
 		char why[200];
 		int cr;
 		// its drive not connected : by name, from the saved list
@@ -37376,39 +37416,6 @@ void webman_mygames_patch()
 void hdd_xmb_folder_check()
 {
 	if(path_info(MGZ_XML_DIR "/mgz_hddisos.xml") == _FILE) xmb_copies_folder(NULL, 0);
-}
-
-// A job's time left from its speed over the last minute ("about 4 min left") ; rough : a range (its items don't all
-// take the same time : the webMAN folders' first part, an icon made or already there)
-typedef struct { u64 t[32]; int d[32]; int n, k; } eta_t;
-static void eta_begin(eta_t *e) { memset(e, 0, sizeof(*e)); }
-static void eta_text(eta_t *e, int done, int total, u8 rough, char *out, int len)
-{
-	u64 now = sysGetSystemTime();
-	int last = (e->k + 31) % 32;
-	if(e->n == 0 || now - e->t[last] >= 2000000ULL) { // (a sample every 2 s at most)
-		e->t[e->k] = now; e->d[e->k] = done; e->k = (e->k + 1) % 32;
-		if(e->n < 32) e->n++;
-	}
-	out[0] = 0;
-	if(e->n < 3 || done <= 0 || total <= done) return;
-	int i, o = -1;
-	for(i = 0; i < e->n; i++) { int j = (e->k - e->n + i + 64) % 32; if(now - e->t[j] <= 60000000ULL) { o = j; break; } }
-	if(o < 0) return;
-	double dt = (double) (now - e->t[o]) / 1000000.0;
-	int dd = done - e->d[o];
-	if(dt < 6 || dd <= 0) return;
-	double left = (double) (total - done) * dt / dd;
-	if(left < 60) { snprintf(out, len, "  -  under a minute left"); return; }
-	int lo = (int) (left / 60 + 0.5), hi = lo;
-	if(rough) { lo = (int) (left * 0.7 / 60 + 0.5); hi = (int) (left * 1.5 / 60 + 0.5); if(lo < 1) lo = 1; }
-	if(hi >= 90) {
-		if(rough && hi > lo) snprintf(out, len, "  -  about %d h %02d to %d h %02d left", lo / 60, lo % 60, hi / 60, hi % 60);
-		else snprintf(out, len, "  -  about %d h %02d min left", lo / 60, lo % 60);
-	} else {
-		if(rough && hi > lo) snprintf(out, len, "  -  about %d to %d min left", lo, hi);
-		else snprintf(out, len, "  -  about %d min left", lo);
-	}
 }
 
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
