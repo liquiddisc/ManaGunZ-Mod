@@ -33359,6 +33359,7 @@ void mame_check_all()
 #define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
 #define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jumps"
 static int jump_sub(const char *sid);
+static void rom_mount_only(char *rp);
 // a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
 static void rom_request_launch()
 {
@@ -33433,8 +33434,9 @@ static void rom_request_launch()
 		}
 	}
 	flow_log("ROM from the XMB : %s", rp);
-	recent_add(rp);
-	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
+	// mounted only, never started (an old XMB item or an old startup script asked for it) : as the webMAN folders'
+	// ROM items now do
+	rom_mount_only(rp);
 }
 
 // The ROM disc : a ROM started (from ManaGunZ or the XMB) is mounted as the disc, as webMAN does with its PKG
@@ -35624,6 +35626,24 @@ static void rom_xdisc_prepare()
 	}
 	if(path_info(ROM_XDISC_ROM) != _FILE) SaveFile(ROM_XDISC_ROM, "#MGZROM \n", 9);
 	if(path_info(ROM_XDISC_MARK) != _FILE) SaveFile(ROM_XDISC_MARK, "1", 1);
+}
+
+// a ROM mounted on the XMB's ROM disc (its mgz_rom.txt mapped to it), nothing started : back to the XMB, on the disc
+static void rom_mount_only(char *rp)
+{
+	rom_xdisc_prepare();
+	sys_map_path(ROM_XDISC_ROM, NULL);
+	sys_map_path(ROM_XDISC_ROM, rp);
+	umount_iso();
+	usleep(4000);
+	int sm = 0;
+	int r = cobra_map_game(ROM_XDISC_DIR, ManaGunZ_id, &sm);
+	flow_log("ROM : %s mounted on the XMB's ROM disc (cobra_map_game %d), not started : back to the XMB", rp, r);
+	recent_add(rp);
+	mgz_autoexec_rom(rp);
+	wm_send_nowait("/wait.ps3?xmb;/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20seg_device");
+	end_loading();
+	exit(0);
 }
 
 // the shortcut's ICON0.PNG : the game's own icon (PS3, PSP), else its 2D cover, else ManaGunZ's
