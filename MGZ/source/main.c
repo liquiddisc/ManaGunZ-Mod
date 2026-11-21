@@ -39498,6 +39498,9 @@ int init_ManaGunZ()
 	if(cobra) {
 		print_debug("cobra functions");
 		cobra_lib_init();
+		// started from a ROM disc : it stays mounted (unmounted, the PS3 took it for the game's disc taken out : ManaGunZ
+		// was closed, back to the XMB, right after its start)
+		if(!rom_disc_boot) {
 		umount_iso();
 		usleep(4000);
 		//cobra_map_game(NULL,NULL,NULL); bug
@@ -39506,11 +39509,12 @@ int init_ManaGunZ()
 		{sys_map_path((char*)"//dev_bdvd", NULL);}
 		{sys_map_path((char*)"/app_home", NULL);}
 		{sys_map_path((char*)"//app_home", NULL);}
+		} else flow_log("ROM disc : ManaGunZ started from it : left mounted");
 		{sys_map_path("/dev_flash/sys/external/libfs.sprx", NULL);}
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
 		wm_unset_psp_umd();
-		if(rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
+		if(!rom_disc_boot && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
 			int sm = 0;
 			int r = cobra_map_game(rom_xdisc_was ? ROM_XDISC_DIR : ROM_DISC_DIR, ManaGunZ_id, &sm);
 			flow_log("ROM disc%s : mounted again (cobra_map_game %d)", rom_xdisc_was ? " (XMB)" : "", r);
