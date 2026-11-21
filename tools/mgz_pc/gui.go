@@ -500,8 +500,8 @@ footer{display:flex;justify-content:flex-end}
  <p>Makes a covers pkg using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads the missing covers and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : it puts the covers in ManaGunZ Mod's folder on the PS3, so they appear.</p>
  <label>The covers list</label>
  <div class="row" style="margin-top:4px">
-  <label><input type="radio" name="src" value="ftp" checked> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
-  <label><input type="radio" name="src" value="drives"> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
+  <label><input type="radio" name="src" value="drives" checked> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
+  <label><input type="radio" name="src" value="ftp"> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
   <label><input type="radio" name="src" value="file"> Pick a covers list file</label>
  </div>
  <div id="src-file" class="hidden">
