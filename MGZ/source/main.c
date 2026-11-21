@@ -44674,7 +44674,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Choose what to remove from ManaGunZ's Recently played: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently played has its own Clear item. No game files are deleted.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Only for these 4 RetroArch cores : MAME 2003-Plus, FBNeo, MAME 2003 (0.78) and MAME 2000 (0.37b5). Tests your arcade zips against their ROM sets; a game starts with the first core it fully matches (CRC). Other MAME cores' sets aren't checked. At the end it offers to delete the ones that won't run (BIOS sets and the ones only missing their parent zip are kept).");
+		DrawStringWrap(x, y, 780, 20, "Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.");
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.");
