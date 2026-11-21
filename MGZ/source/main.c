@@ -58020,8 +58020,11 @@ void Draw_MAIN_input()
 		}
 		HINT(NULL, STR_FILEMANAGER, BUTTON_START);
 		HINT(NULL, STR_EXIT, BUTTON_CIRCLE); it[n-1].spam = YES; // (O held : the ring that quits)
-		// the XMB's ROMS : left goes back out of a system's folder
-		if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder >= 0) HINT(NULL, STR_BACK, BUTTON_LEFT);
+		// the XMB's ROMS : right opens a system's folder, left goes back out of it
+		if(UI_position == XMB && XMB_H_position == XMB_COLUMN_ROMS) {
+			if(XMB_rom_folder < 0) { if(XMB_nb_line >= 0) HINT(NULL, "Open", BUTTON_RIGHT); }
+			else HINT(NULL, STR_BACK, BUTTON_LEFT);
+		}
 		if(Game_stuff && !(UI_position == XMB && XMB_H_position == XMB_COLUMN_SETTINGS)) {
 			// L1 / R1 : the previous / next letter (where the list is by title), L2 / R2 : the previous / next page
 			u8 az = !(UI_position == XMB && (XMB_H_position == XMB_COLUMN_RECENT || (XMB_H_position == XMB_COLUMN_ROMS && XMB_rom_folder < 0)));
