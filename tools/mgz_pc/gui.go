@@ -466,6 +466,38 @@ func runGUI() {
 		}
 		io.WriteString(w, "ok")
 	})
+	// the page says it's there every 3 s ; closed (no word for 12 s, or 4 s after it said goodbye) and not working :
+	// the program ends (it stayed running after the browser tab was closed)
+	var pingMu sync.Mutex
+	var lastPing time.Time
+	grace := 12 * time.Second
+	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
+		pingMu.Lock()
+		lastPing, grace = time.Now(), 12*time.Second
+		pingMu.Unlock()
+		io.WriteString(w, "ok")
+	})
+	mux.HandleFunc("/bye", func(w http.ResponseWriter, r *http.Request) {
+		pingMu.Lock()
+		grace = 4 * time.Second // (a reload pings again before that)
+		lastPing = time.Now()
+		pingMu.Unlock()
+		io.WriteString(w, "ok")
+	})
+	go func() {
+		for range time.Tick(2 * time.Second) {
+			pingMu.Lock()
+			gone := !lastPing.IsZero() && time.Since(lastPing) > grace
+			pingMu.Unlock()
+			job.Lock()
+			busy := job.running
+			job.Unlock()
+			if gone && !busy {
+				fmt.Println("The window was closed : ManaGunZ PC tool ends.")
+				os.Exit(0)
+			}
+		}
+	}()
 	mux.HandleFunc("/quit", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok")
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
@@ -656,5 +688,7 @@ async function poll(){
   else show('ok','Finished : see the messages below.');
  }
 }
+fetch('/ping'); setInterval(()=>fetch('/ping').catch(()=>{}),3000);
+addEventListener('pagehide',()=>navigator.sendBeacon('/bye'));
 $('quit').onclick=()=>{fetch('/quit');document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">Closed. You can close this tab.</p></main>';};
 </script></body></html>`
