@@ -24349,9 +24349,12 @@ void put_pc_scanner()
 		"2. Windows : open the drive and double-click mgz_scan.exe.\n"
 		"   Linux : open a terminal in the drive's folder and run ./mgz_scan\n"
 		"   (Mac / other drives at once : mgz_scan_README.txt)\n"
-		"3. Wait for 'Done' : it reads every disc image and game folder and writes ManaGunZ_pc_scan.txt at the drive's root.\n"
+		"3. Wait for 'Done' : it reads every disc image and game folder and makes the drive's game list.\n"
+		"   With the PS3 on (its FTP server, webMAN's or ManaGunZ's), the list goes straight into ManaGunZ.\n"
+		"   Else it's left once on the drive (ManaGunZ takes it at its next scan and deletes it from the drive),\n"
+		"   and ManaGunZ_pc_scan.pkg is made too, if you'd rather install it (Package Manager).\n"
 		"4. Plug the drive back into the PS3 (any port), start ManaGunZ and use Scan for new games or Rescan everything :"
-		" the games in the list aren't opened again, so the scan is much faster.\n\n"
+		" the games in the list aren't opened again, so the scan is much faster. The lists stay in ManaGunZ.\n\n"
 		"Run it again after adding games on the PC. Settings > Clear exports deletes the scanner from the drives.",
 		where, failed ? " (some drives failed)" : "");
 	DrawDialogOK(msg);
@@ -26751,21 +26754,30 @@ int iso_folder_fallbacks = 0;
 u8 iso_trust_folder = NO;
 
 // The PC scan (mgz_scan, the PC program : Settings "Put the PC game scanner on drives") : it read every disc image /
-// game folder of a drive on a PC and wrote ManaGunZ_pc_scan.txt at that drive's root : "MGZ_PC_SCAN 1", then a
-// line a game "path in the drive <TAB> size <TAB> kind <TAB> ID <TAB> title". A scan takes the console, ID and title
-// from it instead of opening the game (the path and the size the same) ; a game not in it, or changed, is read as
-// before. Read once a scan, per drive ; by the drive's own file, whichever port it's in.
+// game folder of a drive on a PC and made the drive's list, "MGZ_PC_SCAN 1 <TAB> date <TAB> n games <TAB> label <TAB>
+// file name", then a line a game "path in the drive <TAB> size <TAB> kind <TAB> ID <TAB> title". The lists are kept
+// in USRDIR/setting/pc_scan (it put them there over the network, or its pkg did ; or it left one once at a drive's
+// root, ManaGunZ_pc_scan_import.txt : moved there at the next scan, deleted from the drive). A scan takes the console,
+// ID and title from them instead of opening the game (the path and the size the same) ; a game not in them, or
+// changed, is read as before. A drive's list : the one whose games are on it (a few looked for, their sizes), not by
+// the USB port. Read once a scan.
 typedef struct { char *rel, *ext, *id, *title; u64 size; } pcs_t;
-typedef struct { char root[40]; char *txt; pcs_t *e; int n; } pcs_drive_t;
+typedef struct { char *txt; pcs_t *e; int n; char date[24]; } pcs_list_t;
+typedef struct { char root[40]; int list; } pcs_drive_t; // (list : -1 none)
 #define PCS_DRIVES 40
+#define PCS_LISTS 64
+static pcs_list_t pcs_l[PCS_LISTS];
+static int pcs_ln = -1; // (-1 : not read yet this scan)
 static pcs_drive_t pcs_d[PCS_DRIVES];
 static int pcs_dn = 0;
 static int pcs_cmp(const void *a, const void *b) { return strcmp(((const pcs_t *) a)->rel, ((const pcs_t *) b)->rel); }
 static void flow_log(char *format, ...);
+static void pcs_dir(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/pc_scan", ManaGunZ_id); }
 void pc_scan_reset()
 {
 	int i;
-	for(i = 0; i < pcs_dn; i++) { FREE(pcs_d[i].txt); FREE(pcs_d[i].e); }
+	for(i = 0; i < pcs_ln; i++) { FREE(pcs_l[i].txt); FREE(pcs_l[i].e); }
+	pcs_ln = -1;
 	pcs_dn = 0;
 }
 static char *pcs_kind_ext(const char *k)
@@ -26781,29 +26793,17 @@ static char *pcs_kind_ext(const char *k)
 	if(!strcmp(k, "ISO")) return _ISO;
 	return NULL;
 }
-static pcs_drive_t *pcs_drive(const char *root)
+// a list's text : its games (the text cut up in place)
+static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 {
-	int i;
-	for(i = 0; i < pcs_dn; i++) if(!strcmp(pcs_d[i].root, root)) return &pcs_d[i];
-	if(pcs_dn >= PCS_DRIVES) return NULL;
-	pcs_drive_t *d = &pcs_d[pcs_dn++];
-	memset(d, 0, sizeof(*d));
-	strncpy(d->root, root, sizeof(d->root) - 1);
-	char p[80];
-	snprintf(p, sizeof(p), "%s/ManaGunZ_pc_scan.txt", root);
-	if(path_info(p) != _FILE) return d; // (none : remembered, not looked for again this scan)
-	int sz = 0;
-	char *m = LoadFile(p, &sz);
-	if(m == NULL) return d;
-	char *t = realloc(m, sz + 1);
-	if(t == NULL) { free(m); return d; }
-	t[sz] = 0;
-	if(strncmp(t, "MGZ_PC_SCAN 1", 13) != 0) { free(t); flow_log("PC scan : %s : not a list from mgz_scan", p); return d; }
-	int lines = 0;
+	int i, lines = 0;
+	if(strncmp(t, "MGZ_PC_SCAN 1", 13) != 0) return NO;
 	for(i = 0; i < sz; i++) if(t[i] == '\n') lines++;
-	d->e = (pcs_t *) malloc((lines + 1) * sizeof(pcs_t));
-	if(d->e == NULL) { free(t); return d; }
-	d->txt = t;
+	x->e = (pcs_t *) malloc((lines + 1) * sizeof(pcs_t));
+	if(x->e == NULL) return NO;
+	x->txt = t; x->n = 0; x->date[0] = 0;
+	char *h = strchr(t, '\t');
+	if(h) { strncpy(x->date, h + 1, 19); x->date[19] = 0; }
 	char *l = strchr(t, '\n');
 	while(l && *(++l)) {
 		char *e = strchr(l, '\n');
@@ -26812,14 +26812,103 @@ static pcs_drive_t *pcs_drive(const char *root)
 		f[k++] = c;
 		while(k < 5 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
 		if(k == 5 && f[0][0]) {
-			pcs_t *x = &d->e[d->n];
-			x->rel = f[0]; x->size = strtoull(f[1], NULL, 10); x->ext = pcs_kind_ext(f[2]); x->id = f[3]; x->title = f[4];
-			if(x->ext) d->n++;
+			pcs_t *y = &x->e[x->n];
+			y->rel = f[0]; y->size = strtoull(f[1], NULL, 10); y->ext = pcs_kind_ext(f[2]); y->id = f[3]; y->title = f[4];
+			if(y->ext) x->n++;
 		}
 		l = e;
 	}
-	qsort(d->e, d->n, sizeof(pcs_t), pcs_cmp);
-	flow_log("PC scan : %s : %d games", p, d->n);
+	qsort(x->e, x->n, sizeof(pcs_t), pcs_cmp);
+	return YES;
+}
+// the drives' one-time lists (their roots) into USRDIR/setting/pc_scan, deleted from the drives
+static void pcs_import()
+{
+	char dir[128];
+	pcs_dir(dir);
+	int d;
+	for(d = 0; d <= device_number; d++) {
+		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
+		char p[96];
+		snprintf(p, sizeof(p), "/%s/ManaGunZ_pc_scan_import.txt", list_device[d]);
+		if(path_info(p) != _FILE) continue;
+		int sz = 0;
+		char *m = LoadFile(p, &sz);
+		if(m == NULL || sz < 14 || strncmp(m, "MGZ_PC_SCAN 1", 13) != 0) { FREE(m); flow_log("PC scan : %s : not a list from mgz_scan, left there", p); continue; }
+		// its name : the 5th field of the first line (the drive's label and size), only plain characters kept
+		char name[80] = "", *eol = memchr(m, '\n', sz);
+		int fl = eol ? (int) (eol - m) : sz, tabs = 0, i, k = 0;
+		for(i = 0; i < fl && k < 70; i++) {
+			if(m[i] == '\t') { tabs++; continue; }
+			if(tabs == 4 && m[i] != '\r') name[k++] = (isalnum((u8) m[i]) || m[i] == '_' || m[i] == '-' || m[i] == '.') ? m[i] : '_';
+		}
+		name[k] = 0;
+		if(k < 5 || strcasecmp(name + k - 4, ".txt") != 0) snprintf(name, sizeof(name), "%s.txt", list_device[d][0] == 'n' ? "ntfs_drive" : "usb_drive");
+		mkdir(dir, 0777);
+		char out[200];
+		snprintf(out, sizeof(out), "%s/%s", dir, name);
+		u8 ok = (SaveFile(out, m, sz) == SUCCESS);
+		free(m);
+		if(ok && get_size(out) == (u64) sz) {
+			Delete(p);
+			flow_log("PC scan : %s taken into ManaGunZ (%s), deleted from the drive", p, name);
+		} else flow_log("PC scan : %s : couldn't be saved in ManaGunZ, left on the drive", p);
+	}
+}
+static void pcs_load()
+{
+	pcs_ln = 0;
+	pcs_import();
+	char dir[128];
+	pcs_dir(dir);
+	DIR *dd = opendir(dir);
+	if(dd == NULL) return;
+	struct dirent *de;
+	while((de = readdir(dd)) != NULL && pcs_ln < PCS_LISTS) {
+		int l = strlen(de->d_name);
+		if(l < 5 || strcasecmp(de->d_name + l - 4, ".txt") != 0) continue;
+		char p[300];
+		snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
+		int sz = 0;
+		char *m = LoadFile(p, &sz);
+		if(m == NULL) continue;
+		char *t = realloc(m, sz + 1);
+		if(t == NULL) { free(m); continue; }
+		t[sz] = 0;
+		memset(&pcs_l[pcs_ln], 0, sizeof(pcs_l[pcs_ln]));
+		if(pcs_parse(&pcs_l[pcs_ln], t, sz)) { flow_log("PC scan : %s : %d games", de->d_name, pcs_l[pcs_ln].n); pcs_ln++; }
+		else free(t);
+	}
+	closedir(dd);
+}
+// a list's games on this drive ? up to 3 of its files (spread through it) there, the same size
+static u8 pcs_on_drive(pcs_list_t *x, const char *root)
+{
+	int tries = 0, hits = 0, i, step = x->n / 4 + 1;
+	for(i = 0; i < x->n && tries < 3; i += step) {
+		int j = i;
+		while(j < x->n && x->e[j].size == 0) j++; // (a file : its size tells)
+		if(j >= x->n) break;
+		char p[600];
+		snprintf(p, sizeof(p), "%s/%s", root, x->e[j].rel);
+		tries++;
+		if(get_size(p) == x->e[j].size) hits++;
+	}
+	return tries > 0 && hits == tries;
+}
+static pcs_drive_t *pcs_drive(const char *root)
+{
+	int i;
+	for(i = 0; i < pcs_dn; i++) if(!strcmp(pcs_d[i].root, root)) return &pcs_d[i];
+	if(pcs_dn >= PCS_DRIVES) return NULL;
+	if(pcs_ln < 0) pcs_load();
+	pcs_drive_t *d = &pcs_d[pcs_dn++];
+	memset(d, 0, sizeof(*d));
+	strncpy(d->root, root, sizeof(d->root) - 1);
+	d->list = -1;
+	for(i = 0; i < pcs_ln; i++) // (several match : the newest)
+		if(pcs_l[i].n > 0 && pcs_on_drive(&pcs_l[i], root) && (d->list < 0 || strcmp(pcs_l[i].date, pcs_l[d->list].date) > 0)) d->list = i;
+	if(d->list >= 0) flow_log("PC scan : %s : its list has %d games (%s)", root, pcs_l[d->list].n, pcs_l[d->list].date);
 	return d;
 }
 // the PC scan's line for this game (on a USB drive, the same size), NULL none
@@ -26834,9 +26923,10 @@ static pcs_t *pc_scan_find(char *path)
 	memcpy(root, path, rl); root[rl] = 0;
 	if(!strncmp(root, "/dev_hdd", 8) || !strcmp(root, "/dev_bdvd") || !strncmp(root, "/dev_flash", 10) || !strcmp(root, "/app_home")) return NULL;
 	pcs_drive_t *d = pcs_drive(root);
-	if(d == NULL || d->n == 0) return NULL;
+	if(d == NULL || d->list < 0) return NULL;
+	pcs_list_t *x = &pcs_l[d->list];
 	pcs_t key; key.rel = s + 1;
-	pcs_t *h = (pcs_t *) bsearch(&key, d->e, d->n, sizeof(pcs_t), pcs_cmp);
+	pcs_t *h = (pcs_t *) bsearch(&key, x->e, x->n, sizeof(pcs_t), pcs_cmp);
 	if(h == NULL) return NULL;
 	if(h->size && get_size(path) != h->size) return NULL; // (changed since the PC read it)
 	return h;
@@ -44376,7 +44466,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
 	} else
 	if(item_is(STR_PC_SCANNER)) {
-		DrawStringWrap(x, y, 780, 20, "Copies a PC program (Windows and Linux) to the drives you pick. On a PC it reads the drive's games and leaves a list on it; the PS3's scans then use the list instead of opening each game (much faster).");
+		DrawStringWrap(x, y, 780, 20, "Copies a PC program (Windows and Linux) to the drives you pick. On a PC it reads the drive's games and gives ManaGunZ their list (network, pkg or once on the drive); the scans then use it instead of opening each game (much faster).");
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");

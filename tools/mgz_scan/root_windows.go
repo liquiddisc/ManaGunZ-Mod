@@ -2,7 +2,11 @@
 
 package main
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"syscall"
+	"unsafe"
+)
 
 // the drive a folder is on : its root ("E:\")
 func mountRoot(dir string) string {
@@ -12,4 +16,20 @@ func mountRoot(dir string) string {
 		return dir
 	}
 	return v + `\`
+}
+
+var kernel32 = syscall.NewLazyDLL("kernel32.dll")
+
+// the drive's label and total size
+func driveInfo(root string) (string, int64) {
+	p, _ := syscall.UTF16PtrFromString(root)
+	var name [261]uint16
+	kernel32.NewProc("GetVolumeInformationW").Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&name[0])), 261, 0, 0, 0, 0, 0)
+	var free, total, totalFree uint64
+	kernel32.NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), uintptr(unsafe.Pointer(&total)), uintptr(unsafe.Pointer(&totalFree)))
+	label := syscall.UTF16ToString(name[:])
+	if label == "" {
+		label = filepath.VolumeName(root)
+	}
+	return label, int64(total)
 }

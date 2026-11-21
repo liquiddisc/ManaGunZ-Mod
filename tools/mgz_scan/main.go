@@ -1,13 +1,18 @@
-// mgz_scan : reads the games on a drive on a PC, the way ManaGunZ's scan on the PS3 does, and writes
-// ManaGunZ_pc_scan.txt at the drive's root. ManaGunZ's scans (Scan for new games, Rescan everything) then take each
-// game's console, ID and title from that list instead of opening the game on the PS3 (the slow part : ~1 to 3 s a
-// disc image on a USB drive there). A game not in the list, or changed since (its size), is read on the PS3 as before.
+// mgz_scan : reads the games on a drive on a PC, the way ManaGunZ's scan on the PS3 does, and puts the list in
+// ManaGunZ's folder on the PS3 (USRDIR/setting/pc_scan/<drive>.txt) : over the network when the PS3 is found (its
+// FTP server), else in ManaGunZ_pc_scan.pkg (installed with the Package Manager). Nothing is left on the drive.
+// ManaGunZ's scans (Scan for new games, Rescan everything) then take each game's console, ID and title from the
+// list instead of opening the game on the PS3 (the slow part : ~1 to 3 s a disc image on a USB drive there). A game
+// not in the list, or changed since (its size), is read on the PS3 as before. The list's drive is found by its games
+// (a few looked for on each drive), not by the USB port.
 //
 // ManaGunZ (Settings > Put the PC game scanner on drives) copies this program to the drives' roots.
 //
 //	mgz_scan            the drive it's on (double-click on Windows)
 //	mgz_scan D:\ E:\    those drives (their roots)
 //	mgz_scan -all       every drive with game folders (Windows : C: to Z: ; Linux : /run/media, /media, /mnt)
+//	-ps3 10.0.0.40      the PS3's address (else it's looked for on the network)
+//	-pkg                the pkg too, even when the PS3 got the lists ; -nonet : the pkg only
 //
 // The rules follow ManaGunZ's code (MGZ/source/main.c) : the folders get_GAMELIST scans (read_scan_dir), the files
 // maybe_game_file / is_iso keep, ISOtype_or_folder (the folder's console during a scan), get_ext (game folders),
@@ -588,7 +593,8 @@ func hasGameDirs(root string) bool {
 	return false
 }
 
-func scanDrive(root string) error {
+// a drive's list (its file name in ManaGunZ's pc_scan folder, its contents)
+func scanDrive(root string) (string, []byte) {
 	fmt.Printf("\n%s\n", root)
 	s := &scanner{start: time.Now()}
 	for _, d := range scanDirs(root) {
@@ -601,21 +607,24 @@ func scanDrive(root string) error {
 	}
 	fmt.Printf("\r  %-110s\r", "")
 	sort.Slice(s.games, func(i, j int) bool { return s.games[i].rel < s.games[j].rel })
+	label, size := driveInfo(root)
+	// its name : the drive's label and size (a drive scanned again replaces its old list)
+	name := strings.Map(func(r rune) rune {
+		if r < 0x20 || strings.ContainsRune(`\/:*?"<>| `, r) || r > 0x7E {
+			return '_'
+		}
+		return r
+	}, label)
+	if name == "" {
+		name = "drive"
+	}
+	name = fmt.Sprintf("%s_%dGB.txt", name, size/1000000000)
 	var buf bytes.Buffer
-	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\n", time.Now().Format("2006-01-02 15:04"), len(s.games))
+	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), len(s.games), label, name)
 	counts := map[string]int{}
 	for _, g := range s.games {
 		fmt.Fprintf(&buf, "%s\t%d\t%s\t%s\t%s\n", g.rel, g.size, g.kind, g.id, g.title)
 		counts[g.kind]++
-	}
-	out := filepath.Join(root, "ManaGunZ_pc_scan.txt")
-	tmp := out + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0644); err != nil {
-		return err
-	}
-	os.Remove(out)
-	if err := os.Rename(tmp, out); err != nil {
-		return err
 	}
 	keys := []string{}
 	for k := range counts {
@@ -626,8 +635,8 @@ func scanDrive(root string) error {
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s %d", k, counts[k]))
 	}
-	fmt.Printf("  %d games in %s (%s)\n  written : %s\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "), out)
-	return nil
+	fmt.Printf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
+	return name, buf.Bytes()
 }
 
 // ---------------------------------------------------------------- which drives
@@ -674,16 +683,49 @@ func allRoots() []string {
 	return out
 }
 
+var wantPkg, noNet bool
+
+// the one-time list on a drive's root (ManaGunZ moves it into its folder)
+const importName = "ManaGunZ_pc_scan_import.txt"
+
+var ps3Addr string
+
+// where the pkg goes : next to this program (the drive's root, ManaGunZ put it there), else the current folder
+func pkgDirOut() string {
+	if exe, err := os.Executable(); err == nil {
+		d := filepath.Dir(exe)
+		if f, err := os.CreateTemp(d, ".mgz"); err == nil {
+			n := f.Name()
+			f.Close()
+			os.Remove(n)
+			return d
+		}
+	}
+	wd, _ := os.Getwd()
+	return wd
+}
+
 func main() {
 	fmt.Println("mgz_scan : ManaGunZ's game scan, on the PC")
 	var roots []string
 	all := false
-	for _, a := range os.Args[1:] {
+	args := os.Args[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch a {
 		case "-all", "--all":
 			all = true
+		case "-pkg":
+			wantPkg = true
+		case "-nonet":
+			noNet = true
+		case "-ps3":
+			if i+1 < len(args) {
+				ps3Addr = args[i+1]
+				i++
+			}
 		case "-h", "-help", "--help":
-			fmt.Println("mgz_scan [drive roots...] [-all]  : writes ManaGunZ_pc_scan.txt at each drive's root")
+			fmt.Println("mgz_scan [drive roots...] [-all] [-ps3 address] [-pkg] [-nonet] : puts each drive's game list in ManaGunZ")
 			return
 		default:
 			roots = append(roots, a)
@@ -695,18 +737,73 @@ func main() {
 	if len(roots) == 0 {
 		roots = []string{ownRoot()}
 	}
-	failed := 0
+	type list struct {
+		name, root string
+		data       []byte
+	}
+	var lists []list
 	for _, r := range roots {
 		if !hasGameDirs(r) {
 			fmt.Printf("\n%s : no game folders (PS3ISO, PS2ISO, PSXISO, PSPISO, GAMES...) at its root, left alone\n", r)
 			continue
 		}
-		if err := scanDrive(r); err != nil {
-			fmt.Printf("  couldn't write the list : %v\n", err)
-			failed++
+		n, d := scanDrive(r)
+		lists = append(lists, list{n, r, d})
+	}
+	failed := 0
+	if len(lists) == 0 {
+		fmt.Println("\nNo games found : nothing to send.")
+		failed = 1
+	} else {
+		sent := false
+		if !noNet {
+			sent = sendLists(ps3Addr, func(put func(name string, data []byte) error) int {
+				ok := 0
+				for _, l := range lists {
+					if err := put(l.name, l.data); err != nil {
+						fmt.Printf("  %s : not sent (%v)\n", l.name, err)
+					} else {
+						fmt.Printf("  %s : in ManaGunZ\n", l.name)
+						ok++
+					}
+				}
+				return ok
+			})
+		}
+		if !sent || wantPkg {
+			var items []pkgItem
+			items = append(items, pkgItem{rel: "PARAM.SFO", data: paramSFO, size: uint64(len(paramSFO)), flags: pkgOverwrite | pkgRaw},
+				pkgItem{rel: "USRDIR", flags: pkgOverwrite | pkgDir}, pkgItem{rel: "USRDIR/setting", flags: pkgOverwrite | pkgDir},
+				pkgItem{rel: "USRDIR/setting/pc_scan", flags: pkgOverwrite | pkgDir})
+			for _, l := range lists {
+				items = append(items, pkgItem{rel: "USRDIR/setting/pc_scan/" + l.name, data: l.data, size: uint64(len(l.data)), flags: pkgOverwrite | pkgRaw})
+			}
+			out := filepath.Join(pkgDirOut(), "ManaGunZ_pc_scan.pkg")
+			if _, err := writePkg(items, out); err != nil {
+				fmt.Printf("\nThe pkg couldn't be written : %v\n", err)
+				failed = 1
+			} else {
+				fmt.Printf("\nThe pkg : %s\n  On the PS3 : Package Manager > Install Package Files (from a FAT32 USB drive's root),\n  or ManaGunZ's file manager. It puts the list(s) in ManaGunZ ; then delete the pkg.\n", out)
+			}
+		}
+		// not sent : also once on the drive itself, ManaGunZ takes it into its folder at its next scan and deletes it
+		if !sent {
+			for _, l := range lists {
+				p := filepath.Join(l.root, importName)
+				if err := os.WriteFile(p, l.data, 0644); err != nil {
+					fmt.Printf("  %s : not written (%v)\n", p, err)
+				} else {
+					fmt.Printf("  %s : the list for ManaGunZ (it takes it at its next scan, then deletes it)\n", p)
+				}
+			}
+		}
+		if sent {
+			fmt.Println("\nDone : the PS3 has the list(s). In ManaGunZ use Scan for new games or Rescan everything.")
+		} else {
+			fmt.Println("\nDone : plug the drive into the PS3 and in ManaGunZ use Scan for new games or Rescan everything" +
+				"\n(or install the pkg first : either way ManaGunZ keeps the list in its folder).")
 		}
 	}
-	fmt.Println("\nDone. Plug the drive into the PS3 and use Scan for new games or Rescan everything in ManaGunZ.")
 	if runtime.GOOS == "windows" && len(os.Args) == 1 {
 		fmt.Print("Press Enter to close.")
 		bufio.NewReader(os.Stdin).ReadString('\n')
