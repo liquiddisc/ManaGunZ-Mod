@@ -16631,6 +16631,16 @@ void add_GAMELIST(char *path)
 	if(plat == UNK) return;
 	add_GAMELIST_as(path, plat);
 }
+// add_GAMELIST with get_ext's answer already had (the scans : it read the ISO again)
+static u8 rom_path(char *path);
+u8 get_platform_from_ext(char *ext);
+extern u8 iso_trust_folder;
+void add_GAMELIST_ext(char *path, char *ext)
+{
+	u8 plat = rom_path(path) ? ROM_GAME : get_platform_from_ext(ext);
+	if(plat == UNK) return;
+	add_GAMELIST_as(path, plat);
+}
 
 // ROMS/<system>/... : every file but RetroArch's own and the pictures / notes next to the games.
 // Only the internal HDD and the FAT32 drives : RetroArch can't read NTFS / exFAT ones.
@@ -17596,13 +17606,15 @@ void get_GAMELIST(char *scan_path)
 			scan_guard_file(temp);
 		}
 
+		iso_trust_folder = YES;
 		char *ext = get_ext(temp);
+		iso_trust_folder = NO;
 		
 		if( strcmp(ext, _SDIR) == 0) {
 			get_GAMELIST(temp);
 		} else {
 			s64 before = game_number;
-			add_GAMELIST(temp);
+			add_GAMELIST_ext(temp, ext); // (its console already known : the file not opened again for it)
 			if(game_number > before) scan_guard_added();
 		}
 	}
@@ -17721,12 +17733,14 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 			scan_guard_file(temp);
 		}
 
+		iso_trust_folder = YES;
 		char *ext = get_ext(temp);
+		iso_trust_folder = NO;
 		if( strcmp(ext, _SDIR) == 0) {
 			get_GAMELIST_new(temp, known, nk, added, seen);
 		} else {
 			s64 before = game_number;
-			add_GAMELIST(temp);
+			add_GAMELIST_ext(temp, ext);
 			if(game_number > before) {
 				(*added)++;
 				n_added++;
@@ -26649,8 +26663,12 @@ char *ISOtype(char *isoPath);
 // ISOtype, else (the ISO not opened or read : a slow / busy drive ; or not recognised) its folder's console : the
 // scan dropped those games without a word (1150 of ~3500 PS3 ISOs listed)
 int iso_folder_fallbacks = 0;
+// during a scan : an ISO in PS3ISO / PS2ISO / PSXISO / PSPISO is that console's, not opened to find out (each disc
+// image was read twice for it, then once more for its ID : ~3 s a game on a FAT32 drive, 18000 PS1 games)
+u8 iso_trust_folder = NO;
 char *ISOtype_or_folder(char *isoPath)
 {
+	if(iso_trust_folder) { char *ft = iso_folder_type(isoPath); if(ft != NULL) return ft; }
 	char *t = ISOtype(isoPath);
 	if(t != NULL && strcmp(t, _ISO) != 0) return t;
 	char *ft = iso_folder_type(isoPath);
