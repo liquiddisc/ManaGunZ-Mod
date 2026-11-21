@@ -23,6 +23,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
+	"io"
 	_ "image/jpeg"
 	_ "image/png"
 	"os"
@@ -475,6 +476,7 @@ func readFolder(abs, rel, kind string) scanGame {
 type scanner struct {
 	cache  map[string]scanGame // the drive's last list (rel : the game), its unchanged games not read again
 	reused int
+	roms   int // the ROM files read (their fingerprints)
 	total  int // the games to read (counted first, from the folders' names only : the window's progress bar)
 	games  []scanGame
 	done   int
@@ -652,6 +654,26 @@ func countGames(abs string) int {
 // folders down to depth 7 ; every file there listed ("ROM"), the PS3 keeps the games among them
 const romsMaxDepth = 7
 
+// a ROM's fingerprint : "H" and the FNV-1a of its first 4 KB (ManaGunZ Mod's rom_fp, the same) ; "" : unreadable
+func romFingerprint(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b := make([]byte, 4096)
+	n, _ := io.ReadFull(f, b)
+	if n <= 0 {
+		return ""
+	}
+	h := uint32(2166136261)
+	for _, c := range b[:n] {
+		h ^= uint32(c)
+		h *= 16777619
+	}
+	return fmt.Sprintf("H%08X", h)
+}
+
 func (s *scanner) walkROMs(abs, rel string, depth int) {
 	ents, err := os.ReadDir(abs)
 	if err != nil {
@@ -671,7 +693,27 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 		if depth == 0 || !e.Type().IsRegular() {
 			continue
 		}
-		s.games = append(s.games, scanGame{rel: rel + "/" + name, kind: "ROM", pics: -1})
+		// its size and fingerprint (its first 4 KB) : ManaGunZ Mod's XMB ROM disc finds the ROM by them
+		g := scanGame{rel: rel + "/" + name, kind: "ROM", pics: -1}
+		if info, err := e.Info(); err == nil {
+			g.size = info.Size()
+		}
+		if c, ok := s.cache[g.rel]; ok && c.kind == "ROM" && c.size == g.size && strings.HasPrefix(c.id, "H") {
+			g.id = c.id
+			s.reused++
+		} else {
+			g.id = romFingerprint(filepath.Join(abs, name))
+		}
+		s.games = append(s.games, g)
+		s.roms++
+		if time.Since(s.lastAt) > time.Second {
+			s.lastAt = time.Now()
+			if guiMode {
+				setProgress(fmt.Sprintf("Reading the ROMs : %d files", s.roms), 0, 0)
+			} else {
+				fmt.Printf("\r  %d ROM files read (%s)", s.roms, time.Since(s.start).Round(time.Second))
+			}
+		}
 	}
 }
 
@@ -751,7 +793,7 @@ func scanDrive(root string) (string, []byte) {
 	for _, g := range s.games {
 		pics := ""
 		if g.kind == "ROM" {
-			fmt.Fprintf(&buf, "%s\t0\tROM\t\t\t\n", g.rel)
+			fmt.Fprintf(&buf, "%s\t%d\tROM\t%s\t\t\n", g.rel, g.size, g.id)
 			counts[g.kind]++
 			continue
 		}
@@ -814,7 +856,7 @@ func loadCache(name string) map[string]scanGame {
 	out := map[string]scanGame{}
 	for i, l := range strings.Split(string(b), "\n") {
 		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
-		if i == 0 || len(f) < 5 || f[2] == "ROM" {
+		if i == 0 || len(f) < 5 || (f[2] == "ROM" && !strings.HasPrefix(f[3], "H")) {
 			continue
 		}
 		sz, _ := strconv.ParseInt(f[1], 10, 64)
