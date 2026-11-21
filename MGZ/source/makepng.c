@@ -28,6 +28,9 @@ u8 make_png(char *outfile, imgData data)
     }
 
 	png_init_io(png_ptr, fp);
+	// fast : zlib's default level took most of the time of an XMB icon (12000 games' icons : hours on the PS3) ;
+	// a little bigger
+	png_set_compression_level(png_ptr, 1);
 
     png_set_IHDR(png_ptr, info_ptr, data.width, data.height, 8, PNG_COLOR_TYPE_RGB_ALPHA, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
     

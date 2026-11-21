@@ -35441,11 +35441,14 @@ static void xml_escape(char *in, char *out, int len)
 // (the same picture decoders) : resumed by xmb_icons_done.
 static u8 xmb_icons_paused = NO;
 static int xmb_icons_made = 0;
+static u64 xmb_t_load = 0, xmb_t_make = 0, xmb_t_check = 0; // (where an icon's time goes : flow.log every 100)
 static void xmb_icons_done()
 {
 	if(xmb_icons_paused) { resume_Load_GAMEPIC(); xmb_icons_paused = NO; }
-	if(xmb_icons_made) flow_log("webMAN folders : %d PS3 / PS2 / PSP icons made, their shape in 260x300 (covers/xmbfit)", xmb_icons_made);
+	if(xmb_icons_made) flow_log("webMAN folders : %d PS3 / PS2 / PSP icons made, their shape in 260x300 (covers/xmbfit) : cover read %llu ms, icon made + saved %llu ms, looks %llu ms",
+		xmb_icons_made, xmb_t_load / 1000, xmb_t_make / 1000, xmb_t_check / 1000);
 	xmb_icons_made = 0;
+	xmb_t_load = xmb_t_make = xmb_t_check = 0;
 }
 static char *xmb_game_icon(int i)
 {
@@ -35453,14 +35456,16 @@ static char *xmb_game_icon(int i)
 	if(!(hp & GAMEPIC_UNCHECKED) && !(hp & GAMEPIC_COVER2D)) return NULL;
 	if(!usable_id(list_game_ID[i])) return NULL;
 	char p[256];
+	u64 tc = sysGetSystemTime();
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
-	if(path_info(p) != _FILE) return NULL;
+	if(path_info(p) != _FILE) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
 	u8 ps3 = is_ps3(list_game_platform[i]);
 	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
 		char x[256];
 		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/%s.PNG", ManaGunZ_id, list_game_ID[i]);
 		struct stat sx, sp;
-		if(stat(x, &sx) == 0 && stat(p, &sp) == 0 && sx.st_mtime >= sp.st_mtime) return strcpy_malloc(x);
+		if(stat(x, &sx) == 0 && stat(p, &sp) == 0 && sx.st_mtime >= sp.st_mtime) { xmb_t_check += sysGetSystemTime() - tc; return strcpy_malloc(x); }
+		xmb_t_check += sysGetSystemTime() - tc;
 		if(!xmb_icons_paused) { pause_Load_GAMEPIC_max(5); xmb_icons_paused = YES; }
 		char d[200];
 		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit", ManaGunZ_id);
@@ -35472,10 +35477,18 @@ static char *xmb_game_icon(int i)
 		// PSP 200x340) in a transparent 260x300 PNG, full height, centred : it shows as the real box (the cover as it is
 		// was stretched wide ; in a 320x176 one it was squeezed very narrow ; at 260x300 itself, stretched)
 		// PS3 : its covers are stored 260x300, wider than a Blu-ray case (135 x 171 mm : 237x300) : narrowed to it
-		if(imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out)
-			ok = (make_icon_fit_sz(&img, x, 260, 300, ps3 ? 237 : 0, ps3 ? 300 : 0) == SUCCESS);
+		u64 t1 = sysGetSystemTime();
+		u8 loaded = (imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out);
+		u64 t2 = sysGetSystemTime();
+		if(loaded) ok = (make_icon_fit_sz(&img, x, 260, 300, ps3 ? 237 : 0, ps3 ? 300 : 0) == SUCCESS);
+		xmb_t_load += t2 - t1; xmb_t_make += sysGetSystemTime() - t2;
 		FREE(img.bmp_out);
-		if(ok) { xmb_icons_made++; return strcpy_malloc(x); }
+		if(ok) {
+			xmb_icons_made++;
+			if(xmb_icons_made % 100 == 0) flow_log("webMAN folders : %d icons made so far : cover read %llu ms, icon made + saved %llu ms, looks %llu ms",
+				xmb_icons_made, xmb_t_load / 1000, xmb_t_make / 1000, xmb_t_check / 1000);
+			return strcpy_malloc(x);
+		}
 	}
 	return strcpy_malloc(p);
 }
