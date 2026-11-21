@@ -27158,14 +27158,65 @@ static int pcs_apply_taken()
 	path_dups_remove();
 	return failed ? -1 : total;
 }
-// at launch : the lists applied, the list sorted and saved ; a list that couldn't be used : Scan for new games
+// The saved list's games on an NTFS drive whose number changed (ntfs0 / ntfs1 swapped between two starts) : put back
+// on the drive their PC list matches now (a game in that drive's list, not in the list of the drive it's listed on)
+static int pcs_fix_ntfs_roots()
+{
+	if(pcs_ln < 0) pcs_load();
+	char roots[8][16]; int lists[8], nr = 0, d, i;
+	for(d = 0; d <= device_number && nr < 8; d++) {
+		if(strncmp(list_device[d], "ntfs", 4) != 0) continue;
+		snprintf(roots[nr], sizeof(roots[nr]), "/%s", list_device[d]);
+		pcs_drive_t *pd = pcs_drive(roots[nr]);
+		lists[nr] = pd ? pd->list : -1;
+		nr++;
+	}
+	if(nr < 2) return 0;
+	int fixed = 0;
+	s64 g;
+	for(g = 0; g <= game_number; g++) {
+		char *gp = list_game_path[g];
+		if(gp == NULL || strncmp(gp, "/ntfs", 5) != 0) continue;
+		char *sl = strchr(gp + 1, '/');
+		if(sl == NULL) continue;
+		int rl = (int) (sl - gp), cur = -1, to = -1;
+		for(i = 0; i < nr; i++) if((int) strlen(roots[i]) == rl && strncmp(gp, roots[i], rl) == 0) cur = i;
+		pcs_t key; key.rel = sl + 1;
+		if(cur >= 0 && lists[cur] >= 0 && bsearch(&key, pcs_l[lists[cur]].e, pcs_l[lists[cur]].n, sizeof(pcs_t), pcs_cmp)) continue; // (its drive's)
+		for(i = 0; i < nr; i++) if(i != cur && lists[i] >= 0 && bsearch(&key, pcs_l[lists[i]].e, pcs_l[lists[i]].n, sizeof(pcs_t), pcs_cmp)) to = i;
+		if(to < 0) continue;
+		char np[600];
+		snprintf(np, sizeof(np), "%s%s", roots[to], sl);
+		free(list_game_path[g]);
+		list_game_path[g] = strcpy_malloc(np);
+		fixed++;
+	}
+	if(fixed) flow_log("NTFS : %d games put back on their drive (its number changed since the list was saved)", fixed);
+	return fixed;
+}
+// at launch, the saved list loaded : its NTFS games on the right drive number
+int pcs_startup_fix()
+{
+	int n = pcs_fix_ntfs_roots();
+	pc_scan_reset();
+	if(n) { path_dups_remove(); sort_GAMELIST(); Save_GAMELIST_CACHE(); }
+	return n;
+}
+// at launch : the lists applied, the list sorted and saved ; a list that couldn't be used : Scan for new games.
+// The installed covers pkg's list read again after (a list's covers are from when the PC read them : a pkg
+// installed since brought more)
 int pcs_apply_startup()
 {
 	int n = pcs_apply_taken();
-	if(n < 0) { pc_scan_reset(); return scan_new_games_ex(NO, NULL, 0); }
-	pc_scan_reset();
-	sort_GAMELIST();
-	Save_GAMELIST_CACHE();
+	if(n < 0) { pc_scan_reset(); n = scan_new_games_ex(NO, NULL, 0); }
+	else {
+		pc_scan_reset();
+		sort_GAMELIST();
+		Save_GAMELIST_CACHE();
+	}
+	char mark[160];
+	sprintf(mark, "/dev_hdd0/game/%s/USRDIR/setting/covers_list_applied.txt", ManaGunZ_id);
+	Delete(mark);
 	return n;
 }
 
@@ -59203,6 +59254,7 @@ int main(int argc, char *argv[])
 	// a games list the ManaGunZ PC tool left on a drive : taken into ManaGunZ's folder (and deleted from the
 	// drive), then applied now : a scan for new games, its games read from the list (no question, nothing opened)
 	int pc_lists = pcs_import();
+	u8 pc_lists_applied = NO; // (games put in from them : their webMAN scripts made below)
 	if( pc_lists > 0 ) {
 		print_load("Games list%s from the PC tool : %d drive%s", pc_lists > 1 ? "s" : "", pc_lists, pc_lists > 1 ? "s" : "");
 		flow_log("startup : %d PC tool list(s) taken in, applied now", pc_lists);
@@ -59211,7 +59263,7 @@ int main(int argc, char *argv[])
 	if( cache_ret == GAMELIST_STALE && pc_lists > 0 ) {
 		if( load_saved_list(YES, cache_reason) == SUCCESS ) {
 			cache_ret = SUCCESS;
-			if( 0 < pcs_apply_startup() ) new_games = YES;
+			if( 0 < pcs_apply_startup() ) { new_games = YES; pc_lists_applied = YES; }
 			pc_lists = 0; // (applied)
 		}
 	}
@@ -59263,7 +59315,8 @@ int main(int argc, char *argv[])
 	if( cache_ret == SUCCESS ) {
 		print_load("Game list loaded from cache");
 		if(!GAMELIST_in_order()) sort_GAMELIST(); // (ROMs were after the other games before : by title now)
-		if( pc_lists > 0 && 0 < pcs_apply_startup() ) new_games = YES; // the PC tool's list(s) applied
+		if( pc_lists == 0 ) pcs_startup_fix(); // (NTFS drives' numbers swapped since the list was saved)
+		if( pc_lists > 0 && 0 < pcs_apply_startup() ) { new_games = YES; pc_lists_applied = YES; } // the PC tool's list(s) applied
 		if( path_info("/dev_bdvd") != _NOT_EXIST ) {
 			add_GAMELIST("/dev_bdvd");
 			sort_GAMELIST();
@@ -59293,6 +59346,16 @@ int main(int argc, char *argv[])
 			game_number = -1;
 			print_load("Starting with an empty list");
 		}
+	}
+
+	// games put in from the PC tool's lists : their webMAN XMB folders' scripts made now (only the games without one :
+	// the faster choice of Settings > XMB shortcuts > webMAN XMB folders), when those folders are used
+	if( pc_lists_applied && have_webman_xml() ) {
+		char r[600] = {0};
+		print_load("webMAN XMB folders : the new games' scripts");
+		u64 t0 = sysGetSystemTime();
+		make_webman_xml(r, sizeof(r), NO);
+		flow_log("startup : webMAN scripts for the new games, %.1f s", (double) (sysGetSystemTime() - t0) / 1000000.0);
 	}
 
 	// START during the scan : more folders
