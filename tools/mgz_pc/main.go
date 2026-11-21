@@ -642,6 +642,9 @@ func findList() string {
 type options struct {
 	all, no2d, no3d, check bool
 	clean                  bool // the downloaded pictures deleted once the pkg is made
+	icons                  bool // the XMB icons (covers/xmbfit) of this pkg's covers made and put in it
+	iconsPS3               bool // also the icons of the covers already on the PS3 (read over FTP)
+	ps3                    string
 	jobs                   int
 }
 
@@ -793,6 +796,8 @@ func main() {
 	ps3IP := flag.String("ps3", "", "the PS3's IP address (else it's looked for on the network)")
 	usePkg := flag.Bool("pkg", false, "from a covers list file (ManaGunZ_covers_list.txt), no network")
 	keep := flag.Bool("keep", false, "keep the downloaded pictures (<pkg name>/covers) after the pkg is made")
+	noIcons := flag.Bool("noicons", false, "no XMB icons (covers/xmbfit) in the pkg")
+	iconsPS3 := flag.Bool("iconsps3", false, "also the XMB icons of the covers already on the PS3 (read over FTP)")
 	noWait = flag.Bool("nowait", false, "don't wait for Enter at the end")
 	check := flag.Bool("check", false, "only read ManaGunZ Mod's list from the PS3 (nothing downloaded)")
 	flag.Usage = func() {
@@ -819,7 +824,7 @@ func main() {
 		}
 	}
 	flag.CommandLine.Parse(append(opts, pos...))
-	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check, clean: !*keep}
+	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check, clean: !*keep, icons: !*noIcons, iconsPS3: *iconsPS3, ps3: *ps3IP}
 	listPath := flag.Arg(0)
 
 	logln("ManaGunZ Mod covers\n===================")
@@ -919,6 +924,18 @@ func pkgRun(listPath, out string, opt options) error {
 		os.WriteFile(filepath.Join(outDir, "not_found.txt"), []byte(strings.Join(r.missing, "\n")+"\n"), 0644)
 	}
 	r.print()
+	if opt.icons {
+		setProgress("Making the XMB icons", 0, 0)
+		if n := makeIcons(games, coversDir); n > 0 {
+			logf("%d XMB icons made (webMAN XMB folders : PS2 / PSP / PS3, covers/xmbfit) : the PS3 won't have to make them\n", n)
+		}
+	}
+	if opt.iconsPS3 {
+		logln("\nThe XMB icons of the covers already on the PS3 :")
+		if n := iconsFromPS3(opt.ps3, games, coversDir, filepath.Join(outDir, "from_ps3")); n > 0 {
+			logf("  %d icons made, in the pkg\n", n)
+		}
+	}
 
 	if _, err := os.Stat(coversDir); err != nil {
 		logln("No covers : no package made.")

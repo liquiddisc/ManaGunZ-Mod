@@ -287,7 +287,8 @@ func runGUI() {
 		}
 		r.ParseMultipartForm(64 << 20)
 		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1",
-			clean: r.FormValue("clean") == "1"}
+			clean: r.FormValue("clean") == "1", icons: r.FormValue("icons") == "1", iconsPS3: r.FormValue("iconsps3") == "1",
+			ps3: strings.TrimSpace(r.FormValue("ip"))}
 		mode := r.FormValue("mode")
 		if mode == "pkg" && opt.no2d && opt.no3d {
 			http.Error(w, "Pick 2D or 3D covers (or both).", 400)
@@ -492,6 +493,8 @@ footer{display:flex;justify-content:flex-end}
   <label><input type="checkbox" id="c3" checked> 3D covers (PS3 boxes)</label>
   <label><input type="checkbox" id="call"> Also games that already have one</label>
   <label><input type="checkbox" id="clean" checked> Delete the downloaded pictures once the pkg is made</label>
+  <label><input type="checkbox" id="icons" checked> Put the XMB icons in the pkg (webMAN XMB folders : made here, the PS3 doesn't have to make them)</label>
+  <label><input type="checkbox" id="iconsps3"> Also make the XMB icons of the covers already on the PS3 (reads them over FTP : the PS3 on)</label>
  </div>
 </div>
 
@@ -544,7 +547,7 @@ $('go').onclick=async()=>{
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
  if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); }
- else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0');
+ else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); } }
  const r=await fetch('/start',{method:'POST',body:fd});

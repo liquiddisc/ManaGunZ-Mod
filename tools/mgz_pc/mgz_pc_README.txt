@@ -57,6 +57,12 @@ Pick where to put MGZModCovers.pkg, then press "Make the covers .pkg" :
 It downloads the missing covers, makes them the size ManaGunZ uses and packs them in the pkg. With "Delete the
 downloaded pictures once the pkg is made" ticked (the default) only the pkg is left.
 
+XMB icons : "Put the XMB icons in the pkg" (ticked by default) also makes each PS2 / PSP / PS3 cover's icon for the
+webMAN XMB folders (covers/xmbfit) and puts it in the pkg : the PS3 doesn't have to make them (it was the slow part of
+Settings > XMB shortcuts > webMAN XMB folders). "Also make the XMB icons of the covers already on the PS3" (optional,
+the PS3 on) reads ManaGunZ Mod's covers over FTP and makes the icons the PS3 doesn't have yet, all in the same pkg.
+In a terminal : -noicons, -iconsps3.
+
 On the PS3 : Package Manager > Install Package Files, pick MGZModCovers.pkg. It puts the covers in ManaGunZ Mod's
 folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers) with the list saying which are there : they appear the next time
 ManaGunZ Mod starts. Then delete the pkg.
