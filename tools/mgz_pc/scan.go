@@ -502,6 +502,11 @@ func (s *scanner) progress(rel string) {
 	}
 }
 
+// the window closed while the games list was made (Leave) : everything stops, what's read is kept (the cache)
+var stopReq int32
+
+func stopping() bool { return atomic.LoadInt32(&stopReq) == 1 }
+
 // get_GAMELIST : a folder's games, its sub-folders gone through
 func (s *scanner) walk(abs, rel string) {
 	ents, err := os.ReadDir(abs)
@@ -509,6 +514,9 @@ func (s *scanner) walk(abs, rel string) {
 		return
 	}
 	for _, e := range ents {
+		if stopping() {
+			return
+		}
 		name := e.Name()
 		a := filepath.Join(abs, name)
 		r := rel + "/" + name
@@ -698,7 +706,9 @@ func (s *scanner) romFingerprints() {
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				s.games[j.i].id = romFingerprint(j.path)
+				if !stopping() {
+					s.games[j.i].id = romFingerprint(j.path)
+				}
 				atomic.AddInt64(&done, 1)
 			}
 		}()
@@ -722,12 +732,17 @@ func (s *scanner) romFingerprints() {
 		}
 	}()
 	for _, j := range s.fpTodo {
+		if stopping() {
+			break
+		}
 		jobs <- j
 	}
 	close(jobs)
 	wg.Wait()
 	close(stop)
-	logf("  %d ROM files read (their fingerprints), %d unchanged since the last list\n", n, s.reused)
+	if !stopping() {
+		logf("  %d ROM files read (their fingerprints), %d unchanged since the last list\n", n, s.reused)
+	}
 	s.fpTodo = nil
 }
 
@@ -737,6 +752,9 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 		return
 	}
 	for _, e := range ents {
+		if stopping() {
+			return
+		}
 		name := e.Name()
 		if e.IsDir() {
 			if depth == 0 && (strings.EqualFold(name, "BIOS") || strings.EqualFold(name, "system")) {
@@ -877,7 +895,34 @@ func scanDrive(root string) (string, []byte) {
 	} else {
 		logln("  covers : ManaGunZ Mod checks them itself")
 	}
-	saveCache(name, buf.Bytes())
+	if !stopping() {
+		saveCache(name, buf.Bytes())
+	} else {
+		// stopped : what's read now, and the last list's games not reached (else the next run read them all again)
+		var cb bytes.Buffer
+		seen := map[string]bool{}
+		fmt.Fprintf(&cb, "MGZ_PC_SCAN 1\t%s\tcache\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), label, name)
+		line := func(g scanGame) {
+			fmt.Fprintf(&cb, "%s\t%d\t%s\t%s\t%s\t\n", g.rel, g.size, g.kind, g.id, g.title)
+			seen[g.rel] = true
+		}
+		for _, g := range s.games {
+			if g.kind == "ROM" && g.id == "" { // (not read yet)
+				continue
+			}
+			line(g)
+		}
+		for rel, c := range s.cache {
+			if !seen[rel] {
+				line(c)
+			}
+		}
+		saveCache(name, cb.Bytes())
+	}
+	if stopping() {
+		logf("  Stopped : the %d games read so far are kept for the next run (nothing put on the drive)\n", len(s.games))
+		return name, nil
+	}
 	return name, buf.Bytes()
 }
 
@@ -1047,6 +1092,10 @@ func scanRun(roots []string) int {
 			setProgress(fmt.Sprintf("Step %d/%d : reading the games on %s", n, steps, r), 0, 0)
 		}
 		nm, d := scanDrive(r)
+		if stopping() {
+			logln("\nStopped (the window was closed) : no list put on the drives. The next run starts where this one stopped.")
+			return 1
+		}
 		lists = append(lists, list{nm, r, d})
 	}
 	step("putting the list on each drive for ManaGunZ Mod")

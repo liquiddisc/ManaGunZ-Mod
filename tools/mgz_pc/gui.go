@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -146,6 +147,7 @@ func driveRootList(p string) bool {
 
 var job struct {
 	sync.Mutex
+	kind    string // "scan" (Create games list : stops when the tab is closed) or "pkg" (finished first)
 	running bool
 	done    bool
 	failed  bool
@@ -225,6 +227,7 @@ func startJob(run func() error) bool {
 		return false
 	}
 	job.running, job.done, job.failed, job.pkg = true, false, false, ""
+	atomic.StoreInt32(&stopReq, 0)
 	logMu.Lock()
 	logLines, logPart = nil, ""
 	logMu.Unlock()
@@ -314,7 +317,7 @@ func runGUI() {
 		st := map[string]interface{}{"stage": prog.stage, "done": prog.done, "total": prog.total}
 		prog.Unlock()
 		job.Lock()
-		st["running"], st["finished"], st["failed"], st["pkg"] = job.running, job.done, job.failed, job.pkg
+		st["running"], st["finished"], st["failed"], st["pkg"], st["kind"] = job.running, job.done, job.failed, job.pkg, job.kind
 		job.Unlock()
 		st["log"] = lines
 		json.NewEncoder(w).Encode(st)
@@ -449,6 +452,9 @@ func runGUI() {
 			http.Error(w, "?", 400)
 			return
 		}
+		job.Lock()
+		job.kind = mode
+		job.Unlock()
 		if !startJob(run) {
 			http.Error(w, "Already working : wait for the end.", 409)
 			return
@@ -478,6 +484,14 @@ func runGUI() {
 		io.WriteString(w, "ok")
 	})
 	mux.HandleFunc("/bye", func(w http.ResponseWriter, r *http.Request) {
+		// the tab closed with "Leave" while the games list was being made : it stops, what's read is kept (its cache)
+		if r.URL.Query().Get("stop") == "1" {
+			job.Lock()
+			if job.running && job.kind == "scan" {
+				atomic.StoreInt32(&stopReq, 1)
+			}
+			job.Unlock()
+		}
 		pingMu.Lock()
 		grace = 4 * time.Second // (a reload pings again before that)
 		lastPing = time.Now()
@@ -601,6 +615,7 @@ footer{display:flex;justify-content:flex-end}
  <button class="go" id="go">Create the games list</button>
  <div class="bar"><div id="fill"></div></div>
  <div id="stage">Ready.</div>
+ <div id="closenote" class="sub" style="display:none"></div>
  <div class="result" id="result"></div>
  <pre id="log"></pre>
 </div>
@@ -695,6 +710,12 @@ async function poll(){
  $('stage').textContent=s.total? s.stage+' : '+s.done+' / '+s.total+' ('+pct+'%)'+etaText(s) : s.stage||'';
  const lg=$('log'), atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-20;
  lg.textContent=(s.log||[]).join('\n'); if(atEnd) lg.scrollTop=lg.scrollHeight;
+ running=!!s.running;
+ const cn=$('closenote');
+ if(s.running){ cn.style.display='block'; cn.textContent = s.kind==='scan'
+   ? 'Closing this tab stops the games list : the games read so far are kept for the next run (nothing is put on the drives).'
+   : 'Closing this tab : the covers pkg is finished first, then the program ends.'; }
+ else cn.style.display='none';
  if(s.finished && !s.running){
   clearInterval(polling); polling=null; $('go').disabled=false;
   if(s.pkg && s.pkg.startsWith('ps3:')) show('ok','Done : the pkg is on the PS3 at <b>'+s.pkg.slice(4)+'</b><br>On the PS3 : Package Manager &gt; Install Package Files : it\'s listed there. Delete it there once installed.');
@@ -704,6 +725,9 @@ async function poll(){
  }
 }
 fetch('/ping'); setInterval(()=>fetch('/ping').catch(()=>{}),3000);
-addEventListener('pagehide',()=>navigator.sendBeacon('/bye'));
+let running=false;
+// still working : the browser asks Leave / Stay (a page can't put its own words there : the line under the bar says what happens)
+addEventListener('beforeunload',e=>{ if(running){ e.preventDefault(); e.returnValue=''; } });
+addEventListener('pagehide',()=>navigator.sendBeacon(running?'/bye?stop=1':'/bye'));
 $('quit').onclick=()=>{fetch('/quit');document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">Closed. You can close this tab.</p></main>';};
 </script></body></html>`
