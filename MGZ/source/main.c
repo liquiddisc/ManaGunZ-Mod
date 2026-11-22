@@ -36872,6 +36872,89 @@ static u8 rom_webman_ok(char *path)
 	if(e && strcasecmp(e, ".32x") == 0) return NO;
 	return YES;
 }
+// ROMS mounted from the XMB (webMAN's launcher disc) : the glass RetroArch icon (USRDIR/sys/ra_glass_icon.png) and the
+// game's big picture on the right (PIC0, 1000x560, transparent sides) copied onto the disc after the mount (/copy.ps3 :
+// nothing written next to the ROMs). The pictures : MGZ_PIC0_DIR/<shortcut ID>.png, made once from <ROM>.png next to
+// the ROM or the game's cover ; none : the console's (sys_<system>.png, from USRDIR/sys/roms_icons)
+#define MGZ_PIC0_DIR "/dev_hdd0/tmp/mgz_pic0"
+static char **pic0_names = NULL; // (the folder's names, read once a folders run : a look-up on Frankie's HDD ~50 ms)
+static int pic0_n = 0, pic0_made = 0;
+static int pic0_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
+static void pic0_set_free() { int k; if(pic0_names) { for(k = 0; k < pic0_n; k++) FREE(pic0_names[k]); FREE(pic0_names); } pic0_n = 0; }
+static void pic0_set_load()
+{
+	pic0_set_free();
+	pic0_made = 0;
+	mkdir(MGZ_PIC0_DIR, 0777);
+	int cap = 1024;
+	pic0_names = (char **) malloc(cap * sizeof(char *));
+	DIR *d = opendir(MGZ_PIC0_DIR);
+	if(d && pic0_names) {
+		struct dirent *e;
+		while((e = readdir(d))) {
+			if(e->d_name[0] == '.') continue;
+			if(pic0_n == cap) { char **g = (char **) realloc(pic0_names, cap * 2 * sizeof(char *)); if(g == NULL) break; pic0_names = g; cap *= 2; }
+			pic0_names[pic0_n++] = strcpy_malloc(e->d_name);
+		}
+	}
+	if(d) closedir(d);
+	if(pic0_names && pic0_n) qsort(pic0_names, pic0_n, sizeof(char *), pic0_cmp);
+}
+static u8 pic0_have(const char *name)
+{
+	if(pic0_names == NULL || pic0_n == 0) return NO;
+	return bsearch(&name, pic0_names, pic0_n, sizeof(char *), pic0_cmp) ? YES : NO;
+}
+static void pic0_add(const char *name)
+{
+	if(pic0_names == NULL) return;
+	char **g = (char **) realloc(pic0_names, (pic0_n + 1) * sizeof(char *));
+	if(g == NULL) return;
+	pic0_names = g;
+	pic0_names[pic0_n++] = strcpy_malloc((char *) name);
+	qsort(pic0_names, pic0_n, sizeof(char *), pic0_cmp);
+}
+// the big picture of ROM i (out : its path ; "" : none)
+static void rom_pic0(int i, char *out, int len)
+{
+	out[0] = 0;
+	char sid[16], nm[40];
+	shortcut_title_id(list_game_path[i], sid);
+	snprintf(nm, sizeof(nm), "%s.png", sid);
+	if(pic0_have(nm)) { snprintf(out, len, MGZ_PIC0_DIR "/%s", nm); return; }
+	char dst[128], src[1100];
+	snprintf(dst, sizeof(dst), MGZ_PIC0_DIR "/%s", nm);
+	// <ROM>.png next to the ROM (a screenshot of the ROM set), else the game's cover
+	snprintf(src, sizeof(src), "%s", list_game_path[i]);
+	char *e = strrchr(src, '.'), *sl = strrchr(src, '/');
+	if(e && sl && e > sl) {
+		strcpy(e, ".png");
+		int h = dc_has(src);
+		if(h == YES || (h < 0 && path_info(src) == _FILE)) {
+			if(pic0_from_file(src, dst)) { pic0_add(nm); pic0_made++; snprintf(out, len, "%s", dst); return; }
+		}
+	}
+	if((list_game_havepic[i] & GAMEPIC_COVER2D) && usable_id(list_game_ID[i])) {
+		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
+		if(pic0_from_file(src, dst)) { pic0_add(nm); pic0_made++; snprintf(out, len, "%s", dst); return; }
+	}
+	// the console's
+	char sys[64];
+	rom_system(list_game_path[i], sys, sizeof(sys));
+	snprintf(nm, sizeof(nm), "sys_%s.png", rom_sys_label(sys));
+	snprintf(dst, sizeof(dst), MGZ_PIC0_DIR "/%s", nm);
+	if(pic0_have(nm)) { snprintf(out, len, "%s", dst); return; }
+	snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
+	if(pic0_from_file(src, dst)) { pic0_add(nm); snprintf(out, len, "%s", dst); }
+}
+// after webMAN's ROM mount : the glass icon and the picture copied onto its launcher disc
+static void rom_media_copies(int i, char *out, int len)
+{
+	char pic[160];
+	rom_pic0(i, pic, sizeof(pic));
+	int l = snprintf(out, len, ";/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", ManaGunZ_id);
+	if(pic[0] && l < len) snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", pic);
+}
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
 	char t[600], ic[700], e[560];
@@ -36968,13 +37051,19 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
 					// ($insert : the XMB told a disc was put in : it shows in the disc spot, as an ISO's, not only in the
 					// PLAYSTATION 3 one)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s;/wait.ps3?2;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
-						";/xmb.ps3$insert", mount[i]);
+					char mc[700];
+					rom_media_copies(i, mc, sizeof(mc));
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+						"%s;/xmb.ps3$insert", mount[i], mc);
 				} else
 				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
-				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/wait.ps3?4;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$insert", mount[i]);
+				else {
+					char mc[700];
+					rom_media_copies(i, mc, sizeof(mc));
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s;/xmb.ps3$insert", mount[i], mc);
+				}
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
@@ -38700,6 +38789,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	mkdir(MGZ_XML_DIR, 0777);
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 	dc_begin(); // (the covers folders read once : dc_has)
+	pic0_set_load(); // (the ROMs' big pictures made before : MGZ_PIC0_DIR read once)
 	rom_xdisc_prepare(); // (the 32X's ROM disc is made from it ; the other ROMS : webMAN's own ROM mount)
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
