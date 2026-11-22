@@ -2241,6 +2241,7 @@ u8 is_apng(char *file);
 u8 Load_APNG(char* filename);
 float DrawStringFromCenterX(float x, float y, char *txt);
 void start_loading();
+void make_recent_xml();
 void end_loading();
 void open_picture_viewer(char *pict_path);
 void open_txt_viewer(char *txt_path);
@@ -5485,6 +5486,7 @@ void start_Load_GAMEPIC()
 	if(Load_GAMEPIC_flag==NO) {
 		Load_GAMEPIC_flag = YES;
 		flow_log("start : %d games", (int) game_number+1);
+		if(path_info("/dev_hdd0/tmp/mgz_recent_xml_later") == _FILE) { unlink("/dev_hdd0/tmp/mgz_recent_xml_later"); make_recent_xml(); flow_log("Recently played folders : made (left for later by a ROM disc start)"); }
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
 		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); webman_mygames_patch(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
@@ -32367,6 +32369,8 @@ static void recent_load()
 	}
 }
 // a game played : first in the lists (taken out of its old place). mask : 1 ManaGunZ's, 2 the XMB's
+static u8 recent_xml_later = NO;
+#define RECENT_XML_LATER	"/dev_hdd0/tmp/mgz_recent_xml_later"
 void recent_add_to(char *path, int mask)
 {
 	if(path == NULL || path[0] != '/') return;
@@ -32391,7 +32395,11 @@ void recent_add_to(char *path, int mask)
 	}
 	recent_use(NO);
 	flow_rec_n = -1;
-	if(mask & 2) make_recent_xml(); // webMAN's Recently played folders
+	if(mask & 2) {
+		// (a ROM started from the ROM disc : made at ManaGunZ's next start, not before the game : 3.5 s)
+		if(recent_xml_later) { SaveFile(RECENT_XML_LATER, "1", 1); flow_log("Recently played folders : made at the next start"); }
+		else make_recent_xml(); // webMAN's Recently played folders
+	}
 }
 void recent_add(char *path) { recent_add_to(path, 3); }
 // A game started from the XMB (webMAN mounted it, ManaGunZ wasn't there to put it in the list) : webMAN's
@@ -33611,7 +33619,9 @@ static void rom_disc_request()
 				"Make the games list again with the PC tool (Create games list for ManaGunZ), then pick the game again in Games MGZmod.");
 			return;
 		}
+		recent_xml_later = YES;
 		recent_add(xp);
+		recent_xml_later = NO;
 		if(rom_launch(xp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
 		return;
 	}
@@ -59703,7 +59713,8 @@ int main(int argc, char *argv[])
 	init_lang();
 	load_lang();
 
-	start_loading(); // it needs font and lang
+	// started from a ROM disc : nothing shown (a moment of black, then the game : as if the disc started it)
+	if(!rom_disc_boot) start_loading(); // it needs font and lang
 	
 	startup_stage("USB drives (exFAT)");
 	if( startup_step("USB drives (exFAT)", step_exfat_init, NULL, 5000) == NO ) {
