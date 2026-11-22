@@ -34051,6 +34051,7 @@ static u8 rom_xdisc_boot = NO; // (started from the XMB's ROM disc : its ROM fou
 static char rom_xdisc_dir[256] = ROM_XDISC_DIR; // (which one : a system's, rom_xdisc_sysdir)
 static u8 rom_disc_boot = NO;
 static u8 ra_home = NO;   // (ra_return : the game had been started from ManaGunZ's list, not from an XMB entry)
+static u8 ra_quit = NO;   // (started by ManaGunZ's RetroArch build at its Quit : the disc left mounted, as ra_return)
 static u8 ra_return = NO; // (started by ManaGunZ's own RetroArch build : its result read, ra_return_request)
 static u8 rom_disc_started = NO; // (ManaGunZ started from a ROM disc : it stays mounted, the PS3 closed ManaGunZ when it was unmounted) // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
 static u8 make_icon0_from(imgData *img, char *dst);
@@ -40287,7 +40288,9 @@ int init_ManaGunZ()
 		cobra_lib_init();
 		// started from a ROM disc : it stays mounted (unmounted, the PS3 took it for the game's disc taken out : ManaGunZ
 		// was closed, back to the XMB, right after its start)
-		if(!rom_disc_boot) {
+		// (back from ManaGunZ's RetroArch build too : the game started from the XMB disc, unmounting it closed
+		// ManaGunZ at once, back to the XMB)
+		if(!rom_disc_boot && !ra_return && !ra_quit) {
 		umount_iso();
 		usleep(4000);
 		//cobra_map_game(NULL,NULL,NULL); bug
@@ -40296,12 +40299,16 @@ int init_ManaGunZ()
 		{sys_map_path((char*)"//dev_bdvd", NULL);}
 		{sys_map_path((char*)"/app_home", NULL);}
 		{sys_map_path((char*)"//app_home", NULL);}
-		} else flow_log("ROM disc : ManaGunZ started from it : left mounted");
+		} else {
+			// (back from RetroArch with the XMB's ROM disc mounted : it stays for the next ROM too, rom_launch)
+			if((ra_quit || ra_return) && rom_disc_was) rom_disc_started = YES;
+			flow_log("ROM disc : ManaGunZ started from it%s : left mounted", ra_quit ? " (back from RetroArch's Quit)" : ra_return ? " (back from RetroArch)" : "");
+		}
 		{sys_map_path("/dev_flash/sys/external/libfs.sprx", NULL);}
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
 		wm_unset_psp_umd();
-		if(!rom_disc_boot && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
+		if(!rom_disc_boot && !ra_return && !ra_quit && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
 			int sm = 0;
 			int r = cobra_map_game(rom_xdisc_was ? xwas : ROM_DISC_DIR, ManaGunZ_id, &sm);
 			flow_log("ROM disc%s : mounted again (cobra_map_game %d)", rom_xdisc_was ? " (XMB)" : "", r);
@@ -60464,6 +60471,7 @@ int main(int argc, char *argv[])
 			if(argv[a] && strcmp(argv[a], "mgz_app_home") == 0) psp_app_home = YES;
 			if(argv[a] && strcmp(argv[a], "mgz_ra_return") == 0) ra_return = YES; // (ManaGunZ's RetroArch build came back)
 			if(argv[a] && strcmp(argv[a], "mgz_ra_home") == 0) ra_home = YES;     // (that game was started from ManaGunZ's list)
+			if(argv[a] && strcmp(argv[a], "mgz_ra_quit") == 0) ra_quit = YES;     // (RetroArch's Quit / the combo came back)
 		}
 		// started from the ROM disc (its loader : "mgz_app_home", /app_home mapped to the ROM disc) : not a PSP game,
 		// its ROM (rom_disc_request). Seen here : init_ManaGunZ unmaps /app_home
