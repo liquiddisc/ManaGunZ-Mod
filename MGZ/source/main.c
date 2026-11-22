@@ -33222,7 +33222,7 @@ static void rv_title(const char *path, char *out, int len)
 	snprintf(out, len, "%s", b ? b + 1 : path);
 }
 // the question ; YES : answered (NO : ask next time)
-static u8 rv_ask(const char *path, const char *core)
+static u8 __attribute__((unused)) rv_ask(const char *path, const char *core)
 {
 	char title[200], tried[600], cn[64] = "";
 	rv_title(path, title, sizeof(title));
@@ -33257,7 +33257,32 @@ static u8 rv_ask(const char *path, const char *core)
 	flow_log("ROM verdict : didn't run (%s) : %s", tried, path);
 	return YES;
 }
-// ManaGunZ's start : the last ROM started (by ManaGunZ, else by webMAN's launcher) : did it run
+// didn't run (decided, no question) : an arcade game to its next core, else on the list ; a line says so
+static void rv_failed(const char *path, const char *core)
+{
+	char title[200], tried[600], cn[64] = "";
+	rv_title(path, title, sizeof(title));
+	if(core && core[0]) rv_core_name(core, cn, sizeof(cn));
+	rv_get(path, tried, sizeof(tried));
+	if(cn[0]) { int tl = strlen(tried); snprintf(tried + tl, sizeof(tried) - tl, "%s%s", tl ? "," : "", cn); }
+	char sys[64], next[64], m[400];
+	rom_system((char *) path, sys, sizeof(sys));
+	if(is_arcade_sys(sys) && rv_next_core(path, tried, next, sizeof(next))) {
+		rom_core_set(path, next);
+		rv_put(path, '?', tried);
+		snprintf(m, sizeof(m), "%.120s didn't run in %s : next time it starts with %s.", title, cn[0] ? cn : "its core", next);
+	} else {
+		rv_put(path, 'N', tried);
+		snprintf(m, sizeof(m), "%.120s didn't run : it's in Settings > Review/Move/Delete ROMS that didn't run.", title);
+	}
+	flow_log("ROM verdict : %s", m);
+	DrawDialogOK(m);
+}
+// a MAME core (they write the game's cfg when it ran) : MAME 2003-Plus, MAME 2003, MAME 2000
+static u8 rv_mame_core(const char *core) { return core && (strstr(core, "/mame2003") || strstr(core, "/mame2000")); }
+// ManaGunZ's start : the last ROM started (by ManaGunZ, else by webMAN's launcher) : did it run (decided, no question :
+// a MAME game's cfg written = ran ; RetroArch quit from its menu and no MAME cfg = it didn't load ; the PS3 restarted
+// with RetroArch never closed = it froze ; else = ran)
 void rom_verdict_check()
 {
 	char p[160];
@@ -33274,9 +33299,17 @@ void rom_verdict_check()
 				char *e = strpbrk(b + 1, "\r\n"); if(e) *e = 0;
 				time_t since = (time_t) atoll(b + 1);
 				char st = rv_get(m, NULL, 0);
-				if(st == 'Y') unlink(p);
-				else if(rv_ran_evidence(m, since)) { char tr[600]; rv_get(m, tr, sizeof(tr)); rv_put(m, 'Y', tr); unlink(p); flow_log("ROM verdict : ran (a save since its start) : %s", m); }
-				else if(rv_ask(m, a + 1)) unlink(p);
+				char cfgp[160]; struct stat sc2;
+				sprintf(cfgp, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
+				u8 ra_quit = (stat(cfgp, &sc2) == 0 && sc2.st_mtime > since);    // RetroArch closed from its menu
+				u8 restarted = (boot_timestamp() > (s64) since);
+				char tr[600]; rv_get(m, tr, sizeof(tr));
+				if(st == 'Y') ;
+				else if(rv_ran_evidence(m, since)) { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (a save since its start) : %s", m); }
+				else if(ra_quit && rv_mame_core(a + 1)) rv_failed(m, a + 1);       // MAME : no cfg = it didn't load
+				else if(restarted && !ra_quit) rv_failed(m, a + 1);                 // it froze
+				else { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (no sign it didn't) : %s", m); }
+				unlink(p);
 			}
 		}
 		free(m);
@@ -33305,8 +33338,9 @@ void rom_verdict_check()
 	// started at all : RetroArch's config written on its way out since the mount, or the PS3 restarted since
 	u8 cfg_saved = (stat("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/retroarch.cfg", &sc) == 0 && sc.st_mtime > sl.st_mtime);
 	u8 restarted = (boot_timestamp() > (s64) sl.st_mtime);
-	if(rv_ran_evidence(lp, sl.st_mtime)) { char tr[600]; rv_get(lp, tr, sizeof(tr)); rv_put(lp, 'Y', tr); SaveFile(sp, mark, strlen(mark)); flow_log("ROM verdict : ran (a save since its mount) : %s", lp); }
-	else if(cfg_saved || restarted) { if(rv_ask(lp, NULL)) SaveFile(sp, mark, strlen(mark)); }
+	(void) restarted; // (after a restart, a freeze can't be told from a game never started : not judged)
+	if(rv_ran_evidence(lp, sl.st_mtime) || cfg_saved) { char tr[600]; rv_get(lp, tr, sizeof(tr)); rv_put(lp, 'Y', tr); SaveFile(sp, mark, strlen(mark)); flow_log("ROM verdict : ran : %s", lp); }
+	else SaveFile(sp, mark, strlen(mark));
 	free(lp);
 }
 // Settings "Review/Move/Delete ROMS that didn't run"
