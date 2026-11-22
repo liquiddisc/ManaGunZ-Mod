@@ -36227,11 +36227,23 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		if(list_game_platform[i] == ROM_GAME) {
 			// webMAN's own ROM mount (its PKG Launcher disc : the game's title, X starts the game in RetroArch, nothing of
 			// ManaGunZ : the user's choice, it's how it was before), then the XMB on the disc ; unmounted first (the same
-			// launcher disc mounted again : the XMB kept the last ROM's title)
+			// launcher disc mounted again : the XMB kept the last ROM's title). 32X : its own ROM disc (ManaGunZ starts
+			// it with the newer PicoDrive : RetroArch CE's, webMAN's way, was a black screen)
+			char ract[2600];
+			{
+				char sys32[64], d32[200], mk[260];
+				rom_system(list_game_path[i], sys32, sizeof(sys32));
+				char *e32 = strrchr(list_game_path[i], '.');
+				snprintf(d32, sizeof(d32), ROM_XDISC_DIR "/rom_32x");
+				snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", d32);
+				if((strcmp(sys32, "32X") == 0 || (e32 && strcasecmp(e32, ".32x") == 0)) && path_info(mk) == _FILE)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s", d32, mount[i], d32);
+				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s", mount[i]);
+			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
 				";/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device</></P></T>",
-				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, mount[i]); // (an FDS game : its disk side keys under its title)
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, ract); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
@@ -37952,7 +37964,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	mkdir(MGZ_XML_DIR, 0777);
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 	dc_begin(); // (the covers folders read once : dc_has)
-	// (the ROMS' items : webMAN's own ROM mount now, the XMB's ROM disc isn't needed)
+	rom_xdisc_prepare(); // (the 32X's ROM disc is made from it ; the other ROMS : webMAN's own ROM mount)
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
@@ -38233,7 +38245,14 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
 				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
-				(void) rom_sysdisc_prepare; // (the system discs : not used by the items any more, webMAN mounts the ROMs)
+				// 32X : its own ROM disc (webMAN's ROM mount starts RetroArch CE's PicoDrive : too slow for the 32X, a black
+				// screen ; through this disc ManaGunZ starts it with the newer PicoDrive, rom_launch)
+				if(strcmp(base, "rom_32x") == 0) {
+					char sp[256];
+					snprintf(sp, sizeof(sp), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
+					if(path_info(sp) != _FILE) snprintf(sp, sizeof(sp), "%s/default.png", roms_icons);
+					rom_sysdisc_prepare(base, (char *) rom_sys_label(rom_sys[k]), sp);
+				}
 				char rsave[96];
 				xmb_jump_push(ci, rsave);      // ROMS : after the consoles
 				char rsave2[96];
