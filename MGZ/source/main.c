@@ -34312,8 +34312,11 @@ u8 rom_launch(char *path)
 		// (its video driver is "rsx" : RetroArch CE's "gl" isn't in it, an error shown each start)
 		// its core options in its own folder (RetroArch CE's PicoDrive.opt has the dynarec off : the 32X ran
 		// on the interpreter) ; made once with the dynarec on, a choice made in RetroArch's menu kept
-		const char *vk[2] = {"video_driver", "rgui_config_directory"}, *vv[2] = {"rsx", "/dev_hdd0/game/SSNE10001/USRDIR/config"};
-		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 2);
+		// (its log, while the arcade builds are tested : SSNE10001/USRDIR/logs)
+		mkdir("/dev_hdd0/game/SSNE10001/USRDIR/logs", 0777);
+		const char *vk[6] = {"video_driver", "rgui_config_directory", "log_verbosity", "log_to_file", "log_dir", "log_to_file_timestamp"},
+			*vv[6] = {"rsx", "/dev_hdd0/game/SSNE10001/USRDIR/config", "true", "true", "/dev_hdd0/game/SSNE10001/USRDIR/logs", "false"};
+		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 6);
 		ra_cfg_pad("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
 		ra_cfg_aspect("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
 		char *opt = "/dev_hdd0/game/SSNE10001/USRDIR/config/PicoDrive/PicoDrive.opt";
