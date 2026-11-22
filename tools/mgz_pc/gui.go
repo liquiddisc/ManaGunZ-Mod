@@ -599,7 +599,7 @@ footer{display:flex;justify-content:flex-end}
  <label>Drives</label>
  <div id="drives">Looking for the drives ...</div>
  <button class="small" id="gbrowse" type="button">Browse ...</button>
- <div class="row"><label><input type="checkbox" id="cache" checked> Only read changes to folders on drive (much faster)</label></div>
+ <div class="row"><label><input type="checkbox" id="cache" checked> Read only changed game paths (Added/Deleted title paths) (Faster)</label></div>
  <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
   <h3 style="margin:0 0 6px">MAME ROMs</h3>

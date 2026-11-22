@@ -14754,8 +14754,8 @@ int scan_games_menu(u8 at_startup, char *title, char *subtitle)
 	// ("Scan for changes" : the folders, then the drives, are chosen : SCAN_FOLDERS)
 	int act[3], na = 0;
 	if(at_startup) act[na++] = SCAN_USE_SAVED;
-	items[n] = "Scan for changes";
-	helps[n++] = "Choose folders and drives : adds new games and removes deleted ones, the rest is kept. Faster. START during the scan : add more folders.";
+	items[n] = "Scan only changed game paths (Added/Deleted title paths) (Faster)";
+	helps[n++] = "Choose folders and drives : only added and deleted games are read, the rest is kept. START during the scan : add more folders.";
 	act[na++] = SCAN_FOLDERS;
 	items[n] = "Rescan everything";
 	helps[n++] = "Backup previous list for reverting setting and starts fresh rescanning all the connected drives using default folders. Slower.";
@@ -14832,7 +14832,7 @@ void write_scan_dir();
 int pick_scan_folders_ex(char **chosen, char *title, char *go_label);
 int pick_scan_folders(char **chosen)
 {
-	return pick_scan_folders_ex(chosen, "Scan for changes", "Scan them");
+	return pick_scan_folders_ex(chosen, "Scan only changed game paths", "Scan them");
 }
 int pick_scan_folders_ex(char **chosen, char *title, char *go_label)
 {
@@ -39279,7 +39279,7 @@ void XMB_shortcuts()
 	if(c < 2) c = 1 - c;
 	if(c == 1) {
 		// made from the current game list (no "Scan games first" question : Settings > Scan games does that)
-		char *it3[2] = {"Make scripts for changes", "Make all new scripts"};
+		char *it3[2] = {"Make scripts only for changed game paths (Added/Deleted title paths) (Faster)", "Make all new scripts"};
 		char *he3[2] = {
 			"Only new and changed games' scripts are written, the rest are kept. Faster.",
 			"Every game's script made again (once after ManaGunZ is updated)."};
@@ -45819,7 +45819,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawStringWrap(x, y, 780, 20, STR_PC_TOOL_REC " Scans the drives for changes (new and deleted games), or rescans everything.");
+		DrawStringWrap(x, y, 780, 20, STR_PC_TOOL_REC " Scans only changed game paths (Added/Deleted title paths), or rescans everything.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawStringWrap(x, y, 780, 20, "On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers.");
@@ -45868,7 +45868,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.");
 	} else
 	if(item_is(STR_AUTO_SCAN)) {
-		DrawStringWrap(x, y, 780, 20, "On: a drive you plug in is scanned for games right away, and an unplugged drive's games leave the list. Off: drives are only mounted; use Scan for changes when you want.");
+		DrawStringWrap(x, y, 780, 20, "On: a drive you plug in is scanned for games right away, and an unplugged drive's games leave the list. Off: drives are only mounted; use Scan only changed game paths when you want.");
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
 		DrawStringWrap(x, y, 780, 20, "On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB.");
@@ -54082,7 +54082,7 @@ void settings_scan_games()
 		int nc = pick_scan_folders(chosen);
 		if(nc > 0) {
 			start_loading();
-			print_head("Scan for changes");
+			print_head("Scan only changed game paths");
 			typed = scan_new_games_ex(NO, chosen, nc);
 			end_loading();
 			char msg[128];
@@ -54097,7 +54097,7 @@ void settings_scan_games()
 		start_loading();
 		refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 		if( only_new == YES ) {
-			print_head("Scan for changes");
+			print_head("Scan only changed game paths");
 			added = scan_new_games_ex(NO, NULL, 0); // every folder listed : the new games opened, the gone ones out
 		} else {
 			print_head("Full rescan");
