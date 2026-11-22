@@ -36220,14 +36220,12 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// MGZ_ROM_REQUEST mapped to the ROM's jump script (its first line : "#MGZROM <path>", a remark for
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
 		if(list_game_platform[i] == ROM_GAME) {
-			// its system's ROM disc (its icon and name), its mgz_rom.txt mapped to the ROM
-			char rsd[200];
-			snprintf(rsd, sizeof(rsd), ROM_XDISC_DIR "/%s", xmb_cur_base);
-			{ char mk[260]; snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", rsd); if(path_info(mk) != _FILE) strcpy(rsd, ROM_XDISC_DIR); }
+			// webMAN's own ROM mount (its PKG Launcher disc : the game's title, X starts the game in RetroArch, nothing of
+			// ManaGunZ : the user's choice, it's how it was before), then the XMB on the disc
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s"
 				";/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device</></P></T>",
-				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, rsd, mount[i], rsd); // (an FDS game : its disk side keys under its title)
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, mount[i]); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
@@ -37948,7 +37946,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	mkdir(MGZ_XML_DIR, 0777);
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 	dc_begin(); // (the covers folders read once : dc_has)
-	rom_xdisc_prepare(); // (the ROMS' items mount it)
+	// (the ROMS' items : webMAN's own ROM mount now, the XMB's ROM disc isn't needed)
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
@@ -38229,13 +38227,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
 				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
-				{
-					// this system's ROM disc (its icon, its name as the title) : made once
-					char sp[256];
-					snprintf(sp, sizeof(sp), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
-					if(path_info(sp) != _FILE) snprintf(sp, sizeof(sp), "%s/default.png", roms_icons);
-					rom_sysdisc_prepare(base, (char *) rom_sys_label(rom_sys[k]), sp);
-				}
+				(void) rom_sysdisc_prepare; // (the system discs : not used by the items any more, webMAN mounts the ROMs)
 				char rsave[96];
 				xmb_jump_push(ci, rsave);      // ROMS : after the consoles
 				char rsave2[96];
