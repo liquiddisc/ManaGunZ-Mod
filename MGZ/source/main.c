@@ -36174,18 +36174,14 @@ static char xmb_cur_base[48] = ""; // (the list being written : "rom_<system>" f
 // webMAN's launcher doesn't know, it guessed by the extension, a .zip became a SNES game)
 static u8 rom_webman_ok(char *path)
 {
-	static const char *ok[] = {"NES", "SNES", "GB", "GBC", "GBA", "GENESIS", "MEGADRIVE", "MEGAD", "GG", "PCE", "NGP", "NGPC",
-		"VBOY", "LYNX", "ATARI2600", "ATARI800", "ATARI7800", "INTV", "POKEMINI", "MSX", "MSX2", "COLECO", "SG1000",
-		"SMS", "ATARI5200", "AMIGA", NULL}; // (SMS, ATARI5200, AMIGA : tested on the PS3, they start right)
-	static const char *no_ext[] = {".zip", ".7z", ".rar", ".cue", ".chd", ".iso", ".ccd", ".gdi", ".m3u", ".cdi", NULL};
+	// (the user's call, after tests : every system starts right through webMAN's launcher but these : Sega CD and PC
+	// Engine CD (RetroArch's menu : the CD images need copying to the HDD) and 32X (a black screen : RetroArch CE's
+	// PicoDrive ; ManaGunZ uses the newer one))
 	char sys[64];
 	rom_system(path, sys, sizeof(sys));
-	int k;
-	u8 known = NO;
-	for(k = 0; ok[k]; k++) if(strcmp(sys, ok[k]) == 0) { known = YES; break; }
-	if(!known) return NO;
+	if(strcmp(sys, "SEGACD") == 0 || strcmp(sys, "MEGACD") == 0 || strcmp(sys, "PCECD") == 0 || strcmp(sys, "32X") == 0) return NO;
 	char *e = strrchr(path, '.');
-	if(e) for(k = 0; no_ext[k]; k++) if(strcasecmp(e, no_ext[k]) == 0) return NO;
+	if(e && strcasecmp(e, ".32x") == 0) return NO;
 	return YES;
 }
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
