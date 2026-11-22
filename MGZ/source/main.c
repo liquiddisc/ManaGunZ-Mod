@@ -45868,7 +45868,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.");
 	} else
 	if(item_is(STR_AUTO_SCAN)) {
-		DrawStringWrap(x, y, 780, 20, "On: a drive you plug in is scanned for games right away, and an unplugged drive's games leave the list. Off: drives are only mounted; use Scan only changed game paths when you want.");
+		DrawStringWrap(x, y, 780, 20, "On: when you plug in a drive, its games are added to the list right away, and an unplugged drive's games are removed. Off: a plugged-in drive is only mounted; its games are added the next time you use Scan games.");
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
 		DrawStringWrap(x, y, 780, 20, "On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB.");
