@@ -33258,6 +33258,7 @@ static u8 __attribute__((unused)) rv_ask(const char *path, const char *core)
 	return YES;
 }
 // didn't run (decided, no question) : an arcade game to its next core, else on the list ; a line says so
+static u8 rv_quiet = NO; // (a ROM disc start : the next core taken silently, the game starts with it right away)
 static void rv_failed(const char *path, const char *core)
 {
 	char title[200], tried[600], cn[64] = "";
@@ -33271,6 +33272,7 @@ static void rv_failed(const char *path, const char *core)
 		rom_core_set(path, next);
 		rv_put(path, '?', tried);
 		snprintf(m, sizeof(m), "%.120s didn't run in %s : next time it starts with %s.", title, cn[0] ? cn : "its core", next);
+		if(rv_quiet) { flow_log("ROM verdict : %s", m); return; }
 	} else {
 		rv_put(path, 'N', tried);
 		snprintf(m, sizeof(m), "%.120s didn't run : it's in Settings > Review/Move/Delete ROMS that didn't run.", title);
@@ -34104,6 +34106,10 @@ static void rom_disc_request()
 				"Make the games list again with the PC tool (Create games list for ManaGunZ), then pick the game again in Games MGZmod.");
 			return;
 		}
+		// the last try judged first (this game again after it didn't run : its next core now, no note)
+		{ void rom_verdict_check(); rv_quiet = YES; rom_verdict_check(); rv_quiet = NO; }
+		// no core left for it (the note was shown) : back to the XMB, not started again
+		if(rv_get(xp, NULL, 0) == 'N') { end_loading(); exit(0); }
 		recent_xml_later = YES;
 		recent_add(xp);
 		recent_xml_later = NO;
