@@ -14750,11 +14750,11 @@ int scan_games_menu(u8 at_startup, char *title, char *subtitle)
 		items[n] = "Use the saved list";
 		helps[n++] = "No scan : start right away (keep USB drives in the same ports as before).";
 	}
-	// ("Scan for new games" : the folders, then the drives, are chosen : SCAN_FOLDERS)
+	// ("Scan for changes" : the folders, then the drives, are chosen : SCAN_FOLDERS)
 	int act[3], na = 0;
 	if(at_startup) act[na++] = SCAN_USE_SAVED;
-	items[n] = "Scan for new games";
-	helps[n++] = "Choose folders and drives then searches folders for new games not previously saved in list. Faster. START during the scan: add more folders.";
+	items[n] = "Scan for changes";
+	helps[n++] = "Choose folders and drives : adds new games and removes deleted ones, the rest is kept. Faster. START during the scan : add more folders.";
 	act[na++] = SCAN_FOLDERS;
 	items[n] = "Rescan everything";
 	helps[n++] = "Backup previous list for reverting setting and starts fresh rescanning all the connected drives using default folders. Slower.";
@@ -14831,7 +14831,7 @@ void write_scan_dir();
 int pick_scan_folders_ex(char **chosen, char *title, char *go_label);
 int pick_scan_folders(char **chosen)
 {
-	return pick_scan_folders_ex(chosen, "Scan for new games", "Scan them");
+	return pick_scan_folders_ex(chosen, "Scan for changes", "Scan them");
 }
 int pick_scan_folders_ex(char **chosen, char *title, char *go_label)
 {
@@ -17074,7 +17074,7 @@ static int rom_tracks_remove()
 void scan_guard_added();
 static u8 dirent_is_dir(struct dirent *e, char *full);
 
-// "Scan for new games" : the ROMs already listed (sorted paths) aren't added again
+// "Scan for changes" : the ROMs already listed (sorted paths) aren't added again
 static char **rom_known = NULL;
 static int rom_known_n = 0, rom_new = 0;
 static int cmp_str_ptr(const void *a, const void *b);
@@ -17774,7 +17774,7 @@ static int cmp_str_ptr(const void *a, const void *b)
 }
 
 // get_GAMELIST, but only the games that aren't in known[] (sorted) are read
-// Settings "Scan for new games" : folders that already have games are skipped (their files
+// Settings "Scan for changes" : folders that already have games are skipped (their files
 // aren't looked at, their sub-folders are). The folders of the listed games, sorted.
 static char **known_dirs = NULL;
 static int known_dirs_n = 0;
@@ -17917,7 +17917,7 @@ int scan_new_games()
 	return scan_new_games_ex(NO, NULL, 0);
 }
 
-// skip_known : folders that had games at the last scan are skipped (Settings "Scan for new games")
+// skip_known : folders that had games at the last scan are skipped (Settings "Scan for changes")
 // dirs : only these game folders (on every drive), else every game folder
 int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 {
@@ -38912,9 +38912,9 @@ void XMB_shortcuts()
 	if(c < 2) c = 1 - c;
 	if(c == 1) {
 		// made from the current game list (no "Scan games first" question : Settings > Scan games does that)
-		char *it3[2] = {"Make scripts for newly scanned games", "Make all new scripts"};
+		char *it3[2] = {"Make scripts for changes", "Make all new scripts"};
 		char *he3[2] = {
-			"Faster : Keep the scripts that were made from previous runs and only games without a script are written.",
+			"Only new and changed games' scripts are written, the rest are kept. Faster.",
 			"Every game's script made again (once after ManaGunZ is updated)."};
 		int ns = ChooseFromList("webMAN XMB folders : the mount scripts", "O : cancel", it3, he3, 2, 0);
 		if(ns < 0) return;
@@ -45452,7 +45452,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawStringWrap(x, y, 780, 20, STR_PC_TOOL_REC " Scans the drives for new games, or rescans everything.");
+		DrawStringWrap(x, y, 780, 20, STR_PC_TOOL_REC " Scans the drives for changes (new and deleted games), or rescans everything.");
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
 		DrawStringWrap(x, y, 780, 20, "On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers.");
@@ -45498,7 +45498,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.");
 	} else
 	if(item_is(STR_AUTO_SCAN)) {
-		DrawStringWrap(x, y, 780, 20, "On: a drive you plug in is scanned for games right away, and an unplugged drive's games leave the list. Off: drives are only mounted; use Scan for new games when you want.");
+		DrawStringWrap(x, y, 780, 20, "On: a drive you plug in is scanned for games right away, and an unplugged drive's games leave the list. Off: drives are only mounted; use Scan for changes when you want.");
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
 		DrawStringWrap(x, y, 780, 20, "On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB.");
@@ -53711,7 +53711,7 @@ void settings_scan_games()
 		int nc = pick_scan_folders(chosen);
 		if(nc > 0) {
 			start_loading();
-			print_head("Scan for new games");
+			print_head("Scan for changes");
 			typed = scan_new_games_ex(NO, chosen, nc);
 			end_loading();
 			char msg[128];
@@ -53726,7 +53726,7 @@ void settings_scan_games()
 		start_loading();
 		refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 		if( only_new == YES ) {
-			print_head("Scan for new games");
+			print_head("Scan for changes");
 			added = scan_new_games_ex(NO, NULL, 0); // every folder listed : the new games opened, the gone ones out
 		} else {
 			print_head("Full rescan");
@@ -53747,7 +53747,7 @@ void settings_scan_games()
 		char msg[128];
 		if( full == YES ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
 		else if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
-		else strcpy(msg, "No new games.");
+		else strcpy(msg, "No changes.");
 		show_msg(msg);
 	}
 }
