@@ -36151,6 +36151,26 @@ static void xmb_jump_pop(char *save) { strcpy(xmb_jp, save); }
 
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static char xmb_cur_base[48] = ""; // (the list being written : "rom_<system>" for a ROMS system's)
+// a ROM webMAN's launcher (PKGLAUNCH) starts right : a cartridge file (not an archive, not a CD image) of a system whose
+// folder name it knows and gives the core ManaGunZ would ; the others go through their system's ROM disc and ManaGunZ
+// (32X : the newer PicoDrive ; MAME : 2003-Plus first, webMAN's is MAME 2003 ; Atari 5200 : its mode and cart ; CD
+// images copied to the HDD ; archives unpacked ; CPC, FDS, SMS, ODYSSEY, THOMSON, ZX, WS, PRBOOM... : folder names
+// webMAN's launcher doesn't know, it guessed by the extension, a .zip became a SNES game)
+static u8 rom_webman_ok(char *path)
+{
+	static const char *ok[] = {"NES", "SNES", "GB", "GBC", "GBA", "GENESIS", "MEGADRIVE", "MEGAD", "GG", "PCE", "NGP", "NGPC",
+		"VBOY", "LYNX", "ATARI2600", "ATARI800", "ATARI7800", "INTV", "POKEMINI", "MSX", "MSX2", "COLECO", "SG1000", NULL};
+	static const char *no_ext[] = {".zip", ".7z", ".rar", ".cue", ".chd", ".iso", ".ccd", ".gdi", ".m3u", ".cdi", NULL};
+	char sys[64];
+	rom_system(path, sys, sizeof(sys));
+	int k;
+	u8 known = NO;
+	for(k = 0; ok[k]; k++) if(strcmp(sys, ok[k]) == 0) { known = YES; break; }
+	if(!known) return NO;
+	char *e = strrchr(path, '.');
+	if(e) for(k = 0; no_ext[k]; k++) if(strcasecmp(e, no_ext[k]) == 0) return NO;
+	return YES;
+}
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
 	char t[600], ic[700], e[560];
@@ -36231,13 +36251,11 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			// it with the newer PicoDrive : RetroArch CE's, webMAN's way, was a black screen)
 			char ract[2600];
 			{
-				char sys32[64], d32[200], mk[260];
-				rom_system(list_game_path[i], sys32, sizeof(sys32));
-				char *e32 = strrchr(list_game_path[i], '.');
-				snprintf(d32, sizeof(d32), ROM_XDISC_DIR "/rom_32x");
-				snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", d32);
-				if((strcmp(sys32, "32X") == 0 || (e32 && strcasecmp(e32, ".32x") == 0)) && path_info(mk) == _FILE)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s", d32, mount[i], d32);
+				char sd[200], mk[260];
+				snprintf(sd, sizeof(sd), ROM_XDISC_DIR "/%s", xmb_cur_base);
+				snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
+				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s", sd, mount[i], sd);
 				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s", mount[i]);
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
@@ -38245,9 +38263,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
 				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
-				// 32X : its own ROM disc (webMAN's ROM mount starts RetroArch CE's PicoDrive : too slow for the 32X, a black
-				// screen ; through this disc ManaGunZ starts it with the newer PicoDrive, rom_launch)
-				if(strcmp(base, "rom_32x") == 0) {
+				// this system's ROM disc (its icon, its name) : for its ROMs webMAN's launcher can't start right (rom_webman_ok)
+				{
 					char sp[256];
 					snprintf(sp, sizeof(sp), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
 					if(path_info(sp) != _FILE) snprintf(sp, sizeof(sp), "%s/default.png", roms_icons);
