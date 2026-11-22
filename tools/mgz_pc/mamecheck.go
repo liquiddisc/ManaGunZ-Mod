@@ -381,7 +381,7 @@ func (s *scanner) mameCheck(root string) {
 	logf("  moved to MAME_not_working (at the drive's root) : %d%s\n", moved, map[bool]string{true: fmt.Sprintf(", %d couldn't be moved", failed), false: ""}[failed > 0])
 }
 
-// the window's "Check the MAME ROMs only" : the arcade folders' zips of each drive's ROMS folders checked, the report
+// the window's "Find MAME ROMs that won't run" : the arcade folders' zips of each drive's ROMS folders checked, the report
 // written, moved when ticked ; no games list (made again after a move : the moved zips are still in the last one)
 func mameOnlyRun(roots []string) {
 	for _, root := range roots {

@@ -601,7 +601,7 @@ footer{display:flex;justify-content:flex-end}
  <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
  <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
- <div class="row"><button class="small" id="mameonly">Check the MAME ROMs only</button> (no games list : the MAME zips checked, the report written, moved if ticked below : a few minutes)</div>
+ <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button> Checks every MAME zip and lists the ones that won't run and the extra copies in ROMS/MAME_check.txt. Tick the box below to move them to MAME_not_working.</div>
  <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run, and extra copies, to MAME_not_working at the drive's root (the check and its report, ROMS/MAME_check.txt, are always made)</label></div>
 </div>
 
