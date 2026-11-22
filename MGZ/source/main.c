@@ -34051,6 +34051,7 @@ static u8 rom_xdisc_boot = NO; // (started from the XMB's ROM disc : its ROM fou
 static char rom_xdisc_dir[256] = ROM_XDISC_DIR; // (which one : a system's, rom_xdisc_sysdir)
 static u8 rom_disc_boot = NO;
 static u8 ra_home = NO;   // (ra_return : the game had been started from ManaGunZ's list, not from an XMB entry)
+static char pkg_rom[1100] = ""; // (a ROM given by webMAN's launcher : started at once, pkg_rom_request)
 static u8 ra_quit = NO;   // (started by ManaGunZ's RetroArch build at its Quit : the disc left mounted, as ra_return)
 static u8 ra_return = NO; // (started by ManaGunZ's own RetroArch build : its result read, ra_return_request)
 static u8 rom_disc_started = NO; // (ManaGunZ started from a ROM disc : it stays mounted, the PS3 closed ManaGunZ when it was unmounted) // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
@@ -36813,6 +36814,49 @@ static char xmb_cur_base[48] = ""; // (the list being written : "rom_<system>" f
 // (32X : the newer PicoDrive ; MAME : 2003-Plus first, webMAN's is MAME 2003 ; Atari 5200 : its mode and cart ; CD
 // images copied to the HDD ; archives unpacked ; CPC, FDS, SMS, ODYSSEY, THOMSON, ZX, WS, PRBOOM... : folder names
 // webMAN's launcher doesn't know, it guessed by the extension, a .zip became a SNES game)
+// webMAN's launcher (PKGLAUNCH) starts a ROMS/MAME/ zip with RetroArch's MAME core, the first there of these (its
+// main.c) : the XMB entry remaps that file to ManaGunZ.self (X : ManaGunZ, the ROM in argv, its cores) ; ManaGunZ
+// unmaps them at each start (pkg_core_unmap)
+static const char *PKG_RA_DIRS[3] = {"RETROARCH", "SSNE10000", "SSNE10001"};
+static const char *PKG_RA_SUF[3]  = {"_libretro_ps3.SELF", "_libretro_ps3.SELF", "_libretro_psl1ght.SELF"};
+static const char *PKG_MAME[5]    = {"mame2003", "mame2000", "mame2003_plus", "mame2003_midway", "mame078"};
+static u8 __attribute__((unused)) pkg_mame_core(char *out, int len)
+{
+	int d, k;
+	char dir[96];
+	for(d = 0; d < 3; d++) {
+		snprintf(dir, sizeof(dir), "/dev_hdd0/game/%s/USRDIR/cores", PKG_RA_DIRS[d]);
+		if(path_info(dir) != _DIRECTORY) continue;
+		for(k = 0; k < 5; k++) {
+			snprintf(out, len, "%s/%s%s", dir, PKG_MAME[k], PKG_RA_SUF[d]);
+			if(path_info(out) == _FILE) return YES;
+		}
+		return NO; // (it looks only in the first RetroArch folder there)
+	}
+	return NO;
+}
+// the file webMAN's launcher reads first (its disc's PS3_GAME/USRDIR/launch.txt) pointed here : "start ManaGunZ, mgz_pkg"
+#define PKG_LAUNCH_MGZ "/dev_hdd0/tmp/mgz_pkg_launch.txt"
+static void pkg_launch_file()
+{
+	char t[160];
+	int l = snprintf(t, sizeof(t), "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self\nmgz_pkg\n", ManaGunZ_id);
+	int sz = 0;
+	char *o = LoadFile(PKG_LAUNCH_MGZ, &sz);
+	if(o == NULL || sz != l || memcmp(o, t, l)) { SaveFile(PKG_LAUNCH_MGZ, t, l); SetFilePerms(PKG_LAUNCH_MGZ); }
+	FREE(o);
+}
+static void pkg_core_unmap()
+{
+	int d, k, v;
+	char p[128];
+	sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/launch.txt", NULL);
+	sys_map_path("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt", NULL);
+	for(d = 0; d < 3; d++) for(k = 0; k < 5; k++) for(v = 0; v < 2; v++) {
+		snprintf(p, sizeof(p), "/dev_hdd0/%sgame/%s/USRDIR/cores/%s%s", v ? "/" : "", PKG_RA_DIRS[d], PKG_MAME[k], PKG_RA_SUF[d]);
+		sys_map_path(p, NULL);
+	}
+}
 static u8 rom_webman_ok(char *path)
 {
 	// (the user's call, after tests : every system starts right through webMAN's launcher but these : Sega CD and PC
@@ -36911,9 +36955,24 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				char sd[200], mk[260];
 				snprintf(sd, sizeof(sd), ROM_XDISC_DIR "/%s", xmb_cur_base);
 				snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
+				char pc[160];
+				(void) pc;
+				char rsys[64];
+				rom_system(list_game_path[i], rsys, sizeof(rsys));
+				if(path_info("/dev_hdd0/game/PKGLAUNCH/USRDIR") == _DIRECTORY && (is_arcade_sys(rsys) || strcmp(rsys, "32X") == 0)) {
+					// arcade, 32X : webMAN's own mount (its launcher disc : the title, the game's picture), the launcher's
+					// launch.txt pointed at ManaGunZ's (X : ManaGunZ, the ROM webMAN mounted, its cores, the next one when one
+					// doesn't load, its Quit)
+					pkg_launch_file();
+					// (the disc's own path : a remap of the launcher's folder didn't show through /dev_bdvd ; after the mount, as
+					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s;/wait.ps3?2;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ,
+						mount[i]);
+				} else
 				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
-				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s", mount[i]);
+				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
+				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/wait.ps3?4;/mount.ps3%s", mount[i]);
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
@@ -40290,7 +40349,7 @@ int init_ManaGunZ()
 		// was closed, back to the XMB, right after its start)
 		// (back from ManaGunZ's RetroArch build too : the game started from the XMB disc, unmounting it closed
 		// ManaGunZ at once, back to the XMB)
-		if(!rom_disc_boot && !ra_return && !ra_quit) {
+		if(!rom_disc_boot && !ra_return && !ra_quit && !pkg_rom[0]) {
 		umount_iso();
 		usleep(4000);
 		//cobra_map_game(NULL,NULL,NULL); bug
@@ -40301,14 +40360,14 @@ int init_ManaGunZ()
 		{sys_map_path((char*)"//app_home", NULL);}
 		} else {
 			// (back from RetroArch with the XMB's ROM disc mounted : it stays for the next ROM too, rom_launch)
-			if((ra_quit || ra_return) && rom_disc_was) rom_disc_started = YES;
+			if(((ra_quit || ra_return) && rom_disc_was) || pkg_rom[0]) rom_disc_started = YES;
 			flow_log("ROM disc : ManaGunZ started from it%s : left mounted", ra_quit ? " (back from RetroArch's Quit)" : ra_return ? " (back from RetroArch)" : "");
 		}
 		{sys_map_path("/dev_flash/sys/external/libfs.sprx", NULL);}
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
 		wm_unset_psp_umd();
-		if(!rom_disc_boot && !ra_return && !ra_quit && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
+		if(!rom_disc_boot && !ra_return && !ra_quit && !pkg_rom[0] && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
 			int sm = 0;
 			int r = cobra_map_game(rom_xdisc_was ? xwas : ROM_DISC_DIR, ManaGunZ_id, &sm);
 			flow_log("ROM disc%s : mounted again (cobra_map_game %d)", rom_xdisc_was ? " (XMB)" : "", r);
@@ -60472,6 +60531,21 @@ int main(int argc, char *argv[])
 			if(argv[a] && strcmp(argv[a], "mgz_ra_return") == 0) ra_return = YES; // (ManaGunZ's RetroArch build came back)
 			if(argv[a] && strcmp(argv[a], "mgz_ra_home") == 0) ra_home = YES;     // (that game was started from ManaGunZ's list)
 			if(argv[a] && strcmp(argv[a], "mgz_ra_quit") == 0) ra_quit = YES;     // (RetroArch's Quit / the combo came back)
+			// a ROM's path : webMAN's launcher (PKGLAUNCH) started ManaGunZ in place of RetroArch CE's MAME core (the XMB
+			// entry remapped it, pkg_core_unmap) : that ROM started with ManaGunZ's cores
+			// "mgz_pkg" : webMAN's launcher started ManaGunZ (its disc's launch.txt pointed at ManaGunZ's, pkg_launch_file) :
+			// the ROM is the one webMAN mounted, in its own launch.txt
+			if(argv[a] && strcmp(argv[a], "mgz_pkg") == 0) {
+				FILE *fl = fopen("/dev_hdd0/game/PKGLAUNCH/USRDIR/launch.txt", "rb");
+				if(fl) {
+					int r = fread(pkg_rom, 1, sizeof(pkg_rom) - 1, fl); fclose(fl);
+					pkg_rom[r > 0 ? r : 0] = 0;
+					char *e = strpbrk(pkg_rom, "\r\n"); if(e) *e = 0;
+					if(strncmp(pkg_rom, "/dev_", 5) != 0) pkg_rom[0] = 0;
+				}
+			}
+			if(a > 0 && argv[a] && strncmp(argv[a], "/dev_", 5) == 0 && !strcasestr(argv[a], ".self") && !strstr(argv[a], "EBOOT")
+			&& strlen(argv[a]) < sizeof(pkg_rom)) strcpy(pkg_rom, argv[a]);
 		}
 		// started from the ROM disc (its loader : "mgz_app_home", /app_home mapped to the ROM disc) : not a PSP game,
 		// its ROM (rom_disc_request). Seen here : init_ManaGunZ unmaps /app_home
@@ -60543,7 +60617,7 @@ int main(int argc, char *argv[])
 	load_lang();
 
 	// started from a ROM disc : nothing shown (a moment of black, then the game : as if the disc started it)
-	if(!rom_disc_boot && !ra_return) start_loading(); // it needs font and lang
+	if(!rom_disc_boot && !ra_return && !pkg_rom[0]) start_loading(); // it needs font and lang
 	
 	startup_stage("USB drives (exFAT)");
 	if( startup_step("USB drives (exFAT)", step_exfat_init, NULL, 5000) == NO ) {
@@ -60645,8 +60719,15 @@ int main(int argc, char *argv[])
 		int k;
 		for(k = 0; k < 13; k++) { snprintf(mp, sizeof(mp), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, old_maps[k]); sys_map_path(mp, NULL); }
 	}
+	pkg_core_unmap(); // (webMAN's launcher's launch.txt given back : an XMB arcade / 32X entry pointed it at ManaGunZ)
+	pkg_launch_file();
 	rom_disc_request(); // started from the ROM disc (the Game column) : its ROM started again
 	{ void ra_return_request(); if(ra_return) ra_return_request(); } // (ManaGunZ's RetroArch build came back : the next core)
+	if(pkg_rom[0]) { // (webMAN's launcher : the ROM picked in the XMB)
+		u8 rom_launch(char *path);
+		flow_log("ROM from webMAN's launcher : %s", pkg_rom);
+		if(rom_launch(pkg_rom) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); exit(0); }
+	}
 	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
 	rom_request_launch(); // a ROM picked in webMAN's Games folder : started with RetroArch
 	hdd_isos_request(); // the XMB's "ISOs on internal HDD > Pick which ones to delete" : the tick list
