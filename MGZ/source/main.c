@@ -31984,7 +31984,7 @@ void ra_cfg_pkglaunch()
 	}
 }
 // Settings "RetroArch : Quit back to ManaGunZ Mod" (on unless off) : ManaGunZ's own builds (arcade, 32X) started from
-// its game list come back to it at Quit RetroArch / Close Content
+// its game list come back to it at Quit RetroArch (Close Content : stays in RetroArch, another game / core can be loaded)
 static void ra_quit_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_quit_mgz.txt", ManaGunZ_id); }
 u8 get_ra_quit_mgz()
 {
@@ -34494,7 +34494,7 @@ u8 rom_launch(char *path)
 		unlink(rp2);
 		// "home" : started from ManaGunZ's game list : RetroArch's Quit comes back here ; from an XMB entry
 		// (the ROM disc) : Quit goes to the XMB
-		u8 home = (ra_return ? ra_home : !rom_disc_boot) && get_ra_quit_mgz();
+		u8 home = get_ra_quit_mgz(); // (the setting : every quit back to ManaGunZ, from its list or an XMB entry)
 		const char *pc = ra_test_mode ? ra_test_ctl : (home ? "play home\n" : "play\n");
 		SaveFile(cp, (char *) pc, strlen(pc));
 		SetFilePerms(cp);
@@ -46108,7 +46108,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run).");
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
-		DrawStringWrap(x, y, 780, 20, "On: Quit RetroArch and Close Content go back to ManaGunZ Mod (arcade and 32X games started from its game list). Off: they go to the XMB. Games started from the XMB always go back to the XMB.");
+		DrawStringWrap(x, y, 780, 20, "On: quitting an arcade or 32X game (Quit RetroArch, or PS button > Quit Game) goes back to ManaGunZ Mod, wherever it was started from. Off: it goes to the XMB. Close Content stays in RetroArch.");
 	} else
 	if(item_is(STR_RA_PAD)) {
 		DrawStringWrap(x, y, 780, 20, "On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.");
