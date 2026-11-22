@@ -1824,6 +1824,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_MAME_CHECK						"MAME ROMs check (MAME 2003-Plus, FBNeo, MAME 2003, MAME 2000)"
 #define STR_CLEAR_EXPORTS					"Clear exports from drives"
 #define STR_DEL_PKGS						"Delete package files"
+#define STR_ROMS_BAD						"Review/Move/Delete ROMS that didn't run"
 #define STR_SAFE_REMOVE						"Safely remove drives"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_PC_SCANNER						"Put the ManaGunZ PC tool on drives"
@@ -33035,11 +33036,370 @@ static void mame_bad_build()
 	}
 	mame_bad_games = game_number;
 }
+//*******************************************************
+// ROMs that didn't run : after a ROM was started (by ManaGunZ, or by webMAN's launcher from the XMB), ManaGunZ's next
+// start finds out whether it ran : a save it wrote since (RetroArch's savefiles, MAME's cfg / hi) says so ; else it
+// asks once. "No" : an arcade game goes to the next core that has its set (rom_core_set) ; none left, or a console
+// game : it's on the list (setting/rom_verdict.txt "path \t Y|N|? \t cores tried"), hidden from the game list and the
+// webMAN folders ; Settings "Review/Move/Delete ROMS that didn't run" shows it.
+//*******************************************************
+#define RV_FILE		"setting/rom_verdict.txt"
+#define RV_TRY		"setting/rom_last_try.txt"
+#define RV_WM_SEEN	"setting/rom_wm_seen.txt"
+static void rv_path(char *out, const char *f) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, f); }
+static char *rv_txt = NULL;
+static char **rv_bad = NULL; // the N ones' paths, sorted (hidden)
+static int rv_bad_n = -1;
+static void rv_reset() { FREE(rv_txt); FREE(rv_bad); rv_bad_n = -1; }
+static void rv_load_bad()
+{
+	if(rv_bad_n >= 0) return;
+	rv_bad_n = 0;
+	char p[160];
+	rv_path(p, RV_FILE);
+	int sz = 0;
+	char *t = LoadFile(p, &sz);
+	if(t == NULL) return;
+	char *t2 = realloc(t, sz + 1);
+	if(t2 == NULL) { free(t); return; }
+	t = t2; t[sz] = 0;
+	int lines = 0, i;
+	for(i = 0; i < sz; i++) if(t[i] == '\n') lines++;
+	rv_bad = (char **) malloc((lines + 1) * sizeof(char *));
+	if(rv_bad == NULL) { free(t); return; }
+	rv_txt = t;
+	char *l = t;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		char *a = strchr(l, '\t');
+		if(a && a[1] == 'N') { *a = 0; rv_bad[rv_bad_n++] = l; }
+		if(!e) break;
+		l = e + 1;
+	}
+	qsort(rv_bad, rv_bad_n, sizeof(char *), cmp_str_ptr);
+}
+// a path's verdict : Y ran, N didn't run (no core left), ? another core to try, 0 none ; tried : the cores tried
+static char rv_get(const char *path, char *tried, int tlen)
+{
+	if(tried) tried[0] = 0;
+	char p[160];
+	rv_path(p, RV_FILE);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return 0;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return 0; }
+	m = t; m[sz] = 0;
+	char st = 0;
+	int pl = strlen(path);
+	char *l = m;
+	while(*l) {
+		char *e = strchr(l, '\n');
+		if(e) *e = 0;
+		if(strncmp(l, path, pl) == 0 && l[pl] == '\t') {
+			st = l[pl + 1];
+			char *a = strchr(l + pl + 1, '\t');
+			if(a && tried) { strncpy(tried, a + 1, tlen - 1); tried[tlen - 1] = 0; }
+			break;
+		}
+		if(!e) break;
+		l = e + 1;
+	}
+	free(m);
+	return st;
+}
+// st 0 : the line taken out
+static void rv_put(const char *path, char st, const char *tried)
+{
+	char p[160];
+	rv_path(p, RV_FILE);
+	int sz = 0, pl = strlen(path);
+	char *m = LoadFile(p, &sz);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) { FREE(m); return; }
+	if(m) {
+		char *t = realloc(m, sz + 1);
+		if(t) { m = t; m[sz] = 0;
+			char *l = m;
+			while(*l) {
+				char *e = strchr(l, '\n');
+				if(e) *e = 0;
+				if(*l && !(strncmp(l, path, pl) == 0 && l[pl] == '\t')) { fputs(l, f); fputs("\n", f); }
+				if(!e) break;
+				l = e + 1;
+			}
+		}
+		free(m);
+	}
+	if(st) {
+		char line[1400];
+		snprintf(line, sizeof(line), "%s\t%c\t%s\n", path, st, tried ? tried : "");
+		fputs(line, f);
+	}
+	fclose(f);
+	rv_reset();
+}
+static u8 rv_hidden(int pos)
+{
+	if(list_game_platform[pos] != ROM_GAME) return NO;
+	rv_load_bad();
+	if(rv_bad_n <= 0) return NO;
+	char *k = list_game_path[pos];
+	return bsearch(&k, rv_bad, rv_bad_n, sizeof(char *), cmp_str_ptr) ? YES : NO;
+}
+// a core's short name from its path (".../cores/fbneo_libretro_ps3.SELF" -> "fbneo")
+static void rv_core_name(const char *core, char *out, int len)
+{
+	const char *b = strrchr(core, '/');
+	b = b ? b + 1 : core;
+	snprintf(out, len, "%s", b);
+	char *u = strstr(out, "_libretro");
+	if(u) *u = 0;
+}
+// did it run : a save it wrote since its start (RetroArch's savefiles : <name>.srm / .sav / .flash / .eep ; MAME's
+// cfg / hi / nvram for its set)
+static u8 rv_ran_evidence(const char *path, time_t since)
+{
+	char name[300], p[700];
+	const char *b = strrchr(path, '/');
+	snprintf(name, sizeof(name), "%s", b ? b + 1 : path);
+	char *dot = strrchr(name, '.');
+	if(dot) *dot = 0;
+	static const char *ext[5] = {".srm", ".sav", ".flash", ".eep", ".rtc"};
+	struct stat st;
+	int k;
+	for(k = 0; k < 5; k++) {
+		snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/savefiles/%s%s", name, ext[k]);
+		if(stat(p, &st) == 0 && st.st_mtime >= since) return YES;
+	}
+	char low[300];
+	for(k = 0; name[k] && k < 299; k++) low[k] = tolower((u8) name[k]);
+	low[k] = 0;
+	static const char *mame[6] = {"mame2003-plus/cfg/%s.cfg", "mame2003-plus/hi/%s.hi", "mame2003-plus/nvram/%s.nv",
+		"mame2003/cfg/%s.cfg", "mame2003/hi/%s.hi", "mame2003/nvram/%s.nv"};
+	for(k = 0; k < 6; k++) {
+		char rel[400];
+		snprintf(rel, sizeof(rel), mame[k], low);
+		snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/savefiles/%s", rel);
+		if(stat(p, &st) == 0 && st.st_mtime >= since) return YES;
+	}
+	return NO;
+}
+// an arcade zip : the next core (MAME_CORES' order) that has its set, isn't tried yet and is installed ; NO : none
+static midx_t rv_idx[MAME_NCORES];
+static u8 rv_idx_loaded = NO;
+static u8 rv_next_core(const char *path, const char *tried, char *out, int len)
+{
+	if(!rv_idx_loaded) { int c; for(c = 0; c < MAME_NCORES; c++) midx_load(&rv_idx[c], MAME_IDX[c]); rv_idx_loaded = YES; }
+	char name[256];
+	const char *b = strrchr(path, '/');
+	snprintf(name, sizeof(name), "%s", b ? b + 1 : path);
+	char *dot = strrchr(name, '.');
+	if(dot) *dot = 0;
+	int k, c;
+	for(k = 0; name[k]; k++) name[k] = tolower((u8) name[k]);
+	for(c = 0; c < MAME_NCORES; c++) {
+		mset_t *st = midx_find(&rv_idx[c], name);
+		if(st == NULL || strchr(st->flags, 'B') || strchr(st->flags, 'P') || strchr(st->flags, 'D')) continue;
+		char w[64];
+		snprintf(w, sizeof(w), ",%s,", MAME_CORES[c]);
+		char tr[600];
+		snprintf(tr, sizeof(tr), ",%s,", tried);
+		if(strstr(tr, w)) continue;
+		char cp[256];
+		if(!rom_find_core(MAME_CORES[c], cp, sizeof(cp))) continue;
+		snprintf(out, len, "%s", MAME_CORES[c]);
+		return YES;
+	}
+	return NO;
+}
+static void rv_title(const char *path, char *out, int len)
+{
+	s64 g;
+	for(g = 0; g <= game_number; g++) if(list_game_path[g] && strcmp(list_game_path[g], path) == 0) { snprintf(out, len, "%s", list_game_title[g]); return; }
+	const char *b = strrchr(path, '/');
+	snprintf(out, len, "%s", b ? b + 1 : path);
+}
+// the question ; YES : answered (NO : ask next time)
+static u8 rv_ask(const char *path, const char *core)
+{
+	char title[200], tried[600], cn[64] = "";
+	rv_title(path, title, sizeof(title));
+	if(core && core[0]) rv_core_name(core, cn, sizeof(cn));
+	rv_get(path, tried, sizeof(tried));
+	char q[400];
+	snprintf(q, sizeof(q), "Did %.120s run ?", title);
+	char sub[120];
+	snprintf(sub, sizeof(sub), "%s%s", cn[0] ? "Core : " : "", cn[0] ? cn : "the last ROM started");
+	char *items[3] = {"Yes, it ran", "No, it didn't run", "Not sure : ask next time"};
+	char *helps[3] = {"It's kept, and not asked about again.",
+		"An arcade game tries the next core that has it next time ; none left : it goes to Review/Move/Delete ROMS that didn't run.",
+		"Asked again at the next start."};
+	int c = ChooseFromList(q, sub, items, helps, 3, 0);
+	if(c == 2 || c < 0) return NO;
+	if(c == 0) { rv_put(path, 'Y', tried); flow_log("ROM verdict : ran : %s", path); return YES; }
+	// didn't run
+	if(cn[0]) { int tl = strlen(tried); snprintf(tried + tl, sizeof(tried) - tl, "%s%s", tl ? "," : "", cn); }
+	char sys[64], next[64];
+	rom_system((char *) path, sys, sizeof(sys));
+	if(is_arcade_sys(sys) && rv_next_core(path, tried, next, sizeof(next))) {
+		rom_core_set(path, next);
+		rv_put(path, '?', tried);
+		char m[300];
+		snprintf(m, sizeof(m), "Next time %.120s starts with %s.", title, next);
+		DrawDialogOK(m);
+		flow_log("ROM verdict : didn't run in %s, next : %s : %s", cn, next, path);
+		return YES;
+	}
+	rv_put(path, 'N', tried);
+	DrawDialogOK("Added to Review/Move/Delete ROMS that didn't run (Settings). It's hidden from the game list and the XMB folders.");
+	flow_log("ROM verdict : didn't run (%s) : %s", tried, path);
+	return YES;
+}
+// ManaGunZ's start : the last ROM started (by ManaGunZ, else by webMAN's launcher) : did it run
+void rom_verdict_check()
+{
+	char p[160];
+	rv_path(p, RV_TRY);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m) {
+		// "path \t core \t start time"
+		char *t = realloc(m, sz + 1);
+		if(t) { m = t; m[sz] = 0;
+			char *a = strchr(m, '\t'), *b = a ? strchr(a + 1, '\t') : NULL;
+			if(a && b) {
+				*a = 0; *b = 0;
+				char *e = strpbrk(b + 1, "\r\n"); if(e) *e = 0;
+				time_t since = (time_t) atoll(b + 1);
+				char st = rv_get(m, NULL, 0);
+				if(st == 'Y') unlink(p);
+				else if(rv_ran_evidence(m, since)) { char tr[600]; rv_get(m, tr, sizeof(tr)); rv_put(m, 'Y', tr); unlink(p); flow_log("ROM verdict : ran (a save since its start) : %s", m); }
+				else if(rv_ask(m, a + 1)) unlink(p);
+			}
+		}
+		free(m);
+		return;
+	}
+	// webMAN's launcher (the XMB's ROMs) : its last ROM (launch.txt), once
+	const char *lt = "/dev_hdd0/game/PKGLAUNCH/USRDIR/launch.txt";
+	struct stat sl, sc;
+	if(stat(lt, &sl) != 0) return;
+	char sp[160];
+	rv_path(sp, RV_WM_SEEN);
+	int ss = 0;
+	char *seen = LoadFile(sp, &ss);
+	long long last = 0;
+	if(seen) { char *t2 = realloc(seen, ss + 1); if(t2) { seen = t2; seen[ss] = 0; last = atoll(seen); } free(seen); }
+	if((long long) sl.st_mtime <= last) return;
+	char *lp = LoadFile((char *) lt, &sz);
+	if(lp == NULL) return;
+	char *t3 = realloc(lp, sz + 1);
+	if(t3 == NULL) { free(lp); return; }
+	lp = t3; lp[sz] = 0;
+	char *e = strpbrk(lp, "\r\n"); if(e) *e = 0;
+	char mark[32];
+	snprintf(mark, sizeof(mark), "%lld", (long long) sl.st_mtime);
+	if(strstr(lp, "/ROMS") == NULL || rv_get(lp, NULL, 0) == 'Y') { SaveFile(sp, mark, strlen(mark)); free(lp); return; }
+	// started at all : RetroArch's config written on its way out since the mount, or the PS3 restarted since
+	u8 cfg_saved = (stat("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/retroarch.cfg", &sc) == 0 && sc.st_mtime > sl.st_mtime);
+	u8 restarted = (boot_timestamp() > (s64) sl.st_mtime);
+	if(rv_ran_evidence(lp, sl.st_mtime)) { char tr[600]; rv_get(lp, tr, sizeof(tr)); rv_put(lp, 'Y', tr); SaveFile(sp, mark, strlen(mark)); flow_log("ROM verdict : ran (a save since its mount) : %s", lp); }
+	else if(cfg_saved || restarted) { if(rv_ask(lp, NULL)) SaveFile(sp, mark, strlen(mark)); }
+	free(lp);
+}
+// Settings "Review/Move/Delete ROMS that didn't run"
+static void rv_mkdirs(char *path)
+{
+	char *s2;
+	for(s2 = path + 1; *s2; s2++) if(*s2 == '/') { *s2 = 0; mkdir(path, 0777); *s2 = '/'; }
+}
+// one ROM moved to ROMS_not_working on its drive (its folders kept) or deleted ; YES done
+static u8 rv_move_one(const char *path, u8 del)
+{
+	if(del) return unlink(path) == 0 ? YES : NO;
+	const char *r = strstr(path, "/ROMS");
+	if(r == NULL) return NO;
+	const char *after = strchr(r + 1, '/');
+	if(after == NULL) return NO;
+	char dst[1200];
+	snprintf(dst, sizeof(dst), "%.*s/ROMS_not_working%s", (int) (r - path), path, after);
+	rv_mkdirs(dst);
+	return rename(path, dst) == 0 ? YES : NO;
+}
+static void rv_drop_games(char **paths, int n)
+{
+	u8 *del = (u8 *) calloc(game_number + 2, 1);
+	if(del == NULL) return;
+	s64 g; int k, any = 0;
+	for(g = 0; g <= game_number; g++) for(k = 0; k < n; k++) if(paths[k] && strcmp(list_game_path[g], paths[k]) == 0) { del[g] = 1; any++; break; }
+	if(any) { remove_GAMELIST_many(del); Save_GAMELIST_CACHE(); }
+	free(del);
+}
+void roms_bad_menu()
+{
+	rv_load_bad();
+	int n = rv_bad_n > 0 ? rv_bad_n : 0, i;
+	if(n == 0) { DrawDialogOK("No ROMs on the list.\n\nAfter a ROM is started, ManaGunZ finds out (or asks) whether it ran ; the ones that didn't run in any core are listed here."); return; }
+	char **paths = (char **) malloc(n * sizeof(char *));
+	if(paths == NULL) return;
+	for(i = 0; i < n; i++) paths[i] = strcpy_malloc(rv_bad[i]);
+	char l0[64], l1[64], l2[64];
+	snprintf(l0, sizeof(l0), "Review the list (%d)", n);
+	snprintf(l1, sizeof(l1), "Move them all to ROMS_not_working (%d)", n);
+	snprintf(l2, sizeof(l2), "WARNING Delete them all (%d)", n);
+	char *items[3] = {l0, l1, l2};
+	char *helps[3] = {"Each ROM : keep it (it runs), move it or delete it.",
+		"Each one moved to ROMS_not_working at its drive's root (its folders kept), out of the game list.",
+		"WARNING : each one deleted from its drive. This can't be undone."};
+	int c = ChooseFromList("Review/Move/Delete ROMS that didn't run", "O : back", items, helps, 3, 0);
+	if(c == 1 || c == 2) {
+		if(c == 2 && DrawDialogYesNo("Delete these ROMs from their drives ? This can't be undone.") != YES) goto out;
+		int done = 0;
+		char **gone = (char **) calloc(n, sizeof(char *));
+		for(i = 0; i < n; i++) if(rv_move_one(paths[i], c == 2)) { rv_put(paths[i], 0, NULL); if(gone) gone[done] = paths[i]; done++; }
+		if(gone) rv_drop_games(gone, done);
+		FREE(gone);
+		char m[200];
+		snprintf(m, sizeof(m), "%d of %d ROMs %s.%s", done, n, c == 2 ? "deleted" : "moved to ROMS_not_working",
+			done < n ? "\n\nThe others' drives aren't connected : try again with them plugged in." : "");
+		DrawDialogOK(m);
+	} else if(c == 0) {
+		char **titles = (char **) malloc(n * sizeof(char *));
+		char **hl = (char **) malloc(n * sizeof(char *));
+		if(titles && hl) {
+			for(i = 0; i < n; i++) {
+				char t[200]; rv_title(paths[i], t, sizeof(t));
+				titles[i] = strcpy_malloc(t);
+				char tr[600]; rv_get(paths[i], tr, sizeof(tr));
+				char h[1000]; snprintf(h, sizeof(h), "%s%s%s", paths[i], tr[0] ? "  -  tried : " : "", tr);
+				hl[i] = strcpy_malloc(h);
+			}
+			int g = ChooseFromList("ROMS that didn't run", "X : this ROM  O : back", titles, hl, n, 0);
+			if(g >= 0) {
+				char *it2[3] = {"It runs : take it off the list", "Move it to ROMS_not_working", "WARNING Delete it"};
+				char *he2[3] = {"Shown again in the game list and the XMB folders (after they're made again).",
+					"Moved to ROMS_not_working at its drive's root, out of the game list.", "WARNING : deleted from its drive. This can't be undone."};
+				int a = ChooseFromList(titles[g], "O : back", it2, he2, 3, 0);
+				if(a == 0) rv_put(paths[g], 'Y', NULL);
+				else if(a == 1 || (a == 2 && DrawDialogYesNo("Delete this ROM from its drive ? This can't be undone.") == YES)) {
+					if(rv_move_one(paths[g], a == 2)) { rv_put(paths[g], 0, NULL); rv_drop_games(&paths[g], 1); DrawDialogOK(a == 2 ? "Deleted." : "Moved to ROMS_not_working."); }
+					else DrawDialogOK("It couldn't be done : is its drive connected ?");
+				}
+			}
+			for(i = 0; i < n; i++) { FREE(titles[i]); FREE(hl[i]); }
+		}
+		FREE(titles); FREE(hl);
+	}
+out:
+	for(i = 0; i < n; i++) FREE(paths[i]);
+	free(paths);
+}
 static u8 mame_hidden(int pos)
 {
-	// (the MAME ROMs check and its "hide" setting were taken out : nothing hidden by old results)
-	(void) pos;
-	return NO;
+	// (the ROMs that didn't run : hidden ; the old MAME check's "hide" setting is gone)
+	return rv_hidden(pos);
 	if(!get_mame_hide() || list_game_platform[pos] != ROM_GAME) return NO;
 	if(mame_bad_games != game_number) { if(mame_res_n < 0) mame_res_load(); if(mame_res_n <= 0) return NO; mame_bad_build(); }
 	return (mame_bad && mame_bad[pos]) ? YES : NO;
@@ -33934,6 +34294,13 @@ u8 rom_launch(char *path)
 			fputs(line, lf);
 			fclose(lf);
 		}
+	}
+	// at the next startup : did it run (rom_verdict_check)
+	{
+		char tp[160], tb[1500];
+		rv_path(tp, RV_TRY);
+		int tl = snprintf(tb, sizeof(tb), "%s\t%s\t%lld\n", path, core, (long long) time(NULL));
+		if(tl > 0 && tl < (int) sizeof(tb)) SaveFile(tp, tb, tl);
 	}
 	// at the next startup : this ROM again (webMAN's last game was an older game : out)
 	Delete(WM_LAST_GAME_TXT);
@@ -36230,7 +36597,7 @@ static u8 rom_webman_ok(char *path)
 	if(strcmp(sys, "SEGACD") == 0 || strcmp(sys, "MEGACD") == 0 || strcmp(sys, "PCECD") == 0 || strcmp(sys, "32X") == 0) return NO;
 	// an arcade zip the PC's MAME check found runs in another core than MAME 2003 (webMAN's launcher's) : ManaGunZ
 	// starts it with that core
-	if(is_arcade_sys(sys)) { int mc = mame_core_for(path); if(mc >= 0 && mc != 2) return NO; }
+	if(is_arcade_sys(sys)) return NO; // (ManaGunZ knows each launch and its core : the next core after one that didn't run, rom_verdict_check)
 	char *e = strrchr(path, '.');
 	if(e && strcasecmp(e, ".32x") == 0) return NO;
 	return YES;
@@ -45485,6 +45852,9 @@ void Draw_HELP()
 	if(item_is(STR_FRAG_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
 	} else
+	if(item_is(STR_ROMS_BAD)) {
+		DrawStringWrap(x, y, 780, 20, "ROMs that didn't run in any core (ManaGunZ finds out or asks after a ROM is started). Review them, move them to ROMS_not_working on their drive, or delete them.");
+	} else
 	if(item_is(STR_DEL_PKGS)) {
 		DrawStringWrap(x, y, 780, 20, "Lists the package files on the PS3 (" PKG_DIR ", the ones Install Package Files shows) and deletes the ones you tick.");
 	} else
@@ -52807,6 +53177,7 @@ static void init_SETTINGS_items()
 	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
 	add_item_MENU(STR_DEL_PKGS, ITEM_TEXTBOX);
+	add_item_MENU(STR_ROMS_BAD, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
 	add_item_value_MENU("Unlimited");
@@ -53909,6 +54280,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_DEL_PKGS)) {
 		delete_package_files();
+	} else
+	if(item_is(STR_ROMS_BAD)) {
+		roms_bad_menu();
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
 		if(DrawDialogYesNo("Delete the exported lists (covers lists, MAME games missing) from the connected drives' roots and the HDD ?") == YES) clear_exports();
@@ -60241,6 +60615,7 @@ int main(int argc, char *argv[])
 	recent_keep_request(); // (the XMB's Recently played : "Custom number" kept per console, then back to the XMB)
 	FLOW_Zoom = get_flow_zoom(); // (Settings "Coverflow (3D) : zoomed in (L3)")
 	startup_stage("running");
+	if(!rom_disc_started) { void rom_verdict_check(); rom_verdict_check(); } // (the last ROM started : did it run)
 	start_ftpd(); // FTP server while ManaGunZ is open
 	// (ROM_TMP_DIR : the last ROMs played kept, rom_cache_use)
 	mgz_autoexec_drop_old(); // ManaGunZ's old startup PSP remount (autoexec.bat : it mounted the game itself)
