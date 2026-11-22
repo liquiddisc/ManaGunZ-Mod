@@ -31306,6 +31306,12 @@ static u8 rom_find_core(const char *cores, char *out, int len)
 	char *save = NULL, *c = strtok_r(list, " ", &save);
 	for(; c; c = strtok_r(NULL, " ", &save)) {
 		int d;
+		// the arcade cores ManaGunZ Mod brings (its own RetroArch builds, USRDIR/cores : newer, and they come back to
+		// ManaGunZ when a game doesn't load) : first
+		if(!strcmp(c, "mame2003_plus") || !strcmp(c, "fbneo") || !strcmp(c, "mame2003") || !strcmp(c, "mame2000")) {
+			snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/%s_libretro_psl1ght.SELF", ManaGunZ_id, c);
+			if(path_info(out) == _FILE) return YES;
+		}
 		for(d = 0; d < 3; d++) {
 			snprintf(out, len, "%s/%s%s", RA_DIRS[d], c, RA_SUFFIX[d]);
 			if(path_info(out) == _FILE) return YES;
@@ -33355,6 +33361,55 @@ void rom_verdict_check()
 	else SaveFile(sp, mark, strlen(mark));
 	free(lp);
 }
+// ManaGunZ's own RetroArch build came back : the game it was given didn't load ("failed" : the next core that has its
+// set, started at once, nothing asked : RetroArch said so) ; none left : recorded, the note, back to the XMB
+u8 rom_launch(char *path);
+void ra_return_request()
+{
+	char rp[160], tp[160];
+	sprintf(rp, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_result.txt", ManaGunZ_id);
+	rv_path(tp, RV_TRY);
+	int sz = 0, ts = 0;
+	char *r = LoadFile(rp, &sz), *t = LoadFile(tp, &ts);
+	unlink(rp);
+	static char path[1100];
+	char core[300] = "";
+	path[0] = 0;
+	if(t) {
+		char *t2 = realloc(t, ts + 1);
+		if(t2) { t = t2; t[ts] = 0;
+			char *a = strchr(t, '\t'), *b = a ? strchr(a + 1, '\t') : NULL;
+			if(a && b) { *a = 0; *b = 0; snprintf(path, sizeof(path), "%s", t); snprintf(core, sizeof(core), "%s", a + 1); }
+		}
+		free(t);
+	}
+	char res[64] = "";
+	if(r) { char *r2 = realloc(r, sz + 1); if(r2) { r = r2; r[sz] = 0; snprintf(res, sizeof(res), "%s", r); } free(r); }
+	flow_log("RetroArch came back : \"%s\" for %s (%s)", res, path, core);
+	if(path[0] == 0 || strncmp(res, "failed", 6) != 0) { end_loading(); exit(0); }
+	unlink(tp);
+	char tried[600], cn[64] = "", next[64];
+	rv_get(path, tried, sizeof(tried));
+	rv_core_name(core, cn, sizeof(cn));
+	if(cn[0]) { int tl = strlen(tried); snprintf(tried + tl, sizeof(tried) - tl, "%s%s", tl ? "," : "", cn); }
+	char sys[64];
+	rom_system(path, sys, sizeof(sys));
+	if(is_arcade_sys(sys) && rv_next_core(path, tried, next, sizeof(next))) {
+		rom_core_set(path, next);
+		rv_put(path, '?', tried);
+		flow_log("ROM verdict : didn't load in %s (RetroArch said so) : now %s : %s", cn, next, path);
+		if(rom_launch(path) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); exit(0); }
+		return;
+	}
+	rv_put(path, 'N', tried);
+	char title[200], m[400];
+	rv_title(path, title, sizeof(title));
+	snprintf(m, sizeof(m), "%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run.", title);
+	flow_log("ROM verdict : %s", m);
+	end_loading();
+	DrawDialogOK(m);
+	exit(0);
+}
 // Settings "Review/Move/Delete ROMS that didn't run"
 static void rv_mkdirs(char *path)
 {
@@ -33953,6 +34008,7 @@ static u8 make_sys_icon0(char *src, char *dst);
 static u8 rom_xdisc_boot = NO; // (started from the XMB's ROM disc : its ROM found by its fingerprint)
 static char rom_xdisc_dir[256] = ROM_XDISC_DIR; // (which one : a system's, rom_xdisc_sysdir)
 static u8 rom_disc_boot = NO;
+static u8 ra_return = NO; // (started by ManaGunZ's own RetroArch build : its result read, ra_return_request)
 static u8 rom_disc_started = NO; // (ManaGunZ started from a ROM disc : it stays mounted, the PS3 closed ManaGunZ when it was unmounted) // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
 static u8 make_icon0_from(imgData *img, char *dst);
 static u8 pic0_from_file(char *pic, char *dst);
@@ -34155,6 +34211,8 @@ static void rom_disc_request()
 	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
 }
 
+static u8 ra_test_mode = NO;        // (the arcade test run : "test <frames>" instead of "play")
+static char ra_test_ctl[32] = "test 600\n";
 u8 rom_launch(char *path)
 {
 	Delete(MGZ_PSP_ICON_LAST); // (the last game isn't a PSP game any more)
@@ -34236,7 +34294,9 @@ u8 rom_launch(char *path)
 		if(a5200 || was5200) ra_cfg_force(opt, ak, av, 1);
 	}
 	Delete("/dev_hdd0/tmp/wm_request"); // (an earlier version's, never read)
-	if(is_32x) {
+	// ManaGunZ's own RetroArch builds (PSL1GHT : the 32X's PicoDrive, the arcade cores) : the PSL1GHT RetroArch's config
+	u8 own_psl = (strstr(core, "_psl1ght.SELF") != NULL);
+	if(is_32x || own_psl) {
 		// the PSL1GHT RetroArch reads only /dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg : ManaGunZ's, with
 		// RetroArch CE's folders (its saves, pad profiles, system files) when it's there
 		char ce_core[128], mgz_cfg[128];
@@ -34251,8 +34311,10 @@ u8 rom_launch(char *path)
 		// on the interpreter) ; made once with the dynarec on, a choice made in RetroArch's menu kept
 		const char *vk[2] = {"video_driver", "rgui_config_directory"}, *vv[2] = {"rsx", "/dev_hdd0/game/SSNE10001/USRDIR/config"};
 		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 2);
+		ra_cfg_pad("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
+		ra_cfg_aspect("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
 		char *opt = "/dev_hdd0/game/SSNE10001/USRDIR/config/PicoDrive/PicoDrive.opt";
-		if(path_info(opt) != _FILE) {
+		if(is_32x && path_info(opt) != _FILE) {
 			mkdir("/dev_hdd0/game/SSNE10001/USRDIR/config", 0777);
 			mkdir("/dev_hdd0/game/SSNE10001/USRDIR/config/PicoDrive", 0777);
 			copy_cancel = NO;
@@ -34344,6 +34406,16 @@ u8 rom_launch(char *path)
 			fputs(line, lf);
 			fclose(lf);
 		}
+	}
+	// ManaGunZ's own RetroArch build : told to report and come back (setting/mgz_ra_ctl.txt "play" ; its result :
+	// mgz_ra_result.txt ; a game that doesn't load : back to ManaGunZ at once, the next core, ra_return_request)
+	if(own_psl) {
+		char cp[160], rp2[160];
+		sprintf(cp, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_ctl.txt", ManaGunZ_id);
+		sprintf(rp2, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_result.txt", ManaGunZ_id);
+		unlink(rp2);
+		SaveFile(cp, ra_test_mode ? ra_test_ctl : "play\n", strlen(ra_test_mode ? ra_test_ctl : "play\n"));
+		SetFilePerms(cp);
 	}
 	// at the next startup : did it run (rom_verdict_check)
 	{
@@ -60252,6 +60324,7 @@ int main(int argc, char *argv[])
 		int a;
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strcmp(argv[a], "mgz_app_home") == 0) psp_app_home = YES;
+			if(argv[a] && strcmp(argv[a], "mgz_ra_return") == 0) ra_return = YES; // (ManaGunZ's RetroArch build came back)
 		}
 		// started from the ROM disc (its loader : "mgz_app_home", /app_home mapped to the ROM disc) : not a PSP game,
 		// its ROM (rom_disc_request). Seen here : init_ManaGunZ unmaps /app_home
@@ -60323,7 +60396,7 @@ int main(int argc, char *argv[])
 	load_lang();
 
 	// started from a ROM disc : nothing shown (a moment of black, then the game : as if the disc started it)
-	if(!rom_disc_boot) start_loading(); // it needs font and lang
+	if(!rom_disc_boot && !ra_return) start_loading(); // it needs font and lang
 	
 	startup_stage("USB drives (exFAT)");
 	if( startup_step("USB drives (exFAT)", step_exfat_init, NULL, 5000) == NO ) {
@@ -60426,6 +60499,7 @@ int main(int argc, char *argv[])
 		for(k = 0; k < 13; k++) { snprintf(mp, sizeof(mp), "/dev_hdd0/game/%s/USRDIR/%s", ManaGunZ_id, old_maps[k]); sys_map_path(mp, NULL); }
 	}
 	rom_disc_request(); // started from the ROM disc (the Game column) : its ROM started again
+	{ void ra_return_request(); if(ra_return) ra_return_request(); } // (ManaGunZ's RetroArch build came back : the next core)
 	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
 	rom_request_launch(); // a ROM picked in webMAN's Games folder : started with RetroArch
 	hdd_isos_request(); // the XMB's "ISOs on internal HDD > Pick which ones to delete" : the tick list
