@@ -36221,9 +36221,10 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
 		if(list_game_platform[i] == ROM_GAME) {
 			// webMAN's own ROM mount (its PKG Launcher disc : the game's title, X starts the game in RetroArch, nothing of
-			// ManaGunZ : the user's choice, it's how it was before), then the XMB on the disc
+			// ManaGunZ : the user's choice, it's how it was before), then the XMB on the disc ; unmounted first (the same
+			// launcher disc mounted again : the XMB kept the last ROM's title)
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3%s"
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s"
 				";/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device</></P></T>",
 				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, mount[i]); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
