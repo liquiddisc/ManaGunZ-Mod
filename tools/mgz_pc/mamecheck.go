@@ -412,6 +412,6 @@ func mameOnlyRun(roots []string) {
 		s.mameCheck(root)
 	}
 	if moveMame {
-		logln("\nMake the games list again for these drives (Create the games list, 'Only read new or changed games' ticked : quick) : the moved zips are still in their last list.")
+		logln("\nMake the games list again for these drives (Create the games list, 'Only read changes to folders on drive' ticked : quick) : the moved zips are still in their last list.")
 	}
 }
