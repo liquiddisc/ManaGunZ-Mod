@@ -35624,6 +35624,8 @@ static void rom_xdisc_prepare()
 {
 	char s[256];
 	sys_map_path(ROM_XDISC_ROM, NULL);
+	sys_map_path(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", NULL);
+	sys_map_path(ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG", NULL);
 	mkdir(ROM_XDISC_DIR, 0777);
 	mkdir(ROM_XDISC_DIR "/PS3_GAME", 0777);
 	mkdir(ROM_XDISC_DIR "/PS3_GAME/USRDIR", 0777);
@@ -35648,6 +35650,23 @@ static void rom_xdisc_prepare()
 	}
 	if(path_info(ROM_XDISC_ROM) != _FILE) SaveFile(ROM_XDISC_ROM, "#MGZROM \n", 9);
 	if(path_info(ROM_XDISC_MARK) != _FILE) SaveFile(ROM_XDISC_MARK, "1", 1);
+	// the title and icon a ROM's item points the disc's at when it has none of its own (else the last ROM's showed)
+	mkdir(ROM_XDISC_DIR "/sys", 0777);
+	copy_cancel = NO;
+	if(path_info(ROM_XDISC_DIR "/sys/generic.SFO") != _FILE) CopyFile(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", ROM_XDISC_DIR "/sys/generic.SFO");
+	if(path_info(ROM_XDISC_DIR "/sys/generic.png") != _FILE) CopyFile(ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG", ROM_XDISC_DIR "/sys/generic.png");
+}
+// a ROM's title file (the PC tool's : MGZ_ROM_SFO/<2 hex>/<8 hex>.SFO at its drive's root, the 8 hex : FNV-1a of its
+// path in the drive) ; 0 : the path isn't on a drive
+static int rom_sfo_path(char *path, char *out, int olen)
+{
+	if(path == NULL || path[0] != '/') return 0;
+	char *rel = strchr(path + 1, '/');
+	if(rel == NULL) return 0;
+	u32 h = 2166136261u;
+	char *c;
+	for(c = rel + 1; *c; c++) { h ^= (u8) *c; h *= 16777619u; }
+	return snprintf(out, olen, "%.*s/MGZ_ROM_SFO/%02X/%08X.SFO", (int) (rel - path), path, (unsigned int) (h >> 24), (unsigned int) h);
 }
 
 // a ROM mounted on the XMB's ROM disc (its mgz_rom.txt mapped to it), nothing started : back to the XMB, on the disc
@@ -36082,6 +36101,7 @@ static void xmb_jump_push(int idx, char *save) { strcpy(save, xmb_jp); snprintf(
 static void xmb_jump_pop(char *save) { strcpy(xmb_jp, save); }
 
 // the items of a view : the include for webMAN's mount links, the games, the item list
+static char xmb_cur_base[48] = ""; // (the list being written : "rom_<system>" for a ROMS system's)
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
 	char t[600], ic[700], e[560];
@@ -36156,10 +36176,17 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// MGZ_ROM_REQUEST mapped to the ROM's jump script (its first line : "#MGZROM <path>", a remark for
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
 		if(list_game_platform[i] == ROM_GAME) {
+			// the disc's title : the ROM's own (the PC tool's title file, when it's there), its icon : its system's
+			char rsfo[1100], ricon[200], rs0[1100];
+			if(rom_sfo_path(list_game_path[i], rs0, sizeof(rs0)) && pic_exists(rs0)) url_encode_path(rs0, rsfo, sizeof(rsfo));
+			else strcpy(rsfo, ROM_XDISC_DIR "/sys/generic.SFO");
+			snprintf(ricon, sizeof(ricon), ROM_XDISC_DIR "/sys/%s.png", xmb_cur_base);
+			if(path_info(ricon) != _FILE) strcpy(ricon, ROM_XDISC_DIR "/sys/generic.png");
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" ROM_XDISC_ROM "&amp;to=%s;/mount.ps3" ROM_XDISC_DIR
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO&amp;to=%s"
+				";/remap_ps3" ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG&amp;to=%s;/remap_ps3" ROM_XDISC_ROM "&amp;to=%s;/mount.ps3" ROM_XDISC_DIR
 				";/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device</></P></T>",
-				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, mount[i]); // (an FDS game : its disk side keys under its title)
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, rsfo, ricon, mount[i]); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
@@ -36954,6 +36981,7 @@ static void webman_xml_label(char *label)
 #define XMB_PAGE 250
 static void xmb_write_list(char *base, int c, int *games, int g, char **mount, char **icon)
 {
+	snprintf(xmb_cur_base, sizeof(xmb_cur_base), "%s", base);
 	char path[200];
 	{
 		char png[160];
@@ -38160,6 +38188,14 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
 				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
+				{
+					// the XMB's ROM disc's icon for this system (its own : RetroArch's icon on a dark background)
+					char sp[256], xi[200];
+					snprintf(xi, sizeof(xi), ROM_XDISC_DIR "/sys/%s.png", base);
+					snprintf(sp, sizeof(sp), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
+					if(path_info(sp) != _FILE) snprintf(sp, sizeof(sp), "%s/default.png", roms_icons);
+					if(path_info(xi) != _FILE) make_sys_icon0(sp, xi);
+				}
 				char rsave[96];
 				xmb_jump_push(ci, rsave);      // ROMS : after the consoles
 				char rsave2[96];
