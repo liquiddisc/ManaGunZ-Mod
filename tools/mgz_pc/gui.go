@@ -601,9 +601,12 @@ footer{display:flex;justify-content:flex-end}
  <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Only read changes to folders on drive (much faster)</label></div>
  <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
- <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button></div>
- <div class="row sub">Checks the MAME zips on the selected drives against the arcade cores ManaGunZ Mod uses, then lists the ones that won't run and the duplicates in ROMS/MAME_check.txt. Doesn't make a games list.</div>
- <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run and the duplicates to MAME_not_working at the drive's root</label></div>
+ <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
+  <h3 style="margin:0 0 6px">MAME ROMs</h3>
+  <div class="row sub">Checks the MAME zips on the selected drives against the arcade cores ManaGunZ Mod uses, then lists the ones that won't run and the duplicates in ROMS/MAME_check.txt. Doesn't make a games list.</div>
+  <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run and the duplicates to MAME_not_working at the drive's root</label></div>
+  <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button></div>
+ </div>
 </div>
 
 <div class="card hidden" id="t-pkg">
