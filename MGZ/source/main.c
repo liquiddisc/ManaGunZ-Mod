@@ -33275,7 +33275,7 @@ static void rv_failed(const char *path, const char *core)
 		if(rv_quiet) { flow_log("ROM verdict : %s", m); return; }
 	} else {
 		rv_put(path, 'N', tried);
-		snprintf(m, sizeof(m), "%.120s didn't run : it's in Settings > Review/Move/Delete ROMS that didn't run.", title);
+		snprintf(m, sizeof(m), "%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run.", title);
 	}
 	flow_log("ROM verdict : %s", m);
 	DrawDialogOK(m);
