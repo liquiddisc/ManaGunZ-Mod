@@ -18245,8 +18245,10 @@ static u64 cache_dir_mtime(char *dir)
 }
 
 // Write the current list to disk. Called after every change to the list.
+static u64 glc_t0 = 0;
 void Save_GAMELIST_CACHE()
 {
+	glc_t0 = sysGetSystemTime();
 	bg_activity("Saving the game list");
 	char path[256], msg[64];
 	GAMELIST_cache_path(path);
@@ -18345,6 +18347,7 @@ void Save_GAMELIST_CACHE()
 	bg_activity(NULL);
 	gamelist_known_count = count;
 	bg_event("Game list saved : %d games", (int) count);
+	flow_log("Game list saved in %d ms", (int) ((sysGetSystemTime() - glc_t0) / 1000));
 	sprintf(msg, "save : %d games", (int) count);
 	cache_log(1, msg);
 }
@@ -53246,6 +53249,16 @@ u8 FM_GetFormatPosition(int row)
 // the Settings' list made again (at each change of a colour filter, the root display's style... too) : the cover thread
 // paused meanwhile : ~25 small setting files read while it went through 93,000 games on the USB drives, ~5 s a change
 static void init_SETTINGS_items();
+// (which part of the Settings list was slow : a part over 500 ms in the log, with its source lines)
+static u64 st_t = 0;
+static int st_line = 0;
+static void st_step(int line)
+{
+	u64 t = sysGetSystemTime();
+	int ms = (int) ((t - st_t) / 1000);
+	if(ms > 500) flow_log("Settings list : lines %d-%d took %d ms", st_line, line, ms);
+	st_t = t; st_line = line;
+}
 void init_SETTINGS()
 {
 	u64 t0 = sysGetSystemTime();
@@ -53257,11 +53270,13 @@ void init_SETTINGS()
 }
 static void init_SETTINGS_items()
 {
+	st_t = sysGetSystemTime(); st_line = __LINE__;
 	int i;
 	
 	init_MENU();
 	
 // GLOBAL SETTINGS
+	st_step(__LINE__);
 	add_title_MENU(STR_GLOB_SETTINGS);
 	
 	add_item_MENU(STR_ADJUST, ITEM_TEXTBOX);
@@ -53320,6 +53335,7 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 
 // TOGGLES (the global on / off settings : their own section, the global one fits on the screen)
+	st_step(__LINE__);
 	add_title_MENU(STR_TOGGLES_TITLE);
 	
 #ifndef FILEMANAGER
@@ -53374,6 +53390,7 @@ static void init_SETTINGS_items()
 
 // UI SETTINGS
 #ifndef FILEMANAGER
+	st_step(__LINE__);
 	add_title_MENU(STR_UI_SETTINGS);
 	
 	add_item_MENU(STR_UI, ITEM_TEXTBOX);
@@ -53472,6 +53489,7 @@ static void init_SETTINGS_items()
 #endif
 	
 // THEME SETTINGS	
+	st_step(__LINE__);
 	add_title_MENU(STR_THM_SETTINGS);
 	
 	add_item_MENU(STR_THM, ITEM_TEXTBOX);
@@ -53589,6 +53607,7 @@ static void init_SETTINGS_items()
 	
 	
 // COLOR FILTERS
+	st_step(__LINE__);
 	add_title_MENU(STR_COLOR_FILTER);
 	
 	add_item_MENU(STR_COLOR_NOTIF, ITEM_TOGGLE);
@@ -53611,6 +53630,7 @@ static void init_SETTINGS_items()
 	
 // ROOT DISPLAY
 
+	st_step(__LINE__);
 	add_title_MENU(STR_ROOT_DISPLAY);
 	
 	add_item_MENU(STR_STYLE, ITEM_TEXTBOX);
@@ -53817,6 +53837,7 @@ static void init_SETTINGS_items()
 	}
 	
 	
+	st_step(__LINE__);
 	add_title_MENU(STR_SYSTEM_TOOLS);
 	
 	add_item_MENU(STR_DUMP_LV1, ITEM_TEXTBOX);
@@ -53837,6 +53858,7 @@ static void init_SETTINGS_items()
 	
 	add_item_MENU("MGZ debug", ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = DEBUG;
+	st_step(__LINE__);
 }
 
 // "Mount the last game at startup" as webMAN has it : update_SETTINGS runs at every button press (moving
