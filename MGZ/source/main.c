@@ -34314,9 +34314,10 @@ u8 rom_launch(char *path)
 		// on the interpreter) ; made once with the dynarec on, a choice made in RetroArch's menu kept
 		// (its log, while the arcade builds are tested : SSNE10001/USRDIR/logs)
 		mkdir("/dev_hdd0/game/SSNE10001/USRDIR/logs", 0777);
-		const char *vk[6] = {"video_driver", "rgui_config_directory", "log_verbosity", "log_to_file", "log_dir", "log_to_file_timestamp"},
-			*vv[6] = {"rsx", "/dev_hdd0/game/SSNE10001/USRDIR/config", "true", "true", "/dev_hdd0/game/SSNE10001/USRDIR/logs", "false"};
-		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 6);
+		// (no shader : its "rsx" video driver didn't start with one, "Failed to allocate fp_buffer", back to the XMB)
+		const char *vk[7] = {"video_driver", "rgui_config_directory", "log_verbosity", "log_to_file", "log_dir", "log_to_file_timestamp", "video_shader_enable"},
+			*vv[7] = {"rsx", "/dev_hdd0/game/SSNE10001/USRDIR/config", "true", "true", "/dev_hdd0/game/SSNE10001/USRDIR/logs", "false", "false"};
+		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 7);
 		ra_cfg_pad("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
 		ra_cfg_aspect("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
 		char *opt = "/dev_hdd0/game/SSNE10001/USRDIR/config/PicoDrive/PicoDrive.opt";
@@ -34332,7 +34333,7 @@ u8 rom_launch(char *path)
 	} else
 	rom_map_retroarch(core);
 	static char content[1100];
-	const char *cache_base = is_32x ? PICO_32X_ROM_DIR : ROM_TMP_DIR;
+	const char *cache_base = (is_32x || own_psl) ? PICO_32X_ROM_DIR : ROM_TMP_DIR;
 	char slot[600];
 	rom_cache_slot(cache_base, path, slot, sizeof(slot));
 	u8 unpacked = rom_archive_member(path, content, sizeof(content), slot);
@@ -34386,6 +34387,53 @@ u8 rom_launch(char *path)
 				strncpy(content, dst, sizeof(content) - 1);
 				flow_log("ROM : 32X : in the PSL1GHT RetroArch's folder : %s", content);
 			} else flow_log("ROM : 32X : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
+		}
+	}
+	// ManaGunZ's arcade builds : the PSL1GHT RetroArch doesn't read the USB drives ("No romset found") : the zip in its
+	// own folder, with its parent's and BIOS's zips (the core's list : sys/mame/<core>.idx ; the cores look in the zip's folder)
+	if(own_psl && !is_32x) {
+		int k, mk = -1;
+		for(k = 0; k < MAME_NCORES; k++) {
+			char cn[64];
+			snprintf(cn, sizeof(cn), "/%s_libretro_psl1ght.SELF", MAME_CORES[k]);
+			if(strstr(core, cn)) { mk = k; break; }
+		}
+		char dir[1100], nm0[256];
+		snprintf(dir, sizeof(dir), "%s", path);
+		char *sl = strrchr(dir, '/');
+		if(sl) {
+			*sl = 0;
+			snprintf(nm0, sizeof(nm0), "%s", sl + 1);
+			char *dt = strrchr(nm0, '.');
+			char ext[8] = ".zip";
+			if(dt) { snprintf(ext, sizeof(ext), "%s", dt); *dt = 0; }
+			char names[5][64];
+			int nn = 0;
+			snprintf(names[nn++], 64, "%s", nm0);
+			midx_t x;
+			if(mk >= 0 && midx_load(&x, MAME_IDX[mk])) {
+				while(nn < 5) {
+					mset_t *ms = midx_find(&x, names[nn - 1]);
+					if(ms == NULL || ms->romof[0] == 0) break;
+					snprintf(names[nn++], 64, "%s", ms->romof);
+				}
+				midx_free(&x);
+			}
+			rom_cache_mkdir(cache_base, slot);
+			int q;
+			for(q = 0; q < nn; q++) {
+				char src[1100], dst[1100];
+				snprintf(src, sizeof(src), "%s/%s%s", dir, names[q], q ? ".zip" : ext);
+				snprintf(dst, sizeof(dst), "%s/%s%s", slot, names[q], q ? ".zip" : ext);
+				u64 ss = get_size(src);
+				if(path_info(src) != _FILE) { flow_log("ROM : arcade : %s not there (its %s)", src, q ? "parent / BIOS" : "zip"); continue; }
+				copy_cancel = NO;
+				if((path_info(dst) == _FILE && get_size(dst) == ss) || (Copy(src, dst) == SUCCESS && get_size(dst) == ss)) {
+					SetFilePerms(dst);
+					if(q == 0) strncpy(content, dst, sizeof(content) - 1);
+					flow_log("ROM : arcade : in the PSL1GHT RetroArch's folder : %s", dst);
+				} else flow_log("ROM : arcade : couldn't copy %s", src);
+			}
 		}
 	}
 	// Atari 5200 : a .car with its cart type (a5200_make_car)
