@@ -5486,6 +5486,7 @@ void start_Load_GAMEPIC()
 	if(Load_GAMEPIC_flag==NO) {
 		Load_GAMEPIC_flag = YES;
 		flow_log("start : %d games", (int) game_number+1);
+		{ void ra_cfg_pkglaunch(); ra_cfg_pkglaunch(); } // (webMAN's ROM launcher : ManaGunZ's pad setup and picture shape)
 		if(path_info("/dev_hdd0/tmp/mgz_recent_xml_later") == _FILE) { unlink("/dev_hdd0/tmp/mgz_recent_xml_later"); make_recent_xml(); flow_log("Recently played folders : made (left for later by a ROM disc start)"); }
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
@@ -31916,6 +31917,19 @@ static void ra_cfg_pad(char *file)
 	const char *v[6] = {"ps3", "true", on, on, on, on};
 	ra_cfg_force(file, k, v, 6);
 }
+// webMAN's ROM launcher (PKGLAUNCH : the webMAN folders' ROMs start through it) has its own RetroArch config (and the
+// copies webMAN puts over it : .bak, .cce) : the same pad setup and picture shape as ManaGunZ's
+void ra_cfg_pkglaunch()
+{
+	static const char *f[3] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/retroarch.cfg",
+		"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/retroarch.bak", "/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/retroarch.cce"};
+	int k;
+	for(k = 0; k < 3; k++) {
+		if(path_info((char *) f[k]) != _FILE) continue;
+		ra_cfg_pad((char *) f[k]);
+		ra_cfg_aspect((char *) f[k]);
+	}
+}
 void set_ra_pad(u8 on)
 {
 	char p[128];
@@ -31925,6 +31939,7 @@ void set_ra_pad(u8 on)
 	sprintf(c, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
 	ra_cfg_pad(c);
 	ra_cfg_pad("/dev_hdd0/game/RETROARCH/USRDIR/retroarch.cfg");
+	ra_cfg_pkglaunch();
 }
 
 void set_ra_43(u8 on)
@@ -31937,6 +31952,7 @@ void set_ra_43(u8 on)
 	sprintf(c, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
 	ra_cfg_aspect(c);
 	ra_cfg_aspect("/dev_hdd0/game/RETROARCH/USRDIR/retroarch.cfg");
+	ra_cfg_pkglaunch();
 }
 
 static void rom_map_retroarch(char *core)
@@ -36159,7 +36175,8 @@ static char xmb_cur_base[48] = ""; // (the list being written : "rom_<system>" f
 static u8 rom_webman_ok(char *path)
 {
 	static const char *ok[] = {"NES", "SNES", "GB", "GBC", "GBA", "GENESIS", "MEGADRIVE", "MEGAD", "GG", "PCE", "NGP", "NGPC",
-		"VBOY", "LYNX", "ATARI2600", "ATARI800", "ATARI7800", "INTV", "POKEMINI", "MSX", "MSX2", "COLECO", "SG1000", NULL};
+		"VBOY", "LYNX", "ATARI2600", "ATARI800", "ATARI7800", "INTV", "POKEMINI", "MSX", "MSX2", "COLECO", "SG1000",
+		"SMS", "ATARI5200", "AMIGA", NULL}; // (SMS, ATARI5200, AMIGA : tested on the PS3, they start right)
 	static const char *no_ext[] = {".zip", ".7z", ".rar", ".cue", ".chd", ".iso", ".ccd", ".gdi", ".m3u", ".cdi", NULL};
 	char sys[64];
 	rom_system(path, sys, sizeof(sys));
@@ -36255,8 +36272,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				snprintf(sd, sizeof(sd), ROM_XDISC_DIR "/%s", xmb_cur_base);
 				snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
 				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s", sd, mount[i], sd);
-				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s", mount[i]);
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s", sd, mount[i], sd);
+				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s", mount[i]);
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
