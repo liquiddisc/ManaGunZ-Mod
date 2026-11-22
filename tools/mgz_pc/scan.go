@@ -748,6 +748,23 @@ func (s *scanner) romFingerprints() {
 	s.fpTodo = nil
 }
 
+// romsAsBefore : the window's tick box / -romsasbefore : the ROM files taken from the drive's last list as they are
+// (not listed again : no added / removed ROM looked for)
+var romsAsBefore = false
+
+func (s *scanner) romsFromCache(top string) int {
+	n := 0
+	for rel, c := range s.cache {
+		if c.kind != "ROM" || !strings.HasPrefix(rel, top+"/") {
+			continue
+		}
+		s.games = append(s.games, scanGame{rel: rel, size: c.size, kind: "ROM", id: c.id, pics: -1, mame: -2})
+		n++
+	}
+	s.reused += n
+	return n
+}
+
 func (s *scanner) walkROMs(abs, rel string, depth int) {
 	ents, err := os.ReadDir(abs)
 	if err != nil {
@@ -852,6 +869,10 @@ func scanDrive(root string) (string, []byte) {
 				fmt.Printf("\r  %-100s\r  %s ...\n", "", r)
 			}
 			n0 := len(s.games)
+			if romsAsBefore && s.cache != nil && s.romsFromCache(r) > 0 {
+				logf("  %s : %d files (from the last list, not listed again)\n", r, len(s.games)-n0)
+				continue
+			}
 			s.walkROMs(abs, r, 0)
 			logf("  %s : %d files\n", r, len(s.games)-n0)
 		}
@@ -1053,6 +1074,9 @@ func scanMain(args []string) {
 		case "-all", "--all":
 			all = true
 		case "-nonet": // (the scan never uses the network now : kept so old commands still work)
+		case "-romsasbefore":
+			romsAsBefore = true
+			continue
 		case "-mamemove":
 			moveMame = true
 			continue

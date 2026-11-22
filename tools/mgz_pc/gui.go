@@ -351,10 +351,12 @@ func runGUI() {
 			}
 			cache := r.FormValue("cache") != "0"
 			mmove := r.FormValue("mamemove") == "1"
+			rab := r.FormValue("romsasbefore") == "1"
 			run = func() error {
 				coversDir = ""
 				useCache = cache
 				moveMame = mmove
+				romsAsBefore = rab
 				if n := scanRun(roots); n > 0 {
 					return fmt.Errorf("%d failed", n)
 				}
@@ -594,6 +596,7 @@ footer{display:flex;justify-content:flex-end}
  <div id="drives">Looking for the drives ...</div>
  <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
+ <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
  <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run, and extra copies, to MAME_not_working at the drive's root (the check and its report, ROMS/MAME_check.txt, are always made)</label></div>
 </div>
 
@@ -698,7 +701,7 @@ fetch('/lists').then(r=>r.json()).then(ls=>{
 $('go').onclick=async()=>{
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); }
+ if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
