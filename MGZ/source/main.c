@@ -36865,7 +36865,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				snprintf(sd, sizeof(sd), ROM_XDISC_DIR "/%s", xmb_cur_base);
 				snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
 				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s", sd, mount[i], sd);
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s", mount[i]);
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
