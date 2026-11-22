@@ -34320,6 +34320,9 @@ u8 rom_launch(char *path)
 		ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", vk, vv, 7);
 		ra_cfg_pad("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
 		ra_cfg_aspect("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg");
+		// SD 4:3 : the game's own shape ("core provided", 22 in RetroArch 1.22 : a vertical arcade game 3:4, not
+		// stretched to 4:3)
+		if(get_ra_43()) { const char *ak[1] = {"aspect_ratio_index"}, *av[1] = {"22"}; ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", ak, av, 1); }
 		char *opt = "/dev_hdd0/game/SSNE10001/USRDIR/config/PicoDrive/PicoDrive.opt";
 		if(is_32x && path_info(opt) != _FILE) {
 			mkdir("/dev_hdd0/game/SSNE10001/USRDIR/config", 0777);
