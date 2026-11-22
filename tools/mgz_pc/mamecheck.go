@@ -380,3 +380,38 @@ func (s *scanner) mameCheck(root string) {
 	}
 	logf("  moved to MAME_not_working (at the drive's root) : %d%s\n", moved, map[bool]string{true: fmt.Sprintf(", %d couldn't be moved", failed), false: ""}[failed > 0])
 }
+
+// the window's "Check the MAME ROMs only" : the arcade folders' zips of each drive's ROMS folders checked, the report
+// written, moved when ticked ; no games list (made again after a move : the moved zips are still in the last one)
+func mameOnlyRun(roots []string) {
+	for _, root := range roots {
+		logf("\n%s\n", root)
+		s := &scanner{start: time.Now()}
+		for _, r := range []string{"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"} {
+			abs := findDir(root, r)
+			if abs == "" {
+				continue
+			}
+			ents, err := os.ReadDir(abs)
+			if err != nil {
+				continue
+			}
+			for _, e := range ents {
+				if e.IsDir() && isArcadeSys(e.Name()) {
+					if guiMode {
+						setProgress("Listing the arcade zips in "+r+"/"+e.Name(), 0, 0)
+					}
+					s.walkROMs(filepath.Join(abs, e.Name()), r+"/"+e.Name(), 1)
+				}
+			}
+		}
+		if len(s.games) == 0 {
+			logln("  no MAME / arcade folder in ROMS")
+			continue
+		}
+		s.mameCheck(root)
+	}
+	if moveMame {
+		logln("\nMake the games list again for these drives (Create the games list, 'Only read new or changed games' ticked : quick) : the moved zips are still in their last list.")
+	}
+}

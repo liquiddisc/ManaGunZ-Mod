@@ -338,7 +338,7 @@ func runGUI() {
 		}
 		var run func() error
 		switch mode {
-		case "scan":
+		case "scan", "mame":
 			var roots []string
 			for _, d := range r.Form["drive"] {
 				if d = strings.TrimSpace(d); d != "" {
@@ -357,6 +357,10 @@ func runGUI() {
 				useCache = cache
 				moveMame = mmove
 				romsAsBefore = rab
+				if mode == "mame" {
+					mameOnlyRun(roots)
+					return nil
+				}
 				if n := scanRun(roots); n > 0 {
 					return fmt.Errorf("%d failed", n)
 				}
@@ -597,6 +601,7 @@ footer{display:flex;justify-content:flex-end}
  <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
  <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
+ <div class="row"><button class="small" id="mameonly">Check the MAME ROMs only</button> (no games list : the MAME zips checked, the report written, moved if ticked below : a few minutes)</div>
  <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run, and extra copies, to MAME_not_working at the drive's root (the check and its report, ROMS/MAME_check.txt, are always made)</label></div>
 </div>
 
@@ -698,10 +703,12 @@ fetch('/lists').then(r=>r.json()).then(ls=>{
  ls.forEach(l=>{const o=document.createElement('option');o.value=l.path;
   o.textContent=l.path+'  ('+l.date+', '+l.games+' games, '+l.missing+' missing a cover)';s.appendChild(o);});
 });
-$('go').onclick=async()=>{
+$('go').onclick=()=>start(mode);
+$('mameonly').onclick=()=>start('mame');
+async function start(mode){
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='scan'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
+ if(mode==='scan'||mode==='mame'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
@@ -709,7 +716,7 @@ $('go').onclick=async()=>{
  const r=await fetch('/start',{method:'POST',body:fd});
  if(!r.ok){show('bad',await r.text());return;}
  $('result').className='result'; $('go').disabled=true; if(!polling) polling=setInterval(poll,700); poll();
-};
+}
 // the time left, from the speed over the last minute (a new step starts its own count)
 let etaS=[], etaStage='';
 function etaText(s){
