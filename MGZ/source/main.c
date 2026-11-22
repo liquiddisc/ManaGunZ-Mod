@@ -34403,7 +34403,12 @@ u8 rom_launch(char *path)
 	else strncpy(content, path, sizeof(content) - 1);
 	// a CD game (.cue / .ccd / .chd / .iso) : its whole set in the game's folder (RetroArch couldn't read the
 	// big files on the USB drives ; a .ccd : a .cue made)
-	if(!unpacked && (rom_drive_needs_copy(path) || !strcasecmp(get_ext(path), ".ccd"))) {
+	// (ManaGunZ's own cores, not the arcade ones : the PSL1GHT RetroArch reads no USB drive : copied whatever the drive)
+	u8 own_arcade = NO;
+	{ int k; char cn[64];
+	  for(k = 0; k < MAME_NCORES; k++) { snprintf(cn, sizeof(cn), "/%s_libretro_psl1ght.SELF", MAME_CORES[k]); if(strstr(core, cn)) own_arcade = YES; } }
+	u8 own_usb = own_psl && !own_arcade && strncmp(path, "/dev_hdd0/", 10) != 0;
+	if(!unpacked && (rom_drive_needs_copy(path) || own_usb || !strcasecmp(get_ext(path), ".ccd"))) {
 		char cd[1100];
 		if(rom_cd_copy(path, slot, cache_base, cd, sizeof(cd))) { strncpy(content, cd, sizeof(content) - 1); unpacked = YES; }
 	}
@@ -34434,9 +34439,11 @@ u8 rom_launch(char *path)
 			}
 		}
 	}
-	// 32X : the PSL1GHT RetroArch can't open files in /dev_hdd0/tmp (drwx------ : "Could not read content
-	// file") : the ROM in its own folder (it writes its log there)
-	if(is_32x && strncmp(content, slot, strlen(slot)) != 0) {
+	// 32X and ManaGunZ's other own cores : the PSL1GHT RetroArch can't open files in /dev_hdd0/tmp (drwx------ :
+	// "Could not read content file") nor read the USB drives : the ROM in its own folder (it writes its log there)
+	// (the arcade sets : below, with their parent's and BIOS's zips)
+	u8 own_copy = is_32x || (own_psl && !own_arcade && (strncmp(content, "/dev_hdd0/", 10) != 0 || strncmp(content, "/dev_hdd0/tmp", 13) == 0));
+	if(own_copy && strncmp(content, slot, strlen(slot)) != 0) {
 		char *nm = strrchr(content, '/');
 		char dst[1100];
 		if(nm) {
@@ -34447,8 +34454,8 @@ u8 rom_launch(char *path)
 			|| (Copy(content, dst) == SUCCESS && get_size(dst) == get_size(content))) {
 				SetFilePerms(dst);
 				strncpy(content, dst, sizeof(content) - 1);
-				flow_log("ROM : 32X : in the PSL1GHT RetroArch's folder : %s", content);
-			} else flow_log("ROM : 32X : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
+				flow_log("ROM : own core : in the PSL1GHT RetroArch's folder : %s", content);
+			} else flow_log("ROM : own core : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
 		}
 	}
 	// ManaGunZ's arcade builds : the PSL1GHT RetroArch doesn't read the USB drives ("No romset found") : the zip in its
