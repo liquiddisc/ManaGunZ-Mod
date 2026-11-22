@@ -31086,17 +31086,33 @@ void set_fan35(u8 on)
 #define ROM_XDISC_ROM	ROM_XDISC_DIR "/PS3_GAME/USRDIR/mgz_rom.txt"
 #define ROM_XDISC_MARK	ROM_XDISC_DIR "/PS3_GAME/USRDIR/mgz_xdisc.txt"
 static void url_encode_path(char *in, char *out, int len);
+static void rom_system(char *path, char *out, int len);
+// a system's own ROM disc (its icon, its name as the title : a remap on the disc's own files didn't show through the
+// mounted disc) : ROM_XDISC_DIR/rom_<system> ; ROM_XDISC_DIR (the first, generic one) when it isn't made
+static void rom_xdisc_sysdir(char *path, char *out, int olen)
+{
+	char sys[64], low[40];
+	rom_system(path, sys, sizeof(sys));
+	int a;
+	for(a = 0; sys[a] && a < 31; a++) low[a] = isalnum((u8) sys[a]) ? tolower((u8) sys[a]) : '_';
+	low[a] = 0;
+	snprintf(out, olen, ROM_XDISC_DIR "/rom_%s", low);
+	char mk[300];
+	snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", out);
+	if(a == 0 || path_info(mk) != _FILE) snprintf(out, olen, "%s", ROM_XDISC_DIR);
+}
 // at startup (webMAN's "load last game" on) : the last ROM mounted again on the XMB's ROM disc (not started)
 static void mgz_autoexec_rom(char *path)
 {
 	if(!mgz_autoexec_ours()) return;
 	if(webman_lastgame_state() != 1) { mgz_autoexec_set(NULL); return; }
 	if(path_info(ROM_XDISC_MARK) != _FILE) { mgz_autoexec_set(NULL); return; }
-	char t[3000], enc[2048];
+	char t[3000], enc[2048], sd[256];
 	url_encode_path(path, enc, sizeof(enc));
+	rom_xdisc_sysdir(path, sd, sizeof(sd));
 	int n = snprintf(t, sizeof(t), MGZ_AUTOEXEC_MARK "\n; (now : the last ROM mounted again at startup, not started)\n"
 		"wait xmb\nwait 2\n"
-		"/remap_ps3" ROM_XDISC_ROM "&to=%s\n/mount.ps3" ROM_XDISC_DIR "\n", enc);
+		"/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&to=%s\n/mount.ps3%s\n", sd, enc, sd);
 	if(n > 0 && n < (int) sizeof(t) && SaveFile(MGZ_AUTOEXEC, t, n) == SUCCESS) flow_log("autoexec.bat : the last ROM mounted again at startup (not started)");
 	fan35_autoexec();
 }
@@ -33460,6 +33476,7 @@ int umount_iso();
 #define ROM_DISC_CFG	ROM_DISC_DIR "/PS3_GAME/USRDIR/retroarch.cfg"
 static u8 make_sys_icon0(char *src, char *dst);
 static u8 rom_xdisc_boot = NO; // (started from the XMB's ROM disc : its ROM found by its fingerprint)
+static char rom_xdisc_dir[256] = ROM_XDISC_DIR; // (which one : a system's, rom_xdisc_sysdir)
 static u8 rom_disc_boot = NO;
 static u8 rom_disc_started = NO; // (ManaGunZ started from a ROM disc : it stays mounted, the PS3 closed ManaGunZ when it was unmounted) // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
 static u8 make_icon0_from(imgData *img, char *dst);
@@ -33566,11 +33583,13 @@ static void pcs_load();
 // (the same name under the drive's root) ; several : the one whose first 4 KB are the same. NO : not found
 static u8 rom_xdisc_find(char *out, int olen)
 {
-	u64 size = get_size(ROM_XDISC_ROM);
+	char xrom[300];
+	snprintf(xrom, sizeof(xrom), "%s/PS3_GAME/USRDIR/mgz_rom.txt", rom_xdisc_dir);
+	u64 size = get_size(xrom);
 	u8 *b = (u8 *) malloc(4096), *b2 = (u8 *) malloc(4096);
 	if(b == NULL || b2 == NULL) { FREE(b); FREE(b2); return NO; }
 	int n = 0;
-	FILE *f = fopen(ROM_XDISC_ROM, "rb");
+	FILE *f = fopen(xrom, "rb");
 	if(f) { n = fread(b, 1, 4096, f); fclose(f); }
 	if(n <= 0 || (n >= 8 && strncmp((char *) b, "#MGZROM ", 8) == 0)) {
 		flow_log("ROM disc (XMB) : nothing mapped (%d bytes) : the game was mounted before a restart, or not from the webMAN folders", n);
@@ -35624,7 +35643,7 @@ static void rom_xdisc_prepare()
 {
 	char s[256];
 	sys_map_path(ROM_XDISC_ROM, NULL);
-	sys_map_path(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", NULL);
+	sys_map_path(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", NULL); // (an earlier version's)
 	sys_map_path(ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG", NULL);
 	mkdir(ROM_XDISC_DIR, 0777);
 	mkdir(ROM_XDISC_DIR "/PS3_GAME", 0777);
@@ -35650,35 +35669,60 @@ static void rom_xdisc_prepare()
 	}
 	if(path_info(ROM_XDISC_ROM) != _FILE) SaveFile(ROM_XDISC_ROM, "#MGZROM \n", 9);
 	if(path_info(ROM_XDISC_MARK) != _FILE) SaveFile(ROM_XDISC_MARK, "1", 1);
-	// the title and icon a ROM's item points the disc's at when it has none of its own (else the last ROM's showed)
-	mkdir(ROM_XDISC_DIR "/sys", 0777);
-	copy_cancel = NO;
-	if(path_info(ROM_XDISC_DIR "/sys/generic.SFO") != _FILE) CopyFile(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", ROM_XDISC_DIR "/sys/generic.SFO");
-	if(path_info(ROM_XDISC_DIR "/sys/generic.png") != _FILE) CopyFile(ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG", ROM_XDISC_DIR "/sys/generic.png");
 }
-// a ROM's title file (the PC tool's : MGZ_ROM_SFO/<2 hex>/<8 hex>.SFO at its drive's root, the 8 hex : FNV-1a of its
-// path in the drive) ; 0 : the path isn't on a drive
-static int rom_sfo_path(char *path, char *out, int olen)
+// a system's ROM disc (ROM_XDISC_DIR/<base>) : its name as the title, its icon ; its marker holds its folder (ManaGunZ,
+// started from it, reads its mgz_rom.txt there)
+static void rom_sysdisc_prepare(char *base, char *label, char *icon_src)
 {
-	if(path == NULL || path[0] != '/') return 0;
-	char *rel = strchr(path + 1, '/');
-	if(rel == NULL) return 0;
-	u32 h = 2166136261u;
-	char *c;
-	for(c = rel + 1; *c; c++) { h ^= (u8) *c; h *= 16777619u; }
-	return snprintf(out, olen, "%.*s/MGZ_ROM_SFO/%02X/%08X.SFO", (int) (rel - path), path, (unsigned int) (h >> 24), (unsigned int) h);
+	char d[200], s[300], mk[300];
+	snprintf(d, sizeof(d), ROM_XDISC_DIR "/%s", base);
+	snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", d);
+	snprintf(s, sizeof(s), "%s/PS3_GAME/USRDIR/mgz_rom.txt", d);
+	sys_map_path(s, NULL);
+	if(path_info(mk) == _FILE && path_info(s) == _FILE) {
+		// (its loader : the disc's, the latest)
+		char e[300];
+		snprintf(e, sizeof(e), "%s/PS3_GAME/USRDIR/EBOOT.BIN", d);
+		if(get_size(e) != get_size(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) { copy_cancel = NO; CopyFile(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN", e); }
+		return;
+	}
+	mkdir(d, 0777);
+	snprintf(s, sizeof(s), "%s/PS3_GAME", d); mkdir(s, 0777);
+	snprintf(s, sizeof(s), "%s/PS3_GAME/USRDIR", d); mkdir(s, 0777);
+	copy_cancel = NO;
+	snprintf(s, sizeof(s), "%s/PS3_GAME/PARAM.SFO", d);
+	if(CopyFile(ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO", s) == SUCCESS) {
+		char t[64];
+		snprintf(t, sizeof(t), "%s", label);
+		SetParamSFO("TITLE", t, s);
+		char r[300];
+		snprintf(r, sizeof(r), "%s/PARAM.SFO", d);
+		CopyFile(s, r);
+	}
+	snprintf(s, sizeof(s), "%s/PS3_GAME/USRDIR/EBOOT.BIN", d);
+	CopyFile(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN", s);
+	snprintf(s, sizeof(s), "%s/PS3_GAME/ICON0.PNG", d);
+	if(make_sys_icon0(icon_src, s) == FAILED) CopyFile(ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG", s);
+	snprintf(s, sizeof(s), "%s/PS3_GAME/USRDIR/mgz_rom.txt", d);
+	SaveFile(s, "#MGZROM \n", 9);
+	SaveFile(mk, d, strlen(d));
+	flow_log("ROM disc (XMB) : %s's made : %s", label, d);
 }
+
 
 // a ROM mounted on the XMB's ROM disc (its mgz_rom.txt mapped to it), nothing started : back to the XMB, on the disc
 static void rom_mount_only(char *rp)
 {
 	rom_xdisc_prepare();
-	sys_map_path(ROM_XDISC_ROM, NULL);
-	sys_map_path(ROM_XDISC_ROM, rp);
+	char sd[256], sr[300];
+	rom_xdisc_sysdir(rp, sd, sizeof(sd));
+	snprintf(sr, sizeof(sr), "%s/PS3_GAME/USRDIR/mgz_rom.txt", sd);
+	sys_map_path(sr, NULL);
+	sys_map_path(sr, rp);
 	umount_iso();
 	usleep(4000);
 	int sm = 0;
-	int r = cobra_map_game(ROM_XDISC_DIR, ManaGunZ_id, &sm);
+	int r = cobra_map_game(sd, ManaGunZ_id, &sm);
 	flow_log("ROM : %s mounted on the XMB's ROM disc (cobra_map_game %d), not started : back to the XMB", rp, r);
 	recent_add(rp);
 	mgz_autoexec_rom(rp);
@@ -36176,17 +36220,14 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		// MGZ_ROM_REQUEST mapped to the ROM's jump script (its first line : "#MGZROM <path>", a remark for
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
 		if(list_game_platform[i] == ROM_GAME) {
-			// the disc's title : the ROM's own (the PC tool's title file, when it's there), its icon : its system's
-			char rsfo[1100], ricon[200], rs0[1100];
-			if(rom_sfo_path(list_game_path[i], rs0, sizeof(rs0)) && pic_exists(rs0)) url_encode_path(rs0, rsfo, sizeof(rsfo));
-			else strcpy(rsfo, ROM_XDISC_DIR "/sys/generic.SFO");
-			snprintf(ricon, sizeof(ricon), ROM_XDISC_DIR "/sys/%s.png", xmb_cur_base);
-			if(path_info(ricon) != _FILE) strcpy(ricon, ROM_XDISC_DIR "/sys/generic.png");
+			// its system's ROM disc (its icon and name), its mgz_rom.txt mapped to the ROM
+			char rsd[200];
+			snprintf(rsd, sizeof(rsd), ROM_XDISC_DIR "/%s", xmb_cur_base);
+			{ char mk[260]; snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", rsd); if(path_info(mk) != _FILE) strcpy(rsd, ROM_XDISC_DIR); }
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" ROM_XDISC_DIR "/PS3_GAME/PARAM.SFO&amp;to=%s"
-				";/remap_ps3" ROM_XDISC_DIR "/PS3_GAME/ICON0.PNG&amp;to=%s;/remap_ps3" ROM_XDISC_ROM "&amp;to=%s;/mount.ps3" ROM_XDISC_DIR
+				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s"
 				";/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device</></P></T>",
-				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, rsfo, ricon, mount[i]); // (an FDS game : its disk side keys under its title)
+				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, rsd, mount[i], rsd); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
 		}
@@ -38189,12 +38230,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				snprintf(base, sizeof(base), "rom_%s", low);
 				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
 				{
-					// the XMB's ROM disc's icon for this system (its own : RetroArch's icon on a dark background)
-					char sp[256], xi[200];
-					snprintf(xi, sizeof(xi), ROM_XDISC_DIR "/sys/%s.png", base);
+					// this system's ROM disc (its icon, its name as the title) : made once
+					char sp[256];
 					snprintf(sp, sizeof(sp), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
 					if(path_info(sp) != _FILE) snprintf(sp, sizeof(sp), "%s/default.png", roms_icons);
-					if(path_info(xi) != _FILE) make_sys_icon0(sp, xi);
+					rom_sysdisc_prepare(base, (char *) rom_sys_label(rom_sys[k]), sp);
 				}
 				char rsave[96];
 				xmb_jump_push(ci, rsave);      // ROMS : after the consoles
@@ -39549,6 +39589,9 @@ int init_ManaGunZ()
 	// it stays in the Game column until another game is mounted)
 	u8 rom_disc_was = (cobra && path_info("/dev_bdvd/PS3_GAME/USRDIR/mgz_rom.txt") == _FILE) ? YES : NO;
 	u8 rom_xdisc_was = (rom_disc_was && path_info("/dev_bdvd/PS3_GAME/USRDIR/mgz_xdisc.txt") == _FILE) ? YES : NO; // (the XMB's one)
+	char xwas[256];
+	snprintf(xwas, sizeof(xwas), "%s", ROM_XDISC_DIR);
+	if(rom_xdisc_was) { int xs = 0; char *xm = LoadFile("/dev_bdvd/PS3_GAME/USRDIR/mgz_xdisc.txt", &xs); if(xm && xs > 1 && xm[0] == '/' && xs < (int) sizeof(xwas)) { memcpy(xwas, xm, xs); xwas[xs] = 0; char *e = strpbrk(xwas, "\r\n"); if(e) *e = 0; } FREE(xm); }
 	if(cobra) {
 		print_debug("cobra functions");
 		cobra_lib_init();
@@ -39570,7 +39613,7 @@ int init_ManaGunZ()
 		wm_unset_psp_umd();
 		if(!rom_disc_boot && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
 			int sm = 0;
-			int r = cobra_map_game(rom_xdisc_was ? ROM_XDISC_DIR : ROM_DISC_DIR, ManaGunZ_id, &sm);
+			int r = cobra_map_game(rom_xdisc_was ? xwas : ROM_DISC_DIR, ManaGunZ_id, &sm);
 			flow_log("ROM disc%s : mounted again (cobra_map_game %d)", rom_xdisc_was ? " (XMB)" : "", r);
 		}
 	}
@@ -59693,7 +59736,14 @@ int main(int argc, char *argv[])
 		if(psp_app_home) {
 			sysFSStat st;
 			if(sysLv2FsStat("/app_home/PS3_GAME/USRDIR/mgz_rom.txt", &st) == 0) { rom_disc_boot = YES; psp_app_home = NO; boot_mark("ManaGunZ", "started from the ROM disc"); }
-			if(rom_disc_boot && sysLv2FsStat("/app_home/PS3_GAME/USRDIR/mgz_xdisc.txt", &st) == 0) rom_xdisc_boot = YES;
+			if(rom_disc_boot && sysLv2FsStat("/app_home/PS3_GAME/USRDIR/mgz_xdisc.txt", &st) == 0) {
+				rom_xdisc_boot = YES;
+				// (its folder : the marker's text ; "1" : the first, generic one)
+				int fd = -1; u64 rd = 0; char mb[256] = {0};
+				if(sysLv2FsOpen("/app_home/PS3_GAME/USRDIR/mgz_xdisc.txt", SYS_O_RDONLY, &fd, 0, NULL, 0) == 0) { sysLv2FsRead(fd, mb, sizeof(mb) - 1, &rd); sysLv2FsClose(fd); }
+				mb[rd < sizeof(mb) ? rd : sizeof(mb) - 1] = 0;
+				if(mb[0] == '/') { char *e = strpbrk(mb, "\r\n"); if(e) *e = 0; snprintf(rom_xdisc_dir, sizeof(rom_xdisc_dir), "%s", mb); }
+			}
 		}
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strlen(argv[a]) == 9 && argv[a][0] != '/') { strcpy(start_arg_id, argv[a]); break; }

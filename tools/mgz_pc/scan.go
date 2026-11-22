@@ -855,7 +855,6 @@ func scanDrive(root string) (string, []byte) {
 			logf("  %s : %d files\n", r, len(s.games)-n0)
 		}
 		s.romFingerprints()
-		s.romTitleFiles(root)
 	}
 	if !guiMode {
 		fmt.Printf("\r  %-110s\r", "")
