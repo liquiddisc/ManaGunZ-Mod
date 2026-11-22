@@ -1854,6 +1854,7 @@ static u8 undo_cut = NO;
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_RA_QUIT_MGZ						"RetroArch : Quit back to ManaGunZ Mod"
+#define STR_RA_COMBO						"RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
@@ -32002,6 +32003,24 @@ void set_ra_quit_mgz(u8 on)
 	ra_quit_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
 }
+// Settings "RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod" (on unless off) : held a second in ManaGunZ's own builds
+static void ra_combo_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_combo.txt", ManaGunZ_id); }
+u8 get_ra_combo()
+{
+	char p[128];
+	ra_combo_path(p);
+	FILE *fp = fopen(p, "rb");
+	if(fp == NULL) return YES;
+	int c = fgetc(fp);
+	fclose(fp);
+	return c == '0' ? NO : YES;
+}
+void set_ra_combo(u8 on)
+{
+	char p[128];
+	ra_combo_path(p);
+	SaveFile(p, on ? "1" : "0", 1);
+}
 void set_ra_pad(u8 on)
 {
 	char p[128];
@@ -34495,7 +34514,9 @@ u8 rom_launch(char *path)
 		// "home" : started from ManaGunZ's game list : RetroArch's Quit comes back here ; from an XMB entry
 		// (the ROM disc) : Quit goes to the XMB
 		u8 home = get_ra_quit_mgz(); // (the setting : every quit back to ManaGunZ, from its list or an XMB entry)
-		const char *pc = ra_test_mode ? ra_test_ctl : (home ? "play home\n" : "play\n");
+		char pcb[32];
+		snprintf(pcb, sizeof(pcb), "play%s%s\n", home ? " home" : "", get_ra_combo() ? " combo" : "");
+		const char *pc = ra_test_mode ? ra_test_ctl : pcb;
 		SaveFile(cp, (char *) pc, strlen(pc));
 		SetFilePerms(cp);
 	}
@@ -46107,8 +46128,11 @@ void Draw_HELP()
 	if(item_is(STR_BG_LOG)) {
 		DrawStringWrap(x, y, 780, 20, "On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run).");
 	} else
+	if(item_is(STR_RA_COMBO)) {
+		DrawStringWrap(x, y, 780, 20, "On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.");
+	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
-		DrawStringWrap(x, y, 780, 20, "On: quitting an arcade or 32X game (Quit RetroArch, or PS button > Quit Game) goes back to ManaGunZ Mod, wherever it was started from. Off: it goes to the XMB. Close Content stays in RetroArch.");
+		DrawStringWrap(x, y, 780, 20, "On: Quit RetroArch in an arcade or 32X game goes back to ManaGunZ Mod, wherever it was started from. Off: it goes to the XMB. PS button > Quit Game always goes to the XMB.");
 	} else
 	if(item_is(STR_RA_PAD)) {
 		DrawStringWrap(x, y, 780, 20, "On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.");
@@ -53435,6 +53459,8 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
 	add_item_MENU(STR_RA_QUIT_MGZ, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_quit_mgz();
+	add_item_MENU(STR_RA_COMBO, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_combo();
 	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
@@ -53988,6 +54014,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
 		set_ra_quit_mgz(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_RA_COMBO)) {
+		set_ra_combo(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_BG_LOG)) {
 		set_bg_log(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
