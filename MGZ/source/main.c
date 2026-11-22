@@ -34011,6 +34011,7 @@ static u8 make_sys_icon0(char *src, char *dst);
 static u8 rom_xdisc_boot = NO; // (started from the XMB's ROM disc : its ROM found by its fingerprint)
 static char rom_xdisc_dir[256] = ROM_XDISC_DIR; // (which one : a system's, rom_xdisc_sysdir)
 static u8 rom_disc_boot = NO;
+static u8 ra_home = NO;   // (ra_return : the game had been started from ManaGunZ's list, not from an XMB entry)
 static u8 ra_return = NO; // (started by ManaGunZ's own RetroArch build : its result read, ra_return_request)
 static u8 rom_disc_started = NO; // (ManaGunZ started from a ROM disc : it stays mounted, the PS3 closed ManaGunZ when it was unmounted) // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
 static u8 make_icon0_from(imgData *img, char *dst);
@@ -34471,7 +34472,11 @@ u8 rom_launch(char *path)
 		sprintf(cp, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_ctl.txt", ManaGunZ_id);
 		sprintf(rp2, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_result.txt", ManaGunZ_id);
 		unlink(rp2);
-		SaveFile(cp, ra_test_mode ? ra_test_ctl : "play\n", strlen(ra_test_mode ? ra_test_ctl : "play\n"));
+		// "home" : started from ManaGunZ's game list : RetroArch's Quit comes back here ; from an XMB entry
+		// (the ROM disc) : Quit goes to the XMB
+		u8 home = ra_return ? ra_home : !rom_disc_boot;
+		const char *pc = ra_test_mode ? ra_test_ctl : (home ? "play home\n" : "play\n");
+		SaveFile(cp, (char *) pc, strlen(pc));
 		SetFilePerms(cp);
 	}
 	// at the next startup : did it run (rom_verdict_check)
@@ -60401,6 +60406,7 @@ int main(int argc, char *argv[])
 		for(a = 0; a < argc && argv; a++) {
 			if(argv[a] && strcmp(argv[a], "mgz_app_home") == 0) psp_app_home = YES;
 			if(argv[a] && strcmp(argv[a], "mgz_ra_return") == 0) ra_return = YES; // (ManaGunZ's RetroArch build came back)
+			if(argv[a] && strcmp(argv[a], "mgz_ra_home") == 0) ra_home = YES;     // (that game was started from ManaGunZ's list)
 		}
 		// started from the ROM disc (its loader : "mgz_app_home", /app_home mapped to the ROM disc) : not a PSP game,
 		// its ROM (rom_disc_request). Seen here : init_ManaGunZ unmaps /app_home
