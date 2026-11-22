@@ -954,7 +954,12 @@ func scanDrive(root string) (string, []byte) {
 			}
 			line(g)
 		}
-		for rel, c := range s.cache {
+		// (the last list's, read now when the box was off : the stop never loses what an earlier run saved)
+		old := s.cache
+		if old == nil {
+			old = loadCache(name)
+		}
+		for rel, c := range old {
 			if !seen[rel] {
 				line(c)
 			}
