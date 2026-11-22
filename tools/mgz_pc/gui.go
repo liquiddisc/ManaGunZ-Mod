@@ -599,7 +599,7 @@ footer{display:flex;justify-content:flex-end}
  <label>Drives</label>
  <div id="drives">Looking for the drives ...</div>
  <button class="small" id="gbrowse" type="button">Browse ...</button>
- <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
+ <div class="row"><label><input type="checkbox" id="cache" checked> Only read changes to folders on drive (much faster)</label></div>
  <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
  <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button></div>
  <div class="row sub">Checks the MAME zips on the selected drives against the arcade cores ManaGunZ Mod uses, then lists the ones that won't run and the duplicates in ROMS/MAME_check.txt. Doesn't make a games list.</div>
