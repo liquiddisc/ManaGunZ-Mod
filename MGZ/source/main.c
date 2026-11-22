@@ -36966,13 +36966,15 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					pkg_launch_file();
 					// (the disc's own path : a remap of the launcher's folder didn't show through /dev_bdvd ; after the mount, as
 					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s;/wait.ps3?2;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ,
-						mount[i]);
+					// ($insert : the XMB told a disc was put in : it shows in the disc spot, as an ISO's, not only in the
+					// PLAYSTATION 3 one)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/mount.ps3%s;/wait.ps3?2;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+						";/xmb.ps3$insert", mount[i]);
 				} else
 				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
-				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/wait.ps3?4;/mount.ps3%s", mount[i]);
+				else snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/wait.ps3?4;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$insert", mount[i]);
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
