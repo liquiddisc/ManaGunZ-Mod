@@ -33449,7 +33449,8 @@ int umount_iso();
 #define ROM_DISC_CFG	ROM_DISC_DIR "/PS3_GAME/USRDIR/retroarch.cfg"
 static u8 make_sys_icon0(char *src, char *dst);
 static u8 rom_xdisc_boot = NO; // (started from the XMB's ROM disc : its ROM found by its fingerprint)
-static u8 rom_disc_boot = NO; // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
+static u8 rom_disc_boot = NO;
+static u8 rom_disc_started = NO; // (ManaGunZ started from a ROM disc : it stays mounted, the PS3 closed ManaGunZ when it was unmounted) // (main : started from the ROM disc, seen before init_ManaGunZ unmaps /app_home)
 static u8 make_icon0_from(imgData *img, char *dst);
 static u8 pic0_from_file(char *pic, char *dst);
 static void rom_disc_make(char *path, char *core)
@@ -33482,8 +33483,9 @@ static void rom_disc_make(char *path, char *core)
 	SetParamSFO("TITLE", t, ROM_DISC_DIR "/PS3_GAME/PARAM.SFO");
 	SetParamSFO("CATEGORY", "DG", ROM_DISC_DIR "/PS3_GAME/PARAM.SFO");
 	CopyFile(ROM_DISC_DIR "/PS3_GAME/PARAM.SFO", ROM_DISC_DIR "/PARAM.SFO");
-	// EBOOT.BIN : ManaGunZ's loader (copied when it changed)
-	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
+	// EBOOT.BIN : ManaGunZ's loader signed for a disc (copied when it changed ; the HDD's NPDRM one : error 80010009)
+	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/disc_loader.self", ManaGunZ_id);
+	if(path_info(s) != _FILE) snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
 	if(get_size(s) != get_size(ROM_DISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) CopyFile(s, ROM_DISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN");
 	// ICON0 : its console's icon (RetroArch's, USRDIR/sys/roms_icons), in a 320x176 picture
 	{
@@ -33598,6 +33600,7 @@ static void rom_disc_request()
 {
 	if(!rom_disc_boot) return;
 	rom_disc_boot = NO;
+	rom_disc_started = YES;
 	if(rom_xdisc_boot) {
 		rom_xdisc_boot = NO;
 		flow_log("ROM disc (XMB) : started from it");
@@ -33834,7 +33837,9 @@ u8 rom_launch(char *path)
 	// at the next startup : this ROM again (webMAN's last game was an older game : out)
 	Delete(WM_LAST_GAME_TXT);
 	mgz_autoexec_rom(path);
-	rom_disc_make(path, core); // (the Game column : the ROM, its console's icon, its cover on the right)
+	// (the Game column : the ROM, its console's icon, its cover on the right) ; started from a ROM disc : that one stays
+	// (unmounted, the PS3 closed ManaGunZ : back to the XMB, RetroArch never started)
+	if(!rom_disc_started) rom_disc_make(path, core);
 	char *args[2] = {content, NULL};
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
