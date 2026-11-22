@@ -31105,6 +31105,11 @@ static void rom_xdisc_sysdir(char *path, char *out, int olen)
 static void mgz_autoexec_rom(char *path)
 {
 	if(!mgz_autoexec_ours()) return;
+	// nothing of ManaGunZ's at startup for a ROM : webMAN mounts the ROMs (its "load last game" brings the last one
+	// back) ; the XMB's ROM disc mounted here was the one that came back, and the XMB went to it
+	(void) path;
+	mgz_autoexec_set(NULL);
+	return;
 	if(webman_lastgame_state() != 1) { mgz_autoexec_set(NULL); return; }
 	if(path_info(ROM_XDISC_MARK) != _FILE) { mgz_autoexec_set(NULL); return; }
 	char t[3000], enc[2048], sd[256];
