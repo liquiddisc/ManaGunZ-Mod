@@ -601,8 +601,9 @@ footer{display:flex;justify-content:flex-end}
  <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Only read new or changed games (the ones unchanged since this drive's last list are taken from it : much faster)</label></div>
  <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
- <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button> Checks every MAME zip and lists the ones that won't run and the extra copies in ROMS/MAME_check.txt. Tick the box below to move them to MAME_not_working.</div>
- <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run, and extra copies, to MAME_not_working at the drive's root (the check and its report, ROMS/MAME_check.txt, are always made)</label></div>
+ <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button></div>
+ <div class="row sub">Checks every MAME zip in the ROMS folders of the selected drives against the ROM sets of the four arcade cores ManaGunZ Mod uses (MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000), by the files inside each zip. Then writes ROMS/MAME_check.txt on the drive : which core runs each game, the games that won't run in any of them and why (unknown set, wrong or missing files, not working, needs a CHD), and the extra copies of the same game. With the box below ticked, the games that won't run and the extra copies are moved to MAME_not_working at the drive's root (moved, not deleted ; BIOS sets and games only missing their parent zip stay). It doesn't make the games list. Takes a few minutes.</div>
+ <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run and the extra copies to MAME_not_working at the drive's root (moved, not deleted). Used by both buttons : the MAME check and its report are always made.</label></div>
 </div>
 
 <div class="card hidden" id="t-pkg">
