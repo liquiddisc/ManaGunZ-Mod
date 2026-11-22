@@ -32952,6 +32952,9 @@ static void mame_bad_build()
 }
 static u8 mame_hidden(int pos)
 {
+	// (the MAME ROMs check and its "hide" setting were taken out : nothing hidden by old results)
+	(void) pos;
+	return NO;
 	if(!get_mame_hide() || list_game_platform[pos] != ROM_GAME) return NO;
 	if(mame_bad_games != game_number) { if(mame_res_n < 0) mame_res_load(); if(mame_res_n <= 0) return NO; mame_bad_build(); }
 	return (mame_bad && mame_bad[pos]) ? YES : NO;
@@ -52624,7 +52627,7 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
-	add_item_MENU(STR_MAME_CHECK, ITEM_TEXTBOX);
+	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
 	add_item_MENU(STR_DEL_PKGS, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
@@ -52688,8 +52691,6 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_scan();
 	add_item_MENU(STR_XMB_JUMP, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_jump();
-	add_item_MENU(STR_MAME_HIDE, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_mame_hide();
 	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
 	add_item_MENU(STR_QUIET_START, ITEM_TOGGLE);
