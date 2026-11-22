@@ -48,6 +48,7 @@ type scanGame struct {
 	id    string
 	title string
 	pics  int // Have_GAMEPIC's result, -1 not known (the PS3's covers folders not seen)
+	mame  int // an arcade zip : the core that runs it (mameCores), -1 none, -2 not checked
 }
 
 // ---------------------------------------------------------------- reading a disc image
@@ -770,7 +771,7 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 			continue
 		}
 		// its size and fingerprint (its first 4 KB) : ManaGunZ Mod's XMB ROM disc finds the ROM by them
-		g := scanGame{rel: rel + "/" + name, kind: "ROM", pics: -1}
+		g := scanGame{rel: rel + "/" + name, kind: "ROM", pics: -1, mame: -2}
 		if info, err := e.Info(); err == nil {
 			g.size = info.Size()
 		}
@@ -855,6 +856,7 @@ func scanDrive(root string) (string, []byte) {
 			logf("  %s : %d files\n", r, len(s.games)-n0)
 		}
 		s.romFingerprints()
+		s.mameCheck(root)
 	}
 	if !guiMode {
 		fmt.Printf("\r  %-110s\r", "")
@@ -870,7 +872,12 @@ func scanDrive(root string) (string, []byte) {
 	for _, g := range s.games {
 		pics := ""
 		if g.kind == "ROM" {
-			fmt.Fprintf(&buf, "%s\t%d\tROM\t%s\t\t\n", g.rel, g.size, g.id)
+			// (7th : an arcade zip's core, "M<n>", ManaGunZ Mod's MAME_CORES order ; "M-1" : none)
+			mm := ""
+			if g.mame > -2 {
+				mm = fmt.Sprintf("M%d", g.mame)
+			}
+			fmt.Fprintf(&buf, "%s\t%d\tROM\t%s\t\t\t%s\n", g.rel, g.size, g.id, mm)
 			counts[g.kind]++
 			continue
 		}
@@ -1046,6 +1053,9 @@ func scanMain(args []string) {
 		case "-all", "--all":
 			all = true
 		case "-nonet": // (the scan never uses the network now : kept so old commands still work)
+		case "-mamemove":
+			moveMame = true
+			continue
 		case "-fresh":
 			useCache = false
 		case "-covers":

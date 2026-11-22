@@ -27035,21 +27035,23 @@ static u8 pcs_parse(pcs_list_t *x, char *t, int sz)
 	while(l && *(++l)) {
 		char *e = strchr(l, '\n');
 		if(e) { *e = 0; if(e > l && e[-1] == '\r') e[-1] = 0; }
-		char *f[6]; int k = 0; char *c = l;
+		char *f[7]; int k = 0; char *c = l;
 		f[k++] = c;
-		while(k < 6 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
+		while(k < 7 && (c = strchr(c, '\t')) != NULL) { *c++ = 0; f[k++] = c; }
 		if(k >= 5 && f[0][0]) {
 			pcs_t *y = &x->e[x->n];
 			if(!strcmp(f[2], "ROM")) { // (a file in a ROMS folder : the PS3 keeps the games among them)
 				if(x->r == NULL) x->r = (pcs_t *) malloc((lines + 1) * sizeof(pcs_t));
 				// (its size and fingerprint, "H<8 hex>" in the ID's place : the XMB's ROM disc finds it by them)
-				if(x->r) { pcs_t *r = &x->r[x->rn++]; memset(r, 0, sizeof(*r)); r->rel = f[0]; r->pics = -1; r->size = strtoull(f[1], NULL, 10); r->id = f[3]; }
+				// (pics : an arcade zip's core from the PC's MAME check, "M<n>" in the 7th field ; -2 not checked)
+				if(x->r) { pcs_t *r = &x->r[x->rn++]; memset(r, 0, sizeof(*r)); r->rel = f[0]; r->size = strtoull(f[1], NULL, 10); r->id = f[3];
+					r->pics = (k >= 7 && f[6][0] == 'M') ? atoi(f[6] + 1) : -2; }
 				l = e;
 				continue;
 			}
 			y->rel = f[0]; y->size = strtoull(f[1], NULL, 10); y->ext = pcs_kind_ext(f[2]); y->id = f[3]; y->title = f[4];
 			// (the covers the PC found : its 6th field, empty when it couldn't see the PS3's covers folders)
-			y->pics = (k == 6 && isdigit((u8) f[5][0])) ? atoi(f[5]) : -1;
+			y->pics = (k >= 6 && isdigit((u8) f[5][0])) ? atoi(f[5]) : -1;
 			if(y->pics > 0xFF) y->pics = -1;
 			if(y->ext) x->n++;
 		}
@@ -27268,6 +27270,45 @@ static int pcs_apply_roms(pcs_list_t *x, const char *root)
 	FREE(o); FREE(names);
 	return added;
 }
+// the PC's MAME check (each arcade zip's core) into setting/mame_check.txt ("path \t core \t why", as ManaGunZ's own
+// check wrote it) : that drive's lines replaced. A ROM starts with that core ; the webMAN folders send the ones MAME
+// 2003 (webMAN's launcher's) can't run through ManaGunZ (rom_webman_ok)
+void mame_res_reset();
+static void pcs_mame_results(pcs_list_t *x, const char *root)
+{
+	int i, n = 0;
+	for(i = 0; i < x->rn; i++) if(x->r[i].pics > -2) n++;
+	if(n == 0) return;
+	char p[160];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/mame_check.txt", ManaGunZ_id);
+	int sz = 0, rl = strlen(root);
+	char *old = LoadFile(p, &sz);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) { FREE(old); return; }
+	if(old) {
+		char *t = realloc(old, sz + 1);
+		if(t) { old = t; old[sz] = 0;
+			char *l = old;
+			while(*l) {
+				char *e = strchr(l, '\n');
+				if(e) *e = 0;
+				if(l[0] && !(strncmp(l, root, rl) == 0 && l[rl] == '/')) { fputs(l, f); fputs("\n", f); }
+				if(!e) break;
+				l = e + 1;
+			}
+		}
+		free(old);
+	}
+	char line[1200];
+	for(i = 0; i < x->rn; i++) {
+		if(x->r[i].pics <= -2) continue;
+		snprintf(line, sizeof(line), "%s/%s\t%d\tthe PC's check\n", root, x->r[i].rel, x->r[i].pics);
+		fputs(line, f);
+	}
+	fclose(f);
+	mame_res_reset();
+	flow_log("PC list : %d arcade zips' MAME check taken in", n);
+}
 static int pcs_apply_taken()
 {
 	if(pcs_taken_n == 0) return 0;
@@ -27310,6 +27351,7 @@ static int pcs_apply_taken()
 			in++;
 		}
 		int roms = pcs_apply_roms(x, root);
+		pcs_mame_results(x, root);
 		flow_log("PC list : %s applied to %s : %d games out, %d games + %d ROMs in, %.1f s", pcs_taken_name[t], root, out, in, roms,
 			(double) (sysGetSystemTime() - t0) / 1000000.0);
 		total += in + roms;
@@ -32912,6 +32954,12 @@ static signed char *mame_res_core = NULL;
 static int mame_res_n = -1;
 static void mame_res_path_file(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/mame_check.txt", ManaGunZ_id); }
 static int mame_res_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
+static void mame_res_load();
+void mame_res_reset()
+{
+	FREE(mame_res_txt); FREE(mame_res_path); FREE(mame_res_core);
+	mame_res_n = -1;
+}
 static void mame_res_load()
 {
 	if(mame_res_n >= 0) return;
@@ -36180,6 +36228,9 @@ static u8 rom_webman_ok(char *path)
 	char sys[64];
 	rom_system(path, sys, sizeof(sys));
 	if(strcmp(sys, "SEGACD") == 0 || strcmp(sys, "MEGACD") == 0 || strcmp(sys, "PCECD") == 0 || strcmp(sys, "32X") == 0) return NO;
+	// an arcade zip the PC's MAME check found runs in another core than MAME 2003 (webMAN's launcher's) : ManaGunZ
+	// starts it with that core
+	if(is_arcade_sys(sys)) { int mc = mame_core_for(path); if(mc >= 0 && mc != 2) return NO; }
 	char *e = strrchr(path, '.');
 	if(e && strcasecmp(e, ".32x") == 0) return NO;
 	return YES;
