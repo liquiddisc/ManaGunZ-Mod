@@ -31311,12 +31311,10 @@ static u8 rom_find_core(const char *cores, char *out, int len)
 	char *save = NULL, *c = strtok_r(list, " ", &save);
 	for(; c; c = strtok_r(NULL, " ", &save)) {
 		int d;
-		// the arcade cores ManaGunZ Mod brings (its own RetroArch builds, USRDIR/cores : newer, and they come back to
-		// ManaGunZ when a game doesn't load) : first
-		if(!strcmp(c, "mame2003_plus") || !strcmp(c, "fbneo") || !strcmp(c, "mame2003") || !strcmp(c, "mame2000")) {
-			snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/%s_libretro_psl1ght.SELF", ManaGunZ_id, c);
-			if(path_info(out) == _FILE) return YES;
-		}
+		// the cores ManaGunZ Mod brings (its own RetroArch builds, USRDIR/cores : newer, they come back to ManaGunZ when a
+		// game doesn't load, its Quit, the L1+L2+R1+R2 combo) : first, any that's there
+		snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/%s_libretro_psl1ght.SELF", ManaGunZ_id, c);
+		if(path_info(out) == _FILE) return YES;
 		for(d = 0; d < 3; d++) {
 			snprintf(out, len, "%s/%s%s", RA_DIRS[d], c, RA_SUFFIX[d]);
 			if(path_info(out) == _FILE) return YES;
@@ -31365,6 +31363,25 @@ static u8 rom_sys_core(const char *sys, char *out, int len)
 	return low[0] && rom_find_core(low, out, len);
 }
 
+// the system's core is one of ManaGunZ Mod's own builds (USRDIR/cores) : its XMB entries start through ManaGunZ
+// (asked once a system per run : the look-ups are slow on the HDD)
+static char own_sys_name[64][24];
+static u8 own_sys_val[64];
+static int own_sys_n = 0;
+static int pkg_dir_on = -1; // (webMAN's launcher there : asked once a run)
+static void own_sys_reset() { own_sys_n = 0; pkg_dir_on = -1; }
+static u8 pkg_dir_there() { if(pkg_dir_on < 0) pkg_dir_on = (path_info("/dev_hdd0/game/PKGLAUNCH/USRDIR") == _DIRECTORY) ? 1 : 0; return pkg_dir_on; }
+static u8 rom_sys_own_core(const char *sys)
+{
+	int k;
+	for(k = 0; k < own_sys_n; k++) if(strcasecmp(own_sys_name[k], sys) == 0) return own_sys_val[k];
+	char c[300], mine[96];
+	snprintf(mine, sizeof(mine), "/dev_hdd0/game/%s/USRDIR/cores/", ManaGunZ_id);
+	u8 v = (rom_sys_core(sys, c, sizeof(c)) && strncmp(c, mine, strlen(mine)) == 0) ? YES : NO;
+	if(is_arcade_sys(sys) || strcasecmp(sys, "32X") == 0) v = YES; // (arcade : its next cores, ManaGunZ's ; 32X : its PicoDrive)
+	if(own_sys_n < 64) { snprintf(own_sys_name[own_sys_n], 24, "%s", sys); own_sys_val[own_sys_n++] = v; }
+	return v;
+}
 u8 rom_sys_has_core(const char *sys)
 {
 	char c[256];
@@ -37042,7 +37059,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				(void) pc;
 				char rsys[64];
 				rom_system(list_game_path[i], rsys, sizeof(rsys));
-				if(path_info("/dev_hdd0/game/PKGLAUNCH/USRDIR") == _DIRECTORY && (is_arcade_sys(rsys) || strcmp(rsys, "32X") == 0)) {
+				if(pkg_dir_there() && rom_sys_own_core(rsys)) {
 					// arcade, 32X : webMAN's own mount (its launcher disc : the title, the game's picture), the launcher's
 					// launch.txt pointed at ManaGunZ's (X : ManaGunZ, the ROM webMAN mounted, its cores, the next one when one
 					// doesn't load, its Quit)
@@ -38790,6 +38807,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 	dc_begin(); // (the covers folders read once : dc_has)
 	pic0_set_load(); // (the ROMs' big pictures made before : MGZ_PIC0_DIR read once)
+	own_sys_reset(); // (which systems ManaGunZ's own cores start : asked again)
 	rom_xdisc_prepare(); // (the 32X's ROM disc is made from it ; the other ROMS : webMAN's own ROM mount)
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
