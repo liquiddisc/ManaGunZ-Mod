@@ -33259,26 +33259,35 @@ static u8 __attribute__((unused)) rv_ask(const char *path, const char *core)
 }
 // didn't run (decided, no question) : an arcade game to its next core, else on the list ; a line says so
 static u8 rv_quiet = NO; // (a ROM disc start : the next core taken silently, the game starts with it right away)
-static void rv_failed(const char *path, const char *core)
+// it looks like it didn't run : confirmed first (no false ones) ; YES : ask again next time (Not sure)
+static u8 rv_failed(const char *path, const char *core)
 {
 	char title[200], tried[600], cn[64] = "";
 	rv_title(path, title, sizeof(title));
 	if(core && core[0]) rv_core_name(core, cn, sizeof(cn));
 	rv_get(path, tried, sizeof(tried));
+	char q[300];
+	snprintf(q, sizeof(q), "It looks like %.120s didn't run%s%s. Is that right ?", title, cn[0] ? " in " : "", cn);
+	char *items[3] = {"Yes, it didn't run", "No, it ran", "Not sure : ask next time"};
+	char *helps[3] = {"An arcade game tries its next core ; none left : it's recorded in Review/Move/Delete ROMS that didn't run.",
+		"It's kept, and not asked about again.", "Asked again next time."};
+	int c = ChooseFromList(q, "", items, helps, 3, 0);
+	if(c == 2 || c < 0) return YES;
+	if(c == 1) { rv_put(path, 'Y', tried); flow_log("ROM verdict : ran (said so) : %s", path); return NO; }
 	if(cn[0]) { int tl = strlen(tried); snprintf(tried + tl, sizeof(tried) - tl, "%s%s", tl ? "," : "", cn); }
 	char sys[64], next[64], m[400];
 	rom_system((char *) path, sys, sizeof(sys));
 	if(is_arcade_sys(sys) && rv_next_core(path, tried, next, sizeof(next))) {
 		rom_core_set(path, next);
 		rv_put(path, '?', tried);
-		snprintf(m, sizeof(m), "%.120s didn't run in %s : next time it starts with %s.", title, cn[0] ? cn : "its core", next);
-		if(rv_quiet) { flow_log("ROM verdict : %s", m); return; }
+		snprintf(m, sizeof(m), "Next time %.120s starts with %s.", title, next);
 	} else {
 		rv_put(path, 'N', tried);
 		snprintf(m, sizeof(m), "%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run.", title);
 	}
 	flow_log("ROM verdict : %s", m);
-	DrawDialogOK(m);
+	if(!rv_quiet || rv_get(path, NULL, 0) == 'N') DrawDialogOK(m); // (a ROM disc start : the next core silently, it starts with it now)
+	return NO;
 }
 // a MAME core (they write the game's cfg when it ran) : MAME 2003-Plus, MAME 2003, MAME 2000
 static u8 rv_mame_core(const char *core) { return core && (strstr(core, "/mame2003") || strstr(core, "/mame2000")); }
@@ -33306,12 +33315,13 @@ void rom_verdict_check()
 				u8 ra_quit = (stat(cfgp, &sc2) == 0 && sc2.st_mtime > since);    // RetroArch closed from its menu
 				u8 restarted = (boot_timestamp() > (s64) since);
 				char tr[600]; rv_get(m, tr, sizeof(tr));
+				u8 keep = NO;
 				if(st == 'Y') ;
 				else if(rv_ran_evidence(m, since)) { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (a save since its start) : %s", m); }
-				else if(ra_quit && rv_mame_core(a + 1)) rv_failed(m, a + 1);       // MAME : no cfg = it didn't load
-				else if(restarted && !ra_quit) rv_failed(m, a + 1);                 // it froze
+				else if(ra_quit && rv_mame_core(a + 1)) keep = rv_failed(m, a + 1); // MAME : no cfg = it didn't load
+				else if(restarted && !ra_quit) keep = rv_failed(m, a + 1);           // it froze
 				else { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (no sign it didn't) : %s", m); }
-				unlink(p);
+				if(!keep) unlink(p);
 			}
 		}
 		free(m);
