@@ -31307,18 +31307,25 @@ static const char *RA_SUFFIX[3]  = {"_libretro_ps3.SELF", "_libretro_ps3.SELF", 
 static u8 rom_find_core(const char *cores, char *out, int len)
 {
 	char list[200];
+	int pass;
+	// the cores ManaGunZ Mod brings (its own RetroArch builds, USRDIR/cores : newer, they come back to ManaGunZ when a
+	// game doesn't load, its Quit, the L1+L2+R1+R2 combo) : first, any of the list that's there (a later one too : GBA's
+	// vba_next before RetroArch CE's mgba) ; then RetroArch's
+	for(pass = 0; pass < 2; pass++) {
 	strncpy(list, cores, sizeof(list) - 1); list[sizeof(list) - 1] = 0;
 	char *save = NULL, *c = strtok_r(list, " ", &save);
 	for(; c; c = strtok_r(NULL, " ", &save)) {
 		int d;
-		// the cores ManaGunZ Mod brings (its own RetroArch builds, USRDIR/cores : newer, they come back to ManaGunZ when a
-		// game doesn't load, its Quit, the L1+L2+R1+R2 combo) : first, any that's there
-		snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/%s_libretro_psl1ght.SELF", ManaGunZ_id, c);
-		if(path_info(out) == _FILE) return YES;
+		if(pass == 0) {
+			snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/%s_libretro_psl1ght.SELF", ManaGunZ_id, c);
+			if(path_info(out) == _FILE) return YES;
+			continue;
+		}
 		for(d = 0; d < 3; d++) {
 			snprintf(out, len, "%s/%s%s", RA_DIRS[d], c, RA_SUFFIX[d]);
 			if(path_info(out) == _FILE) return YES;
 		}
+	}
 	}
 	return NO;
 }
