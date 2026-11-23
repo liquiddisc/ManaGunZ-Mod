@@ -36955,10 +36955,14 @@ static void rom_pic0(int i, char *out, int len)
 	if(pic0_have(nm)) { snprintf(out, len, MGZ_PIC0_DIR "/%s", nm); return; }
 	char dst[128], src[1100];
 	snprintf(dst, sizeof(dst), MGZ_PIC0_DIR "/%s", nm);
-	// <ROM>.png next to the ROM (a screenshot of the ROM set), else the game's cover
+	// <ROM>.png next to the ROM (a screenshot of the ROM set), else the game's cover. Only when the cover check found a
+	// picture next to it (COVER_UNK / 2D / 3D) : one look on the USB drive per ROM hung the folders job for hours on a
+	// TOSEC set (ROMS/AMIGA : 90000 ROMs, a folder each, ~0.4 s each on NTFS) ; one not checked yet : the console's
+	// picture this time (the next folders job, after the cover check, gives its own)
 	snprintf(src, sizeof(src), "%s", list_game_path[i]);
 	char *e = strrchr(src, '.'), *sl = strrchr(src, '/');
-	if(e && sl && e > sl) {
+	u8 hp0 = list_game_havepic[i];
+	if(e && sl && e > sl && !(hp0 & GAMEPIC_UNCHECKED) && (hp0 & (GAMEPIC_COVER_UNK | GAMEPIC_COVER2D | GAMEPIC_COVER3D))) {
 		strcpy(e, ".png");
 		int h = dc_has(src);
 		if(h == YES || (h < 0 && path_info(src) == _FILE)) {
@@ -37000,6 +37004,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 	u8 has_launcher = (n && xmb_console(games[0]) == 3);
 	if(has_launcher) xmb_psp_launcher_item(f);
 	for(k = 0; k < n; k++) {
+		if(cancel == YES) { n = k; break; } // (O : the list stops here, its file still whole)
 		int i = games[k];
 		char sid[10];
 		shortcut_title_id(list_game_path[i], sid);
@@ -39093,7 +39098,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			xput(fr, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_roms\"><A>");
 			char qs[ROM_SYS_MAX][64];
 			int nq = 0, k;
-			for(k = 0; k < rom_sys_n; k++) {
+			for(k = 0; k < rom_sys_n && cancel == NO; k++) {
 				int g = 0;
 				for(i = 0; i < n; i++) if(mount[i] && list_rom_sys[i] == k) games[g++] = i;
 				if(g == 0) continue;
@@ -39114,7 +39119,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				xmb_jump_push(ci, rsave);      // ROMS : after the consoles
 				char rsave2[96];
 				xmb_jump_push(nq, rsave2);     // its system
+				u64 ts0 = sysGetSystemTime();
 				xmb_write_list(base, 4, games, g, mount, icon);
+				flow_log("webMAN folders : ROMS / %s : %d games in %d s%s", rom_sys[k], g, (int) ((sysGetSystemTime() - ts0) / 1000000), cancel == YES ? " (cancelled)" : "");
 				xmb_jump_pop(rsave);
 				// the system's icon : RetroArch's, else its default
 				char ip[256], ie[300], te[160];
