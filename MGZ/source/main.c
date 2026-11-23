@@ -36990,6 +36990,10 @@ static void rom_media_copies(int i, char *out, int len)
 	int l = snprintf(out, len, ";/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", ManaGunZ_id);
 	if(pic[0] && l < len) snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", pic);
 }
+// the ROMS lists' progress (on screen and in flow.log) : the system being written, its games, how many done ; the XMB
+// pictures made (rom_pic0 : ~4 s each, a TOSEC set with covers took hours and showed nothing)
+static const char *xmb_prog_sys = NULL;
+static int xmb_prog_total = 0, xmb_prog_done = 0, pic0_made_at = 0;
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
 	char t[600], ic[700], e[560];
@@ -37005,6 +37009,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 	if(has_launcher) xmb_psp_launcher_item(f);
 	for(k = 0; k < n; k++) {
 		if(cancel == YES) { n = k; break; } // (O : the list stops here, its file still whole)
+		if(xmb_prog_sys) {
+			xmb_prog_done++;
+			if(xmb_prog_done % 10 == 0 || xmb_prog_done == xmb_prog_total)
+				hdd_copy_status("Folder lists and icons : ROMS / %s : %d / %d games, %d pictures made", xmb_prog_sys, xmb_prog_done, xmb_prog_total, pic0_made - pic0_made_at);
+			if(xmb_prog_done % 1000 == 0)
+				flow_log("webMAN folders : ROMS / %s : %d / %d games, %d pictures made", xmb_prog_sys, xmb_prog_done, xmb_prog_total, pic0_made - pic0_made_at);
+		}
 		int i = games[k];
 		char sid[10];
 		shortcut_title_id(list_game_path[i], sid);
@@ -39120,8 +39131,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				char rsave2[96];
 				xmb_jump_push(nq, rsave2);     // its system
 				u64 ts0 = sysGetSystemTime();
+				xmb_prog_sys = rom_sys[k]; xmb_prog_total = g; xmb_prog_done = 0; pic0_made_at = pic0_made;
 				xmb_write_list(base, 4, games, g, mount, icon);
-				flow_log("webMAN folders : ROMS / %s : %d games in %d s%s", rom_sys[k], g, (int) ((sysGetSystemTime() - ts0) / 1000000), cancel == YES ? " (cancelled)" : "");
+				xmb_prog_sys = NULL;
+				flow_log("webMAN folders : ROMS / %s : %d games in %d s, %d pictures made%s", rom_sys[k], g, (int) ((sysGetSystemTime() - ts0) / 1000000), pic0_made - pic0_made_at, cancel == YES ? " (cancelled)" : "");
 				xmb_jump_pop(rsave);
 				// the system's icon : RetroArch's, else its default
 				char ip[256], ie[300], te[160];
