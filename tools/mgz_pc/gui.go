@@ -182,6 +182,13 @@ func destChoices() []map[string]string {
 		}
 		out = append(out, map[string]string{"path": d.Path, "what": w + ", " + d.Size + " : its root"})
 	}
+	// no FAT32 drive connected : this PC first (next to the program), not the PS3 (the pkg was then made in the temp
+	// folder and could be left there)
+	if len(out) == 0 {
+		if exe, err := os.Executable(); err == nil {
+			out = append(out, map[string]string{"path": filepath.Dir(exe), "what": "this PC, next to the program : no FAT32 drive connected (plug one in : it's picked by itself)"})
+		}
+	}
 	out = append(out, map[string]string{"path": "ps3", "what": "The PS3 over the network (FTP) : " + ps3Packages})
 	return out
 }
@@ -700,12 +707,24 @@ $('browse').onclick=async()=>{
  const r=await fetch('/pickdir'); const p=(await r.text()).trim();
  if(!r.ok){show('bad','No folder picker : '+p.replace(/</g,'&lt;'));return;}
  if(!p) return;
- const o=document.createElement('option'); o.value=p; o.textContent=p+'  (picked)'; $('dest').appendChild(o); $('dest').value=p;
+ const o=document.createElement('option'); o.value=p; o.textContent=p+'  (picked)'; $('dest').appendChild(o); $('dest').value=p; destHand=true;
 };
-fetch('/dests').then(r=>r.json()).then(ds=>{
- const s=$('dest'); s.innerHTML='';
- (ds||[]).forEach(d=>{const o=document.createElement('option');o.value=d.path;o.textContent=d.path+(d.what?'  ('+d.what+')':'');s.appendChild(o);});
-});
+// (looked at again every 4 s : a FAT32 drive plugged in later is picked by itself, unless one was chosen by hand)
+let destHand=false, destKey='';
+$('dest').addEventListener('change',()=>{destHand=true;});
+function loadDests(){
+ fetch('/dests').then(r=>r.json()).then(ds=>{
+  ds=ds||[];
+  const key=ds.map(d=>d.path).join('|'); if(key===destKey) return; destKey=key;
+  const s=$('dest'), was=s.value;
+  const picked=[...s.options].filter(o=>o.textContent.endsWith('(picked)'));
+  s.innerHTML='';
+  ds.forEach(d=>{const o=document.createElement('option');o.value=d.path;o.textContent=d.path+(d.what?'  ('+d.what+')':'');s.appendChild(o);});
+  picked.forEach(o=>s.appendChild(o));
+  if(destHand && [...s.options].some(o=>o.value===was)) s.value=was; else s.selectedIndex=0;
+ }).catch(()=>{});
+}
+loadDests(); setInterval(loadDests,4000);
 fetch('/drives').then(r=>r.json()).then(ds=>{
  const e=$('drives'); e.innerHTML='';
  if(!ds||!ds.length){e.textContent='No drives found.';return;}
