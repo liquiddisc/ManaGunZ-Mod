@@ -1818,6 +1818,13 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_RECENT_N						"Recently played games"
 #define STR_RECENT_CLEAR					"Clear recently played..."
 #define STR_TOGGLES_TITLE					"Toggles"
+// (the Settings' sections : the old Global settings + Toggles split by theme)
+#define STR_SEC_GAMES						"Games & scans"
+#define STR_SEC_COVERS						"Covers & XMB pictures"
+#define STR_SEC_RETROARCH					"RetroArch & ROMS"
+#define STR_SEC_XMB							"XMB & webMAN"
+#define STR_SEC_RECENT						"Recently played"
+#define STR_SEC_DRIVES						"Drives & HDD copies"
 #define STR_QUIET_START						"Show startup warnings"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
 #define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
@@ -53823,78 +53830,75 @@ static void init_SETTINGS_items()
 	
 	init_MENU();
 	
-// GLOBAL SETTINGS
+// GLOBAL SETTINGS (the old "Global settings" + "Toggles" : ~50 items in two lists, now split into themed sections ;
+// each item is still found by its name in update_SETTINGS / SETTINGS_CROSS, so its place doesn't matter)
 	st_step(__LINE__);
 	add_title_MENU(STR_GLOB_SETTINGS);
 	
 	add_item_MENU(STR_ADJUST, ITEM_TEXTBOX);
-	
-#ifndef FILEMANAGER
-	add_item_MENU(STR_DL_COVER, ITEM_TEXTBOX);
-#endif
-
 	add_item_MENU(STR_PLUGIN_MANAGER, ITEM_TEXTBOX);
-	
-#ifndef FILEMANAGER
 	//add_item_MENU(STR_UPD_MGZ, ITEM_TEXTBOX);
 	
-	add_item_MENU(STR_GAME_PATHS, ITEM_TEXTBOX);
-	for(i=0; i <= scan_dir_number; i++) {
-		add_item_value_MENU(scan_dir[i]);
-	}
-
-	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
-	// "Rescan game folders" is part of "Scan games" now
-	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
-	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
-	add_item_MENU(STR_XMB_SHORTCUTS, ITEM_TEXTBOX);
-	{
-		char prev[128];
-		GAMELIST_prev_path(prev);
-		if(path_info(prev) == _FILE) add_item_MENU(STR_RESTORE_GAMELIST, ITEM_TEXTBOX);
-	}
-	add_item_MENU(STR_RECENT_CLEAR, ITEM_TEXTBOX);
-	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
-	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
-	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
-	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
-	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
-	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
-	add_item_MENU(STR_DEL_PKGS, ITEM_TEXTBOX);
-	add_item_MENU(STR_ROMS_BAD, ITEM_TEXTBOX);
-	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
-	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
-	add_item_value_MENU("Unlimited");
-	for(i = 1; i <= 127; i++) { char v[8]; sprintf(v, "%d", i); add_item_value_MENU(v); }
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_hdd_keep();
-	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
-	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
-	add_item_MENU(STR_PC_SCANNER, ITEM_TEXTBOX);
-	add_item_MENU(STR_NTFS_MAPS, ITEM_TEXTBOX);
-	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
-#endif
-
 	add_item_MENU(STR_LANG, ITEM_TEXTBOX);
 	for(i=0; i < lang_N ;i++) {
 		add_item_value_MENU(STR_LANGUAGE[i]);
 	}
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = lang;
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
-
-// TOGGLES (the global on / off settings : their own section, the global one fits on the screen)
-	st_step(__LINE__);
-	add_title_MENU(STR_TOGGLES_TITLE);
 	
+	add_item_MENU(STR_HELP, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Show_Help;
 #ifndef FILEMANAGER
-	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
+	add_item_MENU(STR_QUIET_START, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_quiet_start() ? NO : YES;
+	add_item_MENU(STR_BG_LOG, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
+	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
+#endif
+
+#ifndef FILEMANAGER
+// GAMES & SCANS
+	st_step(__LINE__);
+	add_title_MENU(STR_SEC_GAMES);
+	
+	add_item_MENU(STR_GAME_PATHS, ITEM_TEXTBOX);
+	for(i=0; i <= scan_dir_number; i++) {
+		add_item_value_MENU(scan_dir[i]);
+	}
+	add_item_MENU(STR_SCAN_NEW_GAMES, ITEM_TEXTBOX);
+	// "Rescan game folders" is part of "Scan games" now
+	add_item_MENU(STR_AUTO_SCAN, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_scan();
+	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
+	{
+		char prev[128];
+		GAMELIST_prev_path(prev);
+		if(path_info(prev) == _FILE) add_item_MENU(STR_RESTORE_GAMELIST, ITEM_TEXTBOX);
+	}
+	add_item_MENU(STR_DIRECT_ALL, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_all();
+	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
-	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
-	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
+
+// COVERS
+	st_step(__LINE__);
+	add_title_MENU(STR_SEC_COVERS);
+	
+	add_item_MENU(STR_DL_COVER, ITEM_TEXTBOX);
+	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
+	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
+	add_item_MENU(STR_PIC0_BG, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_pic0_bg();
+	add_item_MENU(STR_PC_SCANNER, ITEM_TEXTBOX);
+
+// RETROARCH & ROMS
+	st_step(__LINE__);
+	add_title_MENU(STR_SEC_RETROARCH);
+	
 	add_item_MENU(STR_RA_43, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
 	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
@@ -53907,44 +53911,64 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_quit_mode();
 	add_item_MENU(STR_RA_COMBO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_combo();
-	add_item_MENU(STR_PIC0_BG, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_pic0_bg();
 	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
-	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_always_saved_list();
-	add_item_MENU(STR_BG_LOG, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
-	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
-	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
+	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
+	add_item_MENU(STR_ROMS_BAD, ITEM_TEXTBOX);
+	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
 
-	int wm_lastp = webman_lastgame_state();
-	if(0 <= wm_lastp) {
-		add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
-		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
-		wm_lastgame_shown = wm_lastp;
-	}
-#endif
+// XMB & WEBMAN
+	st_step(__LINE__);
+	add_title_MENU(STR_SEC_XMB);
 	
-#ifndef FILEMANAGER
-	add_item_MENU(STR_DIRECT_ALL, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_all();
-	add_item_MENU(STR_AUTO_SCAN, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_scan();
+	add_item_MENU(STR_XMB_SHORTCUTS, ITEM_TEXTBOX);
 	add_item_MENU(STR_XMB_JUMP, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_jump();
-	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
-	add_item_MENU(STR_QUIET_START, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_quiet_start() ? NO : YES;
 #endif
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
+#ifndef FILEMANAGER
+	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
+	{
+		int wm_lastp = webman_lastgame_state();
+		if(0 <= wm_lastp) {
+			add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
+			ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
+			wm_lastgame_shown = wm_lastp;
+		}
+	}
+	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
+
+// RECENTLY PLAYED
+	st_step(__LINE__);
+	add_title_MENU(STR_SEC_RECENT);
 	
-	add_item_MENU(STR_HELP, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Show_Help;
+	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
+	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
+	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
+	add_item_MENU(STR_RECENT_CLEAR, ITEM_TEXTBOX);
+	add_item_MENU(STR_JUMP_LAST, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_last();
+
+// DRIVES & HDD
+	st_step(__LINE__);
+	add_title_MENU(STR_SEC_DRIVES);
+	
+	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
+	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
+	add_item_value_MENU("Unlimited");
+	for(i = 1; i <= 127; i++) { char v[8]; sprintf(v, "%d", i); add_item_value_MENU(v); }
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_hdd_keep();
+	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
+	add_item_MENU(STR_DEL_PKGS, ITEM_TEXTBOX);
+	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
+	add_item_MENU(STR_NTFS_MAPS, ITEM_TEXTBOX);
+	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
+	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
+#endif
 
 // UI SETTINGS
 #ifndef FILEMANAGER
@@ -53960,6 +53984,9 @@ static void init_SETTINGS_items()
 	
 	add_item_MENU(STR_SIDE_MENU, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Use_SideMenu;
+	
+	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
 	
 	add_item_MENU(STR_SHOW_PIC1, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Show_PIC1;
