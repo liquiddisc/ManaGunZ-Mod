@@ -18352,8 +18352,64 @@ static u64 cache_dir_mtime(char *dir)
 
 // Write the current list to disk. Called after every change to the list.
 static u64 glc_t0 = 0;
+// The game list's write (13.5 MB for 84000 games : ~18 s on Frankie's HDD, the menu waited each time, after the folders
+// job too) : in a thread ; the list itself is put together in memory first (fast), then handed over. One at a time (a
+// save waits for the one before) ; ManaGunZ quitting waits for it (atexit) ; cut off anyway : the .tmp is left, the
+// saved list untouched.
+static volatile u8 glc_busy = NO;
+static u8 *glc_buf = NULL;
+static s64 glc_len = 0;
+static FILE *glc_fp = NULL;
+static char glc_tmp[256], glc_final[256], glc_old[256];
+static s32 glc_count = 0;
+static void glc_finish()
+{
+	int ok = ((s64) fwrite(glc_buf, 1, glc_len, glc_fp)) == glc_len;
+	FREE(glc_buf); glc_len = 0;
+	if(fclose(glc_fp) != 0) ok = 0;
+	glc_fp = NULL;
+	if(!ok) {
+		unlink(glc_tmp);
+		cache_log(1, "save : write error, cache removed");
+		bg_activity(NULL);
+		bg_event("Game list : write error");
+		return;
+	}
+	Delete(glc_old);
+	if(path_info(glc_final) == _FILE) rename(glc_final, glc_old);
+	if(rename(glc_tmp, glc_final) != 0) {
+		rename(glc_old, glc_final);
+		cache_log(1, "save : can't rename gamelist.tmp");
+		bg_activity(NULL);
+		bg_event("Game list : can't save it");
+		return;
+	}
+	Delete(glc_old);
+	bg_activity(NULL);
+	gamelist_known_count = glc_count;
+	bg_event("Game list saved : %d games", (int) glc_count);
+	flow_log("Game list saved in %d ms (written in the background)", (int) ((sysGetSystemTime() - glc_t0) / 1000));
+	char msg[64];
+	sprintf(msg, "save : %d games", (int) glc_count);
+	cache_log(1, msg);
+}
+static void glc_thread(void *arg)
+{
+	(void) arg;
+	glc_finish();
+	glc_busy = NO;
+	sysThreadExit(0);
+}
+static void glc_wait()
+{
+	int w;
+	for(w = 0; glc_busy && w < 1200; w++) usleep(50000); // (up to 60 s)
+}
+static u8 glc_atexit_set = NO;
 void Save_GAMELIST_CACHE()
 {
+	glc_wait(); // (the one before : written first)
+	if(!glc_atexit_set) { glc_atexit_set = YES; atexit(glc_wait); }
 	glc_t0 = sysGetSystemTime();
 	bg_activity("Saving the game list");
 	char path[256], msg[64];
@@ -18428,34 +18484,24 @@ void Save_GAMELIST_CACHE()
 		ok &= cache_write(&list_game_havepic[i], sizeof(u8), fp);
 	}
 	cw_mem = NO;
-	if(ok && cw_len) ok = ((s64) fwrite(cw_buf, 1, cw_len, fp)) == (s64) cw_len;
-	FREE(cw_buf); cw_cap = cw_len = 0;
-	fclose(fp);
-
-	if(!ok) {
+	if(!ok || cw_len == 0) {
+		FREE(cw_buf); cw_cap = cw_len = 0;
+		fclose(fp);
 		unlink(path); // the .tmp : gamelist.bin is untouched
 		cache_log(1, "save : write error, cache removed");
 		bg_activity(NULL);
 		bg_event("Game list : write error");
 		return;
 	}
-	// swap : the complete new file in, the last one kept as gamelist_old.bin until then
-	Delete(old_path);
-	if(path_info(final_path) == _FILE) rename(final_path, old_path);
-	if(rename(path, final_path) != 0) {
-		rename(old_path, final_path);
-		cache_log(1, "save : can't rename gamelist.tmp");
-		bg_activity(NULL);
-		bg_event("Game list : can't save it");
-		return;
-	}
-	Delete(old_path);
-	bg_activity(NULL);
-	gamelist_known_count = count;
-	bg_event("Game list saved : %d games", (int) count);
-	flow_log("Game list saved in %d ms", (int) ((sysGetSystemTime() - glc_t0) / 1000));
-	sprintf(msg, "save : %d games", (int) count);
-	cache_log(1, msg);
+	(void) msg;
+	// the write and the swap (the complete new file in, the last one kept as gamelist_old.bin until then) : glc_finish,
+	// in a thread
+	glc_buf = (u8 *) cw_buf; glc_len = cw_len; cw_buf = NULL; cw_cap = cw_len = 0;
+	glc_fp = fp; glc_count = count;
+	strcpy(glc_tmp, path); strcpy(glc_final, final_path); strcpy(glc_old, old_path);
+	glc_busy = YES;
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, glc_thread, NULL, 1500, 0x8000, 0, "glc_save") != 0) { glc_finish(); glc_busy = NO; }
 }
 
 #define CACHE_FAIL(...) do { snprintf(msg, sizeof(msg), __VA_ARGS__); goto fail; } while(0)
@@ -35092,7 +35138,7 @@ u8 rom_launch(char *path)
 	// (3071, the lowest, and no data : the picture was a green mess)
 	static char spawn_data[256];
 	for(i = 0; i < (int) sizeof(spawn_data); i++) spawn_data[i] = i & 0xff;
-	sysProcessExitSpawn2(core, (const char **) args, NULL, spawn_data, sizeof(spawn_data), 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+	glc_wait(); sysProcessExitSpawn2(core, (const char **) args, NULL, spawn_data, sizeof(spawn_data), 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
 	snprintf(mount_error, sizeof(mount_error), "RetroArch didn't start (%s).", core);
 	return FAILED;
 }
@@ -35424,9 +35470,9 @@ u8 MountGame(char *GamePath)
 			sysModuleUnload(SYSMODULE_JPGDEC);
 			ioPadEnd();
 			if(mount_app_home == NO) {
-				sysProcessExitSpawn2("/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
+				glc_wait(); sysProcessExitSpawn2("/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 			} else {
-				sysProcessExitSpawn2("/app_home/PS3_GAME/USRDIR/EBOOT.BIN", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
+				glc_wait(); sysProcessExitSpawn2("/app_home/PS3_GAME/USRDIR/EBOOT.BIN", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 			}
 		}
 	} else 
@@ -41211,7 +41257,7 @@ void update_MGZ()
 		sysModuleUnload(SYSMODULE_JPGDEC);
 		ioPadEnd();
 		
-		sysProcessExitSpawn2("/dev_hdd0/game/MANAGUNZ0/USRDIR/ManaGunZ.self", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
+		glc_wait(); sysProcessExitSpawn2("/dev_hdd0/game/MANAGUNZ0/USRDIR/ManaGunZ.self", NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 	}
 	
 	free(mem);
@@ -45570,7 +45616,7 @@ void Option(char *item)
 		Window(".");
 	} else
 	if(strcmp(item, STR_LAUNCH_SELF) == 0) {
-		sysProcessExitSpawn2(option_sel[0], NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_64K);
+		glc_wait(); sysProcessExitSpawn2(option_sel[0], NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_64K);
 	} else
 	if(strcmp(item, STR_EXTRACT_EBOOT) == 0) {
 		start_loading();
@@ -45598,7 +45644,7 @@ void Option(char *item)
 		Window(".");
 	} else
 	if(strcmp(item, STR_LAUNCH_EBOOT) == 0) {
-		sysProcessExitSpawn2(option_sel[0], NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_64K);
+		glc_wait(); sysProcessExitSpawn2(option_sel[0], NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_64K);
 	} else
 	if(strcmp(item, STR_SIGN_EBOOT) == 0) {
 		start_loading();
@@ -60736,7 +60782,7 @@ void input_MAIN()
 				ioPadEnd();
 				if(psp_launcher) {
 					// doesn't come back if the launcher starts
-					sysProcessExitSpawn2(psp_launcher, NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
+					glc_wait(); sysProcessExitSpawn2(psp_launcher, NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 				}
 				exit(0);
 			} else {
@@ -62483,10 +62529,7 @@ int main(int argc, char *argv[])
 			havepic_dirty = NO;
 			havepic_save_now = NO;
 			MAIN_STEP("Save_GAMELIST_CACHE");
-			u8 big = (game_number > 20000); // (seconds : the loading screen, not a still picture)
-			if(big) { start_loading(); print_load("Saving the game list (%d games)", (int) game_number + 1); }
-			Save_GAMELIST_CACHE();
-			if(big) end_loading();
+			Save_GAMELIST_CACHE(); // (written in the background : glc_thread)
 		}
 
 		MAIN_STEP("Draw_filter / MENU / viewers");
