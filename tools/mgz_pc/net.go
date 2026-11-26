@@ -202,7 +202,7 @@ func sendPkgToPS3(ps3Addr, pkg string) bool {
 	if err != nil {
 		return false
 	}
-	f, err := ftpDial(p.addr, 5*time.Second)
+	f, err := ftpDial(p.addr, 20*time.Second) // (the PS3's FTP can be slow to answer while its HDD is busy)
 	if err != nil {
 		logln("Can't connect :", err)
 		return false

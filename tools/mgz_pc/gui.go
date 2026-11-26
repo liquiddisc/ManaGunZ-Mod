@@ -441,10 +441,12 @@ func runGUI() {
 				err := pkgRun(list, out, opt)
 				if err == nil && toPS3 {
 					if !sendPkgToPS3(ip, out) {
+						// (not left in the system's temp folder : next to this program, where it can be found)
+						kept := keepPkgNearProgram(out)
 						job.Lock()
-						job.pkg = out
+						job.pkg = kept
 						job.Unlock()
-						return fmt.Errorf("not sent")
+						return fmt.Errorf("not sent to the PS3 : the pkg is at %s (copy it to a USB drive, or try again)", kept)
 					}
 					os.Remove(out)
 					job.Lock()
@@ -782,3 +784,39 @@ $('quit').onclick=()=>{
  document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">'+(was?'Stopping, then closed. ':'Closed. ')+'You can close this tab.</p></main>';
 };
 </script></body></html>`
+
+// a pkg made in the temp folder : moved next to this program (else to Downloads) ; its new place, or where it was
+func keepPkgNearProgram(pkg string) string {
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, "Downloads"), home)
+	}
+	for _, d := range dirs {
+		dst := filepath.Join(d, filepath.Base(pkg))
+		if err := os.Rename(pkg, dst); err == nil {
+			logln("The pkg is kept at", dst)
+			return dst
+		}
+		// (another drive : copied, then the temp one deleted)
+		if in, err := os.Open(pkg); err == nil {
+			o, err := os.Create(dst)
+			if err == nil {
+				_, cerr := io.Copy(o, in)
+				o.Close()
+				in.Close()
+				if cerr == nil {
+					os.Remove(pkg)
+					logln("The pkg is kept at", dst)
+					return dst
+				}
+				os.Remove(dst)
+			} else {
+				in.Close()
+			}
+		}
+	}
+	return pkg
+}
