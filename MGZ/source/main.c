@@ -586,6 +586,7 @@ static u32 WAVES_COLOR = WHITE-0xFF+0x20;
 static float filter_x = FILTER_X_DEFAULT;
 static float filter_y = FILTER_Y_DEFAULT;
 static int wm_lastgame_shown; // (Settings : webMAN's last game at startup as shown, see update_SETTINGS)
+static u8 settings_wm_read = NO; // (open_SETTINGS : NO, webMAN's setting read again)
 static u8 LOG = NO;
 u8 DEBUG = NO;
 
@@ -4655,6 +4656,7 @@ u8 get_bg_log()
 }
 void set_bg_log(u8 on)
 {
+	if(get_bg_log() == (on ? YES : NO)) return;
 	char p[128];
 	bg_log_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
@@ -4663,7 +4665,7 @@ void set_bg_log(u8 on)
 
 // Settings "Coverflow (3D) : zoomed in (L3)" : the 3D coverflow's zoom (L3) kept, at each start too
 static void flow_zoom_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/flow_zoom.txt", ManaGunZ_id); }
-u8 get_flow_zoom()
+static u8 get_flow_zoom_read()
 {
 	char p[128];
 	flow_zoom_path(p);
@@ -4673,8 +4675,18 @@ u8 get_flow_zoom()
 	fclose(fp);
 	return c == '1' ? YES : NO;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int flow_zoom_c = -1;
+u8 get_flow_zoom()
+{
+	if(flow_zoom_c < 0) flow_zoom_c = get_flow_zoom_read();
+	return flow_zoom_c;
+}
 void set_flow_zoom(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_flow_zoom() == on) return;
+	flow_zoom_c = on;
 	char p[128];
 	flow_zoom_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
@@ -12492,6 +12504,7 @@ u8 get_ntfs_space()
 }
 void set_ntfs_space(u8 on)
 {
+	if(get_ntfs_space() == (on ? YES : NO)) return;
 	char p[128];
 	ntfs_space_on_path(p);
 	if(on) SaveFile(p, "1", 1); else Delete(p);
@@ -21041,6 +21054,7 @@ u8 get_auto_scan()
 }
 void set_auto_scan(u8 on)
 {
+	if(get_auto_scan() == (on ? YES : NO)) return;
 	char p[128];
 	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/auto_scan.txt", ManaGunZ_id);
 	if(on) SaveFile(p, "1", 1); else Delete(p);
@@ -24978,7 +24992,7 @@ static void auto_covers_path(char *out)
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/auto_covers_v2.txt", ManaGunZ_id);
 }
 
-u8 get_auto_covers()
+static u8 get_auto_covers_read()
 {
 	char path[128];
 	auto_covers_path(path);
@@ -24988,9 +25002,19 @@ u8 get_auto_covers()
 	fclose(fp);
 	return c == '1' ? YES : NO;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int auto_covers_c = -1;
+u8 get_auto_covers()
+{
+	if(auto_covers_c < 0) auto_covers_c = get_auto_covers_read();
+	return auto_covers_c;
+}
 
 void set_auto_covers(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_auto_covers() == on) return;
+	auto_covers_c = on;
 	char path[128];
 	auto_covers_path(path);
 	FILE *fp = fopen(path, "wb");
@@ -25006,7 +25030,7 @@ static void always_saved_list_path(char *out)
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/always_saved_list.txt", ManaGunZ_id);
 }
 
-u8 get_always_saved_list()
+static u8 get_always_saved_list_read()
 {
 	char path[128];
 	always_saved_list_path(path);
@@ -25016,9 +25040,19 @@ u8 get_always_saved_list()
 	fclose(fp);
 	return c == '1' ? YES : NO;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int always_saved_list_c = -1;
+u8 get_always_saved_list()
+{
+	if(always_saved_list_c < 0) always_saved_list_c = get_always_saved_list_read();
+	return always_saved_list_c;
+}
 
 void set_always_saved_list(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_always_saved_list() == on) return;
+	always_saved_list_c = on;
 	char path[128];
 	always_saved_list_path(path);
 	FILE *fp = fopen(path, "wb");
@@ -30217,6 +30251,7 @@ int get_hdd_keep()
 void set_hdd_keep(int n)
 {
 	if(n < 0 || n > HDD_KEEP_MAXV) return;
+	if(get_hdd_keep() == n) return;
 	char p[128], b[16];
 	hdd_keep_path(p);
 	int l = sprintf(b, "%d", n);
@@ -30910,7 +30945,7 @@ static char psp_wm_after[700] = "";
 // game), its launcher selected, not started. On unless turned off. (A PS1 / PS2 / PS3 disc : the
 // XMB goes to it itself ; ROMs start RetroArch.)
 static void jump_mounted_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/jump_mounted.txt", ManaGunZ_id); }
-u8 get_jump_mounted()
+static u8 get_jump_mounted_read()
 {
 	char p[128];
 	jump_mounted_path(p);
@@ -30920,8 +30955,18 @@ u8 get_jump_mounted()
 	fclose(fp);
 	return c == '0' ? NO : YES;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int jump_mounted_c = -1;
+u8 get_jump_mounted()
+{
+	if(jump_mounted_c < 0) jump_mounted_c = get_jump_mounted_read();
+	return jump_mounted_c;
+}
 void set_jump_mounted(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_jump_mounted() == on) return;
+	jump_mounted_c = on;
 	if(get_jump_mounted() == on) return;
 	char p[128];
 	jump_mounted_path(p);
@@ -31030,11 +31075,18 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // then webMAN Games (the Game column's xmb_app3 : fb.xml), as webMAN's own goto_xmb_home
 #define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20xmb_app3;/wait.ps3?1;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20xmb_app3"
 static void boot_gamecol_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/boot_game_column.txt", ManaGunZ_id); }
-u8 get_boot_gamecol()
+static u8 get_boot_gamecol_read()
 {
 	char p[128];
 	boot_gamecol_path(p);
 	return path_info(p) == _FILE ? YES : NO;
+}
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int boot_gamecol_c = -1;
+u8 get_boot_gamecol()
+{
+	if(boot_gamecol_c < 0) boot_gamecol_c = get_boot_gamecol_read();
+	return boot_gamecol_c;
 }
 // (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one ; or the Game column's)
 static u8 fan_line(const char *l)
@@ -31139,7 +31191,7 @@ static void mgz_autoexec_set(char *psp_enc)
 // again by ManaGunZ's autoexec.bat at each start (/setup.ps3@<offset>=<value> : wm_config.bin's fanc 336,
 // man_speed 337 (0 : dynamic), dyn_temp 338, minfan 342, maxfan 344), and by webMAN now.
 static void fan35_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/fan35.txt", ManaGunZ_id); }
-u8 get_fan35()
+static u8 get_fan35_read()
 {
 	char p[128];
 	fan35_path(p);
@@ -31148,6 +31200,13 @@ u8 get_fan35()
 	int c = fgetc(fp);
 	fclose(fp);
 	return c == '1' ? YES : NO;
+}
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int fan35_c = -1;
+u8 get_fan35()
+{
+	if(fan35_c < 0) fan35_c = get_fan35_read();
+	return fan35_c;
 }
 // ManaGunZ's autoexec.bat : its fan line put in (on) or taken away (off) ; (none : made for the fan line)
 static void fan35_autoexec()
@@ -31189,6 +31248,9 @@ static void fan35_autoexec()
 static u8 wm_send_nowait(char *path);
 void set_boot_gamecol(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_boot_gamecol() == on) return;
+	boot_gamecol_c = on;
 	char p[128];
 	boot_gamecol_path(p);
 	if(on) SaveFile(p, "1", 1); else Delete(p);
@@ -31197,6 +31259,9 @@ void set_boot_gamecol(u8 on)
 }
 void set_fan35(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_fan35() == on) return;
+	fan35_c = on;
 	char p[128];
 	fan35_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
@@ -32047,7 +32112,7 @@ void ra_fds_hotkeys()
 
 // Settings "RetroArch : SD 4:3 output" (off unless on) : the picture 4:3 (an SD TV), else 16:9
 static void ra_43_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_43.txt", ManaGunZ_id); }
-u8 get_ra_43()
+static u8 get_ra_43_read()
 {
 	char p[128];
 	ra_43_path(p);
@@ -32056,6 +32121,13 @@ u8 get_ra_43()
 	int c = fgetc(fp);
 	fclose(fp);
 	return c == '1' ? YES : NO;
+}
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int ra_43_c = -1;
+u8 get_ra_43()
+{
+	if(ra_43_c < 0) ra_43_c = get_ra_43_read();
+	return ra_43_c;
 }
 // the picture's shape in a RetroArch config
 static void ra_cfg_aspect(char *file)
@@ -32068,7 +32140,7 @@ static void ra_cfg_aspect(char *file)
 // Settings "RetroArch : PS3 pad setup (left stick as D-pad)" (on unless off) : the PS3 pad's driver and its
 // autoconfig (always), the left stick as the D-pad for players 1-4 (on) or not (off)
 static void ra_pad_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_pad.txt", ManaGunZ_id); }
-u8 get_ra_pad()
+static u8 get_ra_pad_read()
 {
 	char p[128];
 	ra_pad_path(p);
@@ -32077,6 +32149,13 @@ u8 get_ra_pad()
 	int c = fgetc(fp);
 	fclose(fp);
 	return c == '0' ? NO : YES;
+}
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int ra_pad_c = -1;
+u8 get_ra_pad()
+{
+	if(ra_pad_c < 0) ra_pad_c = get_ra_pad_read();
+	return ra_pad_c;
 }
 static void ra_cfg_pad(char *file)
 {
@@ -32108,7 +32187,7 @@ static void ra_quit_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/set
 #define RA_QUIT_XMB		1
 #define RA_QUIT_MGZ		2
 static const char *RA_QUIT_NAMES[3] = {"Back where the game was started", "Always the XMB", "Always ManaGunZ Mod"};
-u8 get_ra_quit_mode()
+static u8 get_ra_quit_mode_read()
 {
 	char p[128];
 	ra_quit_path(p);
@@ -32118,15 +32197,25 @@ u8 get_ra_quit_mode()
 	fclose(fp);
 	return c == '0' ? RA_QUIT_XMB : c == '1' ? RA_QUIT_MGZ : RA_QUIT_WHERE;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int ra_quit_mode_c = -1;
+u8 get_ra_quit_mode()
+{
+	if(ra_quit_mode_c < 0) ra_quit_mode_c = get_ra_quit_mode_read();
+	return ra_quit_mode_c;
+}
 void set_ra_quit_mode(u8 m)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_ra_quit_mode() == m) return;
+	ra_quit_mode_c = m;
 	char p[128];
 	ra_quit_path(p);
 	SaveFile(p, m == RA_QUIT_XMB ? "0" : m == RA_QUIT_MGZ ? "1" : "2", 1);
 }
 // Settings "RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod" (on unless off) : held a second in ManaGunZ's own builds
 static void ra_combo_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_combo.txt", ManaGunZ_id); }
-u8 get_ra_combo()
+static u8 get_ra_combo_read()
 {
 	char p[128];
 	ra_combo_path(p);
@@ -32136,14 +32225,27 @@ u8 get_ra_combo()
 	fclose(fp);
 	return c == '0' ? NO : YES;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int ra_combo_c = -1;
+u8 get_ra_combo()
+{
+	if(ra_combo_c < 0) ra_combo_c = get_ra_combo_read();
+	return ra_combo_c;
+}
 void set_ra_combo(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_ra_combo() == on) return;
+	ra_combo_c = on;
 	char p[128];
 	ra_combo_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
 }
 void set_ra_pad(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_ra_pad() == on) return;
+	ra_pad_c = on;
 	char p[128];
 	ra_pad_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
@@ -32156,6 +32258,9 @@ void set_ra_pad(u8 on)
 
 void set_ra_43(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_ra_43() == on) return;
+	ra_43_c = on;
 	char p[128];
 	ra_43_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
@@ -32443,7 +32548,7 @@ static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 // Settings "ROMS : play from USB drives without copying" (off unless on) : every USB drive's ROMs given as they
 // are (to try a drive RetroArch might read after all : the PSX drive). NTFS still copied.
 static void rom_nocopy_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/rom_nocopy.txt", ManaGunZ_id); }
-u8 get_rom_nocopy()
+static u8 get_rom_nocopy_read()
 {
 	char p[128];
 	rom_nocopy_path(p);
@@ -32453,8 +32558,18 @@ u8 get_rom_nocopy()
 	fclose(fp);
 	return c == '1' ? YES : NO;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int rom_nocopy_c = -1;
+u8 get_rom_nocopy()
+{
+	if(rom_nocopy_c < 0) rom_nocopy_c = get_rom_nocopy_read();
+	return rom_nocopy_c;
+}
 void set_rom_nocopy(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_rom_nocopy() == on) return;
+	rom_nocopy_c = on;
 	char p[128];
 	rom_nocopy_path(p);
 	SaveFile(p, on ? "1" : "0", 1);
@@ -32586,6 +32701,7 @@ int get_recent_choice()
 void set_recent_choice(int c)
 {
 	if(c < 0 || c > 6) return;
+	if(get_recent_choice() == c) return;
 	char p[128], v = '0' + c;
 	recent_choice_path(p);
 	SaveFile(p, &v, 1);
@@ -32833,13 +32949,14 @@ u8 get_quiet_start()
 }
 void set_show_start_warnings(u8 show)
 {
+	if(get_quiet_start() == (show ? NO : YES)) return;
 	char p[128];
 	quiet_start_path(p);
 	if(show) SaveFile(p, "1", 1); else Delete(p);
 	quiet_start = show ? NO : YES;
 }
 static void jump_last_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/jump_last.txt", ManaGunZ_id); }
-u8 get_jump_last()
+static u8 get_jump_last_read()
 {
 	char p[128];
 	jump_last_path(p);
@@ -32849,8 +32966,18 @@ u8 get_jump_last()
 	fclose(fp);
 	return c == '1' ? YES : NO;
 }
+// (read once, then kept : the Settings list read ~25 such files each time it was made, ~0.4 s each on the busy HDD)
+static int jump_last_c = -1;
+u8 get_jump_last()
+{
+	if(jump_last_c < 0) jump_last_c = get_jump_last_read();
+	return jump_last_c;
+}
 void set_jump_last(u8 on)
 {
+	// (Settings calls it at every button press : nothing done when it's the same)
+	if(get_jump_last() == on) return;
+	jump_last_c = on;
 	if(get_jump_last() == on) return;
 	char p[128];
 	jump_last_path(p);
@@ -33179,6 +33306,7 @@ u8 get_mame_hide()
 }
 void set_mame_hide(u8 on)
 {
+	if(mame_hide >= 0 && mame_hide == (on ? YES : NO)) return;
 	char p[128];
 	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/mame_show_all.txt", ManaGunZ_id);
 	if(on) Delete(p); else SaveFile(p, "1", 1);
@@ -34703,6 +34831,7 @@ u8 get_xmb_jump()
 }
 void set_xmb_jump(u8 on)
 {
+	if(get_xmb_jump() == (on ? YES : NO)) return;
 	char p[128];
 	xmb_jump_path(p);
 	if(on) Delete(p); else SaveFile(p, "1", 1);
@@ -34737,6 +34866,7 @@ u8 get_direct_all()
 }
 void set_direct_all(u8 on)
 {
+	if(get_direct_all() == (on ? YES : NO)) return;
 	char p[128];
 	direct_all_path(p);
 	if(on) SaveFile(p, "1", 1); else Delete(p);
@@ -37111,7 +37241,7 @@ u8 get_pic0_bg()
 	if(pic0_bg_on < 0) { char p[128]; pic0_bg_path(p); FILE *f = fopen(p, "rb"); pic0_bg_on = NO; if(f) { pic0_bg_on = (fgetc(f) == '1') ? YES : NO; fclose(f); } }
 	return pic0_bg_on;
 }
-void set_pic0_bg(u8 on) { char p[128]; pic0_bg_path(p); SaveFile(p, on ? "1" : "0", 1); pic0_bg_on = on ? YES : NO; }
+void set_pic0_bg(u8 on) { if(get_pic0_bg() == (on ? YES : NO)) return; char p[128]; pic0_bg_path(p); SaveFile(p, on ? "1" : "0", 1); pic0_bg_on = on ? YES : NO; }
 static int pic0_bg_next = 0, pic0_bg_made = 0;
 static u8 pic0_bg_loaded = NO;
 // one picture made (YES), or nothing to do now (NO) ; the cover thread's
@@ -53951,7 +54081,9 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
 	{
-		int wm_lastp = webman_lastgame_state();
+		// (webMAN's file read once a Settings opening : the list is made again at many changes ; webMAN can change it itself)
+		int wm_lastp = settings_wm_read ? wm_lastgame_shown : webman_lastgame_state();
+		settings_wm_read = YES;
 		if(0 <= wm_lastp) {
 			add_item_MENU(STR_WM_LASTGAME, ITEM_TOGGLE);
 			ITEMS_VALUE_POSITION[ITEMS_NUMBER] = wm_lastp;
@@ -55514,6 +55646,7 @@ void open_SETTINGS()
 
 	GetFont();
 	u64 t3 = sysGetSystemTime();
+	settings_wm_read = NO;
 	init_SETTINGS();
 	flow_log("Settings opened : loading screen %d ms, settings files %d ms, fonts %d ms, menu %d ms",
 		(int) ((t1 - t0) / 1000), (int) ((t2 - t1) / 1000), (int) ((t3 - t2) / 1000), (int) ((sysGetSystemTime() - t3) / 1000));
@@ -58403,6 +58536,7 @@ int get_flow3d_width()
 
 void set_flow3d_width(int v)
 {
+	if(flow3d_width == v) return;
 	flow3d_width = v;
 	char path[128], txt[16];
 	flow3d_width_path(path);
