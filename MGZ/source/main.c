@@ -1853,7 +1853,7 @@ static u8 undo_cut = NO;
 #define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
-#define STR_RA_QUIT_MGZ						"RetroArch : Quit back to ManaGunZ Mod"
+#define STR_RA_QUIT_MGZ						"RetroArch : After quitting a game"
 #define STR_RA_COMBO						"RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
@@ -32019,21 +32019,27 @@ void ra_cfg_pkglaunch()
 // Settings "RetroArch : Quit back to ManaGunZ Mod" (on unless off) : ManaGunZ's own builds (arcade, 32X) started from
 // its game list come back to it at Quit RetroArch (Close Content : stays in RetroArch, another game / core can be loaded)
 static void ra_quit_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_quit_mgz.txt", ManaGunZ_id); }
-u8 get_ra_quit_mgz()
+// (3 choices : RA_QUIT_WHERE back where the game was started (ManaGunZ's list : ManaGunZ ; an XMB entry : the XMB),
+// RA_QUIT_XMB always the XMB, RA_QUIT_MGZ always ManaGunZ ; the file : '2', '0', '1' ; an older version's on / off : '1' / '0')
+#define RA_QUIT_WHERE	0
+#define RA_QUIT_XMB		1
+#define RA_QUIT_MGZ		2
+static const char *RA_QUIT_NAMES[3] = {"Back where the game was started", "Always the XMB", "Always ManaGunZ Mod"};
+u8 get_ra_quit_mode()
 {
 	char p[128];
 	ra_quit_path(p);
 	FILE *fp = fopen(p, "rb");
-	if(fp == NULL) return YES;
+	if(fp == NULL) return RA_QUIT_WHERE;
 	int c = fgetc(fp);
 	fclose(fp);
-	return c == '0' ? NO : YES;
+	return c == '0' ? RA_QUIT_XMB : c == '1' ? RA_QUIT_MGZ : RA_QUIT_WHERE;
 }
-void set_ra_quit_mgz(u8 on)
+void set_ra_quit_mode(u8 m)
 {
 	char p[128];
 	ra_quit_path(p);
-	SaveFile(p, on ? "1" : "0", 1);
+	SaveFile(p, m == RA_QUIT_XMB ? "0" : m == RA_QUIT_MGZ ? "1" : "2", 1);
 }
 // Settings "RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod" (on unless off) : held a second in ManaGunZ's own builds
 static void ra_combo_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/ra_combo.txt", ManaGunZ_id); }
@@ -34554,7 +34560,11 @@ u8 rom_launch(char *path)
 		unlink(rp2);
 		// "home" : started from ManaGunZ's game list : RetroArch's Quit comes back here ; from an XMB entry
 		// (the ROM disc) : Quit goes to the XMB
-		u8 home = get_ra_quit_mgz(); // (the setting : every quit back to ManaGunZ, from its list or an XMB entry)
+		// (the setting : back where it was started, always the XMB, always ManaGunZ ; started from an XMB entry : webMAN's
+		// launcher handed ManaGunZ the ROM (pkg_rom), or ManaGunZ's ROM disc)
+		u8 qm = get_ra_quit_mode(), from_xmb = (pkg_rom[0] != 0) || rom_disc_started || rom_disc_boot;
+		u8 home = (qm == RA_QUIT_MGZ) || (qm == RA_QUIT_WHERE && !from_xmb);
+		flow_log("RetroArch : quit goes to %s (%s, started from %s)", home ? "ManaGunZ" : "the XMB", RA_QUIT_NAMES[qm], from_xmb ? "the XMB" : "ManaGunZ");
 		char pcb[32];
 		snprintf(pcb, sizeof(pcb), "play%s%s\n", home ? " home" : "", get_ra_combo() ? " combo" : "");
 		const char *pc = ra_test_mode ? ra_test_ctl : pcb;
@@ -36890,6 +36900,7 @@ static void pkg_core_unmap()
 	int d, k, v;
 	char p[128];
 	sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/launch.txt", NULL);
+	sys_map_path("/app_home/PS3_GAME/USRDIR/launch.txt", NULL); // (the PLAYSTATION 3 spot's path, mapped too)
 	sys_map_path("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt", NULL);
 	for(d = 0; d < 3; d++) for(k = 0; k < 5; k++) for(v = 0; v < 2; v++) {
 		snprintf(p, sizeof(p), "/dev_hdd0/%sgame/%s/USRDIR/cores/%s%s", v ? "/" : "", PKG_RA_DIRS[d], PKG_MAME[k], PKG_RA_SUF[d]);
@@ -37133,7 +37144,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					char mc[700];
 					rom_media_copies(i, mc, sizeof(mc));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
-						"%s;/xmb.ps3$insert", mount[i], mc);
+						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ "%s", mount[i], mc);
+					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
 				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
@@ -37141,12 +37153,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				else {
 					char mc[700];
 					rom_media_copies(i, mc, sizeof(mc));
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s;/xmb.ps3$insert", mount[i], mc);
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s", mount[i], mc);
 				}
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
-				";/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device</></P></T>",
+				"</></P></T>", // (no jump of its own : webMAN's mount lands on the PLAYSTATION 3 spot ; a second one, to the disc
+				// spot, wasn't wanted)
 				i, ic, t, is_fds_game(i) ? FDS_KEYS_NOTE_TXT : list_game_ID[i], lh, ract); // (an FDS game : its disk side keys under its title)
 			xmb_item_keep(i);
 			continue;
@@ -46383,7 +46396,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.");
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
-		DrawStringWrap(x, y, 780, 20, "On: Quit RetroArch in an arcade or 32X game goes back to ManaGunZ Mod, wherever it was started from. Off: it goes to the XMB. PS button > Quit Game always goes to the XMB.");
+		DrawStringWrap(x, y, 780, 20, "Where Quit RetroArch goes in a game ManaGunZ Mod's own cores run (the L1+L2+R1+R2 combo always goes back to ManaGunZ Mod). Back where the game was started: a game started from ManaGunZ goes back to ManaGunZ, one started from the XMB goes back to the XMB. Always the XMB. Always ManaGunZ Mod. PS button > Quit Game always goes to the XMB (going back to ManaGunZ from there switched the PS3 off).");
 	} else
 	if(item_is(STR_RA_PAD)) {
 		DrawStringWrap(x, y, 780, 20, "On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.");
@@ -53708,8 +53721,12 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_43();
 	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
-	add_item_MENU(STR_RA_QUIT_MGZ, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_quit_mgz();
+	add_item_MENU(STR_RA_QUIT_MGZ, ITEM_TEXTBOX);
+	add_item_value_MENU((char *) RA_QUIT_NAMES[0]);
+	add_item_value_MENU((char *) RA_QUIT_NAMES[1]);
+	add_item_value_MENU((char *) RA_QUIT_NAMES[2]);
+	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_quit_mode();
 	add_item_MENU(STR_RA_COMBO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_combo();
 	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
@@ -54264,7 +54281,7 @@ void update_SETTINGS()
 		set_ra_pad(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
-		set_ra_quit_mgz(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+		set_ra_quit_mode(ITEMS_VALUE_POSITION[ITEMS_POSITION] <= 2 ? ITEMS_VALUE_POSITION[ITEMS_POSITION] : RA_QUIT_WHERE);
 	} else
 	if(item_is(STR_RA_COMBO)) {
 		set_ra_combo(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
