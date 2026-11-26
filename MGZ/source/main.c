@@ -30003,6 +30003,7 @@ static u8 psp_from_games = NO;
 // (PSP ISOs too : without webMAN's last_game.txt the PSP launcher stayed on a black screen)
 void webman_save_last_game(char *mgz_path)
 {
+	Delete("/dev_hdd0/tmp/mgz_last_rom_own"); // (a ROM of the own cores sets it again after : rom_launch)
 	// for the check at the next start after a reboot (with or without webMAN) :
 	// when this PS3 session started, and the game
 	{
@@ -33908,7 +33909,13 @@ static void xl_hook(const char *path, const char *txt);
 static void rv_xmb_hook()
 {
 	if(path_info(RV_XMB_SRC) != _FILE) SaveFile(RV_XMB_SRC, "ManaGunZ Mod : back on the XMB\n", 31);
+	// (also : the drives' linked names put right (webMAN mounts its last game at startup after the XMB is there : a PSP
+	// game through its drive's linked name) ; the last game a ROM of ManaGunZ's own cores : its launcher's launch.txt
+	// pointed at ManaGunZ again, as its XMB entry does (MGZ_LAST_ROM_OWN))
 	xl_hook("/dev_hdd0/onxmb.bat", "# ManaGunZ Mod : back on the XMB : its time kept (did the last ROM run, or freeze)\n"
+		"if exist /dev_hdd0/tmp/mgz_link/link_all.bat\ncall /dev_hdd0/tmp/mgz_link/link_all.bat\nend if\n"
+		"if exist /dev_hdd0/tmp/mgz_last_rom_own\nmap /dev_bdvd/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\n"
+		"map /app_home/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\nend if\n"
 		"if exist " RV_XMB_PREV "\ndel " RV_XMB_PREV "\nend if\n"
 		"if exist " RV_XMB "\nren " RV_XMB "=" RV_XMB_PREV "\nend if\n"
 		"fcopy " RV_XMB_SRC "=" RV_XMB "\n");
@@ -35235,8 +35242,10 @@ u8 rom_launch(char *path)
 		int tl = snprintf(tb, sizeof(tb), "%s\t%s\t%lld\n", path, core, (long long) time(NULL));
 		if(tl > 0 && tl < (int) sizeof(tb)) SaveFile(tp, tb, tl);
 	}
-	// at the next startup : this ROM again (webMAN's last game was an older game : out)
-	Delete(WM_LAST_GAME_TXT);
+	// at the next startup : this ROM again : webMAN's last game (its "load last game" mounts it back ; it was deleted here,
+	// and nothing came back) ; a ROM of ManaGunZ's own cores : the launcher pointed at ManaGunZ again (onxmb.bat)
+	webman_save_last_game(path);
+	if(strstr(core, "_psl1ght.SELF")) SaveFile("/dev_hdd0/tmp/mgz_last_rom_own", "1", 1); else Delete("/dev_hdd0/tmp/mgz_last_rom_own");
 	mgz_autoexec_rom(path);
 	// (the Game column : the ROM, its console's icon, its cover on the right) ; started from a ROM disc : that one stays
 	// (unmounted, the PS3 closed ManaGunZ : back to the XMB, RetroArch never started)
