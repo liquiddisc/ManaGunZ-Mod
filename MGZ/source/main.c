@@ -18052,7 +18052,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			if(ord) { for(oi = 0; oi < nn; oi++) ord[oi] = oi; qsort(ord, nn, sizeof(int), cover_ord_cmp); }
 			dc_begin();
 			u64 tg = sysGetSystemTime();
-			for(oi = 0; oi < nn; oi++) {
+			for(oi = 0; oi < nn && cancel == NO; oi++) { // (O : stopped, nothing taken out)
 				a = ord ? ord[oi] : oi;
 				char *gp = list_game_path[a]; // (the games found are after nk : the old ones kept their place)
 				if(list_game_platform[a] == BDVD) continue;
@@ -18073,7 +18073,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			if(gone_logged > 20) flow_log("scan : gone, out of the list : %d more", gone_logged - 20);
 			flow_log("scan : %d games no longer there found in %d s", gone_logged, (int) ((sysGetSystemTime() - tg) / 1000000));
 			print_load("Taking out the %d games no longer there...", gone_logged);
-			gone = remove_GAMELIST_many(del);
+			if(cancel == NO) gone = remove_GAMELIST_many(del);
 			free(del);
 		}
 	}
