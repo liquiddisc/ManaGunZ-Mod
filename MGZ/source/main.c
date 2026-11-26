@@ -5515,7 +5515,7 @@ void start_Load_GAMEPIC()
 		Load_GAMEPIC_flag = YES;
 		flow_log("start : %d games", (int) game_number+1);
 		{ void ra_cfg_pkglaunch(); ra_cfg_pkglaunch(); } // (webMAN's ROM launcher : ManaGunZ's pad setup and picture shape)
-		if(path_info("/dev_hdd0/tmp/mgz_recent_xml_later") == _FILE) { unlink("/dev_hdd0/tmp/mgz_recent_xml_later"); make_recent_xml(); flow_log("Recently played folders : made (left for later by a ROM disc start)"); }
+		if(path_info("/dev_hdd0/tmp/mgz_recent_xml_later") == _FILE) { unlink("/dev_hdd0/tmp/mgz_recent_xml_later"); void make_recent_xml_bg(); make_recent_xml_bg(); } // (in a thread : the start screen didn't wait for it)
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
 		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); webman_mygames_patch(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
@@ -17051,6 +17051,16 @@ static u8 rom_file_ok(char *name)
 {
 	if(name[0] == '.') return NO;
 	if(rom_is_bios(name)) return NO;
+	{
+		// Amiga floppies : a game's 2nd, 3rd... disk isn't listed (they start nothing alone : disk 1 loads them all, its
+		// playlist) ; Kickstart ROMs (TOSEC's Firmware folder) aren't games
+		char *x = strrchr(name, '.');
+		if(x && (!strcasecmp(x, ".adf") || !strcasecmp(x, ".adz") || !strcasecmp(x, ".dms") || !strcasecmp(x, ".ipf") || !strcasecmp(x, ".fdi"))) {
+			char *dk = strstr(name, "(Disk ");
+			if(dk && isdigit((u8) dk[6]) && atoi(dk + 6) >= 2 && strstr(dk, " of ")) return NO;
+		}
+		if(x && !strcasecmp(x, ".rom") && !strncasecmp(name, "Kickstart", 9)) return NO;
+	}
 	if(rom_white_n < 0) rom_white_make();
 	char *e = strrchr(name, '.');
 	if(e == NULL) return rom_white_n > 0 ? NO : YES; // (no file type : not a ROM, with the list)
@@ -32272,7 +32282,7 @@ static void ra_cfg_force(char *file, const char **keys, const char **vals, int n
 #define FDS_KEYS_NOTE "Disk sides : L2 eject, R2 next side, L2 insert"
 void ra_fds_hotkeys()
 {
-	static const char *cores[2] = {"FCEUmm", "Nestopia"};
+	static const char *cores[3] = {"FCEUmm", "Nestopia", "PUAE"}; // (PUAE : the Amiga's floppies, on L1 / R1)
 	const char *k[2] = {"input_disk_eject_toggle_btn", "input_disk_next_btn"};
 	const char *v[2] = {"12", "13"}; // (the PS3 pad in RetroArch : L2 12, R2 13)
 	// (RetroArch CE's config and ManaGunZ's own cores' : SSNE10001/USRDIR/config, their rgui_config_directory)
@@ -32282,16 +32292,18 @@ void ra_fds_hotkeys()
 	if(w == 0 && path_info("/dev_hdd0/game/RETROARCH/USRDIR") != _DIRECTORY) continue;
 	if(w == 1) mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
 	mkdir((char *) cfgs[w], 0777);
-	for(c = 0; c < 2; c++) {
+	for(c = 0; c < 3; c++) {
 		char d[160], f[200];
 		snprintf(d, sizeof(d), "%s/%s", cfgs[w], cores[c]);
 		mkdir(d, 0777);
 		snprintf(f, sizeof(f), "%s/%s.cfg", d, cores[c]);
+		u8 amiga = (c == 2); // (PUAE : L2 / R2 are its mouse buttons : L1 eject / insert, R1 next disk ; L1 10, R1 11)
 		if(path_info(f) != _FILE) {
-			char *h = "# ManaGunZ : Famicom Disk System sides (L2 eject / insert, R2 next side)\n";
+			char *h = amiga ? "# ManaGunZ : Amiga floppies (L1 eject / insert, R1 next disk)\n" : "# ManaGunZ : Famicom Disk System sides (L2 eject / insert, R2 next side)\n";
 			SaveFile(f, h, strlen(h));
 		}
-		ra_cfg_force(f, k, v, 2);
+		const char *va[2] = {"10", "11"};
+		ra_cfg_force(f, k, amiga ? va : v, 2);
 	}
 	}
 }
@@ -33008,7 +33020,58 @@ void recent_add(char *path) { recent_add_to(path, 3); }
 // last_game.txt, its game in ManaGunZ's list (an NTFS one : webMAN's <name>.ntfs[<folder>]), first in
 // Recently played. At ManaGunZ's start.
 static void recent_wm_skip_path(char *out);
+// a webMAN path through a drive's linked name (/dev_hdd0/tmp/mgzd/<serial>/PSPISO/x.iso : xl_link) : the list's game on a
+// USB drive with that path after its drive (its number may be another one) ; -1 : none
+static int recent_wm_linked(const char *wp)
+{
+	const char *root = "/dev_hdd0/tmp/mgzd/";
+	if(strncmp(wp, root, strlen(root)) != 0) return -1;
+	const char *tail = strchr(wp + strlen(root), '/');
+	if(tail == NULL) return -1;
+	int i, tl = strlen(tail);
+	for(i = 0; i <= game_number; i++) {
+		const char *p = list_game_path[i];
+		if(p && strncmp(p, "/dev_usb", 8) == 0 && (int) strlen(p) == 11 + tl && strcmp(p + 11, tail) == 0) return i;
+	}
+	return -1;
+}
+// webMAN's own last games (last_games.bin : the last 5 it mounted, from the XMB too : last_game.txt holds only one and
+// ManaGunZ's startup script deletes it) : the ones not in Recently played at all put in, oldest first
+static void recent_from_webman_txt();
+static void recent_from_webman_bin()
+{
+	int sz = 0;
+	wm_lastgames_t *lg = (wm_lastgames_t *) LoadFile(WM_LAST_GAMES_BIN, &sz);
+	if(lg == NULL) return;
+	if(sz != (int) sizeof(wm_lastgames_t) || lg->last >= WM_MAX_LAST_GAMES) { free(lg); return; }
+	int k;
+	recent_use(NO);
+	for(k = WM_MAX_LAST_GAMES - 1; k >= 0; k--) { // (oldest first : the newest ends up on top)
+		char wp[WM_MAX_PATH_LEN];
+		memcpy(wp, lg->path[(lg->last + WM_MAX_LAST_GAMES - k) % WM_MAX_LAST_GAMES], WM_MAX_PATH_LEN);
+		wp[WM_MAX_PATH_LEN - 1] = 0;
+		if(wp[0] != '/') continue;
+		int g = -1, i;
+		for(i = 0; i <= game_number; i++) if(list_game_path[i] && strcmp(list_game_path[i], wp) == 0) { g = i; break; }
+		if(g < 0) g = recent_wm_linked(wp);
+		if(g < 0) continue; // (an NTFS one : by its webMAN name, last_game.txt's way, not here)
+		recent_load();
+		u8 have = NO;
+		for(i = 0; i < recent_n; i++) if(strcmp(recent_line[i], list_game_path[g]) == 0) { have = YES; break; }
+		if(have) continue;
+		flow_log("recent : a game webMAN mounted (its last games) : %s", list_game_path[g]);
+		recent_add_to(list_game_path[g], 3);
+	}
+	free(lg);
+}
 void recent_from_webman()
+{
+	recent_xml_later = YES; // (the XMB's folders : made by the cover thread at the start, not on the start screen)
+	recent_from_webman_bin();
+	recent_from_webman_txt();
+	recent_xml_later = NO;
+}
+static void recent_from_webman_txt()
 {
 	int sz = 0;
 	char *m = LoadFile(WM_LAST_GAME_TXT, &sz);
@@ -33050,6 +33113,7 @@ void recent_from_webman()
 			for(i = 0; i <= game_number; i++) if(strstr(list_game_path[i], want)) { g = i; break; }
 		}
 	}
+	if(g < 0) g = recent_wm_linked(wp); // (a PSP game mounted through its drive's linked name)
 	if(g < 0) return;
 	recent_load();
 	if(recent_n > 0 && strcmp(recent_line[0], list_game_path[g]) == 0) mask &= ~1;
@@ -34960,6 +35024,54 @@ u8 rom_launch(char *path)
 				strncpy(content, dst, sizeof(content) - 1);
 				flow_log("ROM : own core : in the PSL1GHT RetroArch's folder : %s", content);
 			} else flow_log("ROM : own core : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
+		}
+	}
+	// Amiga : a game on several floppies ("... (Disk 1 of 3) ...") : its other disks found next to it, copied next to the
+	// first and given with it as a playlist (.m3u) : PUAE's MultiDrive puts them in the external drives (most games load
+	// them by themselves), RetroArch's disk keys swap them (L1 eject, R1 next disk : ra_fds_hotkeys ; PUAE says so on screen)
+	if(strstr(core, "/puae_libretro")) {
+		const char *nm = strrchr(path, '/');
+		const char *d1 = nm ? strstr(nm, "(Disk 1 of ") : NULL;
+		int nd = d1 ? atoi(d1 + 11) : 0;
+		if(nm && d1 && 1 < nd && nd <= 9) {
+			char odir[1100], cdir[1100], pre[300], m3u[1200], lst[4096];
+			snprintf(odir, sizeof(odir), "%.*s", (int) (nm - path), path);
+			snprintf(cdir, sizeof(cdir), "%s", content);
+			char *cs = strrchr(cdir, '/'); if(cs) *cs = 0;
+			snprintf(pre, sizeof(pre), "%.*s", (int) (d1 - nm - 1), nm + 1); // (the name before "(Disk 1 of N)")
+			const char *cn = strrchr(content, '/');
+			int ll = snprintf(lst, sizeof(lst), "%s\n", cn ? cn + 1 : content), k, found = 1;
+			for(k = 2; k <= nd; k++) {
+				char want[64], src[1200], dst[1200], pick[300] = "";
+				snprintf(want, sizeof(want), "(Disk %d of %d)", k, nd);
+				// the same name with its disk number (the same dump's flags), else the first "<name>(Disk k of N)..."
+				snprintf(pick, sizeof(pick), "%s%s%s", pre, want, d1 + strlen("(Disk 1 of ") + (nd >= 10 ? 2 : 1) + 1);
+				snprintf(src, sizeof(src), "%s/%s", odir, pick);
+				if(path_info(src) != _FILE) {
+					pick[0] = 0;
+					DIR *d = opendir(odir);
+					if(d) {
+						struct dirent *e;
+						int pl = strlen(pre);
+						while((e = readdir(d))) if(strncmp(e->d_name, pre, pl) == 0 && strncmp(e->d_name + pl, want, strlen(want)) == 0) { snprintf(pick, sizeof(pick), "%s", e->d_name); break; }
+						closedir(d);
+					}
+					if(!pick[0]) { flow_log("Amiga : %s of %s not found", want, pre); continue; }
+					snprintf(src, sizeof(src), "%s/%s", odir, pick);
+				}
+				snprintf(dst, sizeof(dst), "%s/%s", cdir, pick);
+				if(get_size(dst) != get_size(src)) { copy_cancel = NO; if(Copy(src, dst) != SUCCESS) { flow_log("Amiga : couldn't copy %s", src); continue; } SetFilePerms(dst); }
+				if(ll < (int) sizeof(lst) - 310) ll += snprintf(lst + ll, sizeof(lst) - ll, "%s\n", pick);
+				found++;
+			}
+			if(found > 1) {
+				snprintf(m3u, sizeof(m3u), "%s/%s.m3u", cdir, pre[0] ? pre : "disks");
+				if(SaveFile(m3u, lst, ll) == SUCCESS) {
+					SetFilePerms(m3u);
+					strncpy(content, m3u, sizeof(content) - 1);
+					flow_log("Amiga : %d of %d disks as a playlist : %s", found, nd, m3u);
+				}
+			}
 		}
 	}
 	// Doom (PrBoom) : the WAD alone in the game's folder ran nothing : a mod (FISTFUL.WAD...) needs the game it's for
@@ -38747,8 +38859,33 @@ void recent_clear_request()
 
 static void make_recent_xml_list();
 static void recent_xmb_cleared();
+// (the one left for later, at the start : in a thread ; one at a time : make_recent_xml waits for it)
+static volatile u8 recent_xml_busy = NO;
+static void recent_xml_thread(void *a)
+{
+	(void) a;
+	void make_recent_xml();
+	make_recent_xml();
+	flow_log("Recently played folders : made (left for later), in the background");
+	recent_xml_busy = NO;
+	sysThreadExit(0);
+}
+void make_recent_xml_bg()
+{
+	if(recent_xml_busy) return;
+	recent_xml_busy = 2; // (the thread's own run : make_recent_xml doesn't wait for itself)
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, recent_xml_thread, NULL, 1500, 0x10000, 0, "recent_xml") != 0) { recent_xml_busy = NO; make_recent_xml(); }
+}
 void make_recent_xml()
 {
+	{ // (another one running in the background : waited for, up to 10 min)
+		sys_ppu_thread_t me = 0; sysThreadGetId(&me);
+		static sys_ppu_thread_t bg = 0; (void) bg;
+		int w;
+		if(recent_xml_busy == 2) { recent_xml_busy = 1; } // (the thread's own call)
+		else for(w = 0; recent_xml_busy && w < 12000; w++) usleep(50000);
+	}
 	u64 t0 = sysGetSystemTime();
 	int w, s;
 	MGZ_wbc_counts(&w, &s); // (counts from 0)
