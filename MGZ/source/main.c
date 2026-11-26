@@ -37402,7 +37402,7 @@ static void rc_file(char *out, const char *kind, int n, u8 empty)
 // an empty folder file : V id, the marker's text (c<n> : a console, r:<system> : a ROMS system, all)
 static void rc_empty(const char *path, const char *vid, const char *what, const char *inc)
 {
-	FILE *fe = fopen(path, "wb");
+	FILE *fe = fopen(path, "wbc");
 	if(fe == NULL) return;
 	char wh[200];
 	xml_escape((char *) what, wh, sizeof(wh));
@@ -37463,7 +37463,7 @@ static void recent_roms_xml(recent_item_t *it, int *rom, int n, const char *inc,
 	int v;
 	for(v = 0; v < 2; v++) {
 		if(v == 0) rc_file(fp, "rc", 4, NO); else strcpy(fp, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
-		f = fopen(fp, "wb");
+		f = fopen(fp, "wbc");
 		if(f == NULL) continue;
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_rc4\"><A>%s", inc);
 		for(k = 0; k < ns; k++) {
@@ -37491,7 +37491,7 @@ static void recent_roms_xml(recent_item_t *it, int *rom, int n, const char *inc,
 		char vid[32], what[80];
 		sprintf(vid, "seg_mgz_rcs%d", k);
 		rc_file(fp, "rs", k, NO);
-		f = fopen(fp, "wb");
+		f = fopen(fp, "wbc");
 		if(f) {
 			xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"%s\"><A>%s", vid, inc);
 			for(i = 0; i < n; i++) if(of[i] == k) fputs(it[rom[i]].item, f);
@@ -37831,10 +37831,15 @@ static void make_recent_xml_list();
 static void recent_xmb_cleared();
 void make_recent_xml()
 {
+	u64 t0 = sysGetSystemTime();
+	int w, s;
+	MGZ_wbc_counts(&w, &s); // (counts from 0)
 	recent_xmb_cleared();
 	recent_use(YES);
 	make_recent_xml_list();
 	recent_use(NO);
+	MGZ_wbc_counts(&w, &s);
+	flow_log("XMB's Recently played folders : %d files written, %d unchanged, %d ms", w, s, (int) ((sysGetSystemTime() - t0) / 1000));
 }
 static void make_recent_xml_list()
 {
@@ -37904,7 +37909,7 @@ static void make_recent_xml_list()
 		if(c == 4) recent_roms_xml(it, per[4], pn[4], inc, rsys, &nrs);
 		else {
 			rc_file(fp, "rc", c, NO);
-			FILE *f = fopen(fp, "wb");
+			FILE *f = fopen(fp, "wbc");
 			if(f) {
 				xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"%s\"><A>%s", vid, inc);
 				if(c == 3) xmb_psp_launcher_item(f);
@@ -37936,7 +37941,7 @@ static void make_recent_xml_list()
 		if(st == 0) rc_file(mfile, "", -1, NO); else sprintf(mfile, MGZ_XML_DIR "/mgz_recent_m%d.xml", st);
 		sprintf(cfile, MGZ_XML_DIR "/mgz_recent_clear%d.xml", st);
 		// the clear folder
-		FILE *f = fopen(cfile, "wb");
+		FILE *f = fopen(cfile, "wbc");
 		if(f) {
 			xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_rclear\"><A>%s", inc);
 			for(c = 0; c < 5; c++) {
@@ -38014,7 +38019,7 @@ static void make_recent_xml_list()
 			fclose(f);
 		}
 		// the main list : the consoles' folders (a cleared one : 0 games), the clear folder last
-		f = fopen(mfile, "wb");
+		f = fopen(mfile, "wbc");
 		if(f == NULL) continue;
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>%s", inc);
 		if(all) xput(f, RC_MARK "all</></P></T>");

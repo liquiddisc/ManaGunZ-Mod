@@ -59,9 +59,26 @@ int MGZ_truncate(char *path, u64 len)
     return ret;
 }
 
+static int wbc_written = 0, wbc_same = 0;
+void MGZ_wbc_counts(int *written, int *same) { *written = wbc_written; *same = wbc_same; wbc_written = wbc_same = 0; }
+
 MGZ_FILE* MGZ_fopen(char *filepath, const char *mode)
 {	
 	u8 exfat = is_exFAT(filepath); 	
+	
+	if(!exfat && mode[0] == 'w' && strchr(mode, 'c') && !strchr(mode, '+')) {
+		MGZ_FILE *mf = (MGZ_FILE *) malloc(sizeof(MGZ_FILE));
+		if(mf == NULL) return NULL;
+		memset(mf, 0, sizeof(MGZ_FILE));
+		mf->type = TYPE_NTFS;
+		mf->fd = -1;
+		mf->wcap = 16 * 1024;
+		mf->wbuf = (char *) malloc(mf->wcap);
+		mf->cpath = (char *) malloc(strlen(filepath) + 1);
+		if(mf->wbuf == NULL || mf->cpath == NULL) { FREE(mf->wbuf); FREE(mf->cpath); FREE(mf); return NULL; }
+		strcpy(mf->cpath, filepath);
+		return mf;
+	}
 	
 	int oflags;
 	int m, o;
@@ -94,6 +111,8 @@ MGZ_FILE* MGZ_fopen(char *filepath, const char *mode)
 	mgz_file->type = exfat;
 	mgz_file->wbuf = NULL;
 	mgz_file->wlen = 0;
+	mgz_file->cpath = NULL;
+	mgz_file->wcap = 0;
 	
 	if(exfat) {
 		int res = f_open(&mgz_file->fp, filepath, oflags);
@@ -135,6 +154,7 @@ static int MGZ_wall(int fd, const char *p, int n)
 // the buffered writes written out ; -1 : failed (they're dropped)
 static int MGZ_wflush(MGZ_FILE* mgz_file)
 {
+	if(mgz_file->cpath) return 0; // (in memory until fclose)
 	if(mgz_file->wbuf == NULL || mgz_file->wlen == 0) return 0;
 	int n = mgz_file->wlen;
 	mgz_file->wlen = 0;
@@ -144,6 +164,18 @@ static int MGZ_wflush(MGZ_FILE* mgz_file)
 static int MGZ_wput(MGZ_FILE* mgz_file, const char *p, int len)
 {
 	if(len <= 0) return 0;
+	if(mgz_file->cpath) {
+		if(mgz_file->wcap - mgz_file->wlen < len) {
+			int nc = mgz_file->wcap;
+			while(nc - mgz_file->wlen < len) nc *= 2;
+			char *g = (char *) realloc(mgz_file->wbuf, nc);
+			if(g == NULL) return -1;
+			mgz_file->wbuf = g; mgz_file->wcap = nc;
+		}
+		memcpy(mgz_file->wbuf + mgz_file->wlen, p, len);
+		mgz_file->wlen += len;
+		return len;
+	}
 	if(MGZ_WBUF_SIZE - mgz_file->wlen < len) {
 		if(MGZ_wflush(mgz_file) < 0) return -1;
 		if(MGZ_WBUF_SIZE <= len) return MGZ_wall(mgz_file->fd, p, len);
@@ -232,6 +264,37 @@ int MGZ_fclose(MGZ_FILE* mgz_file)
 {	
 	int ret = -1;
 	
+	if(mgz_file->cpath) {
+		// the file there : the same size and bytes -> left as it is
+		u8 same = 0;
+		int fd = ps3ntfs_open(mgz_file->cpath, O_RDONLY, 0);
+		if(0 <= fd) {
+			s64 sz = ps3ntfs_seek64(fd, 0, SEEK_END);
+			if(sz == mgz_file->wlen && 0 <= ps3ntfs_seek64(fd, 0, SEEK_SET)) {
+				char *old = (char *) malloc(sz + 1);
+				if(old) {
+					int got = 0;
+					while(got < sz) { int r = ps3ntfs_read(fd, old + got, sz - got); if(r <= 0) break; got += r; }
+					same = (got == sz && memcmp(old, mgz_file->wbuf, sz) == 0);
+					free(old);
+				}
+			}
+			ps3ntfs_close(fd);
+		}
+		if(same) { wbc_same++; ret = 0; }
+		else {
+			fd = ps3ntfs_open(mgz_file->cpath, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+			if(0 <= fd) {
+				ret = (MGZ_wall(fd, mgz_file->wbuf, mgz_file->wlen) == mgz_file->wlen || mgz_file->wlen == 0) ? 0 : -1;
+				if(ps3ntfs_close(fd) != 0) ret = -1;
+				wbc_written++;
+			}
+		}
+		FREE(mgz_file->wbuf);
+		FREE(mgz_file->cpath);
+		FREE(mgz_file);
+		return ret;
+	}
 	if(mgz_file->type==TYPE_NTFS) {
 		int wf = MGZ_wflush(mgz_file);
 		ret=ps3ntfs_close(mgz_file->fd);
@@ -249,6 +312,7 @@ int MGZ_fclose(MGZ_FILE* mgz_file)
 
 u64 MGZ_ftell(MGZ_FILE* mgz_file)
 {
+	if(mgz_file->cpath) return mgz_file->wlen;
 	if(mgz_file->type==TYPE_NTFS) { MGZ_wflush(mgz_file); return ps3ntfs_seek64(mgz_file->fd, 0, SEEK_CUR); }
 	
 	return f_tell(&mgz_file->fp);

@@ -33,6 +33,10 @@ typedef struct {
 // fflush and fclose
 	char *wbuf;
 	int wlen;
+// "wbc" : made in memory, written at fclose only when it isn't the file there already (file creates are slow on
+// the PS3's HDD, ~1 s each : the XMB's Recently played folders, ~150 files mostly the same, took 4 min)
+	char *cpath;
+	int wcap;
 } MGZ_FILE;
 
 int MGZ_truncate(char *path, u64 len);
@@ -44,6 +48,7 @@ char *MGZ_fgets(char *str, int length, MGZ_FILE* mgz_file);
 int MGZ_fputs(char *str, MGZ_FILE* mgz_file);
 int MGZ_fclose(MGZ_FILE* mgz_file);
 u64 MGZ_ftell(MGZ_FILE* mgz_file);
+void MGZ_wbc_counts(int *written, int *same);
 char MGZ_fgetc(MGZ_FILE* mgz_file);
 char MGZ_fputc(char c, MGZ_FILE* mgz_file);
 //int MGZ_ferror(FILE * mgz_file);
