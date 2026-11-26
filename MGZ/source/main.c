@@ -18043,8 +18043,17 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	if(cancel == NO && scan_seen && nk > 0 && scan_roots_n > 0) {
 		u8 *del = (u8 *) calloc(game_number + 1, 1);
 		if(del) {
-			int a, r, gone_logged = 0;
-			for(a = 0; a < nk && a <= game_number; a++) {
+			int a, r, gone_logged = 0, looked = 0;
+			// (each game not seen looked at on the drive : ~0.07 s each on a USB drive, 30000 ROMs deleted took most of an
+			// hour with nothing on screen : the folders read once (dc_has), the count shown)
+			// (in path order : a folder after the other, each read once ; the list's is by title)
+			int nn = (nk <= game_number + 1) ? nk : (int) game_number + 1, oi;
+			int *ord = (int *) malloc(nn * sizeof(int));
+			if(ord) { for(oi = 0; oi < nn; oi++) ord[oi] = oi; qsort(ord, nn, sizeof(int), cover_ord_cmp); }
+			dc_begin();
+			u64 tg = sysGetSystemTime();
+			for(oi = 0; oi < nn; oi++) {
+				a = ord ? ord[oi] : oi;
 				char *gp = list_game_path[a]; // (the games found are after nk : the old ones kept their place)
 				if(list_game_platform[a] == BDVD) continue;
 				char *k = gp;
@@ -18052,12 +18061,18 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				if(hit == NULL || scan_seen[hit - known]) continue;
 				for(r = 0; r < scan_roots_n; r++) if(strncmp(gp, scan_roots[r], strlen(scan_roots[r])) == 0) break;
 				if(r == scan_roots_n) continue;           // not in a folder this scan went through
-				if(path_info(gp) != _NOT_EXIST) continue; // there after all (another form of its path)
+				if(++looked % 100 == 0) print_load("Taking out the games no longer there : %d found (%d games looked at of %d)", gone_logged, oi, nn);
+				int h = dc_has(gp);
+				if(h == YES || (h < 0 && path_info(gp) != _NOT_EXIST)) continue; // there after all (another form of its path)
 				del[a] = 1;
 				// the first ones only : a drive left out (on the PC) is hundreds of lines
 				if(++gone_logged <= 20) flow_log("scan : gone, out of the list : %s", gp);
 			}
+			dc_end();
+			FREE(ord);
 			if(gone_logged > 20) flow_log("scan : gone, out of the list : %d more", gone_logged - 20);
+			flow_log("scan : %d games no longer there found in %d s", gone_logged, (int) ((sysGetSystemTime() - tg) / 1000000));
+			print_load("Taking out the %d games no longer there...", gone_logged);
 			gone = remove_GAMELIST_many(del);
 			free(del);
 		}
