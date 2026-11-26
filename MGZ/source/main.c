@@ -33804,6 +33804,9 @@ static void rv_put(const char *path, char st, const char *tried)
 }
 static u8 rv_hidden(int pos)
 {
+	// (the "didn't run" list : taken out at the user's request (its question asked after games that ran) : nothing hidden)
+	(void) pos;
+	return NO;
 	if(list_game_platform[pos] != ROM_GAME) return NO;
 	rv_load_bad();
 	if(rv_bad_n <= 0) return NO;
@@ -33971,17 +33974,15 @@ static u8 rv_mame_core(const char *core) { return core && strstr(core, "/mame200
 static void xl_hook(const char *path, const char *txt);
 static void rv_xmb_hook()
 {
-	if(path_info(RV_XMB_SRC) != _FILE) SaveFile(RV_XMB_SRC, "ManaGunZ Mod : back on the XMB\n", 31);
+	Delete(RV_XMB_SRC); Delete(RV_XMB); Delete(RV_XMB_PREV); // (the run check's marks : not needed any more)
 	// (also : the drives' linked names put right (webMAN mounts its last game at startup after the XMB is there : a PSP
 	// game through its drive's linked name) ; the last game a ROM of ManaGunZ's own cores : its launcher's launch.txt
 	// pointed at ManaGunZ again, as its XMB entry does (MGZ_LAST_ROM_OWN))
-	xl_hook("/dev_hdd0/onxmb.bat", "# ManaGunZ Mod : back on the XMB : its time kept (did the last ROM run, or freeze)\n"
+	xl_hook("/dev_hdd0/onxmb.bat", "# ManaGunZ Mod : back on the XMB : the drives' links and the last ROM's launcher\n"
 		"if exist /dev_hdd0/tmp/mgz_link/link_all.bat\ncall /dev_hdd0/tmp/mgz_link/link_all.bat\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_last_rom_own\nmap /dev_bdvd/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\n"
 		"map /app_home/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\nend if\n"
-		"if exist " RV_XMB_PREV "\ndel " RV_XMB_PREV "\nend if\n"
-		"if exist " RV_XMB "\nren " RV_XMB "=" RV_XMB_PREV "\nend if\n"
-		"fcopy " RV_XMB_SRC "=" RV_XMB "\n");
+		);
 }
 static u8 rv_xmb_since(time_t since)
 {
@@ -33994,7 +33995,11 @@ static u8 rv_xmb_since(time_t since)
 }
 void rom_verdict_check()
 {
-	rv_xmb_hook();
+	rv_xmb_hook(); // (webMAN's onxmb.bat : the drives' links, a ROM's launcher pointed at ManaGunZ)
+	// "Did it run ?" : taken out at the user's request (asked after games that ran : the Amiga's) ; nothing asked, nothing
+	// recorded, the last try's file removed
+	{ char tp[160]; rv_path(tp, RV_TRY); Delete(tp); }
+	return;
 	char p[160];
 	rv_path(p, RV_TRY);
 	int sz = 0;
@@ -34095,10 +34100,10 @@ void ra_return_request()
 		if(rom_launch(path) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); exit(0); }
 		return;
 	}
-	rv_put(path, 'N', tried);
+	// (RetroArch said it didn't load and no core is left : said, not recorded : the "didn't run" list is gone)
 	char title[200], m[400];
 	rv_title(path, title, sizeof(title));
-	snprintf(m, sizeof(m), "%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run.", title);
+	snprintf(m, sizeof(m), "RetroArch couldn't load %.120s in any of its cores.", title);
 	flow_log("ROM verdict : %s", m);
 	end_loading();
 	DrawDialogOK(m);
@@ -34872,7 +34877,7 @@ static void rom_disc_request()
 		// the last try judged first (this game again after it didn't run : its next core now, no note)
 		{ void rom_verdict_check(); rv_quiet = YES; rom_verdict_check(); rv_quiet = NO; }
 		// no core left for it (the note was shown) : back to the XMB, not started again
-		if(rv_get(xp, NULL, 0) == 'N') { end_loading(); exit(0); }
+		// (no "didn't run" list any more : started whatever it says)
 		recent_xml_later = YES;
 		recent_add(xp);
 		recent_xml_later = NO;
@@ -35298,8 +35303,8 @@ u8 rom_launch(char *path)
 		SaveFile(cp, (char *) pc, strlen(pc));
 		SetFilePerms(cp);
 	}
-	// at the next startup : did it run (rom_verdict_check)
-	{
+	// at the next startup : did it run (rom_verdict_check : taken out, nothing written)
+	if(0) {
 		char tp[160], tb[1500];
 		rv_path(tp, RV_TRY);
 		int tl = snprintf(tb, sizeof(tb), "%s\t%s\t%lld\n", path, core, (long long) time(NULL));
@@ -55304,7 +55309,6 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
 	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
-	add_item_MENU(STR_ROMS_BAD, ITEM_TEXTBOX);
 	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
 
 // XMB & WEBMAN
