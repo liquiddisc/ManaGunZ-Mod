@@ -27,6 +27,12 @@ typedef struct {
 	
 // ntfs
 	int fd;
+	
+// write buffer (files opened "w" / "a" only, not "+" : each fputs was a write of its own to the drive, ~0.1 s
+// each on the PS3's HDD : the XMB pictures list took hours, line by line) ; written out at seek, tell, read,
+// fflush and fclose
+	char *wbuf;
+	int wlen;
 } MGZ_FILE;
 
 int MGZ_truncate(char *path, u64 len);
