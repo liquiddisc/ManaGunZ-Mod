@@ -38489,7 +38489,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				rom_system(list_game_path[i], rsys, sizeof(rsys));
 				static char mk_last[260] = ""; static u8 mk_there = NO; // (its system's disc : looked at once a list)
 				if(strcmp(mk_last, mk)) { snprintf(mk_last, sizeof(mk_last), "%s", mk); mk_there = (path_info(mk) == _FILE); }
-				if(pkg_dir_there() && rom_sys_own_core(rsys)) {
+				// (a CD game (.cue / .ccd / .chd / .iso / .img / .cdi) : not through webMAN's launcher : webMAN mounts a .cue as a
+				// CD image, not a ROM, nothing started (Sega CD from the XMB). Its system's ROM disc instead : ManaGunZ copies
+				// the tracks to the HDD and starts it)
+				const char *rx = strrchr(list_game_path[i], '.');
+				u8 cd_img = rx && (!strcasecmp(rx, ".cue") || !strcasecmp(rx, ".ccd") || !strcasecmp(rx, ".chd") || !strcasecmp(rx, ".iso")
+					|| !strcasecmp(rx, ".img") || !strcasecmp(rx, ".cdi") || !strcasecmp(rx, ".m3u"));
+				if(pkg_dir_there() && rom_sys_own_core(rsys) && !(cd_img && mk_there)) {
 					// arcade, 32X : webMAN's own mount (its launcher disc : the title, the game's picture), the launcher's
 					// launch.txt pointed at ManaGunZ's (X : ManaGunZ, the ROM webMAN mounted, its cores, the next one when one
 					// doesn't load, its Quit)
@@ -38504,7 +38510,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ "%s", mount[i], mc);
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
-				if(!rom_webman_ok(list_game_path[i]) && mk_there)
+				if((!rom_webman_ok(list_game_path[i]) || cd_img) && mk_there)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
