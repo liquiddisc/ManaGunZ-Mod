@@ -36957,7 +36957,7 @@ static void pic0_add(const char *name)
 static void rom_pic0(int i, char *out, int len)
 {
 	out[0] = 0;
-	char sid[16], nm[40];
+	char sid[16], nm[80];
 	shortcut_title_id(list_game_path[i], sid);
 	snprintf(nm, sizeof(nm), "%s.png", sid);
 	if(pic0_have(nm)) { snprintf(out, len, MGZ_PIC0_DIR "/%s", nm); return; }
@@ -36984,19 +36984,43 @@ static void rom_pic0(int i, char *out, int len)
 	// the console's
 	char sys[64];
 	rom_system(list_game_path[i], sys, sizeof(sys));
-	snprintf(nm, sizeof(nm), "sys_%s.png", rom_sys_label(sys));
+	snprintf(nm, sizeof(nm), "sys_%s.png", sys); // (the folder's name : no spaces in webMAN's command ; the label's were cut at 40)
+	{ char *q; for(q = nm; *q; q++) if(*q == ' ') *q = '_'; }
 	snprintf(dst, sizeof(dst), MGZ_PIC0_DIR "/%s", nm);
 	if(pic0_have(nm)) { snprintf(out, len, "%s", dst); return; }
 	snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
 	if(pic0_from_file(src, dst)) { pic0_add(nm); snprintf(out, len, "%s", dst); }
 }
 // after webMAN's ROM mount : the glass icon and the picture copied onto its launcher disc
+// (the glass icon : webMAN puts its ROM icon, wm_icons/ICON0.PNG, on the disc at the mount : ManaGunZ keeps that one the
+// glass icon, wm_rom_icon_fix ; a copy after the mount came too late, the XMB had shown the last one. The picture : on the
+// disc and on the PLAYSTATION 3 spot (/app_home : the launcher's own folder, webMAN maps it too))
 static void rom_media_copies(int i, char *out, int len)
 {
 	char pic[160];
 	rom_pic0(i, pic, sizeof(pic));
-	int l = snprintf(out, len, ";/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", ManaGunZ_id);
-	if(pic[0] && l < len) snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", pic);
+	out[0] = 0;
+	if(pic[0]) snprintf(out, len, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", pic, pic);
+}
+// webMAN's ROM icon (it links /dev_hdd0/tmp/wm_icons/ICON0.PNG onto its launcher disc at each ROM mount ; it had become a
+// 1941 screenshot, on every ROM) : the glass RetroArch icon. The PSP launchers' icon webMAN puts back at an unmount
+// (wm_icons/psp_icon.png.bak, saved while a PSP minis game was mounted : that game's icon on the launchers after every
+// other disc) : the launchers' own, from ManaGunZ's launcher backup. At each start.
+static void wm_rom_icon_fix()
+{
+	char g[160], b[160];
+	snprintf(g, sizeof(g), "/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png", ManaGunZ_id);
+	if(path_info("/dev_hdd0/tmp/wm_icons") == _DIRECTORY && path_info(g) == _FILE
+	&& get_size("/dev_hdd0/tmp/wm_icons/ICON0.PNG") != get_size(g)) {
+		Delete("/dev_hdd0/tmp/wm_icons/ICON0.PNG");
+		if(CopyFile(g, "/dev_hdd0/tmp/wm_icons/ICON0.PNG") == SUCCESS) flow_log("webMAN's ROM icon : the glass RetroArch icon");
+	}
+	snprintf(b, sizeof(b), "/dev_hdd0/game/%s/USRDIR/backup/PSPC66820/ICON0.PNG", ManaGunZ_id);
+	if(path_info(b) == _FILE && path_info("/dev_hdd0/tmp/wm_icons/psp_icon.png.bak") == _FILE
+	&& get_size("/dev_hdd0/tmp/wm_icons/psp_icon.png.bak") != get_size(b)) {
+		Delete("/dev_hdd0/tmp/wm_icons/psp_icon.png.bak");
+		if(CopyFile(b, "/dev_hdd0/tmp/wm_icons/psp_icon.png.bak") == SUCCESS) flow_log("PSP launchers : their own icon after an unmount");
+	}
 }
 // the ROMS lists' progress (on screen and in flow.log) : the system being written, its games, how many done ; the XMB
 // pictures made (rom_pic0 : ~4 s each, a TOSEC set with covers took hours and showed nothing)
@@ -39117,7 +39141,16 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			xput(fr, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_roms\"><A>");
 			char qs[ROM_SYS_MAX][64];
 			int nq = 0, k;
-			for(k = 0; k < rom_sys_n && cancel == NO; k++) {
+			// (the systems by their names : A to Z)
+			int ko[ROM_SYS_MAX], kk;
+			for(k = 0; k < rom_sys_n && k < ROM_SYS_MAX; k++) ko[k] = k;
+			for(k = 1; k < rom_sys_n && k < ROM_SYS_MAX; k++) {
+				int v = ko[k], j = k;
+				while(j > 0 && strcasecmp(rom_sys_label(rom_sys[ko[j - 1]]), rom_sys_label(rom_sys[v])) > 0) { ko[j] = ko[j - 1]; j--; }
+				ko[j] = v;
+			}
+			for(kk = 0; kk < rom_sys_n && kk < ROM_SYS_MAX && cancel == NO; kk++) {
+				k = ko[kk];
 				int g = 0;
 				for(i = 0; i < n; i++) if(mount[i] && list_rom_sys[i] == k) games[g++] = i;
 				if(g == 0) continue;
@@ -61100,6 +61133,7 @@ int main(int argc, char *argv[])
 	}
 	lastgame_boot_report();
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
+	wm_rom_icon_fix();
 	
 	// (a game listed twice : once)
 	{
