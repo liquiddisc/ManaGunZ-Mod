@@ -31350,9 +31350,11 @@ void boot_gamecol_drop()
 	flow_log("autoexec.bat : the Game column at startup taken out (the option is gone)");
 }
 // (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one ; or the Game column's)
+#define MGZ_LINK_BOOT_CALL "call /dev_hdd0/tmp/mgz_link/link_boot.bat"
 static u8 fan_line(const char *l)
 {
 	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM_LINE, strlen(MGZ_FAN_MEM_LINE)) == 0
+		|| strncmp(l, MGZ_LINK_BOOT_CALL, strlen(MGZ_LINK_BOOT_CALL)) == 0
 		|| strncmp(l, "/cpursx.ps3?m=dyn", 17) == 0 || strncmp(l, "/cpursx.ps3?fan=", 16) == 0
 		|| strncmp(l, "/wait.ps3?xmb;/xmb.ps3$focus_category", 37) == 0;
 }
@@ -31474,14 +31476,15 @@ static void fan35_autoexec()
 {
 	if(!mgz_autoexec_ours()) return;
 	u8 on = get_fan35(), gc = get_boot_gamecol();
+	u8 lk = (path_info("/dev_hdd0/tmp/mgz_link/link_boot.bat") == _FILE); // (the drives' links at a boot : after the fan lines)
 	int sz = 0;
 	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
 	static char txt[10000];
 	int o = 0;
 	if(old == NULL || sz <= 0) {
 		FREE(old);
-		if(!on && !gc) return;
-		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s", on ? MGZ_FAN_CMD "\n" : "", gc ? MGZ_GAMECOL_CMD "\n" : "");
+		if(!on && !gc && !lk) return;
+		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s%s", on ? MGZ_FAN_CMD "\n" : "", gc ? MGZ_GAMECOL_CMD "\n" : "", lk ? MGZ_LINK_BOOT_CALL "\n" : "");
 		SaveFile(MGZ_AUTOEXEC, txt, o);
 		return;
 	}
@@ -31499,6 +31502,7 @@ static void fan35_autoexec()
 			// (as "%s" : the Game column's line has "%20" in it, as a format "%20n" wrote to memory : ManaGunZ froze)
 			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_FAN_CMD);
 			if(line == 0 && gc) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_GAMECOL_CMD); // (right after : the XMB moves at once)
+			if(line == 0 && lk) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_LINK_BOOT_CALL);
 		}
 		line++;
 		l += n;
@@ -31506,6 +31510,7 @@ static void fan35_autoexec()
 	if(o != sz || memcmp(txt, old, o) != 0) SaveFile(MGZ_AUTOEXEC, txt, o);
 	free(old);
 }
+void fan35_autoexec_pub() { fan35_autoexec(); }
 static u8 wm_send_nowait(char *path);
 void set_boot_gamecol(u8 on)
 {
@@ -37817,6 +37822,45 @@ static void xl_hook(const char *path, const char *txt)
 	if(o == NULL || sz != (int) strlen(txt) || memcmp(o, txt, sz)) SaveFile((char *) path, (char *) txt, strlen(txt));
 	FREE(o);
 }
+// At a boot webMAN runs onxmb.bat when the XMB is there, before the USB drives are : no drive found, no link, and webMAN's
+// "last game" (a PSP game through its linked name) wasn't mounted : the PSP launcher said "Open PS Store". link_boot.bat
+// (called by ManaGunZ's autoexec.bat, fan35_autoexec) : link_all.bat again every 2 s until every drive's linked, 60 s at
+// most (a drive not plugged in : the minute)
+#define MGZ_LINK_BOOT	MGZ_LINK_DIR "/link_boot.bat"
+static void xl_link_boot_write(char sers[][20], int ns)
+{
+	static char t[4000];
+	int l = snprintf(t, sizeof(t), MGZ_LINK_MARK " : at a boot, the drives' links tried until every drive is there (60 s at most)\n:again\ncall " MGZ_LINK_ALL "\n"), k;
+	// (one "if" at a time, none inside another : a drive not linked yet -> :later)
+	for(k = 0; k < ns && l < (int) sizeof(t) - 200; k++)
+		l += snprintf(t + l, sizeof(t) - l, "if not exist " MGZ_LINK_ROOT "/%s/MGZMOD_DRIVE_ID_%s_DO_NOT_DELETE.TXT\ngoto later\nend if\n", sers[k], sers[k]);
+	l += snprintf(t + l, sizeof(t) - l, "goto done\n:later\nif count 30\nwait 2\ngoto again\nend if\n:done\n");
+	xl_hook(MGZ_LINK_BOOT, t);
+}
+// (at the start : link_boot.bat made from link_all.bat's drives when it isn't there yet)
+void xl_link_boot_check()
+{
+	if(path_info(MGZ_LINK_BOOT) == _FILE) return;
+	int sz = 0;
+	char *o = LoadFile(MGZ_LINK_ALL, &sz);
+	if(o == NULL) return;
+	char *t = realloc(o, sz + 1);
+	if(t == NULL) { free(o); return; }
+	o = t; o[sz] = 0;
+	static char sers[16][20];
+	int ns = 0, k;
+	char *a = o;
+	while((a = strstr(a, "map " MGZ_LINK_ROOT "/")) && ns < 16) {
+		a += strlen("map " MGZ_LINK_ROOT "/");
+		char id[20]; int j = 0;
+		while(j < 19 && a[j] && a[j] != '=') { id[j] = a[j]; j++; }
+		id[j] = 0;
+		for(k = 0; k < ns; k++) if(strcmp(sers[k], id) == 0) break;
+		if(k == ns && j > 0) strcpy(sers[ns++], id);
+	}
+	free(o);
+	if(ns) xl_link_boot_write(sers, ns);
+}
 // drive u's linked name ("" : none, its serial unreadable) ; its ID file, the link now, link_all.bat and the hooks made
 static const char *xl_link(int u)
 {
@@ -37863,6 +37907,7 @@ static const char *xl_link(int u)
 	for(k = 0; k < ns; k++) for(n = 0; n < 16 && l < (int) sizeof(t) - 300; n++)
 		l += snprintf(t + l, sizeof(t) - l, "if exist " MGZ_ID_FILE_FMT "\nmap " MGZ_LINK_ROOT "/%s=/dev_usb%03d\nend if\n", n, sers[k], sers[k], n);
 	xl_hook(MGZ_LINK_ALL, t);
+	xl_link_boot_write(sers, ns);
 	xl_hook("/dev_hdd0/tmp/wm_ingame/PSPC66820.bat", MGZ_LINK_MARK " : the PSP launcher started : the drives' links put right first\ncall " MGZ_LINK_ALL "\n");
 	xl_hook("/dev_hdd0/tmp/wm_ingame/PSPM66820.bat", MGZ_LINK_MARK " : the PSP launcher started : the drives' links put right first\ncall " MGZ_LINK_ALL "\n");
 	char dev[16];
@@ -62787,7 +62832,8 @@ int main(int argc, char *argv[])
 	}
 	{ void xmb_drives_check(); xmb_drives_check(); }
 	{ void mgz_ra_migrate(); mgz_ra_migrate(); }
-	{ void boot_gamecol_drop(); boot_gamecol_drop(); } // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
+	{ void boot_gamecol_drop(); boot_gamecol_drop(); }
+	{ void xl_link_boot_check(); xl_link_boot_check(); void fan35_autoexec_pub(); fan35_autoexec_pub(); } // (the drives' links at a boot : link_boot.bat in autoexec.bat) // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
 	if(path_info("/dev_hdd0/tmp/mgz_speedtest.req") == _FILE) { Delete("/dev_hdd0/tmp/mgz_speedtest.req"); void hdd_speed_test(u8 quiet); hdd_speed_test(YES); } // (asked for from a PC)
 	{ void xmb_old_files_launch(); xmb_old_files_launch(); } // (a folders job that didn't finish : its old files) // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
 	print_load("Covers added from the PC");
