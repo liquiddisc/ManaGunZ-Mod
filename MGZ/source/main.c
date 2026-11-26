@@ -37136,6 +37136,158 @@ static char xmb_jp[96] = "";
 static void xmb_jump_push(int idx, char *save) { strcpy(save, xmb_jp); snprintf(xmb_jp + strlen(xmb_jp), sizeof(xmb_jp) - strlen(xmb_jp), "%d,", idx); }
 static void xmb_jump_pop(char *save) { strcpy(xmb_jp, save); }
 
+// A USB drive's number changed (the PS3 numbers them as they're found : dev_usb007 one start, dev_usb006 the next, the
+// drive never moved) : the XMB's entries mounted "/dev_usb007/..." that wasn't there, nothing was mounted (PSP : the
+// launcher said "Open PS Store"). ManaGunZ's own mounts look on the other drives ; the XMB's : at each start, each
+// listed drive's games looked for (a few) at its number, else on the other drives ; one found elsewhere : the number in
+// the webMAN folders' files, scripts and mgz_items.txt changed (all at once : two drives swapped work), what they say
+// kept in setting/xmb_drives.txt ("<listed> <in the files>"). The game list keeps its paths (the games' IDs, their
+// scripts' and pictures' names, come from them). xmb_drives_reset : the folders were made again (the list's numbers).
+#define XMB_DRIVES_TXT_FMT "/dev_hdd0/game/%s/USRDIR/setting/xmb_drives.txt"
+static void xmb_drives_reset() { char p[160]; snprintf(p, sizeof(p), XMB_DRIVES_TXT_FMT, ManaGunZ_id); Delete(p); }
+// "/dev_usbNNN/" with NNN in map (map[old] = new, -1 : kept) changed in t (n bytes) ; how many
+static int xd_swap(char *t, int n, const int *map, int from)
+{
+	int k, c = 0;
+	for(k = from; k + 12 <= n; k++) {
+		if(t[k] != '/' || memcmp(t + k, "/dev_usb", 8) != 0) continue;
+		char *d = t + k + 8;
+		if(d[0] < '0' || d[0] > '9' || d[1] < '0' || d[1] > '9' || d[2] < '0' || d[2] > '9' || d[3] != '/') continue;
+		int u = (d[0] - '0') * 100 + (d[1] - '0') * 10 + (d[2] - '0');
+		if(u < 0 || u > 127 || map[u] < 0) continue;
+		d[0] = '0' + map[u] / 100; d[1] = '0' + (map[u] / 10) % 10; d[2] = '0' + map[u] % 10;
+		c++; k += 11;
+	}
+	return c;
+}
+// a file's numbers changed ; items : only after its lines' second tab (mgz_items.txt : the path stays the list's) ;
+// written only when changed ; YES : changed
+static u8 xd_file(const char *path, const int *map, u8 items)
+{
+	int sz = 0;
+	char *t = LoadFile((char *) path, &sz);
+	if(t == NULL || sz <= 0) { FREE(t); return NO; }
+	int c = 0;
+	if(!items) c = xd_swap(t, sz, map, 0);
+	else {
+		int a = 0;
+		while(a < sz) {
+			int e = a; while(e < sz && t[e] != '\n') e++;
+			int tabs = 0, k = a;
+			while(k < e && tabs < 2) { if(t[k] == '\t') tabs++; k++; }
+			if(tabs == 2) {
+				char keep = (e < sz) ? t[e] : 0;
+				if(e < sz) t[e] = 0;
+				c += xd_swap(t, e, map, k);
+				if(e < sz) t[e] = keep;
+			}
+			a = e + 1;
+		}
+	}
+	if(c) SaveFile((char *) path, t, sz);
+	free(t);
+	return c ? YES : NO;
+}
+static int xd_dir(const char *dir, const char *pre, const char *ext, const int *map)
+{
+	int ch = 0;
+	DIR *d = opendir((char *) dir);
+	if(d == NULL) return 0;
+	struct dirent *e;
+	char p[512];
+	while((e = readdir(d))) {
+		int l = strlen(e->d_name), el = strlen(ext), pl = strlen(pre);
+		if(l <= el || strcasecmp(e->d_name + l - el, ext) != 0) continue;
+		if(pl && strncmp(e->d_name, pre, pl) != 0) continue;
+		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+		if(xd_file(p, map, NO)) ch++;
+	}
+	closedir(d);
+	return ch;
+}
+static u8 xmb_drives_quiet = NO; // (in the folders job : its own loading screen)
+static u8 xd_after_folders = NO;
+void xmb_drives_check()
+{
+	if(game_number < 0) return;
+	u64 t0 = sysGetSystemTime();
+	// the listed drives' games : 3 of each
+	static char *smp[128][3];
+	int ns[128], u, i, k;
+	memset(ns, 0, sizeof(ns));
+	for(i = 0; i <= game_number; i++) {
+		char *p = list_game_path[i];
+		if(p == NULL || strncmp(p, "/dev_usb", 8) != 0 || strlen(p) < 13 || p[11] != '/') continue;
+		u = atoi(p + 8);
+		if(u < 0 || u > 127 || ns[u] >= 3) continue;
+		// (spread over the list : the 1st, then later ones)
+		if(ns[u] == 0 || i % 97 == 0) smp[u][ns[u]++] = p;
+	}
+	// what the files say now
+	int xmb[128], cur[128], present[128];
+	for(u = 0; u < 128; u++) { xmb[u] = u; cur[u] = -1; present[u] = -1; }
+	char sp[160];
+	snprintf(sp, sizeof(sp), XMB_DRIVES_TXT_FMT, ManaGunZ_id);
+	{
+		int sz = 0;
+		char *s = LoadFile(sp, &sz);
+		if(s) {
+			char *l = s, *end = s + sz;
+			while(l < end) {
+				int a = -1, b = -1;
+				if(sscanf(l, "%d %d", &a, &b) == 2 && 0 <= a && a < 128 && 0 <= b && b < 128) xmb[a] = b;
+				while(l < end && *l != '\n') l++;
+				l++;
+			}
+			free(s);
+		}
+	}
+	// where each listed drive's games are now
+	int map[128], nmap = 0;
+	for(u = 0; u < 128; u++) map[u] = -1;
+	for(u = 0; u < 128; u++) {
+		if(ns[u] == 0) continue;
+		int v, best = -1;
+		for(v = -1; v < 128 && best < 0; v++) {
+			int w = (v < 0) ? u : v; // (its own number first)
+			if(v == u) continue;
+			if(present[w] < 0) { char r[16]; snprintf(r, sizeof(r), "/dev_usb%03d", w); present[w] = (path_info(r) == _DIRECTORY); }
+			if(!present[w]) continue;
+			int found = 0;
+			for(k = 0; k < ns[u]; k++) {
+				char q[1100];
+				snprintf(q, sizeof(q), "/dev_usb%03d%s", w, smp[u][k] + 11);
+				if(path_info(q) != _NOT_EXIST) found++;
+			}
+			if(found >= (ns[u] >= 2 ? 2 : 1)) best = w;
+		}
+		if(best < 0) continue; // (its drive isn't there : left as it is)
+		cur[u] = best;
+		if(xmb[u] != best) { map[xmb[u]] = best; nmap++; flow_log("XMB drives : the games listed on dev_usb%03d are on dev_usb%03d now (the XMB's files said dev_usb%03d)", u, best, xmb[u]); }
+	}
+	if(nmap == 0) return;
+	if(!xmb_drives_quiet) { start_loading(); print_load("A USB drive's number changed : the XMB's game entries fixed"); }
+	else hdd_copy_status("A USB drive's number changed : the XMB's game entries fixed");
+	int ch = 0;
+	ch += xd_dir(MGZ_XML_DIR, "", ".xml", map);
+	if(xd_file(MGZ_XML_DIR "/mgz_items.txt", map, YES)) ch++;
+	ch += xd_dir("/dev_hdd0/tmp/wm_combo", "wm_custom_mgz_", ".bat", map);
+	ch += xd_dir("/dev_hdd0/tmp/mgz_bat", "", ".ps2", map); // (not .boot : they look on every drive already)
+	// what the files say now
+	{
+		char out[2048];
+		int o = 0;
+		for(u = 0; u < 128; u++) {
+			int now = (cur[u] >= 0) ? cur[u] : xmb[u];
+			if(now != u && o < (int) sizeof(out) - 16) o += snprintf(out + o, sizeof(out) - o, "%d %d\n", u, now);
+		}
+		if(o) SaveFile(sp, out, o); else Delete(sp);
+	}
+	if(!xmb_drives_quiet) make_recent_xml(); // (its folders come from mgz_items.txt ; the folders job makes them at its end)
+	if(!xmb_drives_quiet) end_loading();
+	flow_log("XMB drives : %d files changed in %d ms", ch, (int) ((sysGetSystemTime() - t0) / 1000));
+}
+
 // the items of a view : the include for webMAN's mount links, the games, the item list
 static char xmb_cur_base[48] = ""; // (the list being written : "rom_<system>" for a ROMS system's)
 // a ROM webMAN's launcher (PKGLAUNCH) starts right : a cartridge file (not an archive, not a CD image) of a system whose
@@ -39873,6 +40025,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		"Restart required to apply the XMB changes.%s%s\n",
 		ok_n, count[0], count[1], count[2], count[3], rom_total, took, skip_s, absent_s);
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
+	// (the files have the list's drive numbers again : a drive whose number changed since, followed at the end, once
+	// mgz_items.txt is closed)
+	xmb_drives_reset();
+	xd_after_folders = YES;
 
 end:
 	// (the pictures still missing : for the PC tool ; O still stops it here. Not after a stop : the old list kept)
@@ -39881,7 +40037,10 @@ end:
 	dc_end();
 	pic0_jobs_busy = NO;
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
-	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
+	u8 items_made = (xmb_items_f != NULL);
+	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; }
+	if(xd_after_folders) { xd_after_folders = NO; xmb_drives_quiet = YES; xmb_drives_check(); xmb_drives_quiet = NO; }
+	if(items_made) make_recent_xml();
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
 	if(icon) for(i = 0; i < n; i++) FREE(icon[i]);
@@ -61595,6 +61754,7 @@ int main(int argc, char *argv[])
 		int dd = dedupe_GAMELIST();
 		if(dd > 0) { flow_log("start : %d games listed twice taken out (%d games now)", dd, (int) game_number + 1); Save_GAMELIST_CACHE(); }
 	}
+	{ void xmb_drives_check(); xmb_drives_check(); } // (a USB drive's number changed : the XMB's entries follow)
 	print_load("Covers added from the PC");
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
 
