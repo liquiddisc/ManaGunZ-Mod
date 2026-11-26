@@ -59,8 +59,11 @@ int MGZ_truncate(char *path, u64 len)
     return ret;
 }
 
-static int wbc_written = 0, wbc_same = 0;
+static int wbc_written = 0, wbc_same = 0, wbc_why_n = 0;
+static char wbc_why[3][200];
 void MGZ_wbc_counts(int *written, int *same) { *written = wbc_written; *same = wbc_same; wbc_written = wbc_same = 0; }
+// why the first files were written (since the last call) : line k, NULL past them
+const char *MGZ_wbc_why(int k) { if(k < 0 || k >= wbc_why_n) { if(k >= wbc_why_n) wbc_why_n = 0; return NULL; } return wbc_why[k]; }
 
 MGZ_FILE* MGZ_fopen(char *filepath, const char *mode)
 {	
@@ -266,20 +269,29 @@ int MGZ_fclose(MGZ_FILE* mgz_file)
 	
 	if(mgz_file->cpath) {
 		// the file there : the same size and bytes -> left as it is
+		// (no seek : read to the end, one byte more than ours to see it's not longer)
 		u8 same = 0;
+		int why = 1, at = -1; s64 got = 0; // (why : 1 no file, 2 a size of its own, 3 a byte of its own at "at")
 		int fd = ps3ntfs_open(mgz_file->cpath, O_RDONLY, 0);
 		if(0 <= fd) {
-			s64 sz = ps3ntfs_seek64(fd, 0, SEEK_END);
-			if(sz == mgz_file->wlen && 0 <= ps3ntfs_seek64(fd, 0, SEEK_SET)) {
-				char *old = (char *) malloc(sz + 1);
-				if(old) {
-					int got = 0;
-					while(got < sz) { int r = ps3ntfs_read(fd, old + got, sz - got); if(r <= 0) break; got += r; }
-					same = (got == sz && memcmp(old, mgz_file->wbuf, sz) == 0);
-					free(old);
+			int want = mgz_file->wlen + 1;
+			char *old = (char *) malloc(want);
+			if(old) {
+				while(got < want) { int r = ps3ntfs_read(fd, old + got, want - got); if(r <= 0) break; got += r; }
+				if(got != mgz_file->wlen) why = 2;
+				else {
+					int k;
+					for(k = 0; k < got && old[k] == mgz_file->wbuf[k]; k++);
+					if(k == got) same = 1; else { why = 3; at = k; }
 				}
+				free(old);
 			}
 			ps3ntfs_close(fd);
+		}
+		if(!same && wbc_why_n < 3) { // (the first few : why they're written, for flow.log)
+			if(why == 3) snprintf(wbc_why[wbc_why_n++], 200, "%s : other content, first change at byte %d of %d", mgz_file->cpath, at, mgz_file->wlen);
+			else snprintf(wbc_why[wbc_why_n++], 200, "%s : %s (on the drive %lld bytes, now %d)", mgz_file->cpath,
+				why == 1 ? "not there" : "another size", (long long) got, mgz_file->wlen);
 		}
 		if(same) { wbc_same++; ret = 0; }
 		else {

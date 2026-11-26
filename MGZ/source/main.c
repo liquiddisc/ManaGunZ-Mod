@@ -24889,19 +24889,24 @@ void covers_list_from_pkg()
 	u8 same = (old && sz == (int) strlen(stamp) && memcmp(old, stamp, sz) == 0);
 	FREE(old);
 	if(same) return;
+	// (a loading screen : read once after each new covers pkg, ~20 s on a busy HDD with 80000+ games : the screen was
+	// black meanwhile)
+	start_loading();
+	print_load("Covers pkg : marking the games that have covers (once after it's installed)");
+	u64 cl_t0 = sysGetSystemTime();
 	char *m = LoadFile(path, &sz);
-	if(m == NULL) return;
+	if(m == NULL) { end_loading(); return; }
 	char *t = realloc(m, sz + 1);
-	if(t == NULL) { free(m); return; }
+	if(t == NULL) { free(m); end_loading(); return; }
 	m = t; m[sz] = 0;
 	char *eol = strchr(m, '\n');
 	if(eol) *eol = 0;
 	if(eol == NULL || strstr(m, "mgz_covers_pkg") == NULL) { // (ManaGunZ's own list : nothing new in it)
-		free(m); SaveFile(mark, stamp, strlen(stamp)); return;
+		free(m); SaveFile(mark, stamp, strlen(stamp)); end_loading(); return;
 	}
 	int n = (int) game_number + 1, k;
 	int *ix = (int *) malloc(n * sizeof(int));
-	if(ix == NULL) { free(m); return; }
+	if(ix == NULL) { free(m); end_loading(); return; }
 	for(k = 0; k < n; k++) ix[k] = k;
 	qsort(ix, n, sizeof(int), cl_id_cmp);
 	pause_Load_GAMEPIC();
@@ -24938,9 +24943,12 @@ void covers_list_from_pkg()
 	}
 	resume_Load_GAMEPIC();
 	free(ix); free(m);
-	if(marked) { havepic_dirty = YES; havepic_save_now = YES; }
+	// (saved with the game list the usual way : once the covers are loaded and nothing moved for 10 s ; "now" made it
+	// at startup while the HDD was busiest, 34 s of black screen)
+	if(marked) havepic_dirty = YES;
 	SaveFile(mark, stamp, strlen(stamp));
-	flow_log("covers list from the pkg : %d rows with covers, %d games marked", rows, marked);
+	end_loading();
+	flow_log("covers list from the pkg : %d rows with covers, %d games marked, %d ms", rows, marked, (int) ((sysGetSystemTime() - cl_t0) / 1000));
 	if(marked) bg_event("Covers from the pkg : %d games marked", marked);
 }
 
@@ -37964,12 +37972,14 @@ void make_recent_xml()
 	u64 t0 = sysGetSystemTime();
 	int w, s;
 	MGZ_wbc_counts(&w, &s); // (counts from 0)
+	{ int k; for(k = 0; MGZ_wbc_why(k); k++); } // (and the reasons)
 	recent_xmb_cleared();
 	recent_use(YES);
 	make_recent_xml_list();
 	recent_use(NO);
 	MGZ_wbc_counts(&w, &s);
 	flow_log("XMB's Recently played folders : %d files written, %d unchanged, %d ms", w, s, (int) ((sysGetSystemTime() - t0) / 1000));
+	{ int k; const char *y; for(k = 0; (y = MGZ_wbc_why(k)); k++) flow_log("  written : %s", y); }
 }
 static void make_recent_xml_list()
 {
@@ -61592,7 +61602,7 @@ int main(int argc, char *argv[])
 		// coverflow (a cover found again) : saved once the game shown hasn't changed for 10 s, at least 30 s
 		// after the first change not saved
 		static u8 cl_pkg_read = NO; // (once : the covers pkg's list, when one was installed)
-		if(!cl_pkg_read && game_number >= 0) { cl_pkg_read = YES; covers_list_from_pkg(); }
+		if(!cl_pkg_read && game_number >= 0) { cl_pkg_read = YES; MAIN_STEP("covers_list_from_pkg"); covers_list_from_pkg(); }
 		static u64 hp_since = 0, hp_moved = 0;
 		static s64 hp_pos = -2;
 		u64 hp_now = sysGetSystemTime();

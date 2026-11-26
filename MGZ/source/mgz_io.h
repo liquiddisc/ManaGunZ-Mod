@@ -49,6 +49,7 @@ int MGZ_fputs(char *str, MGZ_FILE* mgz_file);
 int MGZ_fclose(MGZ_FILE* mgz_file);
 u64 MGZ_ftell(MGZ_FILE* mgz_file);
 void MGZ_wbc_counts(int *written, int *same);
+const char *MGZ_wbc_why(int k);
 char MGZ_fgetc(MGZ_FILE* mgz_file);
 char MGZ_fputc(char c, MGZ_FILE* mgz_file);
 //int MGZ_ferror(FILE * mgz_file);
