@@ -31334,8 +31334,20 @@ static u8 get_boot_gamecol_read()
 static int boot_gamecol_c = -1;
 u8 get_boot_gamecol()
 {
-	if(boot_gamecol_c < 0) boot_gamecol_c = get_boot_gamecol_read();
-	return boot_gamecol_c;
+	// (the option is gone : the XMB can't be made to start in a column, it starts where it was left ; ManaGunZ moving it
+	// there at each boot was a jump. Its setting file and autoexec.bat line : taken out at the start, boot_gamecol_drop)
+	return NO;
+}
+static void fan35_autoexec();
+void boot_gamecol_drop()
+{
+	if(!get_boot_gamecol_read()) return;
+	char p[128];
+	boot_gamecol_path(p);
+	Delete(p);
+	boot_gamecol_c = NO;
+	fan35_autoexec(); // (autoexec.bat written again without the Game column's line)
+	flow_log("autoexec.bat : the Game column at startup taken out (the option is gone)");
 }
 // (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one ; or the Game column's)
 static u8 fan_line(const char *l)
@@ -55322,8 +55334,6 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
 #ifndef FILEMANAGER
-	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
 	{
 		// (webMAN's file read once a Settings opening : the list is made again at many changes ; webMAN can change it itself)
 		int wm_lastp = settings_wm_read ? wm_lastgame_shown : webman_lastgame_state();
@@ -62777,6 +62787,7 @@ int main(int argc, char *argv[])
 	}
 	{ void xmb_drives_check(); xmb_drives_check(); }
 	{ void mgz_ra_migrate(); mgz_ra_migrate(); }
+	{ void boot_gamecol_drop(); boot_gamecol_drop(); } // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
 	if(path_info("/dev_hdd0/tmp/mgz_speedtest.req") == _FILE) { Delete("/dev_hdd0/tmp/mgz_speedtest.req"); void hdd_speed_test(u8 quiet); hdd_speed_test(YES); } // (asked for from a PC)
 	{ void xmb_old_files_launch(); xmb_old_files_launch(); } // (a folders job that didn't finish : its old files) // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
 	print_load("Covers added from the PC");
