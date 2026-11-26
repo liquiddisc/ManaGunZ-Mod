@@ -366,6 +366,9 @@ func runGUI() {
 				}
 				return nil
 			}
+		case "pics":
+			ip := strings.TrimSpace(r.FormValue("ip"))
+			run = func() error { return picturesRun(ip, 4) }
 		case "pkg":
 			dest := strings.TrimSpace(r.FormValue("dest"))
 			toPS3 := dest == "ps3"
@@ -591,6 +594,7 @@ footer{display:flex;justify-content:flex-end}
 <div class="tabs">
  <button class="tab on" data-t="scan">Create games list for ManaGunZ</button>
  <button class="tab" data-t="pkg">Make a covers .pkg</button>
+ <button class="tab" data-t="pics">Make XMB pictures for ROMs</button>
 </div>
 
 <div class="card" id="t-scan">
@@ -643,6 +647,13 @@ footer{display:flex;justify-content:flex-end}
  </div>
 </div>
 
+<div class="card hidden" id="t-pics">
+ <h2>Make XMB pictures for ROMs</h2>
+ <p>The big picture next to a ROM on the PS3's XMB (webMAN XMB folders), made from its cover. The PS3 takes about 2.5 seconds for each one ; here it's much faster. This reads the list of the missing ones from the PS3 over the network (ManaGunZ Mod writes it when it makes the webMAN XMB folders), makes them, and sends them to the PS3. They show on the XMB right away : no need to make the folders again. The PS3 must be on, with webMAN or ManaGunZ Mod running.</p>
+ <label for="pip">PS3 address (optional)</label>
+ <input type="text" id="pip" placeholder="found by itself, or e.g. 192.168.1.20">
+</div>
+
 <div class="card">
  <button class="go" id="go">Create the games list</button>
  <div class="bar"><div id="fill"></div></div>
@@ -658,8 +669,8 @@ let mode='scan', polling=null;
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
- mode=b.dataset.t; ['scan','pkg'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
- $('go').textContent = mode==='scan' ? 'Create the games list' : 'Make the covers .pkg';
+ mode=b.dataset.t; ['scan','pkg','pics'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
+ $('go').textContent = mode==='scan' ? 'Create the games list' : mode==='pics' ? 'Make the XMB pictures' : 'Make the covers .pkg';
 });
 const src=()=>document.querySelector('input[name=src]:checked').value;
 document.querySelectorAll('input[name=src]').forEach(r=>r.onchange=()=>{
@@ -712,7 +723,8 @@ $('mameonly').onclick=()=>start('mame');
 async function start(mode){
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='scan'||mode==='mame'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
+ if(mode==='pics'){ fd.append('ip',$('pip').value); }
+ else if(mode==='scan'||mode==='mame'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));

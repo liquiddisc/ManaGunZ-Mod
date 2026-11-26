@@ -77,6 +77,15 @@ From a terminal (Windows : mgz_windows.exe instead of mgz_linux) :
   -no2d / -no3d no 2D covers (fronts) / no 3D covers (PS3 boxes)
   -j 8          downloads at the same time
 
+Make XMB pictures for ROMs
+--------------------------
+The big picture next to a ROM on the PS3's XMB (webMAN XMB folders) is made from its cover. The PS3 takes about
+2.5 seconds for each one (hours for thousands of ROMs) ; this tab makes them on the PC and sends them to the PS3 over
+the network. ManaGunZ Mod writes the list of the missing ones when it makes the webMAN XMB folders, so make the folders
+once first. The pictures show on the XMB right away (no need to make the folders again). The PS3 must be on, with
+webMAN or ManaGunZ Mod running.
+  mgz_linux pictures [-ps3 IP] [-j 4]
+
 Covers come from gamecovers.free.fr, GameTDB, xlenore and libretro-thumbnails.
 Games without a disc ID (homebrew...) are skipped : ManaGunZ keeps their covers next to the game.
 Build : go build (Linux) ; GOOS=windows GOARCH=amd64 go build (Windows), CGO_ENABLED=0.

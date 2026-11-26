@@ -784,6 +784,11 @@ func main() {
 		scanMain(os.Args[2:])
 		return
 	}
+	// "pictures" : the ROMs' XMB pictures made here and sent to the PS3 (pictures.go)
+	if len(os.Args) > 1 && os.Args[1] == "pictures" {
+		picturesMain(os.Args[2:])
+		return
+	}
 	if len(os.Args) == 1 {
 		runGUI()
 		return
