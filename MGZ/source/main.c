@@ -46396,7 +46396,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.");
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
-		DrawStringWrap(x, y, 780, 20, "Where Quit RetroArch goes in a game ManaGunZ Mod's own cores run (the L1+L2+R1+R2 combo always goes back to ManaGunZ Mod). Back where the game was started: a game started from ManaGunZ goes back to ManaGunZ, one started from the XMB goes back to the XMB. Always the XMB. Always ManaGunZ Mod. PS button > Quit Game always goes to the XMB (going back to ManaGunZ from there switched the PS3 off).");
+		DrawStringWrap(x, y, 780, 20, "Where Quit RetroArch goes in ManaGunZ's own cores: back where the game was started, always the XMB, or always ManaGunZ. The L1+L2+R1+R2 combo always goes to ManaGunZ.");
 	} else
 	if(item_is(STR_RA_PAD)) {
 		DrawStringWrap(x, y, 780, 20, "On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.");
