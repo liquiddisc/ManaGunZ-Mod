@@ -1854,6 +1854,7 @@ static u8 undo_cut = NO;
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_RA_QUIT_MGZ						"RetroArch : After quitting a game"
+#define STR_PIC0_BG							"XMB pictures : make them in the background"
 #define STR_RA_COMBO						"RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod"
 #define STR_BG_LOG							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
@@ -5368,6 +5369,9 @@ static int cover_ord_cmp(const void *a, const void *b)
 	return strcmp(x, y);
 }
 static volatile u8 Load_GAMEPIC_ended = YES; // (the cover thread has ended : end_Load_GAMEPIC)
+static u8 pic0_bg_step();
+static u8 have_webman_xml();
+static int rom_pic0_make_missing();
 void Load_GAMEPIC_thread(void *unused)
 {
 	init_Load_GAMEPIC();
@@ -5454,6 +5458,8 @@ void Load_GAMEPIC_thread(void *unused)
 		{
 			if( GAMEPIC_POSITION != position ) Load_GAMEPIC();
 		}
+		// nothing to load : an XMB picture made (setting "XMB pictures : make them in the background")
+		if(Load_GAMEPIC_flag == YES && !Load_GAMEPIC_init && !GAMEPIC_pause) { Load_GAMEPIC_busy = YES; pic0_bg_step(); Load_GAMEPIC_busy = NO; }
 		usleep(100);
 	}
 	
@@ -24340,6 +24346,8 @@ u32 Download_covers_v2(u8 auto_new)
 
 	FREE(CS); CS_n = CS_max = 0;
 	if(cancel == NO && arcade_retry) SaveFile(arcade_mark, "1", 1); // (the arcade ROMs looked for again once)
+	// the ROMs' XMB pictures (the big picture next to them on the XMB) : made here, not by the folders job
+	if(cancel == NO && !auto_new && have_webman_xml()) rom_pic0_make_missing();
 	return nb_dl;
 }
 
@@ -37033,42 +37041,133 @@ static void pic0_add(const char *name)
 	qsort(pic0_names, pic0_n, sizeof(char *), pic0_cmp);
 }
 // the big picture of ROM i (out : its path ; "" : none)
-static void rom_pic0(int i, char *out, int len)
+// The XMB's big picture (PIC0) of a ROM : MGZ_PIC0_DIR/<sid>.png, its cover fitted (pic0_from_file, ~2.5 s each on the
+// PS3). Made by "Download covers" (rom_pic0_make_missing) or the ManaGunZ PC tool (setting/pic0_wanted.txt), never by the
+// folders job : it took hours on thousands of ROMs. Its XMB entry copies the console's, then the game's (when it's there
+// by then : a missing one is skipped by webMAN).
+static void rom_pic0_game(int i, char *out, int len)
 {
-	out[0] = 0;
-	char sid[16], nm[80];
+	char sid[16];
 	shortcut_title_id(list_game_path[i], sid);
-	snprintf(nm, sizeof(nm), "%s.png", sid);
-	if(pic0_have(nm)) { snprintf(out, len, MGZ_PIC0_DIR "/%s", nm); return; }
-	char dst[128], src[1100];
-	snprintf(dst, sizeof(dst), MGZ_PIC0_DIR "/%s", nm);
-	// <ROM>.png next to the ROM (a screenshot of the ROM set), else the game's cover. Only when the cover check found a
-	// picture next to it (COVER_UNK / 2D / 3D) : one look on the USB drive per ROM hung the folders job for hours on a
-	// TOSEC set (ROMS/AMIGA : 90000 ROMs, a folder each, ~0.4 s each on NTFS) ; one not checked yet : the console's
-	// picture this time (the next folders job, after the cover check, gives its own)
-	snprintf(src, sizeof(src), "%s", list_game_path[i]);
-	char *e = strrchr(src, '.'), *sl = strrchr(src, '/');
-	u8 hp0 = list_game_havepic[i];
-	if(e && sl && e > sl && !(hp0 & GAMEPIC_UNCHECKED) && (hp0 & (GAMEPIC_COVER_UNK | GAMEPIC_COVER2D | GAMEPIC_COVER3D))) {
-		strcpy(e, ".png");
-		int h = dc_has(src);
-		if(h == YES || (h < 0 && path_info(src) == _FILE)) {
-			if(pic0_from_file(src, dst)) { pic0_add(nm); pic0_made++; snprintf(out, len, "%s", dst); return; }
+	snprintf(out, len, MGZ_PIC0_DIR "/%s.png", sid);
+}
+// its cover : <ROM>.png / .jpg next to it (the cover check found one : COVER_UNK...), else covers/<ID>.JPG ; look : on the
+// drive (else the cover check's word) ; 0 : none
+static u8 rom_pic0_src(int i, char *src, int len, u8 look)
+{
+	u8 hp = list_game_havepic[i];
+	char *e, *sl;
+	if(!(hp & GAMEPIC_UNCHECKED) && (hp & GAMEPIC_COVER_UNK)) {
+		static const char *ex[4] = {".png", ".PNG", ".jpg", ".JPG"};
+		int k;
+		for(k = 0; k < 4; k++) {
+			snprintf(src, len, "%s", list_game_path[i]);
+			e = strrchr(src, '.'); sl = strrchr(src, '/');
+			if(!e || !sl || e < sl) break;
+			strcpy(e, ex[k]);
+			if(!look) return YES;
+			int h = dc_has(src);
+			if(h == YES || (h < 0 && path_info(src) == _FILE)) return YES;
 		}
 	}
-	if((list_game_havepic[i] & GAMEPIC_COVER2D) && usable_id(list_game_ID[i])) {
-		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
-		if(pic0_from_file(src, dst)) { pic0_add(nm); pic0_made++; snprintf(out, len, "%s", dst); return; }
+	if(usable_id(list_game_ID[i]) && ((hp & GAMEPIC_COVER2D) || (look && (hp & GAMEPIC_UNCHECKED)))) {
+		snprintf(src, len, "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
+		if(!look || path_info(src) == _FILE) return YES;
 	}
-	// the console's
-	char sys[64];
+	src[0] = 0;
+	return NO;
+}
+static u8 rom_pic0_has_cover(int i) { u8 hp = list_game_havepic[i]; return !(hp & GAMEPIC_UNCHECKED) && (hp & (GAMEPIC_COVER_UNK | GAMEPIC_COVER2D)); }
+// the console's (made once a system)
+static void rom_pic0_sys(int i, char *out, int len)
+{
+	char sys[64], nm[80], src[300];
+	out[0] = 0;
 	rom_system(list_game_path[i], sys, sizeof(sys));
 	snprintf(nm, sizeof(nm), "sys_%s.png", sys); // (the folder's name : no spaces in webMAN's command ; the label's were cut at 40)
 	{ char *q; for(q = nm; *q; q++) if(*q == ' ') *q = '_'; }
-	snprintf(dst, sizeof(dst), MGZ_PIC0_DIR "/%s", nm);
-	if(pic0_have(nm)) { snprintf(out, len, "%s", dst); return; }
+	snprintf(out, len, MGZ_PIC0_DIR "/%s", nm);
+	if(pic0_have(nm)) return;
 	snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
-	if(pic0_from_file(src, dst)) { pic0_add(nm); snprintf(out, len, "%s", dst); }
+	if(pic0_from_file(src, out)) pic0_add(nm); else out[0] = 0;
+}
+// "Download covers" : the ROMs' missing big pictures made (the PC tool makes them much faster : setting/pic0_wanted.txt)
+static u8 pic0_have(const char *name);
+static void pic0_set_load();
+static volatile u8 pic0_jobs_busy = NO; // (the folders job / Download covers : the background maker waits)
+// Settings "XMB pictures : make them in the background" (off unless on) : the cover thread, when it has nothing to do, makes
+// the missing ones one at a time while ManaGunZ is open
+static int pic0_bg_on = -1;
+static void pic0_bg_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/pic0_bg.txt", ManaGunZ_id); }
+u8 get_pic0_bg()
+{
+	if(pic0_bg_on < 0) { char p[128]; pic0_bg_path(p); FILE *f = fopen(p, "rb"); pic0_bg_on = NO; if(f) { pic0_bg_on = (fgetc(f) == '1') ? YES : NO; fclose(f); } }
+	return pic0_bg_on;
+}
+void set_pic0_bg(u8 on) { char p[128]; pic0_bg_path(p); SaveFile(p, on ? "1" : "0", 1); pic0_bg_on = on ? YES : NO; }
+static int pic0_bg_next = 0, pic0_bg_made = 0;
+static u8 pic0_bg_loaded = NO;
+// one picture made (YES), or nothing to do now (NO) ; the cover thread's
+static u8 pic0_bg_step()
+{
+	if(!get_pic0_bg() || pic0_jobs_busy || game_number < 0 || list_game_havepic == NULL) return NO;
+	if(!pic0_bg_loaded) { pic0_set_load(); pic0_bg_loaded = YES; }
+	int looked;
+	char g[160], src[1100];
+	for(looked = 0; looked < 500 && !pic0_jobs_busy; looked++) {
+		if(pic0_bg_next > game_number) { pic0_bg_next = 0; return NO; } // (a pass done : again later, new covers)
+		int i = pic0_bg_next++;
+		if(list_game_platform[i] != ROM_GAME || !rom_pic0_has_cover(i)) continue;
+		rom_pic0_game(i, g, sizeof(g));
+		char *nm = strrchr(g, '/') + 1;
+		if(pic0_have(nm) || !rom_pic0_src(i, src, sizeof(src), YES)) continue;
+		if(pic0_from_file(src, g)) { pic0_add(nm); pic0_bg_made++; bg_activity("XMB pictures : %d made", pic0_bg_made); return YES; }
+	}
+	return NO;
+}
+static int rom_pic0_make_missing()
+{
+	if(game_number < 0 || list_game_havepic == NULL) return 0;
+	pic0_jobs_busy = YES;
+	pic0_set_load(); pic0_bg_loaded = YES;
+	int i, n = 0, todo = 0, made = 0;
+	char g[160], src[1100];
+	for(i = 0; i <= game_number; i++) if(list_game_platform[i] == ROM_GAME && (rom_pic0_has_cover(i) || (list_game_havepic[i] & GAMEPIC_UNCHECKED))) todo++;
+	u64 t0 = sysGetSystemTime();
+	dc_begin();
+	for(i = 0; i <= game_number && cancel == NO; i++) {
+		if(list_game_platform[i] != ROM_GAME || !(rom_pic0_has_cover(i) || (list_game_havepic[i] & GAMEPIC_UNCHECKED))) continue;
+		n++;
+		rom_pic0_game(i, g, sizeof(g));
+		char *nm = strrchr(g, '/') + 1;
+		if(pic0_have(nm)) continue;
+		if(n % 10 == 0) print_load("XMB pictures (the big picture next to a ROM on the XMB) : %d / %d games, %d made  -  O : stop (the ManaGunZ PC tool is much faster)", n, todo, made);
+		if(!rom_pic0_src(i, src, sizeof(src), YES)) continue;
+		if(pic0_from_file(src, g)) { pic0_add(nm); made++; }
+	}
+	dc_end();
+	flow_log("XMB pictures : %d made in %d s (%d games with a cover)", made, (int) ((sysGetSystemTime() - t0) / 1000000), todo);
+	pic0_jobs_busy = NO;
+	return made;
+}
+// the folders job : the list of the pictures still missing, for the PC tool : "<picture name>\t<cover on the PS3>\n"
+static void rom_pic0_wanted_write()
+{
+	char p[160], g[160], src[1100];
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/pic0_wanted.txt", ManaGunZ_id);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) return;
+	int i, n = 0;
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] != ROM_GAME || !rom_pic0_has_cover(i)) continue;
+		rom_pic0_game(i, g, sizeof(g));
+		if(pic0_have(strrchr(g, '/') + 1)) continue;
+		if(!rom_pic0_src(i, src, sizeof(src), NO)) continue;
+		fputs(strrchr(g, '/') + 1, f); fputs("\t", f); fputs(src, f); fputs("\n", f);
+		n++;
+	}
+	fclose(f);
+	flow_log("XMB pictures still to make : %d (setting/pic0_wanted.txt, for the PC tool)", n);
 }
 // after webMAN's ROM mount : the glass icon and the picture copied onto its launcher disc
 // (the glass icon : webMAN puts its ROM icon, wm_icons/ICON0.PNG, on the disc at the mount : ManaGunZ keeps that one the
@@ -37076,10 +37175,15 @@ static void rom_pic0(int i, char *out, int len)
 // disc and on the PLAYSTATION 3 spot (/app_home : the launcher's own folder, webMAN maps it too))
 static void rom_media_copies(int i, char *out, int len)
 {
-	char pic[160];
-	rom_pic0(i, pic, sizeof(pic));
+	char sp[160], gp[160];
+	rom_pic0_sys(i, sp, sizeof(sp));
 	out[0] = 0;
-	if(pic[0]) snprintf(out, len, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", pic, pic);
+	int l = 0;
+	if(sp[0]) l = snprintf(out, len, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", sp, sp);
+	if(rom_pic0_has_cover(i) && l < len) { // (its own, when it's there by then : made later, by Download covers or the PC tool)
+		rom_pic0_game(i, gp, sizeof(gp));
+		snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", gp, gp);
+	}
 }
 // webMAN's ROM icon (it links /dev_hdd0/tmp/wm_icons/ICON0.PNG onto its launcher disc at each ROM mount ; it had become a
 // 1941 screenshot, on every ROM) : the glass RetroArch icon. The PSP launchers' icon webMAN puts back at an unmount
@@ -38949,7 +39053,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	mkdir(MGZ_XML_DIR, 0777);
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 	dc_begin(); // (the covers folders read once : dc_has)
-	pic0_set_load(); // (the ROMs' big pictures made before : MGZ_PIC0_DIR read once)
+	pic0_jobs_busy = YES; // (the background maker waits : the list is read again here)
+	pic0_set_load(); pic0_bg_loaded = YES; // (the ROMs' big pictures made before : MGZ_PIC0_DIR read once)
 	own_sys_reset(); // (which systems ManaGunZ's own cores start : asked again)
 	rom_xdisc_prepare(); // (the 32X's ROM disc is made from it ; the other ROMS : webMAN's own ROM mount)
 
@@ -39547,6 +39652,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 end:
 	loading_cancel_ok = cancel_ok_was;
 	dc_end();
+	rom_pic0_wanted_write(); // (the pictures still missing : for the PC tool)
+	pic0_jobs_busy = NO;
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
 	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
@@ -46462,6 +46569,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_RA_COMBO)) {
 		DrawStringWrap(x, y, 780, 20, "On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.");
+	} else
+	if(item_is(STR_PIC0_BG)) {
+		DrawStringWrap(x, y, 780, 20, "On: while ManaGunZ is open, the ROMs' big XMB pictures (next to the game on the XMB) are made in the background, one every few seconds. Off: only Download covers or the PC tool make them.");
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
 		DrawStringWrap(x, y, 780, 20, "Where Quit RetroArch goes in ManaGunZ's own cores: back where the game was started, always the XMB, or always ManaGunZ. The L1+L2+R1+R2 combo always goes to ManaGunZ.");
@@ -53797,6 +53907,8 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_quit_mode();
 	add_item_MENU(STR_RA_COMBO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_combo();
+	add_item_MENU(STR_PIC0_BG, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_pic0_bg();
 	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
 	add_item_MENU(STR_ALWAYS_SAVED_LIST, ITEM_TOGGLE);
@@ -54353,6 +54465,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_RA_COMBO)) {
 		set_ra_combo(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_PIC0_BG)) {
+		set_pic0_bg(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_BG_LOG)) {
 		set_bg_log(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
