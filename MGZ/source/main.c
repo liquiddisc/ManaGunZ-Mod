@@ -18050,18 +18050,26 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			int nn = (nk <= game_number + 1) ? nk : (int) game_number + 1, oi;
 			int *ord = (int *) malloc(nn * sizeof(int));
 			if(ord) { for(oi = 0; oi < nn; oi++) ord[oi] = oi; qsort(ord, nn, sizeof(int), cover_ord_cmp); }
+			// (the count shown : only the games in the folders this scan read ; the others, other drives' too, aren't looked at)
+			int todo = 0;
+			for(oi = 0; oi < nn; oi++) {
+				char *gq = list_game_path[oi];
+				if(gq == NULL || list_game_platform[oi] == BDVD) continue;
+				for(r = 0; r < scan_roots_n; r++) if(strncmp(gq, scan_roots[r], strlen(scan_roots[r])) == 0) break;
+				if(r < scan_roots_n) todo++;
+			}
 			dc_begin();
 			u64 tg = sysGetSystemTime();
 			for(oi = 0; oi < nn && cancel == NO; oi++) { // (O : stopped, nothing taken out)
 				a = ord ? ord[oi] : oi;
 				char *gp = list_game_path[a]; // (the games found are after nk : the old ones kept their place)
 				if(list_game_platform[a] == BDVD) continue;
+				for(r = 0; r < scan_roots_n; r++) if(strncmp(gp, scan_roots[r], strlen(scan_roots[r])) == 0) break;
+				if(r == scan_roots_n) continue;           // not in a folder this scan went through
+				if(++looked % 100 == 0) print_load("Games no longer there : checked %d of %d in the scanned folders (%d no longer there)", looked, todo, gone_logged);
 				char *k = gp;
 				char **hit = (char **) bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr);
 				if(hit == NULL || scan_seen[hit - known]) continue;
-				for(r = 0; r < scan_roots_n; r++) if(strncmp(gp, scan_roots[r], strlen(scan_roots[r])) == 0) break;
-				if(r == scan_roots_n) continue;           // not in a folder this scan went through
-				if(++looked % 100 == 0) print_load("Taking out the games no longer there : %d found (%d games looked at of %d)", gone_logged, oi, nn);
 				int h = dc_has(gp);
 				if(h == YES || (h < 0 && path_info(gp) != _NOT_EXIST)) continue; // there after all (another form of its path)
 				del[a] = 1;
