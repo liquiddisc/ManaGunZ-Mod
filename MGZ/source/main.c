@@ -14757,10 +14757,13 @@ int scan_games_menu(u8 at_startup, char *title, char *subtitle)
 	int act[3], na = 0;
 	if(at_startup) act[na++] = SCAN_USE_SAVED;
 	items[n] = "Scan only changed game paths (Added/Deleted title paths) (Faster)";
-	helps[n++] = "Choose folders and drives : only added and deleted games are read, the rest is kept. START during the scan : add more folders.";
+	helps[n++] = "Adds new games and takes deleted ones out of the list ; games already listed aren't opened again. "
+		"Use it after adding or deleting games. Choose folders and drives ; START during the scan : add more folders.";
 	act[na++] = SCAN_FOLDERS;
 	items[n] = "Rescan everything";
-	helps[n++] = "Backup previous list for reverting setting and starts fresh rescanning all the connected drives using default folders. Slower.";
+	helps[n++] = "Reads every game again from scratch (titles, IDs, covers checked again) ; the previous list is kept as a backup "
+		"(Settings : Restore the previous game list). Only needed when the list looks wrong (titles, systems) or after a "
+		"ManaGunZ update that reads games differently. Slower.";
 	act[na++] = SCAN_ALL;
 	int c = ChooseFromList(title, subtitle, items, helps, n, 0);
 	if(c < 0) return at_startup ? SCAN_USE_SAVED : -1;
@@ -17922,8 +17925,10 @@ int scan_new_games()
 
 // skip_known : folders that had games at the last scan are skipped (Settings "Scan for changes")
 // dirs : only these game folders (on every drive), else every game folder
+static int scan_gone_last = 0; // (the last scan's games taken out : no longer on the drives)
 int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 {
+	scan_gone_last = 0;
 	pause_Load_GAMEPIC();
 	pc_scan_reset(); pcs_used = 0; // (the drives' PC scan lists read again)
 	scan_files_seen = scan_dirs_seen = 0;
@@ -18026,6 +18031,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	known_dirs_free();
 
 	print_load("%d new games, %d no longer there (%d already in the list)", added, gone, seen);
+	scan_gone_last = gone;
 	char *guard_msg = scan_guard_end();
 	// sorted and saved (today's drives / folder dates : no startup question next time).
 	// Always sorted : a list saved in the middle of a scan isn't.
@@ -23989,14 +23995,16 @@ u32 Download_covers_v2(u8 auto_new)
 	u8 retry = NO, scan_all = NO, use_list = NO, refresh = NO, want2 = YES, want3 = YES;
 	if(!auto_new) {
 		// 1. which games, and how their covers are checked
-		char upd_help[120];
-		if(misses) snprintf(upd_help, sizeof(upd_help), "New games only ; the %d cover%s not found last time are skipped. Fast.", misses, misses > 1 ? "s" : "");
-		else strcpy(upd_help, "New games only ; covers not found before are skipped. Fast.");
+		char upd_help[256];
+		if(misses) snprintf(upd_help, sizeof(upd_help), "Covers for games never checked before only ; the %d cover%s not found last time are skipped. Use it after adding games. Fast.", misses, misses > 1 ? "s" : "");
+		else strcpy(upd_help, "Covers for games never checked before only ; covers not found before are skipped. Use it after adding games. Fast.");
 		char *items[4] = {"Update : new games only", "Scan all : check the drives again, then download",
 			"Use the saved check : no look at the drives", "WARNING Refresh : erases all old covers, downloads new ones"};
 		char *helps[4] = {
 			upd_help,
-			"Looks for every cover on the drives again, downloads the missing. Slow.",
+			"Looks for every game's cover on the drives again, then downloads the missing ones (the ones not found before too). "
+			"Use it after adding covers yourself (cover packs, pictures next to the games) or to retry the missing ones. "
+			"Slow : hours with many games (the ManaGunZ PC tool is much faster).",
 			"Trusts the last check, downloads what it marked missing. Fastest.",
 			"WARNING : erases ManaGunZ's 2D and 3D covers (USRDIR/covers), then downloads them all again. Slowest."};
 		end_loading();
@@ -54556,7 +54564,7 @@ void settings_scan_games()
 			typed = scan_new_games_ex(NO, chosen, nc);
 			end_loading();
 			char msg[128];
-			snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders and drives.", typed, typed == 1 ? "" : "s");
+			snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders and drives, %d no longer there taken out.", typed, typed == 1 ? "" : "s", scan_gone_last);
 			show_msg(msg);
 		}
 	}
@@ -54587,7 +54595,7 @@ void settings_scan_games()
 	if( only_new == YES || full == YES ) {
 		char msg[128];
 		if( full == YES ) snprintf(msg, sizeof(msg), "Full rescan done : %d games.", added);
-		else if( 0 < added ) snprintf(msg, sizeof(msg), "%d new game%s added to the list.", added, added > 1 ? "s" : "");
+		else if( 0 < added || 0 < scan_gone_last ) snprintf(msg, sizeof(msg), "%d new game%s added to the list, %d no longer there taken out.", added, added == 1 ? "" : "s", scan_gone_last);
 		else strcpy(msg, "No changes.");
 		show_msg(msg);
 	}
