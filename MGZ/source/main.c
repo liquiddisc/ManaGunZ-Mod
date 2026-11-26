@@ -16999,14 +16999,18 @@ static void rom_white_make()
 	rom_white = (char *) calloc(32768, 1);
 	if(rom_white == NULL) return;
 	int infos = 0;
-	DIR *d = opendir("/dev_hdd0/game/RETROARCH/USRDIR/info");
+	// (ManaGunZ's own RetroArch folder's info files (in its pkg), else RetroArch CE's)
+	char idir[160];
+	snprintf(idir, sizeof(idir), "/dev_hdd0/game/%s/USRDIR/retroarch/info", ManaGunZ_id);
+	if(path_info(idir) != _DIRECTORY) strcpy(idir, "/dev_hdd0/game/RETROARCH/USRDIR/info");
+	DIR *d = opendir(idir);
 	if(d) {
 		struct dirent *e;
 		while((e = readdir(d))) {
 			int nl = strlen(e->d_name);
 			if(nl < 6 || strcasecmp(e->d_name + nl - 5, ".info") != 0) continue;
 			char p[300];
-			snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/info/%s", e->d_name);
+			snprintf(p, sizeof(p), "%s/%s", idir, e->d_name);
 			int sz = 0;
 			char *m = LoadFile(p, &sz);
 			if(m == NULL) continue;
@@ -31863,6 +31867,12 @@ int bios_place(char *report, int rlen)
 	bios_placed = bios_had = bios_seen = 0;
 	bios_log[0] = 0; bios_log_n = 0;
 	bios_ndst = 0;
+	{ // ManaGunZ's own RetroArch folder (its cores read it) : always first
+		char od[160];
+		snprintf(od, sizeof(od), "/dev_hdd0/game/%s/USRDIR/retroarch/system", ManaGunZ_id);
+		mkdir_recursive(od);
+		strcpy(bios_dst[bios_ndst++], od);
+	}
 	if(path_info("/dev_hdd0/game/RETROARCH/USRDIR") == _DIRECTORY) strcpy(bios_dst[bios_ndst++], "/dev_hdd0/game/RETROARCH/USRDIR/system");
 	if(path_info("/dev_hdd0/game/SSNE10000/USRDIR") == _DIRECTORY) strcpy(bios_dst[bios_ndst++], "/dev_hdd0/game/SSNE10000/USRDIR/cores/system");
 	if(path_info("/dev_hdd0/game/SSNE10001/USRDIR") == _DIRECTORY) strcpy(bios_dst[bios_ndst++], "/dev_hdd0/game/SSNE10001/USRDIR/cores/system");
@@ -32211,12 +32221,16 @@ void ra_fds_hotkeys()
 	static const char *cores[2] = {"FCEUmm", "Nestopia"};
 	const char *k[2] = {"input_disk_eject_toggle_btn", "input_disk_next_btn"};
 	const char *v[2] = {"12", "13"}; // (the PS3 pad in RetroArch : L2 12, R2 13)
-	if(path_info("/dev_hdd0/game/RETROARCH/USRDIR") != _DIRECTORY) return;
-	mkdir("/dev_hdd0/game/RETROARCH/USRDIR/config", 0777);
-	int c;
+	// (RetroArch CE's config and ManaGunZ's own cores' : SSNE10001/USRDIR/config, their rgui_config_directory)
+	static const char *cfgs[2] = {"/dev_hdd0/game/RETROARCH/USRDIR/config", "/dev_hdd0/game/SSNE10001/USRDIR/config"};
+	int c, w;
+	for(w = 0; w < 2; w++) {
+	if(w == 0 && path_info("/dev_hdd0/game/RETROARCH/USRDIR") != _DIRECTORY) continue;
+	if(w == 1) mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
+	mkdir((char *) cfgs[w], 0777);
 	for(c = 0; c < 2; c++) {
 		char d[160], f[200];
-		snprintf(d, sizeof(d), "/dev_hdd0/game/RETROARCH/USRDIR/config/%s", cores[c]);
+		snprintf(d, sizeof(d), "%s/%s", cfgs[w], cores[c]);
 		mkdir(d, 0777);
 		snprintf(f, sizeof(f), "%s/%s.cfg", d, cores[c]);
 		if(path_info(f) != _FILE) {
@@ -32224,6 +32238,7 @@ void ra_fds_hotkeys()
 			SaveFile(f, h, strlen(h));
 		}
 		ra_cfg_force(f, k, v, 2);
+	}
 	}
 }
 
@@ -32389,6 +32404,56 @@ void set_ra_43(u8 on)
 	ra_cfg_pkglaunch();
 }
 
+// ManaGunZ's own RetroArch folder (its cores' system files, saves, save states, core info, pad profiles, menu assets) :
+// USRDIR/retroarch ; RetroArch CE not needed (its files copied over once and when newer : mgz_ra_migrate)
+static u8 ra_own_dirs = NO;
+static void mgz_ra_dir(char *out, int len, const char *sub)
+{
+	snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/retroarch%s%s", ManaGunZ_id, (sub && sub[0]) ? "/" : "", sub ? sub : "");
+}
+// RetroArch CE's files ManaGunZ's own cores used (its system files, saves, save states, remaps, cheats) : copied to
+// ManaGunZ's own RetroArch folder when they're missing there or newer in CE (never the other way : a save made by an own
+// core is kept), at each start while CE is installed ; RetroArch CE can be uninstalled after (its files stay copied)
+static int mgz_ra_copy_tree(const char *src, const char *dst, int *seen)
+{
+	DIR *d = opendir((char *) src);
+	if(d == NULL) return 0;
+	mkdir_recursive((char *) dst);
+	struct dirent *e;
+	char a[600], b[600];
+	int n = 0;
+	while((e = readdir(d))) {
+		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+		snprintf(a, sizeof(a), "%s/%s", src, e->d_name);
+		snprintf(b, sizeof(b), "%s/%s", dst, e->d_name);
+		if(e->d_type & DT_DIR) { n += mgz_ra_copy_tree(a, b, seen); continue; }
+		(*seen)++;
+		struct stat sa, sb;
+		if(stat(a, &sa) != 0) continue;
+		if(stat(b, &sb) == 0 && sb.st_mtime >= sa.st_mtime) continue;
+		copy_cancel = NO;
+		if(CopyFile(a, b) == SUCCESS) n++;
+	}
+	closedir(d);
+	return n;
+}
+void mgz_ra_migrate()
+{
+	static const char *sub[5] = {"system", "savefiles", "savestates", "remaps", "cheats"};
+	char dst[160], src[160];
+	int k, n = 0, seen = 0;
+	u64 t0 = sysGetSystemTime();
+	mgz_ra_dir(dst, sizeof(dst), NULL);
+	mkdir_recursive(dst);
+	for(k = 0; k < 5; k++) { mgz_ra_dir(dst, sizeof(dst), sub[k]); mkdir_recursive(dst); }
+	if(path_info("/dev_hdd0/game/RETROARCH/USRDIR") != _DIRECTORY) return;
+	for(k = 0; k < 5; k++) {
+		snprintf(src, sizeof(src), "/dev_hdd0/game/RETROARCH/USRDIR/%s", sub[k]);
+		mgz_ra_dir(dst, sizeof(dst), sub[k]);
+		n += mgz_ra_copy_tree(src, dst, &seen);
+	}
+	flow_log("RetroArch CE's files : %d copied to ManaGunZ's own RetroArch folder (%d looked at) in %d ms", n, seen, (int) ((sysGetSystemTime() - t0) / 1000));
+}
 static void rom_map_retroarch(char *core)
 {
 	char ra[128];
@@ -32411,6 +32476,7 @@ static void rom_map_retroarch(char *core)
 	// retroarch.cfg in ManaGunZ's folder : RetroArch's folders (CE : in USRDIR ; the official one : USRDIR/cores)
 	char base[160];
 	snprintf(base, sizeof(base), ce ? "%s" : "%s/cores", ra);
+	if(ra_own_dirs) { mgz_ra_dir(base, sizeof(base), NULL); snprintf(ra, sizeof(ra), "/dev_hdd0/game/%s/USRDIR", ManaGunZ_id); }
 	static const char *keys[17][2] = {
 		{"system_directory", "system"}, {"assets_directory", "assets"}, {"libretro_info_path", "info"},
 		{"joypad_autoconfig_dir", "autoconfig"}, {"rgui_config_directory", "config"}, {"savefile_directory", "savefiles"},
@@ -33583,8 +33649,10 @@ static u8 rv_ran_evidence(const char *path, time_t since)
 	static const char *ext[5] = {".srm", ".sav", ".flash", ".eep", ".rtc"};
 	struct stat st;
 	int k;
-	for(k = 0; k < 5; k++) {
-		snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/savefiles/%s%s", name, ext[k]);
+	int b2;
+	for(b2 = 0; b2 < 2; b2++) for(k = 0; k < 5; k++) { // (ManaGunZ's own RetroArch folder's, then CE's)
+		if(b2 == 0) snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/retroarch/savefiles/%s%s", ManaGunZ_id, name, ext[k]);
+		else snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/savefiles/%s%s", name, ext[k]);
 		if(stat(p, &st) == 0 && st.st_mtime >= since) return YES;
 	}
 	char low[300];
@@ -33595,6 +33663,8 @@ static u8 rv_ran_evidence(const char *path, time_t since)
 	for(k = 0; k < 6; k++) {
 		char rel[400];
 		snprintf(rel, sizeof(rel), mame[k], low);
+		snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/retroarch/savefiles/%s", ManaGunZ_id, rel);
+		if(stat(p, &st) == 0 && st.st_mtime >= since) return YES;
 		snprintf(p, sizeof(p), "/dev_hdd0/game/RETROARCH/USRDIR/savefiles/%s", rel);
 		if(stat(p, &st) == 0 && st.st_mtime >= since) return YES;
 	}
@@ -34712,6 +34782,7 @@ u8 rom_launch(char *path)
 		u8 a5200 = (strcmp(sys, "ATARI5200") == 0 || (e5 && strcasecmp(e5, ".a52") == 0));
 		char opt[160];
 		if(strstr(core, "/RETROARCH/")) strcpy(opt, "/dev_hdd0/game/RETROARCH/USRDIR/config/Atari800/Atari800.opt");
+		else if(strstr(core, "_psl1ght.SELF")) strcpy(opt, "/dev_hdd0/game/SSNE10001/USRDIR/config/Atari800/Atari800.opt"); // (ManaGunZ's own : its config folder)
 		else strcpy(opt, "/dev_hdd0/game/SSNE10000/USRDIR/cores/config/Atari800/Atari800.opt");
 		if(path_info(opt) != _FILE) {
 			char d[160];
@@ -34738,9 +34809,11 @@ u8 rom_launch(char *path)
 	if(is_32x || own_psl) {
 		// the PSL1GHT RetroArch reads only /dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg : ManaGunZ's, with
 		// RetroArch CE's folders (its saves, pad profiles, system files) when it's there
-		char ce_core[128], mgz_cfg[128];
-		strcpy(ce_core, "/dev_hdd0/game/RETROARCH/USRDIR/cores/x");
-		rom_map_retroarch(path_info("/dev_hdd0/game/RETROARCH/USRDIR") == _DIRECTORY ? ce_core : core);
+		char mgz_cfg[128];
+		// (ManaGunZ's own RetroArch folder now, not RetroArch CE's : mgz_ra_dir)
+		ra_own_dirs = YES;
+		rom_map_retroarch(core);
+		ra_own_dirs = NO;
 		sprintf(mgz_cfg, "/dev_hdd0/game/%s/USRDIR/retroarch.cfg", ManaGunZ_id);
 		mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777);
 		copy_cancel = NO;
@@ -34840,11 +34913,14 @@ u8 rom_launch(char *path)
 	// prboom.wad (ManaGunZ's sys) and the game WADs of the ROM's folder put there once, lower case (its names ; the
 	// HDD tells cases apart) ; the mod's .deh / .bex next to it
 	if(strstr(core, "/prboom_libretro")) {
-		const char *pd = "/dev_hdd0/game/RETROARCH/USRDIR/system/prboom";
+		// (the core's system folder : ManaGunZ's own RetroArch folder's, mgz_ra_dir ; CE's for its own prboom)
+		static char pdb[160];
+		if(strstr(core, "_psl1ght.SELF")) mgz_ra_dir(pdb, sizeof(pdb), "system/prboom"); else strcpy(pdb, "/dev_hdd0/game/RETROARCH/USRDIR/system/prboom");
+		const char *pd = pdb;
 		static const char *iw[] = {"doom.wad", "doom2.wad", "doomu.wad", "doom1.wad", "plutonia.wad", "tnt.wad", "doom2f.wad",
 			"freedoom.wad", "freedoom1.wad", "freedoom2.wad", NULL};
 		char src[1100], dst[1100], dir[1100];
-		mkdir("/dev_hdd0/game/RETROARCH/USRDIR/system", 0777);
+		{ char sd0[160]; snprintf(sd0, sizeof(sd0), "%s", pd); char *q0 = strrchr(sd0, '/'); if(q0) { *q0 = 0; mkdir_recursive(sd0); } }
 		mkdir((char *) pd, 0777);
 		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/prboom.wad", ManaGunZ_id);
 		snprintf(dst, sizeof(dst), "%s/prboom.wad", pd);
@@ -39817,6 +39893,27 @@ static int jump_build(int i, int wmi, char *jb, int cap)
 	}
 	return l;
 }
+// the folders job's old XML files (listed before the new ones are written) ; deleted at its end when not stopped and not
+// written again by this run
+static char *xmb_old_names = NULL;
+static int xmb_old_n = 0;
+static s64 xmb_old_t0 = 0;
+static void xmb_old_files_clean(u8 stopped)
+{
+	int k, gone = 0;
+	if(xmb_old_names && !stopped) {
+		hdd_copy_status("Removing the old folder files");
+		char old[300];
+		struct stat st;
+		for(k = 0; k < xmb_old_n; k++) {
+			snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, xmb_old_names + k * 64);
+			if(stat(old, &st) == 0 && (s64) st.st_mtime < xmb_old_t0 && unlink(old) == 0) gone++;
+		}
+		flow_log("webMAN folders : %d old folder files removed (%d listed)", gone, xmb_old_n);
+	} else if(xmb_old_names) flow_log("webMAN folders : stopped : the old folder files kept (%d)", xmb_old_n);
+	FREE(xmb_old_names);
+	xmb_old_n = 0;
+}
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u8 cancel_ok_was = loading_cancel_ok;
@@ -40101,8 +40198,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	// the files of the old folders first (their number changes with the lists) : the names listed
 	// first, deleted after (deleting while listing a folder can make the listing start over)
 	{
-		hdd_copy_status("Removing the old folder files");
-		int nn = 0, mx = 256, k;
+		hdd_copy_status("Listing the old folder files");
+		int nn = 0, mx = 256;
 		char *names = (char *) malloc(mx * 64);
 		DIR *d = names ? opendir(MGZ_XML_DIR) : NULL;
 		if(d) {
@@ -40118,12 +40215,13 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			}
 			closedir(d);
 		}
-		char old[300];
-		for(k = 0; k < nn; k++) {
-			snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, names + k * 64);
-			unlink(old);
-		}
-		FREE(names);
+		// (not deleted here any more : a stop (O) while they were gone left the XMB without its folders until the next
+		// full run. The new files are written over them ; at the end, when it wasn't stopped, the ones not written again
+		// (older than this run) are deleted : xmb_old_files_clean)
+		FREE(xmb_old_names);
+		xmb_old_names = names;
+		xmb_old_n = nn;
+		{ u64 sec = 0, nsec = 0; sysGetCurrentTime(&sec, &nsec); xmb_old_t0 = (s64) sec - 2; }
 	}
 
 	// one file per console (the game list is sorted by title already). The XMB didn't open a big
@@ -40493,6 +40591,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 end:
 	// (the pictures still missing : for the PC tool ; O still stops it here. Not after a stop : the old list kept)
 	if(cancel == NO) rom_pic0_wanted_write();
+	xmb_old_files_clean(cancel == YES); // (the old folder files : now, only when it wasn't stopped)
 	loading_cancel_ok = cancel_ok_was;
 	wmi_save(); // (stopped in part 1 : the maps checked so far kept)
 	wmi_on = NO;
@@ -62216,7 +62315,8 @@ int main(int argc, char *argv[])
 		int dd = dedupe_GAMELIST();
 		if(dd > 0) { flow_log("start : %d games listed twice taken out (%d games now)", dd, (int) game_number + 1); Save_GAMELIST_CACHE(); }
 	}
-	{ void xmb_drives_check(); xmb_drives_check(); } // (a USB drive's number changed : the XMB's entries follow)
+	{ void xmb_drives_check(); xmb_drives_check(); }
+	{ void mgz_ra_migrate(); mgz_ra_migrate(); } // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
 	print_load("Covers added from the PC");
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
 
