@@ -29627,6 +29627,14 @@ static void wmi_set(const char *path, u64 h)
 	wmi_dirty = YES;
 }
 static void wmi_drop(const char *path) { wmi_t *r = wmi_find(path); if(r && r->h) { r->h = 0; wmi_dirty = YES; } }
+// the index forgotten (maps deleted by "Remap defragmented drives" : the folders job makes them all again)
+static void wmi_reset()
+{
+	int i;
+	for(i = 0; i < wmi_n; i++) FREE(wmi[i].path);
+	wmi_n = 0; wmi_sorted = 0; wmi_dirty = NO; wmi_loaded = NO;
+	char p[160]; wmi_file(p); Delete(p);
+}
 static void wmi_save()
 {
 	if(!wmi_dirty) return;
@@ -38067,7 +38075,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		if(xmb_prog_sys) {
 			xmb_prog_done++;
 			if(xmb_prog_done % 10 == 0 || xmb_prog_done == xmb_prog_total)
-				hdd_copy_status("Folder lists and icons : ROMS / %s : %d / %d games, %d pictures made", xmb_prog_sys, xmb_prog_done, xmb_prog_total, pic0_made - pic0_made_at);
+				hdd_copy_status("Folder lists and icons : ROMS / %s : %d / %d games  (this part can't be stopped)", xmb_prog_sys, xmb_prog_done, xmb_prog_total);
 			if(xmb_prog_done % 1000 == 0)
 				flow_log("webMAN folders : ROMS / %s : %d / %d games, %d pictures made", xmb_prog_sys, xmb_prog_done, xmb_prog_total, pic0_made - pic0_made_at);
 		}
@@ -39898,10 +39906,72 @@ static int jump_build(int i, int wmi, char *jb, int cap)
 static char *xmb_old_names = NULL;
 static int xmb_old_n = 0;
 static s64 xmb_old_t0 = 0;
+static u8 xmb_lists_done = NO;
+#define XMB_OLD_TXT_FMT "/dev_hdd0/game/%s/USRDIR/setting/xmb_old_files.txt"
+// the old files still to remove, kept on the HDD ("<time>\n<name>\n...") : removed at the end ; a power cut before :
+// at the next launch (xmb_old_files_launch)
+static void xmb_old_files_note()
+{
+	if(xmb_old_names == NULL || xmb_old_n == 0) return;
+	char p[160];
+	snprintf(p, sizeof(p), XMB_OLD_TXT_FMT, ManaGunZ_id);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) return;
+	char l[80];
+	int k;
+	snprintf(l, sizeof(l), "%lld\n", (long long) xmb_old_t0); fputs(l, f);
+	for(k = 0; k < xmb_old_n; k++) { fputs(xmb_old_names + k * 64, f); fputs("\n", f); }
+	fclose(f);
+}
+// the folder files a stopped / cut-off folders job left (setting/xmb_old_files.txt) : removed at the launch, at once when
+// it's quick (~0.05 s a file on the HDD), else asked : now or at a later launch
+void xmb_old_files_launch()
+{
+	char p[160];
+	snprintf(p, sizeof(p), XMB_OLD_TXT_FMT, ManaGunZ_id);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	s64 t0 = atoll(m);
+	int n = 0;
+	char *l = strchr(m, '\n');
+	char *a;
+	for(a = l; a && *a; a++) if(*a == '\n' && a[1]) n++;
+	if(n == 0 || l == NULL) { free(m); Delete(p); return; }
+	int secs = n / 20 + 1;
+	if(secs > 10) {
+		char q[300];
+		snprintf(q, sizeof(q), "%d old XMB folder files are left from a folders job that didn't finish. Remove them now ? (about %d %s) "
+			"They do no harm meanwhile : No asks again at the next launch.", n, secs >= 120 ? secs / 60 : secs, secs >= 120 ? "min" : "s");
+		if(DrawDialogYesNo(q) != YES) { free(m); return; }
+	}
+	start_loading();
+	print_load("Removing %d old XMB folder files", n);
+	int gone = 0;
+	char f[300];
+	struct stat st;
+	char *nm = l + 1;
+	while(nm && *nm) {
+		char *e = strchr(nm, '\n'); if(e) *e = 0;
+		if(*nm && strncmp(nm, "mgz_", 4) == 0 && !strchr(nm, '/')) { // (only ManaGunZ's own, in its folder)
+			snprintf(f, sizeof(f), "%s/%s", MGZ_XML_DIR, nm);
+			if(stat(f, &st) == 0 && (s64) st.st_mtime < t0 && unlink(f) == 0) gone++;
+		}
+		nm = e ? e + 1 : NULL;
+	}
+	end_loading();
+	free(m);
+	Delete(p);
+	flow_log("webMAN folders : %d old folder files removed at the launch (%d listed)", gone, n);
+}
 static void xmb_old_files_clean(u8 stopped)
 {
 	int k, gone = 0;
-	if(xmb_old_names && !stopped) {
+	(void) stopped; // (the lists written : the old files go, a stop after it in the jump scripts too)
+	if(xmb_old_names && xmb_lists_done) {
 		hdd_copy_status("Removing the old folder files");
 		char old[300];
 		struct stat st;
@@ -39910,9 +39980,11 @@ static void xmb_old_files_clean(u8 stopped)
 			if(stat(old, &st) == 0 && (s64) st.st_mtime < xmb_old_t0 && unlink(old) == 0) gone++;
 		}
 		flow_log("webMAN folders : %d old folder files removed (%d listed)", gone, xmb_old_n);
-	} else if(xmb_old_names) flow_log("webMAN folders : stopped : the old folder files kept (%d)", xmb_old_n);
+		{ char p[160]; snprintf(p, sizeof(p), XMB_OLD_TXT_FMT, ManaGunZ_id); Delete(p); }
+	} else if(xmb_old_names) flow_log("webMAN folders : stopped before its folder lists : the old ones kept (%d)", xmb_old_n);
 	FREE(xmb_old_names);
 	xmb_old_n = 0;
+	xmb_lists_done = NO;
 }
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
@@ -40197,6 +40269,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 
 	// the files of the old folders first (their number changes with the lists) : the names listed
 	// first, deleted after (deleting while listing a folder can make the listing start over)
+	// (stopped in part 2 : the old folders stay as they are)
+	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled (the XMB's folders kept as they were).\n"); goto end; }
+	// from here to the folder lists written : no stop (O) : stopped half-way, the XMB's folders would point at files not
+	// written yet. It takes seconds.
+	loading_cancel_ok = 0;
 	{
 		hdd_copy_status("Listing the old folder files");
 		int nn = 0, mx = 256;
@@ -40235,7 +40312,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		for(i = 0; i < n; i++) if(mount[i] && xmb_console(i) == c) games[g++] = i;
 		count[c] = g;
 		if(g == 0) continue;
-		hdd_copy_status("Folder lists and icons : %s", names[c]);
+		hdd_copy_status("Folder lists and icons : %s  (this part can't be stopped)", names[c]);
 		char csave[96];
 		xmb_jump_push(ci++, csave);
 		if(c != 3) xmb_write_list(cons[c], c, games, g, mount, icon);
@@ -40273,7 +40350,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				for(a = 0; rom_sys[k][a] && a < 31; a++) low[a] = isalnum((u8) rom_sys[k][a]) ? tolower((u8) rom_sys[k][a]) : '_';
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
-				hdd_copy_status("Folder lists and icons : ROMS / %s", rom_sys[k]);
+				hdd_copy_status("Folder lists and icons : ROMS / %s  (this part can't be stopped)", rom_sys[k]);
 				// this system's ROM disc (its icon, its name) : for its ROMs webMAN's launcher can't start right (rom_webman_ok)
 				{
 					char sp[256];
@@ -40411,6 +40488,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xput(f, "</X>\r\n");
 		fclose(f);
 	}
+
+	xmb_lists_done = YES;
+	xmb_old_files_note();
+	loading_cancel_ok = CANCEL_KEEPS; // (the jump scripts : O stops them, what's done is kept)
 
 	// each game's jump script : the Game column, webMAN Games, My Games' Games MGZmod (its place in
 	// webMAN's list, read from webMAN's mygames.xml), then the folders down to the game
@@ -40808,6 +40889,7 @@ void remake_ntfs_maps()
 	// the maps deleted : every name a game's map can have (webman_game_path's, ManaGunZ's fake disc's)
 	start_loading();
 	loading_cancel_ok = CANCEL_KEEPS; // (the ones deleted are made again by the XMB folders)
+	wmi_reset(); // (the maps index : its maps deleted here, the folders job must make them again, not take them as there)
 	print_load("Deleting the games' maps...");
 	int games = 0, maps = 0;
 	u8 stopped = NO;
@@ -62316,7 +62398,8 @@ int main(int argc, char *argv[])
 		if(dd > 0) { flow_log("start : %d games listed twice taken out (%d games now)", dd, (int) game_number + 1); Save_GAMELIST_CACHE(); }
 	}
 	{ void xmb_drives_check(); xmb_drives_check(); }
-	{ void mgz_ra_migrate(); mgz_ra_migrate(); } // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
+	{ void mgz_ra_migrate(); mgz_ra_migrate(); }
+	{ void xmb_old_files_launch(); xmb_old_files_launch(); } // (a folders job that didn't finish : its old files) // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
 	print_load("Covers added from the PC");
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
 
