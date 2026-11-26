@@ -37184,9 +37184,21 @@ static u8 xd_file(const char *path, const int *map, u8 items)
 			a = e + 1;
 		}
 	}
-	if(c) SaveFile((char *) path, t, sz);
+	if(c) { // (a .tmp renamed over it : ManaGunZ quit mid-way never leaves a cut file)
+		char tp[600];
+		snprintf(tp, sizeof(tp), "%s.tmp", path);
+		if(SaveFile(tp, t, sz) == SUCCESS) { Delete((char *) path); rename(tp, path); }
+	}
 	free(t);
 	return c ? YES : NO;
+}
+static volatile u8 xd_stop = NO, xd_busy = NO; // (the folders job : stops it, it makes them all again)
+static volatile int xd_seen = 0, xd_fixed = 0;
+static void xd_progress()
+{
+	char m[96];
+	snprintf(m, sizeof(m), "Fixing the XMB's entries (a USB drive's number changed) : %d files, %d fixed", xd_seen, xd_fixed);
+	show_msg(m);
 }
 static int xd_dir(const char *dir, const char *pre, const char *ext, const int *map)
 {
@@ -37197,10 +37209,20 @@ static int xd_dir(const char *dir, const char *pre, const char *ext, const int *
 	char p[512];
 	while((e = readdir(d))) {
 		int l = strlen(e->d_name), el = strlen(ext), pl = strlen(pre);
+		// (a .tmp whose file is gone : ManaGunZ quit between the two steps of xd_file's save : put back)
+		if(l > el + 4 && strcasecmp(e->d_name + l - 4, ".tmp") == 0 && strncasecmp(e->d_name + l - 4 - el, ext, el) == 0) {
+			char a[512], b[512];
+			snprintf(a, sizeof(a), "%s/%s", dir, e->d_name);
+			snprintf(b, sizeof(b), "%s/%.*s", dir, l - 4, e->d_name);
+			if(path_info(b) == _NOT_EXIST) rename(a, b); else Delete(a);
+			continue;
+		}
 		if(l <= el || strcasecmp(e->d_name + l - el, ext) != 0) continue;
 		if(pl && strncmp(e->d_name, pre, pl) != 0) continue;
+		if(xd_stop) break;
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
-		if(xd_file(p, map, NO)) ch++;
+		if(xd_file(p, map, NO)) { ch++; xd_fixed++; }
+		if((++xd_seen % 50) == 0) xd_progress();
 	}
 	closedir(d);
 	return ch;
@@ -37260,6 +37282,22 @@ static u8 xd_serial(int w, char *out, int len)
 	sys_storage_close(src);
 	free(sec);
 	return ok;
+}
+static struct { int map[128]; char out[2048]; int o; char sp[160]; u64 t0; } xd_job;
+static void xd_thread(void *arg)
+{
+	const int *map = xd_job.map;
+	int ch = 0;
+	ch += xd_dir(MGZ_XML_DIR, "", ".xml", map); // (Recently played's too : they're there)
+	if(!xd_stop && xd_file(MGZ_XML_DIR "/mgz_items.txt", map, YES)) ch++;
+	if(!xd_stop) ch += xd_dir("/dev_hdd0/tmp/wm_combo", "wm_custom_mgz_", ".bat", map);
+	if(!xd_stop) ch += xd_dir("/dev_hdd0/tmp/mgz_bat", "", ".ps2", map); // (not .boot : they look on every drive already)
+	if(!xd_stop) { if(xd_job.o) SaveFile(xd_job.sp, xd_job.out, xd_job.o); else Delete(xd_job.sp); }
+	flow_log("XMB drives : %d files changed (%d looked at) in %d ms%s", ch, xd_seen, (int) ((sysGetSystemTime() - xd_job.t0) / 1000), xd_stop ? " (stopped : the folders job)" : "");
+	if(!xd_stop) { char m[96]; snprintf(m, sizeof(m), "The XMB's entries fixed (a USB drive's number changed) : %d files", ch); show_msg(m); }
+	xd_busy = NO;
+	if(arg == NULL) return;
+	sysThreadExit(0);
 }
 static u8 xmb_drives_quiet = NO; // (in the folders job : its own loading screen)
 static u8 xd_after_folders = NO;
@@ -37364,26 +37402,31 @@ void xmb_drives_check()
 		flow_log("XMB drives : %d drive IDs saved", ids_changed);
 	}
 	if(nmap == 0) { flow_log("XMB drives : checked in %d ms (%d by their ID)", (int) ((sysGetSystemTime() - t0) / 1000), by_id); return; }
+	// what the files will say
+	xd_job.o = 0;
+	for(u = 0; u < 128; u++) {
+		int now = (cur[u] >= 0) ? cur[u] : xmb[u];
+		if(now != u && xd_job.o < (int) sizeof(xd_job.out) - 16) xd_job.o += snprintf(xd_job.out + xd_job.o, sizeof(xd_job.out) - xd_job.o, "%d %d\n", u, now);
+	}
+	memcpy(xd_job.map, map, sizeof(map));
+	strcpy(xd_job.sp, sp);
+	xd_job.t0 = t0;
+	// a number that's both changed and changed to (two drives swapped) : done here, all at once (stopped half-way, done
+	// again it'd change the done files back) ; else in the background (ManaGunZ quit : the rest at the next start)
+	u8 swap = NO;
+	for(u = 0; u < 128; u++) if(map[u] >= 0 && map[map[u]] >= 0) swap = YES;
+	xd_stop = NO; xd_seen = 0; xd_fixed = 0;
+	if(!swap && !xmb_drives_quiet) {
+		xd_busy = YES;
+		sys_ppu_thread_t id;
+		if(sysThreadCreate(&id, xd_thread, (void *) 1, 3000, 0x8000, 0, "xmb_drives") == 0) { flow_log("XMB drives : fixed in the background"); return; }
+		xd_busy = NO;
+	}
 	if(!xmb_drives_quiet) { start_loading(); print_load("A USB drive's number changed : the XMB's game entries fixed"); }
 	else hdd_copy_status("A USB drive's number changed : the XMB's game entries fixed");
-	int ch = 0;
-	ch += xd_dir(MGZ_XML_DIR, "", ".xml", map);
-	if(xd_file(MGZ_XML_DIR "/mgz_items.txt", map, YES)) ch++;
-	ch += xd_dir("/dev_hdd0/tmp/wm_combo", "wm_custom_mgz_", ".bat", map);
-	ch += xd_dir("/dev_hdd0/tmp/mgz_bat", "", ".ps2", map); // (not .boot : they look on every drive already)
-	// what the files say now
-	{
-		char out[2048];
-		int o = 0;
-		for(u = 0; u < 128; u++) {
-			int now = (cur[u] >= 0) ? cur[u] : xmb[u];
-			if(now != u && o < (int) sizeof(out) - 16) o += snprintf(out + o, sizeof(out) - o, "%d %d\n", u, now);
-		}
-		if(o) SaveFile(sp, out, o); else Delete(sp);
-	}
-	if(!xmb_drives_quiet) make_recent_xml(); // (its folders come from mgz_items.txt ; the folders job makes them at its end)
+	xd_busy = YES;
+	xd_thread(NULL);
 	if(!xmb_drives_quiet) end_loading();
-	flow_log("XMB drives : %d files changed in %d ms", ch, (int) ((sysGetSystemTime() - t0) / 1000));
 }
 
 // the items of a view : the include for webMAN's mount links, the games, the item list
@@ -39498,6 +39541,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u8 cancel_ok_was = loading_cancel_ok;
 	if(loading_cancel_ok == 0) loading_cancel_ok = CANCEL_KEEPS; // (O stops it : what's made is kept)
+	{ int w; xd_stop = YES; for(w = 0; xd_busy && w < 300; w++) usleep(100000); } // (the drive-number fix : stopped, all made again here)
 	u64 t0 = sysGetSystemTime();
 	int n = game_number + 1, i, c;
 	char **mount = (char **) calloc(n, sizeof(char *));
