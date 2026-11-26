@@ -40109,6 +40109,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			struct dirent *e;
 			while((e = readdir(d))) {
 				if(strncmp(e->d_name, "mgz_", 4) || strstr(e->d_name, ".xml") == NULL || strlen(e->d_name) >= 64) continue;
+				// (Recently played's : kept, made again at the end only where they differ ; deleted, each of its 157 files was
+				// created again, 5.6 min on Frankie's HDD)
+				if(strncmp(e->d_name, "mgz_recent", 10) == 0) continue;
 				if(nn == mx) { char *p2 = (char *) realloc(names, (mx *= 2) * 64); if(p2 == NULL) break; names = p2; }
 				strcpy(names + nn * 64, e->d_name);
 				nn++;
