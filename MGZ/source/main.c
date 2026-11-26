@@ -34698,6 +34698,65 @@ u8 rom_launch(char *path)
 			} else flow_log("ROM : own core : couldn't copy %s to %s", content, PICO_32X_ROM_DIR);
 		}
 	}
+	// Doom (PrBoom) : the WAD alone in the game's folder ran nothing : a mod (FISTFUL.WAD...) needs the game it's for
+	// (doom2.wad...) and every one needs prboom.wad ("IWAD not found"). The core looks in RetroArch's system/prboom :
+	// prboom.wad (ManaGunZ's sys) and the game WADs of the ROM's folder put there once, lower case (its names ; the
+	// HDD tells cases apart) ; the mod's .deh / .bex next to it
+	if(strstr(core, "/prboom_libretro")) {
+		const char *pd = "/dev_hdd0/game/RETROARCH/USRDIR/system/prboom";
+		static const char *iw[] = {"doom.wad", "doom2.wad", "doomu.wad", "doom1.wad", "plutonia.wad", "tnt.wad", "doom2f.wad",
+			"freedoom.wad", "freedoom1.wad", "freedoom2.wad", NULL};
+		char src[1100], dst[1100], dir[1100];
+		mkdir("/dev_hdd0/game/RETROARCH/USRDIR/system", 0777);
+		mkdir((char *) pd, 0777);
+		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/prboom.wad", ManaGunZ_id);
+		snprintf(dst, sizeof(dst), "%s/prboom.wad", pd);
+		if(path_info(src) == _FILE && get_size(dst) != get_size(src)) {
+			copy_cancel = NO;
+			flow_log("Doom : prboom.wad put in %s : %s", pd, Copy(src, dst) == SUCCESS ? "ok" : "FAILED");
+			SetFilePerms(dst);
+		}
+		snprintf(dir, sizeof(dir), "%s", path);
+		char *sl = strrchr(dir, '/');
+		if(sl) {
+			*sl = 0;
+			char base[256] = "";
+			snprintf(base, sizeof(base), "%s", sl + 1);
+			char *dt = strrchr(base, '.'); if(dt) *dt = 0;
+			char cdir[1100];
+			snprintf(cdir, sizeof(cdir), "%s", content);
+			char *cs = strrchr(cdir, '/'); if(cs) *cs = 0;
+			DIR *d = opendir(dir);
+			if(d) {
+				struct dirent *e;
+				while((e = readdir(d))) {
+					int k;
+					for(k = 0; iw[k]; k++) if(strcasecmp(e->d_name, iw[k]) == 0) break;
+					snprintf(src, sizeof(src), "%s/%s", dir, e->d_name);
+					if(iw[k]) {
+						snprintf(dst, sizeof(dst), "%s/%s", pd, iw[k]);
+						if(get_size(dst) == get_size(src)) continue;
+						print_load("Doom : %s copied for the mods (once)", iw[k]);
+						copy_cancel = NO;
+						flow_log("Doom : %s -> %s : %s", src, dst, Copy(src, dst) == SUCCESS ? "ok" : "FAILED");
+						SetFilePerms(dst);
+						continue;
+					}
+					// the mod's DeHackEd patch (same name, .deh / .bex) : next to the WAD
+					char *ex = strrchr(e->d_name, '.');
+					if(cs && ex && (!strcasecmp(ex, ".deh") || !strcasecmp(ex, ".bex")) && (int) (ex - e->d_name) == (int) strlen(base)
+					&& strncasecmp(e->d_name, base, strlen(base)) == 0) {
+						snprintf(dst, sizeof(dst), "%s/%s", cdir, e->d_name);
+						if(get_size(dst) == get_size(src)) continue;
+						copy_cancel = NO;
+						flow_log("Doom : %s -> %s : %s", src, dst, Copy(src, dst) == SUCCESS ? "ok" : "FAILED");
+						SetFilePerms(dst);
+					}
+				}
+				closedir(d);
+			}
+		}
+	}
 	// ManaGunZ's arcade builds : the PSL1GHT RetroArch doesn't read the USB drives ("No romset found") : the zip in its
 	// own folder, with its parent's and BIOS's zips (the core's list : sys/mame/<core>.idx ; the cores look in the zip's folder)
 	if(own_psl && !is_32x) {
@@ -61302,6 +61361,11 @@ int main(int argc, char *argv[])
 	if(pkg_rom[0]) { // (webMAN's launcher : the ROM picked in the XMB)
 		u8 rom_launch(char *path);
 		flow_log("ROM from webMAN's launcher : %s", pkg_rom);
+		// (in Recently played as the other ways put it : the ROM disc, the Games folder, ManaGunZ's list ; its folders
+		// made at the next start, not before the game)
+		recent_xml_later = YES;
+		recent_add(pkg_rom);
+		recent_xml_later = NO;
 		if(rom_launch(pkg_rom) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); exit(0); }
 	}
 	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
