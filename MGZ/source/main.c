@@ -37205,6 +37205,62 @@ static int xd_dir(const char *dir, const char *pre, const char *ext, const int *
 	closedir(d);
 	return ch;
 }
+// a drive's own ID (raw sectors, nothing mounted or written) : its MBR's disk signature and its first FAT partition's volume
+// serial (both set when it was formatted ; another drive's never the same unless cloned) ; NO : none (not FAT, unreadable)
+static u8 xd_serial(int w, char *out, int len)
+{
+	char mp[16];
+	snprintf(mp, sizeof(mp), "/dev_usb%03d", w);
+	sys_fs_mount_info mi;
+	if(get_mount_info(mp, &mi) != SUCCESS) return NO;
+	u64 dev = get_device(mi.deviceName);
+	if(dev == FAILED) return NO;
+	device_info_t di;
+	memset(&di, 0, sizeof(di));
+	if(sys_storage_get_device_info(dev, &di) != 0) return NO;
+	u32 ss = di.sector_size;
+	if(ss < 512 || ss > 4096) return NO;
+	u8 *sec = (u8 *) malloc(ss);
+	if(sec == NULL) return NO;
+	int src; u32 rd = 0; u8 ok = NO;
+	if(sys_storage_open(dev, &src) != 0) { free(sec); return NO; }
+	if(sys_storage_read(src, 0, 1, sec, &rd, 0) == 0 && sec[510] == 0x55 && sec[511] == 0xAA) {
+		u32 dsig = sec[0x1B8] | (sec[0x1B9] << 8) | (sec[0x1BA] << 16) | ((u32) sec[0x1BB] << 24);
+		u64 first = 0; int i, k;
+		for(i = 0; i < 4; i++) {
+			u8 *e = sec + 0x1BE + 16 * i;
+			u8 pt = e[4];
+			if(pt == 0xB || pt == 0xC || pt == 0x4 || pt == 0x6 || pt == 0xE || pt == 0x7) { first = e[8] | (e[9] << 8) | (e[10] << 16) | ((u32) e[11] << 24); break; }
+			if(pt == 0xEE) { first = 0xFFFFFFFFULL; break; }
+		}
+		u8 gid[8]; memset(gid, 0, 8);
+		if(first == 0xFFFFFFFFULL) { // (GPT : its first partition's sector, and the disk's GUID in place of the signature)
+			first = 0;
+			if(sys_storage_read(src, 1, 1, sec, &rd, 0) == 0 && memcmp(sec, "EFI PART", 8) == 0) {
+				memcpy(gid, sec + 56, 8);
+				u64 lba = 0;
+				for(k = 7; k >= 0; k--) lba = (lba << 8) | sec[72 + k];
+				if(lba > 0 && lba < 0xFFFFFFFFULL && sys_storage_read(src, (u32) lba, 1, sec, &rd, 0) == 0)
+					for(k = 7; k >= 0; k--) first = (first << 8) | sec[32 + k];
+			}
+			dsig = gid[0] | (gid[1] << 8) | (gid[2] << 16) | ((u32) gid[3] << 24);
+		} // (first 0 : no partition table, the boot sector is sector 0)
+		if(first < 0xFFFFFFFFULL && sys_storage_read(src, (u32) first, 1, sec, &rd, 0) == 0 && sec[510] == 0x55 && sec[511] == 0xAA) {
+			int o = -1;
+			if(memcmp(sec + 0x52, "FAT32", 5) == 0 && sec[0x42] == 0x29) o = 0x43; // FAT32
+			else if(memcmp(sec + 0x36, "FAT", 3) == 0 && sec[0x26] == 0x29) o = 0x27; // FAT12 / FAT16
+			else if(memcmp(sec + 3, "EXFAT   ", 8) == 0) o = 0x64; // exFAT
+			else if(memcmp(sec + 3, "NTFS    ", 8) == 0) o = 0x48; // NTFS
+			if(o > 0) {
+				u32 vs = sec[o] | (sec[o + 1] << 8) | (sec[o + 2] << 16) | ((u32) sec[o + 3] << 24);
+				if(vs || dsig) { snprintf(out, len, "%08X-%08X", dsig, vs); ok = YES; }
+			}
+		}
+	}
+	sys_storage_close(src);
+	free(sec);
+	return ok;
+}
 static u8 xmb_drives_quiet = NO; // (in the folders job : its own loading screen)
 static u8 xd_after_folders = NO;
 void xmb_drives_check()
@@ -37242,12 +37298,45 @@ void xmb_drives_check()
 			free(s);
 		}
 	}
+	// each listed drive's own ID (setting/xmb_drives_id.txt : "<listed> <ID>", saved when its games were found)
+	static char sid_list[128][20], sid_now[128][20];
+	char ip[160];
+	snprintf(ip, sizeof(ip), "/dev_hdd0/game/%s/USRDIR/setting/xmb_drives_id.txt", ManaGunZ_id);
+	for(u = 0; u < 128; u++) { sid_list[u][0] = 0; sid_now[u][0] = 0; }
+	{
+		int sz = 0;
+		char *s = LoadFile(ip, &sz);
+		if(s) {
+			char *l = s, *end = s + sz;
+			while(l < end) {
+				int a = -1; char id[20] = "";
+				if(sscanf(l, "%d %19s", &a, id) == 2 && 0 <= a && a < 128) strcpy(sid_list[a], id);
+				while(l < end && *l != '\n') l++;
+				l++;
+			}
+			free(s);
+		}
+	}
+	u8 sid_read[128];
+	memset(sid_read, 0, sizeof(sid_read));
+	#define XD_SID(w) (sid_read[w] ? sid_now[w] : (sid_read[w] = 1, xd_serial(w, sid_now[w], 20) ? sid_now[w] : (sid_now[w][0] = 0, sid_now[w])))
+	int ids_changed = 0, by_id = 0;
 	// where each listed drive's games are now
 	int map[128], nmap = 0;
 	for(u = 0; u < 128; u++) map[u] = -1;
 	for(u = 0; u < 128; u++) {
 		if(ns[u] == 0) continue;
 		int v, best = -1;
+		// its ID first : the one present drive that has it (none, or two : its games looked for)
+		if(sid_list[u][0]) {
+			int hit = -1, hits = 0;
+			for(v = 0; v < 128; v++) {
+				if(present[v] < 0) { char r[16]; snprintf(r, sizeof(r), "/dev_usb%03d", v); present[v] = (path_info(r) == _DIRECTORY); }
+				if(!present[v]) continue;
+				if(strcmp(XD_SID(v), sid_list[u]) == 0) { hit = v; hits++; }
+			}
+			if(hits == 1) { best = hit; by_id++; }
+		}
 		for(v = -1; v < 128 && best < 0; v++) {
 			int w = (v < 0) ? u : v; // (its own number first)
 			if(v == u) continue;
@@ -37263,9 +37352,18 @@ void xmb_drives_check()
 		}
 		if(best < 0) continue; // (its drive isn't there : left as it is)
 		cur[u] = best;
+		{ const char *id = XD_SID(best); if(id[0] && strcmp(id, sid_list[u])) { strcpy(sid_list[u], id); ids_changed++; } }
 		if(xmb[u] != best) { map[xmb[u]] = best; nmap++; flow_log("XMB drives : the games listed on dev_usb%03d are on dev_usb%03d now (the XMB's files said dev_usb%03d)", u, best, xmb[u]); }
 	}
-	if(nmap == 0) return;
+	#undef XD_SID
+	if(ids_changed) {
+		char out[3072];
+		int o = 0;
+		for(u = 0; u < 128; u++) if(sid_list[u][0] && o < (int) sizeof(out) - 32) o += snprintf(out + o, sizeof(out) - o, "%d %s\n", u, sid_list[u]);
+		if(o) SaveFile(ip, out, o);
+		flow_log("XMB drives : %d drive IDs saved", ids_changed);
+	}
+	if(nmap == 0) { flow_log("XMB drives : checked in %d ms (%d by their ID)", (int) ((sysGetSystemTime() - t0) / 1000), by_id); return; }
 	if(!xmb_drives_quiet) { start_loading(); print_load("A USB drive's number changed : the XMB's game entries fixed"); }
 	else hdd_copy_status("A USB drive's number changed : the XMB's game entries fixed");
 	int ch = 0;
