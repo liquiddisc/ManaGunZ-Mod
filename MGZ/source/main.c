@@ -32929,6 +32929,52 @@ static u8 rom_drive_needs_copy(char *path)
 // A CD game (.cue / .ccd / .chd / .iso) not on the internal HDD : RetroArch couldn't read the big files on the
 // USB drives : the whole set copied in the game's folder (the .cue and the files it names ; the .ccd's .img,
 // a .cue made from it). YES with the file to give in out.
+// A game's file copied to the HDD before it starts (CD tracks, ROMs ManaGunZ's own cores can't read on the USB drive,
+// an Amiga game's other disks) : on the loading screen with the PS2 copy's line : its bar, MB done, MB/s, time left, O to
+// cancel (it showed nothing : the Sega CD's copy looked like a freeze). SUCCESS : copied whole
+static u8 rom_copy_prog(const char *src, const char *dst, const char *what)
+{
+	struct stat st;
+	if(stat(src, &st) != 0) return FAILED;
+	u64 size = st.st_size, done = 0;
+	u8 own = (loading == NO);
+	if(own) start_loading();
+	u8 cancel_ok_was = loading_cancel_ok;
+	loading_cancel_ok = CANCEL_PLAIN;
+	cancel = NO;
+	const char *nm = strrchr(src, '/');
+	print_head("Copying to the internal HDD%s%s", what ? " : " : "", what ? what : "");
+	print_load("%s", nm ? nm + 1 : src);
+	FILE *in = fopen((char *) src, "rb"), *out = in ? fopen((char *) dst, "wb") : NULL;
+	u8 *buf = (u8 *) malloc(1024 * 1024);
+	u8 ok = (in && out && buf);
+	u64 t0 = sysGetSystemTime(), last = 0;
+	while(ok && done < size) {
+		if(cancel == YES) { ok = NO; break; }
+		size_t want = (size - done > 1024 * 1024) ? 1024 * 1024 : (size_t) (size - done);
+		size_t r = fread(buf, 1, want, in);
+		if(r == 0 || fwrite(buf, 1, r, out) != r) { ok = NO; break; }
+		done += r;
+		u64 now = sysGetSystemTime();
+		if(now - last > 300000 || done == size) {
+			last = now;
+			double secs = (now - t0) / 1000000.0, mbs = secs > 0 ? done / 1048576.0 / secs : 0;
+			int left = (mbs > 0) ? (int) ((size - done) / 1048576.0 / mbs) : 0;
+			prog_bar1_value = size ? (int) (done * 100 / size) : 100;
+			hdd_copy_status("%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)", (int) prog_bar1_value,
+				done / 1048576.0, size / 1048576.0, mbs, left / 60, left % 60);
+		}
+	}
+	FREE(buf);
+	if(in) fclose(in);
+	if(out && fclose(out) != 0) ok = NO;
+	if(!ok || done != size) { Delete((char *) dst); ok = NO; }
+	prog_bar1_value = -1;
+	loading_cancel_ok = cancel_ok_was;
+	if(own) end_loading();
+	if(cancel == YES) flow_log("ROM : copy cancelled : %s", src);
+	return ok ? SUCCESS : FAILED;
+}
 static u8 rom_cd_copy(char *path, const char *slot, const char *cache_base, char *out, int len)
 {
 	char *e = strrchr(path, '.');
@@ -32977,11 +33023,8 @@ static u8 rom_cd_copy(char *path, const char *slot, const char *cache_base, char
 		u64 ss = get_size(src);
 		if(ss == 0) { flow_log("ROM : CD : %s missing", src); if(k == 0) return NO; continue; }
 		if(path_info(dst) == _FILE && get_size(dst) == ss) continue; // (copied before)
-		start_loading();
-		print_head("Copying to the HDD : %s", names[k]);
-		copy_cancel = NO;
-		u8 ok = (Copy(src, dst) == SUCCESS && get_size(dst) == ss);
-		end_loading();
+		char wt[64]; snprintf(wt, sizeof(wt), "CD file %d of %d", k + 1, nn);
+		u8 ok = (rom_copy_prog(src, dst, wt) == SUCCESS && get_size(dst) == ss);
 		if(!ok) { flow_log("ROM : CD : couldn't copy %s", src); return NO; }
 		SetFilePerms(dst);
 	}
@@ -35090,7 +35133,7 @@ u8 rom_launch(char *path)
 			} else {
 			rom_cache_mkdir(cache_base, slot);
 			copy_cancel = NO;
-			if(Copy(path, dst) == SUCCESS && get_size(dst) == rs) {
+			if(rom_copy_prog(path, dst, NULL) == SUCCESS && get_size(dst) == rs) {
 				SetFilePerms(dst);
 				strncpy(content, dst, sizeof(content) - 1);
 				unpacked = YES;
@@ -35111,7 +35154,7 @@ u8 rom_launch(char *path)
 			rom_cache_mkdir(cache_base, slot);
 			copy_cancel = NO;
 			if((path_info(dst) == _FILE && get_size(dst) == get_size(content))
-			|| (Copy(content, dst) == SUCCESS && get_size(dst) == get_size(content))) {
+			|| (rom_copy_prog(content, dst, NULL) == SUCCESS && get_size(dst) == get_size(content))) {
 				SetFilePerms(dst);
 				strncpy(content, dst, sizeof(content) - 1);
 				flow_log("ROM : own core : in the PSL1GHT RetroArch's folder : %s", content);
@@ -35152,7 +35195,7 @@ u8 rom_launch(char *path)
 					snprintf(src, sizeof(src), "%s/%s", odir, pick);
 				}
 				snprintf(dst, sizeof(dst), "%s/%s", cdir, pick);
-				if(get_size(dst) != get_size(src)) { copy_cancel = NO; if(Copy(src, dst) != SUCCESS) { flow_log("Amiga : couldn't copy %s", src); continue; } SetFilePerms(dst); }
+				if(get_size(dst) != get_size(src)) { if(rom_copy_prog(src, dst, want) != SUCCESS) { flow_log("Amiga : couldn't copy %s", src); continue; } SetFilePerms(dst); }
 				if(ll < (int) sizeof(lst) - 310) ll += snprintf(lst + ll, sizeof(lst) - ll, "%s\n", pick);
 				found++;
 			}
@@ -35267,7 +35310,7 @@ u8 rom_launch(char *path)
 				u64 ss = get_size(src);
 				if(path_info(src) != _FILE) { flow_log("ROM : arcade : %s not there (its %s)", src, q ? "parent / BIOS" : "zip"); continue; }
 				copy_cancel = NO;
-				if((path_info(dst) == _FILE && get_size(dst) == ss) || (Copy(src, dst) == SUCCESS && get_size(dst) == ss)) {
+				if((path_info(dst) == _FILE && get_size(dst) == ss) || (rom_copy_prog(src, dst, NULL) == SUCCESS && get_size(dst) == ss)) {
 					SetFilePerms(dst);
 					if(q == 0) strncpy(content, dst, sizeof(content) - 1);
 					flow_log("ROM : arcade : in the PSL1GHT RetroArch's folder : %s", dst);
