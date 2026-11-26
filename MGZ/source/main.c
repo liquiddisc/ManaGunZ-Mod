@@ -29551,6 +29551,96 @@ static char wm_save_status[256];
 
 static u8 wm_path_no_make;
 static u8 wm_known_platform = 0; // the game list's platform : the ISO isn't read for it
+// The folders job's NTFS / exFAT ISOs : webMAN's map of each (its pieces on the drive, the drive's USB number) is worked
+// out again at each run (a defragment moves the pieces and keeps the date, a drive changes number), cheap (the USB
+// drive) ; what cost the time was the internal HDD : up to 9 look-ups and a read of the old map per ISO (0.1 - 0.3 s each
+// on Frankie's HDD, minutes for a few thousand ISOs). setting/wm_maps_index.txt : "<hash>\t<ISO path>" per ISO whose map
+// file was made or checked, the hash of that map (its file's path and bytes) : the same map worked out again = the file
+// is right, the HDD isn't touched. Only in the folders job (wmi_on) ; ManaGunZ's own mounts check the file as before.
+static u8 wmi_on = NO, wmi_dirty = NO, wmi_loaded = NO;
+typedef struct { char *path; u64 h; } wmi_t;
+static wmi_t *wmi = NULL;
+static int wmi_n = 0, wmi_cap = 0, wmi_sorted = 0; // (0 .. wmi_sorted-1 sorted ; the ones added after : not)
+static int wmi_cmp(const void *a, const void *b) { return strcmp(((const wmi_t *) a)->path, ((const wmi_t *) b)->path); }
+static void wmi_file(char *p) { sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/wm_maps_index.txt", ManaGunZ_id); }
+static u64 wmi_hash(const char *out, const u8 *d, int n)
+{
+	u64 h = 1469598103934665603ULL;
+	int k;
+	for(k = 0; out[k]; k++) { h ^= (u8) out[k]; h *= 1099511628211ULL; }
+	for(k = 0; k < n; k++) { h ^= d[k]; h *= 1099511628211ULL; }
+	return h ? h : 1;
+}
+static void wmi_load()
+{
+	if(wmi_loaded) return;
+	wmi_loaded = YES;
+	char p[160]; wmi_file(p);
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return;
+	char *t = realloc(m, sz + 1);
+	if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	char *l = m;
+	while(*l) {
+		char *e = strchr(l, '\n'); if(e) *e = 0;
+		char *tab = strchr(l, '\t');
+		if(tab && tab[1]) {
+			if(wmi_n == wmi_cap) { wmi_cap = wmi_cap ? wmi_cap * 2 : 4096; wmi_t *g = realloc(wmi, wmi_cap * sizeof(wmi_t)); if(g == NULL) break; wmi = g; }
+			wmi[wmi_n].h = strtoull(l, NULL, 16);
+			wmi[wmi_n].path = strcpy_malloc(tab + 1);
+			if(wmi[wmi_n].path) wmi_n++;
+		}
+		if(!e) break;
+		l = e + 1;
+	}
+	free(m);
+	qsort(wmi, wmi_n, sizeof(wmi_t), wmi_cmp);
+	wmi_sorted = wmi_n;
+}
+static wmi_t *wmi_find(const char *path)
+{
+	if(!wmi_on) return NULL;
+	wmi_load();
+	wmi_t k; k.path = (char *) path;
+	wmi_t *r = wmi_sorted ? (wmi_t *) bsearch(&k, wmi, wmi_sorted, sizeof(wmi_t), wmi_cmp) : NULL;
+	if(r) return r;
+	int i;
+	for(i = wmi_sorted; i < wmi_n; i++) if(strcmp(wmi[i].path, path) == 0) return &wmi[i];
+	return NULL;
+}
+static u64 wmi_get(const char *path) { wmi_t *r = wmi_find(path); return r ? r->h : 0; }
+static void wmi_set(const char *path, u64 h)
+{
+	if(!wmi_on) return;
+	wmi_t *r = wmi_find(path);
+	if(r) { if(r->h != h) { r->h = h; wmi_dirty = YES; } return; }
+	if(wmi_n == wmi_cap) { wmi_cap = wmi_cap ? wmi_cap * 2 : 4096; wmi_t *g = realloc(wmi, wmi_cap * sizeof(wmi_t)); if(g == NULL) return; wmi = g; }
+	wmi[wmi_n].path = strcpy_malloc((char *) path);
+	if(wmi[wmi_n].path == NULL) return;
+	wmi[wmi_n++].h = h;
+	wmi_dirty = YES;
+}
+static void wmi_drop(const char *path) { wmi_t *r = wmi_find(path); if(r && r->h) { r->h = 0; wmi_dirty = YES; } }
+static void wmi_save()
+{
+	if(!wmi_dirty) return;
+	wmi_dirty = NO;
+	char p[160]; wmi_file(p);
+	FILE *f = fopen(p, "wb");
+	if(f == NULL) return;
+	int i;
+	char line[40];
+	for(i = 0; i < wmi_n; i++) {
+		if(wmi[i].h == 0) continue;
+		snprintf(line, sizeof(line), "%016llx\t", (unsigned long long) wmi[i].h);
+		fputs(line, f); fputs(wmi[i].path, f); fputs("\n", f);
+	}
+	fclose(f);
+	qsort(wmi, wmi_n, sizeof(wmi_t), wmi_cmp);
+	wmi_sorted = wmi_n;
+}
 static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 {
 	if(wm_path_no_make) {
@@ -29596,7 +29686,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
 		if(dot0) *dot0 = 0;
 		snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, wm_folder);
-		if(path_info(out) == _FILE) had_file = YES;
+		// (had_file : looked at later, only when the index doesn't know this map)
 	}
 
 	u8 *args = (u8 *) malloc(0x10000);
@@ -29656,8 +29746,11 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	if(dot && strcasecmp(dot, ".0") == 0) { *dot = 0; dot = strrchr(name, '.'); } // Game.iso.0
 	if(dot) *dot = 0;
 
-	mkdir(WM_MGZ_DIR, 0777);
 	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name, wm_folder);
+	u64 wh = wmi_hash(out, args, total);
+	if(wmi_on && wmi_get(mgz_path) == wh) { ret = SUCCESS; goto end; } // (the same map as the file made last time)
+	mkdir(WM_MGZ_DIR, 0777);
+	had_file = (path_info(out) == _FILE);
 	if(had_file) {
 		int osz = 0;
 		u8 *old = (u8 *) LoadFile(out, &osz);
@@ -29667,13 +29760,14 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 			flow_log("webMAN's map of %s was old (%u pieces in it, %d on the drive now) : made again", name, on, parts);
 		}
 		FREE(old);
-		if(same) { ret = SUCCESS; goto end; }
+		if(same) { ret = SUCCESS; wmi_set(mgz_path, wh); goto end; }
 	}
+	wmi_drop(mgz_path);
 	FILE *fp = fopen(out, "wb");
 	if(fp == NULL) { strcpy(wm_save_status, "can't write in /dev_hdd0/tmp/wmtmp/mgz"); goto end; }
 	if((int) fwrite(args, 1, total, fp) == total) ret = SUCCESS;
 	fclose(fp);
-	if(ret == FAILED) Delete(out);
+	if(ret == FAILED) Delete(out); else wmi_set(mgz_path, wh);
 
 end:
 	FREE(args);
@@ -29700,30 +29794,24 @@ static u8 webman_make_fake_ntfs(char *mgz_path, u8 plat, char *out)
 	strncpy(name0, file, sizeof(name0) - 1); name0[sizeof(name0) - 1] = 0;
 	char *dot = strrchr(name0, '.');
 	if(dot) *dot = 0;
-	mkdir(WM_MGZ_DIR, 0777);
 	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name0, tag);
 	snprintf(hdr_path, sizeof(hdr_path), "%s/%s.%s.hdr.iso", WM_MGZ_DIR, name0, tag);
 	// made before and the ISO hasn't changed since (copied again on a PC to put it in fewer pieces : its
-	// sectors moved, the old map would read other data)
-	{
+	// sectors moved, the old map would read other data). In the folders job (wmi_on) : the map worked out again
+	// and its hash compared instead (that also sees a defragment and a drive's new USB number, the date didn't)
+	if(!wmi_on) {
 		struct stat so, si;
 		if(path_info(hdr_path) == _FILE && stat(out, &so) == 0 && stat(mgz_path, &si) == 0 && so.st_mtime >= si.st_mtime) return SUCCESS;
 	}
 
 	u64 size = get_size(mgz_path);
 	if(size == 0) return FAILED;
-	char shown[128];
-	u8 *hdr = fk_make_header(file, size, shown);
-	if(hdr == NULL) return FAILED;
-	u8 ok = (SaveFile(hdr_path, (char *) hdr, fk_iso_size) == SUCCESS);
-	free(hdr);
-	if(!ok) return FAILED;
 
 	u8 *args = (u8 *) malloc(0x10000);
 	u32 max = (0x10000 - sizeof(rawseciso_args) - 0x200) / 8 - 1;
 	u32 *sec = (u32 *) malloc(max * sizeof(u32));
 	u32 *sz = (u32 *) malloc(max * sizeof(u32));
-	u8 ret = FAILED;
+	u8 ret = FAILED, wrote = NO;
 	if(args == NULL || sec == NULL || sz == NULL) goto end;
 	memset(args, 0, 0x10000);
 	int parts = ntfs ? ps3ntfs_file_to_sectors(mgz_path, sec, sz, max, 1) : fflib_file_to_sectors(mgz_path, sec, sz, max, 1);
@@ -29741,12 +29829,27 @@ static u8 webman_make_fake_ntfs(char *mgz_path, u8 plat, char *out)
 	memcpy(s_sec + 1, sec, parts * sizeof(u32));
 	memcpy(s_sz + 1, sz, parts * sizeof(u32));
 	int total = sizeof(rawseciso_args) + 0x200 + 2 * (parts + 1) * sizeof(u32);
-	if(SaveFile(out, (char *) args, total) == SUCCESS) ret = SUCCESS;
+	// (the header comes from the file's name and size : both in the hash)
+	char hk[WM_MAX_PATH_LEN + 32];
+	snprintf(hk, sizeof(hk), "%s|%llu", out, (unsigned long long) size);
+	u64 wh = wmi_hash(hk, args, total);
+	if(wmi_on && wmi_get(mgz_path) == wh) { ret = SUCCESS; goto end; } // (the same map as the files made last time)
+	mkdir(WM_MGZ_DIR, 0777);
+	{
+		char shown[128];
+		u8 *hdr = fk_make_header(file, size, shown);
+		if(hdr == NULL) goto end;
+		wrote = YES;
+		u8 ok = (SaveFile(hdr_path, (char *) hdr, fk_iso_size) == SUCCESS);
+		free(hdr);
+		if(!ok) goto end;
+	}
+	if(SaveFile(out, (char *) args, total) == SUCCESS) { ret = SUCCESS; wmi_set(mgz_path, wh); }
 end:
 	FREE(args);
 	FREE(sec);
 	FREE(sz);
-	if(ret == FAILED) { Delete(out); Delete(hdr_path); }
+	if(ret == FAILED && wrote) { Delete(out); Delete(hdr_path); wmi_drop(mgz_path); }
 	return ret;
 }
 
@@ -39686,6 +39789,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
 	u8 cancel_ok_was = loading_cancel_ok;
 	if(loading_cancel_ok == 0) loading_cancel_ok = CANCEL_KEEPS; // (O stops it : what's made is kept)
+	wmi_on = YES; // (the NTFS / exFAT maps' index : wmi_save at the end)
+	u64 wmi_t0 = sysGetSystemTime();
 	{ int w; xd_stop = YES; for(w = 0; xd_busy && w < 300; w++) usleep(100000); } // (the drive-number fix : stopped, all made again here)
 	u64 t0 = sysGetSystemTime();
 	int n = game_number + 1, i, c;
@@ -39785,7 +39890,22 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		int cn = xmb_console(i);
 		if(cn < 0) continue;
 		char wm[WM_MAX_PATH_LEN];
-		if(webman_game_path(list_game_path[i], wm) == FAILED) {
+		// an NTFS / exFAT ISO whose map ManaGunZ made before (the index) : straight to its map, worked out again and
+		// compared by its hash (no look-ups for webMAN's own file on the HDD first)
+		u8 wm_ok = NO;
+		{
+			char *gp = list_game_path[i];
+			if((is_ntfs(gp) || is_exFAT(gp)) && is_iso(gp) && wmi_get(gp)) {
+				wm_path_no_make = NO;
+				wm_known_platform = list_game_platform[i];
+				wm_save_status[0] = 0;
+				u8 r = (cn == 1 || cn == 3) ? webman_make_fake_ntfs(gp, list_game_platform[i], wm) : webman_make_ntfs_file(gp, wm);
+				wm_known_platform = 0;
+				wm_path_no_make = YES;
+				if(r == SUCCESS) wm_ok = YES;
+			}
+		}
+		if(!wm_ok && webman_game_path(list_game_path[i], wm) == FAILED) {
 			// on NTFS / exFAT without webMAN's file yet : made now (the first time only), like
 			// webMAN's prepNTFS / prepISO (PS3 / PS1 : the ISO's sectors ; PS2 / PSP : a fake disc)
 			char *gp = list_game_path[i];
@@ -39815,6 +39935,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	}
 	xmb_icons_done(); // (the cover thread going on : the PS2 icons made)
 	wm_path_no_make = NO;
+	flow_log("webMAN folders : part 1 (icons and webMAN's maps) in %d s, %d maps in the index", (int) ((sysGetSystemTime() - wmi_t0) / 1000000), wmi_n);
+	wmi_save();
 	prog_bar1_value = -1;
 	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled.\n"); goto end; }
 
@@ -40321,6 +40443,8 @@ end:
 	// (the pictures still missing : for the PC tool ; O still stops it here. Not after a stop : the old list kept)
 	if(cancel == NO) rom_pic0_wanted_write();
 	loading_cancel_ok = cancel_ok_was;
+	wmi_save(); // (stopped in part 1 : the maps checked so far kept)
+	wmi_on = NO;
 	dc_end();
 	pic0_jobs_busy = NO;
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
