@@ -12157,6 +12157,27 @@ u8 DeviceDumpMBRInfo(u64 device_id, u32 sector_size, mbr_t *mbr)
 	return SUCCESS;
 }
 
+// a GPT drive (over 2 TB : its MBR has one 0xEE entry) : its first partition's first sector (0 : none)
+static u64 gpt_first_partition(u64 device_id, u32 sector_size)
+{
+	int source;
+	u32 read = 0;
+	u64 first = 0;
+	if(sector_size < 512 || sector_size > 4096) return 0;
+	u8 *sec = (u8 *) malloc(sector_size);
+	if(sec == NULL) return 0;
+	if(sys_storage_open(device_id, &source) != 0) { free(sec); return 0; }
+	if(sys_storage_read(source, 1, 1, sec, &read, 0) == 0 && memcmp(sec, "EFI PART", 8) == 0) {
+		u64 lba = 0; int k;
+		for(k = 7; k >= 0; k--) lba = (lba << 8) | sec[72 + k]; // (the partition entries' sector, little-endian)
+		if(lba > 0 && lba < 0xFFFFFFFFULL && sys_storage_read(source, (u32) lba, 1, sec, &read, 0) == 0)
+			for(k = 7; k >= 0; k--) first = (first << 8) | sec[32 + k]; // (the first entry's first sector)
+	}
+	sys_storage_close(source);
+	free(sec);
+	return first;
+}
+
 char *GetVolumeLabel(u64 device_id, u32 sector_size, u32 sector_position)
 {
 	int source;
@@ -12624,6 +12645,30 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 								break;
 							}
 						}
+						// a GPT drive (over 2 TB, the user's 4.6 TB FAT32 one : no label shown) : its first partition from the GPT
+						if(total_sector == 0) {
+							for(i = 0; i < 4; i++) if(mbr.mbr_table_entry[i].partition_type == 0xEE) break;
+							if(i < 4) {
+								u64 g = gpt_first_partition(device_id, device_info.sector_size);
+								if(0 < g && g < 0xFFFFFFFFULL) { first_sector = (u32) g; total_sector = 0xFFFFFFFF; }
+							}
+						}
+						if(total_sector == 0xFFFFFFFF) { // (GPT : the size isn't in the MBR)
+							DeviceInfo->TotalSpace = dev_total_size(&device_info);
+							FAT32_boot_sector_t boot_sector;
+							if( DeviceDumpBootSector(device_id, device_info.sector_size, first_sector, &boot_sector) == SUCCESS) {
+								u32 entry_sector = ES(boot_sector.bios_parameter.sector_per_FAT) * boot_sector.bios_parameter.number_of_FAT
+													+ ES(boot_sector.bios_parameter.reserved_sector) + first_sector;
+								char *Label = (ES(boot_sector.bios_parameter.byte_per_sec) == device_info.sector_size)
+									? GetVolumeLabel(device_id, ES(boot_sector.bios_parameter.byte_per_sec), entry_sector) : NULL;
+								if(Label != NULL) { strncpy(DeviceInfo->Label, Label, 0xB); FREE(Label); }
+								else {
+									strncpy(DeviceInfo->Label, boot_sector.extended_bios_parameter.volume_label, 0xB);
+									if(strncmp(DeviceInfo->Label, "NO NAME    ", 0xB) == 0) memset(DeviceInfo->Label, 0, 32);
+								}
+								for(i = 0xA; i > 0 && DeviceInfo->Label[0]; i--) { if(DeviceInfo->Label[i] != ' ') break; DeviceInfo->Label[i] = 0; }
+							}
+						} else
 						if(total_sector != 0) {
 							DeviceInfo->TotalSpace = (u64) total_sector * (u64) device_info.sector_size;							
 							//DeviceInfo->TotalSpace = (u64) total_sector * (u64) 512ULL;
