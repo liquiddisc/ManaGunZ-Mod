@@ -28692,6 +28692,7 @@ static char * volatile wmpsp_step = "";
 // each step on the loading screen and in mount_times.txt : a freeze shows where it waits
 #define WMSTEP(s) do { wmpsp_step = s; print_load("%s", s); mount_time(s); } while(0)
 
+const char *psp_link_path(const char *path);
 static int wm_set_psp_umd_run(char *path, char *umd_root, char *icon_save_path)
 {
 	WMSTEP("PSP : launchers");
@@ -28797,7 +28798,7 @@ static int wm_set_psp_umd_run(char *path, char *umd_root, char *icon_save_path)
 			}
 
 			WMSTEP("PSP : set the game");
-			wmpsp_set_umdfile(path, title_id, prometheus);
+			wmpsp_set_umdfile((char *) psp_link_path(path), title_id, prometheus); // (through its drive's linked name : psp_link_path)
 			WMSTEP("PSP : decryption keys");
 			wmpsp_set_decrypt_options(decrypt_patch, tag, keys, code, 0, NULL, 0);
 			WMSTEP("PSP : done");
@@ -31031,7 +31032,12 @@ static void mgz_autoexec_mount(char *enc, char *out, int len)
 static int mgz_autoexec_text(char *enc, char *out, int len)
 {
 	static char mnt[6000];
-	mgz_autoexec_mount(enc, mnt, sizeof(mnt));
+	// (a USB drive's : through its linked name, linked first : psp_link_path)
+	static char le[1100];
+	snprintf(le, sizeof(le), "%s", psp_link_path(enc));
+	u8 linked = (strcmp(le, enc) != 0);
+	mgz_autoexec_mount(le, mnt, sizeof(mnt));
+	if(linked) { static char m2[6200]; snprintf(m2, sizeof(m2), "call /dev_hdd0/tmp/mgz_link/link_all.bat\n%s", mnt); strcpy(mnt, m2); }
 	// It waits for webMAN to be done mounting first ("while mounting" : webMAN ignores a mount
 	// while it's mounting ; not in the folder scripts : they run inside webMAN's mount of the
 	// script, it'd never end). No /mount.ps3/unmount first : it left PSP games on a black screen.
@@ -37283,6 +37289,98 @@ static u8 xd_serial(int w, char *out, int len)
 	free(sec);
 	return ok;
 }
+// PSP games : linked drives. A USB drive's number changes by itself (dev_usb007 -> 006, nothing moved) ; a PSP game
+// mounted from "/dev_usb007/..." : its launcher black-screened. Now each drive with PSP games gets an ID file at its root
+// (named after its serial : xd_serial) and a name of its own, /dev_hdd0/tmp/mgzd/<serial>, linked (Cobra's map) to the
+// number it has now by webMAN's script link_all.bat (only webMAN : ManaGunZ never starts for it) : the XMB's PSP entries
+// run it then mount through that name, and webMAN runs it again when a PSP launcher starts (wm_ingame/PSPC66820.bat,
+// PSPM66820.bat), so the launcher plays the game mounted last from the drive's new port (tested on the PS3 : port moved
+// twice, the launcher started straight away).
+#define MGZ_LINK_DIR	"/dev_hdd0/tmp/mgz_link"
+#define MGZ_LINK_ALL	MGZ_LINK_DIR "/link_all.bat"
+#define MGZ_LINK_ROOT	"/dev_hdd0/tmp/mgzd"
+#define MGZ_ID_FILE_FMT	"/dev_usb%03d/MGZMOD_DRIVE_ID_%s_DO_NOT_DELETE.TXT"
+#define MGZ_LINK_MARK	"# ManaGunZ Mod"
+static char xl_ser[128][20];
+static u8 xl_read[128];
+static const char *xl_serial(int u)
+{
+	if(u < 0 || u > 127) return "";
+	if(!xl_read[u]) { xl_read[u] = 1; if(!xd_serial(u, xl_ser[u], 20)) xl_ser[u][0] = 0; }
+	return xl_ser[u];
+}
+// a hook webMAN runs : written when missing or ManaGunZ's (someone's own kept)
+static void xl_hook(const char *path, const char *txt)
+{
+	int sz = 0;
+	char *o = LoadFile((char *) path, &sz);
+	if(o && (sz < (int) strlen(MGZ_LINK_MARK) || strncmp(o, MGZ_LINK_MARK, strlen(MGZ_LINK_MARK)) != 0)) { free(o); return; }
+	if(o == NULL || sz != (int) strlen(txt) || memcmp(o, txt, sz)) SaveFile((char *) path, (char *) txt, strlen(txt));
+	FREE(o);
+}
+// drive u's linked name ("" : none, its serial unreadable) ; its ID file, the link now, link_all.bat and the hooks made
+static const char *xl_link(int u)
+{
+	static char out[64];
+	const char *ser = xl_serial(u);
+	if(ser[0] == 0) return "";
+	static u8 done[128];
+	snprintf(out, sizeof(out), MGZ_LINK_ROOT "/%s", ser);
+	if(done[u]) return out;
+	done[u] = 1;
+	char idf[96];
+	snprintf(idf, sizeof(idf), MGZ_ID_FILE_FMT, u, ser);
+	if(path_info(idf) != _FILE) {
+		char t[400];
+		int l = snprintf(t, sizeof(t), "WARNING: SYSTEM FILE - DO NOT DELETE OR RENAME. THE PS3'S XMB GAME ENTRIES FOR THIS DRIVE NEED IT.\r\n"
+			"ManaGunZ Mod drive ID : %s\r\nThe PS3 finds this drive by this file when its USB number changes (PSP games).\r\n", ser);
+		if(SaveFile(idf, t, l) == SUCCESS) flow_log("PSP links : ID file put on dev_usb%03d (%s)", u, ser);
+	}
+	mkdir(MGZ_LINK_DIR, 0777);
+	mkdir("/dev_hdd0/tmp/wm_ingame", 0777);
+	// link_all.bat : every drive ever linked (the ones in it kept) + this one
+	static char sers[16][20];
+	int ns = 0, k, n;
+	{
+		int sz = 0;
+		char *o = LoadFile(MGZ_LINK_ALL, &sz);
+		if(o) {
+			char *a = o;
+			while((a = strstr(a, "map " MGZ_LINK_ROOT "/")) && ns < 16) {
+				a += strlen("map " MGZ_LINK_ROOT "/");
+				char id[20]; int j = 0;
+				while(j < 19 && a[j] && a[j] != '=') { id[j] = a[j]; j++; }
+				id[j] = 0;
+				for(k = 0; k < ns; k++) if(strcmp(sers[k], id) == 0) break;
+				if(k == ns && j > 0) strcpy(sers[ns++], id);
+			}
+			free(o);
+		}
+	}
+	for(k = 0; k < ns; k++) if(strcmp(sers[k], ser) == 0) break;
+	if(k == ns && ns < 16) strcpy(sers[ns++], ser);
+	static char t[24000];
+	int l = snprintf(t, sizeof(t), MGZ_LINK_MARK " : each drive's name linked to the USB number it has now (found by its ID file). Made by ManaGunZ\n");
+	for(k = 0; k < ns; k++) for(n = 0; n < 16 && l < (int) sizeof(t) - 300; n++)
+		l += snprintf(t + l, sizeof(t) - l, "if exist " MGZ_ID_FILE_FMT "\nmap " MGZ_LINK_ROOT "/%s=/dev_usb%03d\nend if\n", n, sers[k], sers[k], n);
+	xl_hook(MGZ_LINK_ALL, t);
+	xl_hook("/dev_hdd0/tmp/wm_ingame/PSPC66820.bat", MGZ_LINK_MARK " : the PSP launcher started : the drives' links put right first\ncall " MGZ_LINK_ALL "\n");
+	xl_hook("/dev_hdd0/tmp/wm_ingame/PSPM66820.bat", MGZ_LINK_MARK " : the PSP launcher started : the drives' links put right first\ncall " MGZ_LINK_ALL "\n");
+	char dev[16];
+	snprintf(dev, sizeof(dev), "/dev_usb%03d", u);
+	sys_map_path(out, dev);
+	return out;
+}
+// a PSP game's path on a USB drive -> through its drive's linked name (else as it is)
+const char *psp_link_path(const char *path)
+{
+	static char out[1100];
+	if(path == NULL || strncmp(path, "/dev_usb", 8) != 0 || strlen(path) < 12 || path[11] != '/') return path;
+	const char *ln = xl_link(atoi(path + 8));
+	if(ln[0] == 0) return path;
+	snprintf(out, sizeof(out), "%s%s", ln, path + 11);
+	return out;
+}
 static struct { int map[128]; char out[2048]; int o; char sp[160]; u64 t0; } xd_job;
 static void xd_thread(void *arg)
 {
@@ -37772,16 +37870,22 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				if(mount[i][a] == ';') { strcpy(enc2 + b, "%3B"); b += 3; } else enc2[b++] = mount[i][a];
 			}
 			enc2[b] = 0;
+			// on a USB drive : through the drive's linked name, its link put right first (psp_link_path)
+			const char *lk = "";
+			if(strncmp(enc2, "/dev_usb", 8) == 0) {
+				const char *lp = psp_link_path(enc2);
+				if(lp != enc2) { snprintf(enc2, sizeof(enc2), "%s", lp); lk = ";/play.ps3" MGZ_LINK_ALL ";/wait.ps3?1"; }
+			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat"
-				";/mount.ps3%s;/wait.ps3?1"
+				"%s;/mount.ps3%s;/wait.ps3?1"
 				// the launchers' icon : the game's (webMAN's wm_icons/psp_icon.png, written by its mount) copied over their
 				// ICON0.PNG by a script (fcopy : overwrites ; /copy.ps3 goes through webMAN's mount code), as ManaGunZ's
 				// own mount does (a copy, never a map : maps froze the XMB) ; the original is put back at the next start
 				// (autoexec.bat, from USRDIR/backup)
 				";/play.ps3" MGZ_SCRIPT_PREFIX "pspicon.bat;/wait.ps3?1"
 				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
-				i, ic, t, list_game_ID[i], lh, sid + 2, sid, enc2);
+				i, ic, t, list_game_ID[i], lh, sid + 2, sid, lk, enc2);
 			static u8 pspicon_made = NO;
 			if(!pspicon_made) {
 				pspicon_made = YES;
