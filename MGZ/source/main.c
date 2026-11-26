@@ -37160,12 +37160,18 @@ static int rom_pic0_make_missing()
 // the folders job : the list of the pictures still missing, for the PC tool : "<picture name>\t<cover on the PS3>\n"
 static void rom_pic0_wanted_write()
 {
-	char p[160], g[160], src[1100];
+	// (on the loading screen, O stops it : written to a .tmp first, the old list kept when stopped)
+	char p[160], tp[170], g[160], src[1100];
 	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/pic0_wanted.txt", ManaGunZ_id);
-	FILE *f = fopen(p, "wb");
+	snprintf(tp, sizeof(tp), "%s.tmp", p);
+	FILE *f = fopen(tp, "wb");
 	if(f == NULL) return;
 	int i, n = 0;
-	for(i = 0; i <= game_number; i++) {
+	for(i = 0; i <= game_number && cancel == NO; i++) {
+		if((i & 255) == 0) {
+			prog_bar1_value = game_number > 0 ? i * 100 / (game_number + 1) : -1;
+			hdd_copy_status("List of the XMB pictures still to make (for the PC tool)  -  %d / %d games, O : stop", i, game_number + 1);
+		}
 		if(list_game_platform[i] != ROM_GAME || !rom_pic0_has_cover(i)) continue;
 		rom_pic0_game(i, g, sizeof(g));
 		if(pic0_have(strrchr(g, '/') + 1)) continue;
@@ -37173,7 +37179,15 @@ static void rom_pic0_wanted_write()
 		fputs(strrchr(g, '/') + 1, f); fputs("\t", f); fputs(src, f); fputs("\n", f);
 		n++;
 	}
-	fclose(f);
+	prog_bar1_value = -1;
+	u8 ok = (fclose(f) == 0);
+	if(cancel == YES || !ok) {
+		Delete(tp);
+		flow_log("XMB pictures still to make : %s at %d / %d games, the old list kept", cancel == YES ? "stopped" : "write FAILED", i, game_number + 1);
+		return;
+	}
+	Delete(p);
+	rename(tp, p);
 	flow_log("XMB pictures still to make : %d (setting/pic0_wanted.txt, for the PC tool)", n);
 }
 // after webMAN's ROM mount : the glass icon and the picture copied onto its launcher disc
@@ -39657,9 +39671,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 
 end:
+	// (the pictures still missing : for the PC tool ; O still stops it here. Not after a stop : the old list kept)
+	if(cancel == NO) rom_pic0_wanted_write();
 	loading_cancel_ok = cancel_ok_was;
 	dc_end();
-	rom_pic0_wanted_write(); // (the pictures still missing : for the PC tool)
 	pic0_jobs_busy = NO;
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
 	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; make_recent_xml(); }
