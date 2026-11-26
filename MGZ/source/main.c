@@ -38594,10 +38594,26 @@ void make_recent_xml()
 	flow_log("XMB's Recently played folders : %d files written, %d unchanged, %d ms", w, s, (int) ((sysGetSystemTime() - t0) / 1000));
 	{ int k; const char *y; for(k = 0; (y = MGZ_wbc_why(k)); k++) flow_log("  written : %s", y); }
 }
+// its progress on the loading screen's line (the folders job's last step : the screen kept the step before's line, the
+// pictures list's, for minutes) : the 5 consoles' folders then the 64 versions of the main list
+static eta_t rx_eta;
+static void rx_status(int done)
+{
+	char left[64];
+	prog_bar1_value = done * 100 / 69;
+	eta_text(&rx_eta, done, 69, NO, left, sizeof(left));
+	hdd_copy_status("Recently played folders : %d / 69 files%s", done, left);
+}
 static void make_recent_xml_list()
 {
 	recent_keep_files();
 	int sz = 0;
+	eta_begin(&rx_eta);
+	{
+		struct stat si;
+		int mb = (stat(MGZ_XML_DIR "/mgz_items.txt", &si) == 0) ? (int) (si.st_size >> 20) : 0;
+		hdd_copy_status("Recently played folders : reading the XMB's games list (%d MB)", mb);
+	}
 	char *m = LoadFile(MGZ_XML_DIR "/mgz_items.txt", &sz);
 	if(m == NULL) return; // (the webMAN folders not made yet)
 	char *t = realloc(m, sz + 1);
@@ -38658,6 +38674,7 @@ static void make_recent_xml_list()
 	int nrs = 0;
 	for(c = 0; c < 5; c++) {
 		char vid[32], what[8];
+		rx_status(c);
 		sprintf(vid, "seg_mgz_rc%d", c);
 		if(c == 4) recent_roms_xml(it, per[4], pn[4], inc, rsys, &nrs);
 		else {
@@ -38689,6 +38706,7 @@ static void make_recent_xml_list()
 	// 0 : mgz_recent.xml), whose clear folder (mgz_recent_clear<st>.xml) goes on from there. 31 : all (RC_MARK).
 	int st;
 	for(st = 0; st < 64; st++) {
+		rx_status(5 + st);
 		u8 all = ((st & 31) == 31);
 		char mfile[128], cfile[128], to[128], t[120], d[160], key[24];
 		if(st == 0) rc_file(mfile, "", -1, NO); else sprintf(mfile, MGZ_XML_DIR "/mgz_recent_m%d.xml", st);
@@ -38804,6 +38822,7 @@ static void make_recent_xml_list()
 	for(c = 0; c < 5; c++) FREE(per[c]);
 	free(it);
 	free(m);
+	prog_bar1_value = -1;
 }
 
 // 0 PS3, 1 PS2, 2 PS1, 3 PSP, -1 other
