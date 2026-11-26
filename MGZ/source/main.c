@@ -33600,13 +33600,40 @@ static u8 rv_failed(const char *path, const char *core)
 	if(!rv_quiet || rv_get(path, NULL, 0) == 'N') DrawDialogOK(m); // (a ROM disc start : the next core silently, it starts with it now)
 	return NO;
 }
-// a MAME core (they write the game's cfg when it ran) : MAME 2003-Plus, MAME 2003, MAME 2000
-static u8 rv_mame_core(const char *core) { return core && (strstr(core, "/mame2003") || strstr(core, "/mame2000")); }
+// a MAME core that writes the game's cfg when it ran : MAME 2003-Plus, MAME 2003 (not MAME 2000 : it writes none on the
+// PS3, savefiles/mame2000 never made : each game of it quit from RetroArch's menu was taken for "didn't run")
+static u8 rv_mame_core(const char *core) { return core && strstr(core, "/mame2003"); }
 // ManaGunZ's start : the last ROM started (by ManaGunZ, else by webMAN's launcher) : did it run (decided, no question :
 // a MAME game's cfg written = ran ; RetroArch quit from its menu and no MAME cfg = it didn't load ; the PS3 restarted
 // with RetroArch never closed = it froze ; else = ran)
+// webMAN's "back on the XMB" script (/dev_hdd0/onxmb.bat, run at each return to the XMB and at startup) : the time of the
+// last two, kept as the dates of mgz_xmb.txt (the last) and mgz_xmb_prev.txt (the one before : a rename keeps it). A game
+// quit with the PS button (RetroArch writes nothing then) and the PS3 restarted later looked like a freeze : the user was
+// asked "didn't run ?" for a game that ran. Now : back on the XMB after its start and before the restart = it ran.
+#define RV_XMB_SRC	"/dev_hdd0/tmp/mgz_xmb.src"
+#define RV_XMB		"/dev_hdd0/tmp/mgz_xmb.txt"
+#define RV_XMB_PREV	"/dev_hdd0/tmp/mgz_xmb_prev.txt"
+static void xl_hook(const char *path, const char *txt);
+static void rv_xmb_hook()
+{
+	if(path_info(RV_XMB_SRC) != _FILE) SaveFile(RV_XMB_SRC, "ManaGunZ Mod : back on the XMB\n", 31);
+	xl_hook("/dev_hdd0/onxmb.bat", "# ManaGunZ Mod : back on the XMB : its time kept (did the last ROM run, or freeze)\n"
+		"if exist " RV_XMB_PREV "\ndel " RV_XMB_PREV "\nend if\n"
+		"if exist " RV_XMB "\nren " RV_XMB "=" RV_XMB_PREV "\nend if\n"
+		"fcopy " RV_XMB_SRC "=" RV_XMB "\n");
+}
+static u8 rv_xmb_since(time_t since)
+{
+	s64 boot = boot_timestamp();
+	const char *f[2] = {RV_XMB, RV_XMB_PREV};
+	struct stat st;
+	int k;
+	for(k = 0; k < 2; k++) if(stat(f[k], &st) == 0 && st.st_mtime >= since && (s64) st.st_mtime < boot) return YES;
+	return NO;
+}
 void rom_verdict_check()
 {
+	rv_xmb_hook();
 	char p[160];
 	rv_path(p, RV_TRY);
 	int sz = 0;
@@ -33630,6 +33657,7 @@ void rom_verdict_check()
 				if(st == 'Y') ;
 				else if(rv_ran_evidence(m, since)) { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (a save since its start) : %s", m); }
 				else if(ra_quit && rv_mame_core(a + 1)) keep = rv_failed(m, a + 1); // MAME : no cfg = it didn't load
+				else if(restarted && !ra_quit && rv_xmb_since(since)) { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (back on the XMB before the restart) : %s", m); }
 				else if(restarted && !ra_quit) keep = rv_failed(m, a + 1);           // it froze
 				else { rv_put(m, 'Y', tr); flow_log("ROM verdict : ran (no sign it didn't) : %s", m); }
 				if(!keep) unlink(p);
@@ -39730,7 +39758,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		if(i % 200 == 0) {
 			prog_bar1_value = i * 100 / n;
 			eta_text(&eta, i, n, YES, left, sizeof(left));
-			hdd_copy_status("Part 1 of 2 : icons and maps  -  %d / %d games%s", i, n, left);
+			hdd_copy_status("Part 1 of 2 : %d / %d games%s  (O : stop)", i, n, left); // (the same start as the line below : the numbers stay put)
 		}
 		// RetroArch's games : webMAN mounts them itself (PKGLAUNCH, the core from ROMS/<system>/)
 		if(list_game_platform[i] == ROM_GAME) {
@@ -39752,7 +39780,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			// each one shown and logged : a big ISO on exFAT takes a while to map (the screen looked stuck)
 			prog_bar1_value = i * 100 / n;
 			eta_text(&eta, i, n, YES, left, sizeof(left));
-			hdd_copy_status("Part 1 of 2 : %d / %d%s  -  preparing for webMAN (%s, O : stop) : %.50s", i, n, left,
+			hdd_copy_status("Part 1 of 2 : %d / %d games%s  (O : stop)  -  preparing for webMAN (%s) : %.50s", i, n, left,
 				is_ntfs(gp) ? "NTFS" : "exFAT", list_game_title[i]);
 			flow_log("webMAN folders : preparing %s", gp);
 			u64 tg = sysGetSystemTime();
@@ -39812,7 +39840,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 			if(nb % 200 == 0) {
 				prog_bar1_value = nb_total ? nb * 100 / nb_total : i * 100 / n;
 				eta_text(&eta, nb, nb_total, NO, left, sizeof(left));
-				hdd_copy_status("Part 2 of 2 : scripts  -  %d / %d games%s", nb, nb_total, left);
+				hdd_copy_status("Part 2 of 2 : %d / %d games%s  (O : stop)  -  scripts", nb, nb_total, left);
 			}
 			char bat[96], body[1600], sid[10], boot[64];
 			shortcut_title_id(list_game_path[i], sid);
