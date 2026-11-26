@@ -37528,6 +37528,16 @@ static void xd_thread(void *arg)
 	if(arg == NULL) return;
 	sysThreadExit(0);
 }
+// where each listed drive is now (xmb_drives_check at the start : -1 not found) : the folders job writes its entries with
+// these numbers (the game list keeps its old paths), so nothing is left to change after it (it was : the check at its
+// end rewrote thousands of files, over an hour on Frankie's HDD)
+static int xd_live[128];
+static u8 xd_live_set = NO;
+static void xd_live_map(int *map)
+{
+	int u;
+	for(u = 0; u < 128; u++) map[u] = (xd_live_set && xd_live[u] >= 0 && xd_live[u] != u) ? xd_live[u] : -1;
+}
 static u8 xmb_drives_quiet = NO; // (in the folders job : its own loading screen)
 static u8 xd_after_folders = NO;
 void xmb_drives_check()
@@ -37565,6 +37575,8 @@ void xmb_drives_check()
 			free(s);
 		}
 	}
+	for(u = 0; u < 128; u++) xd_live[u] = -1;
+	xd_live_set = YES;
 	// each listed drive's own ID (setting/xmb_drives_id.txt : "<listed> <ID>", saved when its games were found)
 	static char sid_list[128][20], sid_now[128][20];
 	char ip[160];
@@ -37619,6 +37631,7 @@ void xmb_drives_check()
 		}
 		if(best < 0) continue; // (its drive isn't there : left as it is)
 		cur[u] = best;
+		xd_live[u] = best;
 		{ const char *id = XD_SID(best); if(id[0] && strcmp(id, sid_list[u])) { strcpy(sid_list[u], id); ids_changed++; } }
 		if(xmb[u] != best) { map[xmb[u]] = best; nmap++; flow_log("XMB drives : the games listed on dev_usb%03d are on dev_usb%03d now (the XMB's files said dev_usb%03d)", u, best, xmb[u]); }
 	}
@@ -39936,6 +39949,15 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	xmb_icons_done(); // (the cover thread going on : the PS2 icons made)
 	wm_path_no_make = NO;
 	flow_log("webMAN folders : part 1 (icons and webMAN's maps) in %d s, %d maps in the index", (int) ((sysGetSystemTime() - wmi_t0) / 1000000), wmi_n);
+	{ // (a USB drive with a new number : its games' entries, scripts and .ps2 files written with it : xd_live)
+		int lm[128], k, sw = 0;
+		xd_live_map(lm);
+		for(k = 0; k < 128; k++) if(lm[k] >= 0) break;
+		if(k < 128) {
+			for(k = 0; k < n; k++) if(mount[k] && xd_swap(mount[k], strlen(mount[k]), lm, 0)) sw++;
+			flow_log("webMAN folders : %d games' entries with their drive's new USB number", sw);
+		}
+	}
 	wmi_save();
 	prog_bar1_value = -1;
 	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled.\n"); goto end; }
@@ -40436,7 +40458,14 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 	// (the files have the list's drive numbers again : a drive whose number changed since, followed at the end, once
 	// mgz_items.txt is closed)
-	xmb_drives_reset();
+	{ // what the new files say : the live numbers (the check after it finds nothing to change : it rewrote thousands of files)
+		char sp[160], out[2048];
+		int o = 0, u, lm[128];
+		xd_live_map(lm);
+		snprintf(sp, sizeof(sp), XMB_DRIVES_TXT_FMT, ManaGunZ_id);
+		for(u = 0; u < 128; u++) if(lm[u] >= 0 && o < (int) sizeof(out) - 16) o += snprintf(out + o, sizeof(out) - o, "%d %d\n", u, lm[u]);
+		if(o) SaveFile(sp, out, o); else xmb_drives_reset();
+	}
 	xd_after_folders = YES;
 
 end:
