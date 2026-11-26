@@ -1834,6 +1834,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_DEL_PKGS						"Delete package files"
 #define STR_ROMS_BAD						"Review/Move/Delete ROMS that didn't run"
 #define STR_SAFE_REMOVE						"Safely remove drives"
+#define STR_HDD_SPEED						"Test the internal drive's speed"
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_PC_SCANNER						"Put the ManaGunZ PC tool on drives"
 #define STR_NTFS_MAPS						"Remap defragmented NTFS / exFAT drives"
@@ -24756,6 +24757,68 @@ static void delete_package_files()
 
 // Settings "Clear exports from drives" : every copy noted (its drive connected), the export names at each drive's
 // root, and the HDD's copies (USRDIR/setting) deleted ; a copy on a drive not connected stays noted (next time)
+// Settings "Test the internal drive's speed" (and once at a start when /dev_hdd0/tmp/mgz_speedtest.req is there : asked
+// for from a PC, the result in flow.log) : a 50 MB file written and read in /dev_hdd0/tmp (cellFs, 1 MB at a time, no
+// network : the FTP tests were limited by the network), 50 small files created, looked up, deleted
+#define HDD_SPEED_REQ "/dev_hdd0/tmp/mgz_speedtest.req"
+void hdd_speed_test(u8 quiet)
+{
+	const char *dir = "/dev_hdd0/tmp/mgz_speed";
+	const int MB = 50;
+	char big[96], m[900];
+	snprintf(big, sizeof(big), "%s/big.bin", dir);
+	sysLv2FsMkdir(dir, 0777);
+	u8 *buf = (u8 *) malloc(1024 * 1024);
+	if(buf == NULL) return;
+	int i;
+	for(i = 0; i < 1024 * 1024; i++) buf[i] = (u8) (i * 31 + 7);
+	if(!quiet) { start_loading(); print_load("Testing the internal drive : writing %d MB", MB); }
+	// write
+	s32 fd = -1;
+	u64 n = 0, t0 = sysGetSystemTime();
+	int ok = 1;
+	if(sysLv2FsOpen(big, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, 0666, NULL, 0) != 0) ok = 0;
+	for(i = 0; ok && i < MB; i++) { if(sysLv2FsWrite(fd, buf, 1024 * 1024, &n) != 0 || n != 1024 * 1024) ok = 0; }
+	if(fd >= 0) { sysLv2FsFsync(fd); sysLv2FsClose(fd); }
+	u64 tw = sysGetSystemTime() - t0;
+	// read
+	if(!quiet) print_load("Testing the internal drive : reading %d MB", MB);
+	fd = -1;
+	t0 = sysGetSystemTime();
+	int okr = ok;
+	if(okr && sysLv2FsOpen(big, SYS_O_RDONLY, &fd, 0, NULL, 0) != 0) okr = 0;
+	for(i = 0; okr && i < MB; i++) { if(sysLv2FsRead(fd, buf, 1024 * 1024, &n) != 0 || n != 1024 * 1024) okr = 0; }
+	if(fd >= 0) sysLv2FsClose(fd);
+	u64 tr = sysGetSystemTime() - t0;
+	sysLv2FsUnlink(big);
+	// small files
+	if(!quiet) print_load("Testing the internal drive : 50 small files");
+	char sf[128];
+	u64 tc = 0, tl = 0, td = 0;
+	sysFSStat st;
+	for(i = 0; i < 50; i++) {
+		snprintf(sf, sizeof(sf), "%s/s%02d.bin", dir, i);
+		t0 = sysGetSystemTime();
+		fd = -1;
+		if(sysLv2FsOpen(sf, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, 0666, NULL, 0) == 0) { sysLv2FsWrite(fd, buf, 1024, &n); sysLv2FsClose(fd); }
+		tc += sysGetSystemTime() - t0;
+	}
+	for(i = 0; i < 50; i++) { snprintf(sf, sizeof(sf), "%s/s%02d.bin", dir, i); t0 = sysGetSystemTime(); sysLv2FsStat(sf, &st); tl += sysGetSystemTime() - t0; }
+	for(i = 0; i < 50; i++) { snprintf(sf, sizeof(sf), "%s/s%02d.bin", dir, i); t0 = sysGetSystemTime(); sysLv2FsUnlink(sf); td += sysGetSystemTime() - t0; }
+	sysLv2FsRmdir(dir);
+	free(buf);
+	if(!quiet) end_loading();
+	double w = (ok && tw) ? MB * 1000000.0 / tw : 0, r = (okr && tr) ? MB * 1000000.0 / tr : 0;
+	snprintf(m, sizeof(m), "Internal drive speed :\n"
+		"Big file : write %.1f MB/s, read %.1f MB/s  (a healthy PS3 : about 20-30 MB/s)\n"
+		"Small files : create %.1f ms, look up %.2f ms, delete %.1f ms each  (healthy : under 10 ms)\n"
+		"%s", w, r, tc / 50000.0, tl / 50000.0, td / 50000.0,
+		(!ok || !okr) ? "The test file couldn't be written or read : the drive may be full or failing." :
+		(w < 8 || r < 8 || tl / 50000.0 > 20) ? "Slower than a healthy PS3 : a loose drive cable / connection is the most likely cause (reseat it)." : "That's a healthy PS3 drive.");
+	char *nl = m; for(; *nl; nl++) {} // (one line in flow.log)
+	{ char lm[900]; snprintf(lm, sizeof(lm), "%s", m); char *q; for(q = lm; *q; q++) if(*q == '\n') *q = ' '; flow_log("%s", lm); }
+	if(!quiet) DrawDialogOK(m);
+}
 void clear_exports()
 {
 	char p[128], line[400];
@@ -47829,6 +47892,9 @@ void Draw_HELP()
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.");
 	} else
+	if(item_is(STR_HDD_SPEED)) {
+		DrawStringWrap(x, y, 780, 20, "Writes and reads a 50 MB test file on the internal drive, and creates, looks up and deletes 50 small files, then shows the speeds next to a healthy PS3's. Slow results usually mean a loose drive connection.");
+	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		DrawStringWrap(x, y, 780, 20, "Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.");
 	} else
@@ -55294,6 +55360,7 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
 	add_item_MENU(STR_SAFE_REMOVE, ITEM_TEXTBOX);
+	add_item_MENU(STR_HDD_SPEED, ITEM_TEXTBOX);
 #endif
 
 // UI SETTINGS
@@ -56329,6 +56396,10 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
 		safely_remove_drives();
+	} else
+	if(item_is(STR_HDD_SPEED)) {
+		void hdd_speed_test(u8 quiet);
+		hdd_speed_test(NO);
 	} else
 	if(item_is(STR_FRAG_LIST)) {
 		make_fragmented_list();
@@ -62702,6 +62773,7 @@ int main(int argc, char *argv[])
 	}
 	{ void xmb_drives_check(); xmb_drives_check(); }
 	{ void mgz_ra_migrate(); mgz_ra_migrate(); }
+	if(path_info("/dev_hdd0/tmp/mgz_speedtest.req") == _FILE) { Delete("/dev_hdd0/tmp/mgz_speedtest.req"); void hdd_speed_test(u8 quiet); hdd_speed_test(YES); } // (asked for from a PC)
 	{ void xmb_old_files_launch(); xmb_old_files_launch(); } // (a folders job that didn't finish : its old files) // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
 	print_load("Covers added from the PC");
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
