@@ -37587,6 +37587,11 @@ static u8 __attribute__((unused)) pkg_mame_core(char *out, int len)
 #define PKG_LAUNCH_MGZ "/dev_hdd0/tmp/mgz_pkg_launch.txt"
 static void pkg_launch_file()
 {
+	// (once a run : the folders job called it for each arcade / own-core ROM, a read of the HDD each : ~60 ms a game, those
+	// systems ~20x slower than AMIGA's)
+	static u8 done = NO;
+	if(done) return;
+	done = YES;
 	char t[160];
 	int l = snprintf(t, sizeof(t), "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self\nmgz_pkg\n", ManaGunZ_id);
 	int sz = 0;
@@ -37711,8 +37716,14 @@ static void rom_pic0_sys(int i, char *out, int len)
 	{ char *q; for(q = nm; *q; q++) if(*q == ' ') *q = '_'; }
 	snprintf(out, len, MGZ_PIC0_DIR "/%s", nm);
 	if(pic0_have(nm)) return;
+	// (a system with no picture : not looked for again at each of its games)
+	static char none[64][64];
+	static int nn = 0;
+	int k;
+	for(k = 0; k < nn; k++) if(strcmp(none[k], nm) == 0) { out[0] = 0; return; }
 	snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
-	if(pic0_from_file(src, out)) pic0_add(nm); else out[0] = 0;
+	if(pic0_from_file(src, out)) pic0_add(nm);
+	else { out[0] = 0; if(nn < 64) snprintf(none[nn++], 64, "%s", nm); }
 }
 // "Download covers" : the ROMs' missing big pictures made (the PC tool makes them much faster : setting/pic0_wanted.txt)
 static u8 pic0_have(const char *name);
@@ -37947,6 +37958,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				(void) pc;
 				char rsys[64];
 				rom_system(list_game_path[i], rsys, sizeof(rsys));
+				static char mk_last[260] = ""; static u8 mk_there = NO; // (its system's disc : looked at once a list)
+				if(strcmp(mk_last, mk)) { snprintf(mk_last, sizeof(mk_last), "%s", mk); mk_there = (path_info(mk) == _FILE); }
 				if(pkg_dir_there() && rom_sys_own_core(rsys)) {
 					// arcade, 32X : webMAN's own mount (its launcher disc : the title, the game's picture), the launcher's
 					// launch.txt pointed at ManaGunZ's (X : ManaGunZ, the ROM webMAN mounted, its cores, the next one when one
@@ -37962,7 +37975,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ "%s", mount[i], mc);
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
-				if(!rom_webman_ok(list_game_path[i]) && path_info(mk) == _FILE)
+				if(!rom_webman_ok(list_game_path[i]) && mk_there)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
