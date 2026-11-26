@@ -65,9 +65,12 @@ void MGZ_wbc_counts(int *written, int *same) { *written = wbc_written; *same = w
 // why the first files were written (since the last call) : line k, NULL past them
 const char *MGZ_wbc_why(int k) { if(k < 0 || k >= wbc_why_n) { if(k >= wbc_why_n) wbc_why_n = 0; return NULL; } return wbc_why[k]; }
 
+// (a file opened to be written : told to this hook when set ; the folders job notes the names it writes)
+void (*MGZ_write_hook)(const char *path) = NULL;
 MGZ_FILE* MGZ_fopen(char *filepath, const char *mode)
 {	
 	u8 exfat = is_exFAT(filepath); 	
+	if(MGZ_write_hook && mode[0] == 'w') MGZ_write_hook(filepath);
 	
 	if(!exfat && mode[0] == 'w' && strchr(mode, 'c') && !strchr(mode, '+')) {
 		MGZ_FILE *mf = (MGZ_FILE *) malloc(sizeof(MGZ_FILE));

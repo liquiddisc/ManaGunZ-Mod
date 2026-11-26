@@ -41,6 +41,7 @@ typedef struct {
 
 int MGZ_truncate(char *path, u64 len);
 MGZ_FILE* MGZ_fopen(char *filepath, const char *mode);
+extern void (*MGZ_write_hook)(const char *path);
 s64 MGZ_fseek(MGZ_FILE* mgz_file, s64 pos, int whence);
 size_t MGZ_fread(void *ptr, size_t size, size_t count, MGZ_FILE* mgz_file);
 size_t MGZ_fwrite(void *ptr, size_t size, size_t count, MGZ_FILE* mgz_file);

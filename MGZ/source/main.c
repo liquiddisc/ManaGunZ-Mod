@@ -37251,17 +37251,54 @@ static int xmb_console(int i);
 // the webMAN folders' items, kept for the Recently played folders (made at each game played, without
 // making the folders again) : MGZ_XML_DIR/mgz_items.txt, "path<TAB>console<TAB>item" lines
 static FILE *xmb_items_f = NULL;
+// and its index (setting/mgz_items.idx) : Recently played reads only its games' lines (the whole file, 62 MB, took ~90 s
+// on Frankie's HDD, at the folders job's end and after each game played) ; header : magic, the .txt's size, count ;
+// then (path hash, offset, length) sorted by hash
+#define ITEMS_IDX_MAGIC 0x4D47495831ULL
+typedef struct { u64 h; u32 off, len; } items_idx_t;
+static items_idx_t *xmb_idx = NULL;
+static int xmb_idx_n = 0, xmb_idx_cap = 0;
+static u32 xmb_items_off = 0;
+static u64 items_hash(const char *p) { u64 h = 1469598103934665603ULL; while(*p) { h ^= (u8) *p++; h *= 1099511628211ULL; } return h; }
+static void items_idx_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/mgz_items.idx", ManaGunZ_id); }
+static int items_idx_cmp(const void *a, const void *b) { u64 x = ((const items_idx_t *) a)->h, y = ((const items_idx_t *) b)->h; return x < y ? -1 : x > y; }
 static void xmb_item_keep(int i)
 {
 	if(xmb_items_f == NULL || xput_last == NULL) return;
 	int c = (list_game_platform[i] == ROM_GAME) ? 4 : xmb_console(i);
 	if(c < 0) return;
-	fputs(list_game_path[i], xmb_items_f);
 	char cs[8];
 	snprintf(cs, sizeof(cs), "\t%d\t", c); // (fputs : fprintf isn't ManaGunZ's file function)
+	u32 len = strlen(list_game_path[i]) + strlen(cs) + strlen(xput_last) + 1;
+	if(xmb_idx_n == xmb_idx_cap) {
+		int nc = xmb_idx_cap ? xmb_idx_cap * 2 : 8192;
+		items_idx_t *g = (items_idx_t *) realloc(xmb_idx, nc * sizeof(items_idx_t));
+		if(g) { xmb_idx = g; xmb_idx_cap = nc; }
+	}
+	if(xmb_idx_n < xmb_idx_cap) { xmb_idx[xmb_idx_n].h = items_hash(list_game_path[i]); xmb_idx[xmb_idx_n].off = xmb_items_off; xmb_idx[xmb_idx_n].len = len; xmb_idx_n++; }
+	xmb_items_off += len;
+	fputs(list_game_path[i], xmb_items_f);
 	fputs(cs, xmb_items_f);
 	fputs(xput_last, xmb_items_f);
 	fputs("\n", xmb_items_f);
+}
+// mgz_items.txt closed : its index written (none : the file read whole, as before)
+static void xmb_items_idx_write()
+{
+	char p[160];
+	items_idx_path(p);
+	Delete(p);
+	if(xmb_idx == NULL || xmb_idx_n == 0) return;
+	qsort(xmb_idx, xmb_idx_n, sizeof(items_idx_t), items_idx_cmp);
+	FILE *f = fopen(p, "wb");
+	if(f) {
+		u64 hd[3] = {ITEMS_IDX_MAGIC, xmb_items_off, (u64) xmb_idx_n};
+		u8 ok = (fwrite(hd, sizeof(hd), 1, f) == 1 && fwrite(xmb_idx, sizeof(items_idx_t), xmb_idx_n, f) == (size_t) xmb_idx_n);
+		if(fclose(f) != 0) ok = NO;
+		if(!ok) Delete(p);
+	}
+	FREE(xmb_idx);
+	xmb_idx_n = xmb_idx_cap = 0;
 }
 
 // a folder's icon : webMAN's own (wm_icons : the console's album, its root's) when it's there,
@@ -38744,12 +38781,53 @@ static void make_recent_xml_list()
 		int mb = (stat(MGZ_XML_DIR "/mgz_items.txt", &si) == 0) ? (int) (si.st_size >> 20) : 0;
 		hdd_copy_status("Recently played folders : reading the XMB's games list (%d MB)", mb);
 	}
-	char *m = LoadFile(MGZ_XML_DIR "/mgz_items.txt", &sz);
-	if(m == NULL) return; // (the webMAN folders not made yet)
-	char *t = realloc(m, sz + 1);
-	if(t == NULL) { free(m); return; }
-	m = t; m[sz] = 0;
-	int lines = 0, i, k, c;
+	char *m = NULL;
+	int i, k, c;
+	// the index (mgz_items.idx) : only the recent games' lines read ; else the whole file
+	{
+		char ip[160];
+		items_idx_path(ip);
+		int isz = 0;
+		u8 *ix = (u8 *) LoadFile(ip, &isz);
+		struct stat st;
+		u64 *hd = (u64 *) ix;
+		if(ix && isz >= 24 && hd[0] == ITEMS_IDX_MAGIC && stat(MGZ_XML_DIR "/mgz_items.txt", &st) == 0 && (u64) st.st_size == hd[1]
+		&& (u64) isz == 24 + hd[2] * sizeof(items_idx_t)) {
+			items_idx_t *X = (items_idx_t *) (ix + 24);
+			int nx = (int) hd[2];
+			recent_load();
+			FILE *f = fopen(MGZ_XML_DIR "/mgz_items.txt", "rb");
+			int cap = 0;
+			if(f) {
+				for(k = 0; k < recent_n; k++) {
+					items_idx_t key; key.h = items_hash(recent_line[k]);
+					items_idx_t *h = (items_idx_t *) bsearch(&key, X, nx, sizeof(items_idx_t), items_idx_cmp);
+					if(h == NULL) continue;
+					while(h > X && h[-1].h == key.h) h--; // (the same hash : each looked at)
+					for(; h < X + nx && h->h == key.h; h++) {
+						if(h->len == 0 || h->len > 65536) continue;
+						char *g = (char *) realloc(m, cap + h->len + 1);
+						if(g == NULL) break;
+						m = g;
+						if(fseek(f, h->off, SEEK_SET) != 0 || fread(m + cap, 1, h->len, f) != h->len) continue;
+						cap += h->len;
+						m[cap] = 0;
+					}
+				}
+				fclose(f);
+			}
+			if(m) { sz = cap; flow_log("XMB's Recently played : %d bytes read from mgz_items.txt with its index", cap); }
+		}
+		FREE(ix);
+	}
+	if(m == NULL) {
+		m = LoadFile(MGZ_XML_DIR "/mgz_items.txt", &sz);
+		if(m == NULL) return; // (the webMAN folders not made yet)
+		char *t = realloc(m, sz + 1);
+		if(t == NULL) { free(m); return; }
+		m = t; m[sz] = 0;
+	}
+	int lines = 0;
 	for(i = 0; i < sz; i++) if(m[i] == '\n') lines++;
 	recent_item_t *it = (recent_item_t *) malloc((lines + 1) * sizeof(recent_item_t));
 	if(it == NULL) { free(m); return; }
@@ -40013,17 +40091,45 @@ void xmb_old_files_launch()
 	Delete(p);
 	flow_log("webMAN folders : %d old folder files removed at the launch (%d listed)", gone, n);
 }
+// the folder files this run wrote (their names, MGZ_XML_DIR's : MGZ_write_hook) : the old ones not among them are removed
+// (a date look-up of each old file took 143 s for 944 files while the cover check read the drive)
+static char **xmb_written = NULL;
+static int xmb_written_n = 0, xmb_written_cap = 0;
+static void xmb_written_hook(const char *path)
+{
+	int dl = strlen(MGZ_XML_DIR);
+	if(strncmp(path, MGZ_XML_DIR "/", dl + 1) != 0 || strchr(path + dl + 1, '/')) return;
+	if(xmb_written_n == xmb_written_cap) {
+		int nc = xmb_written_cap ? xmb_written_cap * 2 : 1024;
+		char **g = (char **) realloc(xmb_written, nc * sizeof(char *));
+		if(g == NULL) return;
+		xmb_written = g; xmb_written_cap = nc;
+	}
+	xmb_written[xmb_written_n] = strcpy_malloc((char *) path + dl + 1);
+	if(xmb_written[xmb_written_n]) xmb_written_n++;
+}
+static int xmb_str_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
+static void xmb_written_free()
+{
+	int k;
+	for(k = 0; k < xmb_written_n; k++) FREE(xmb_written[k]);
+	FREE(xmb_written);
+	xmb_written_n = xmb_written_cap = 0;
+}
 static void xmb_old_files_clean(u8 stopped)
 {
 	int k, gone = 0;
 	(void) stopped; // (the lists written : the old files go, a stop after it in the jump scripts too)
+	MGZ_write_hook = NULL;
 	if(xmb_old_names && xmb_lists_done) {
 		hdd_copy_status("Removing the old folder files");
 		char old[300];
-		struct stat st;
+		qsort(xmb_written, xmb_written_n, sizeof(char *), xmb_str_cmp);
 		for(k = 0; k < xmb_old_n; k++) {
-			snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, xmb_old_names + k * 64);
-			if(stat(old, &st) == 0 && (s64) st.st_mtime < xmb_old_t0 && unlink(old) == 0) gone++;
+			char *nm = xmb_old_names + k * 64;
+			if(xmb_written_n && bsearch(&nm, xmb_written, xmb_written_n, sizeof(char *), xmb_str_cmp)) continue; // (written again)
+			snprintf(old, sizeof(old), "%s/%s", MGZ_XML_DIR, nm);
+			if(unlink(old) == 0) gone++;
 		}
 		flow_log("webMAN folders : %d old folder files removed (%d listed)", gone, xmb_old_n);
 		{ char p[160]; snprintf(p, sizeof(p), XMB_OLD_TXT_FMT, ManaGunZ_id); Delete(p); }
@@ -40031,6 +40137,7 @@ static void xmb_old_files_clean(u8 stopped)
 	FREE(xmb_old_names);
 	xmb_old_n = 0;
 	xmb_lists_done = NO;
+	xmb_written_free();
 }
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
@@ -40067,6 +40174,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	}
 	// every game's item kept for the Recently played folders (made_recent_xml)
 	mkdir(MGZ_XML_DIR, 0777);
+	{ char ip[160]; items_idx_path(ip); Delete(ip); } // (the old index : not for the new file)
+	FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; xmb_items_off = 0;
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
 	dc_begin(); // (the covers folders read once : dc_has)
 	pic0_jobs_busy = YES; // (the background maker waits : the list is read again here)
@@ -40344,6 +40453,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		FREE(xmb_old_names);
 		xmb_old_names = names;
 		xmb_old_n = nn;
+		xmb_written_free();
+		MGZ_write_hook = xmb_written_hook; // (from here : the folder files written noted)
 		{ u64 sec = 0, nsec = 0; sysGetCurrentTime(&sec, &nsec); xmb_old_t0 = (s64) sec - 2; }
 	}
 
@@ -40726,7 +40837,7 @@ end:
 	pic0_jobs_busy = NO;
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
 	u8 items_made = (xmb_items_f != NULL);
-	if(xmb_items_f) { fclose(xmb_items_f); xmb_items_f = NULL; }
+	if(xmb_items_f) { u8 cok = (fclose(xmb_items_f) == 0); xmb_items_f = NULL; if(cok) xmb_items_idx_write(); else { FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; } }
 	if(xd_after_folders) { xd_after_folders = NO; xmb_drives_quiet = YES; xmb_drives_check(); xmb_drives_quiet = NO; }
 	if(items_made) make_recent_xml();
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
