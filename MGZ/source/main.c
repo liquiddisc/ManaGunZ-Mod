@@ -25521,13 +25521,65 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		only_missing ? "games missing a cover" : "all games");
 	fputs("title\tsystem\tid\thas_2D\thas_3D\tlinks\n", ft);
 
-	// (the ROMs' checksums for the PC tool : saved ones, else read now ; O : the rest without)
+	// (the ROMs' checksums for the PC tool : saved ones, else read now, FIRST and folder by folder : in the list's order
+	// (by title) each file's opening went through another big FAT32 folder : a crawl. Saved every 200 : O keeps them,
+	// the list is made with the ones there are)
 	rc_load();
 	char *rc_out = NULL; int rc_ol = 0, rc_cap = 0, rc_read = 0, rc_saved = 0;
 	u8 rc_stop = NO;
 	loading_cancel_ok = CANCEL_KEEPS;
 	u64 rc_t0 = sysGetSystemTime();
 	int i, listed = 0;
+	char **rc_tok = (char **) calloc(game_number + 2, sizeof(char *));
+	{
+		int nn = 0, oi;
+		int *ord = (int *) malloc((game_number + 2) * sizeof(int));
+		for(i = 0; ord && i <= game_number; i++) {
+			u8 pl = list_game_platform[i], hp = list_game_havepic[i];
+			if(pl == BDVD || !is_rom(pl) || !cl_in_scope(i)) continue;
+			int h2 = (hp & GAMEPIC_UNCHECKED) ? -1 : ((hp & GAMEPIC_COVER2D) ? 1 : 0);
+			if(h2 == 1 || list_game_ID[i] == NULL || strncmp(list_game_ID[i], "RM", 2)) continue;
+			ord[nn++] = i;
+		}
+		if(nn > 1) qsort(ord, nn, sizeof(int), cover_ord_cmp);
+		char rp[160]; rc_path(rp);
+		for(oi = 0; oi < nn && rc_tok; oi++) {
+			i = ord[oi];
+			if(cancel == YES && !rc_stop) { rc_stop = YES; flow_log("Covers list : the ROMs' checksums stopped (O) after %d read", rc_read); }
+			if(rc_stop) break;
+			u64 rs = get_size(list_game_path[i]);
+			if(rs == 0 || rs == (u64) -1) continue; // (its drive not there)
+			char tok[40] = "";
+			const char *sv = rc_find(list_game_ID[i], rs);
+			if(sv) { snprintf(tok, sizeof(tok), "%s", sv); rc_saved++; }
+			else {
+				rom_crc_token(list_game_path[i], tok, sizeof(tok));
+				rc_read++;
+			}
+			if(oi % 10 == 0 || oi == nn - 1) {
+				u64 el = (sysGetSystemTime() - rc_t0) / 1000000;
+				char eta[40] = "";
+				if(rc_read > 20 && oi > 0) { u64 left = el * (nn - oi) / oi; snprintf(eta, sizeof(eta), ", about %llu min left", (unsigned long long) (left / 60 + 1)); }
+				print_load("Covers list : the ROMs' checksums for the PC tool : %d / %d%s  (O : stop, the ones done are kept)", oi + 1, nn, eta);
+			}
+			rc_tok[i] = strdup(tok);
+			if(rc_ol + 80 > rc_cap) { int nc = rc_cap ? rc_cap * 2 : 65536; char *t2 = realloc(rc_out, nc); if(t2) { rc_out = t2; rc_cap = nc; } }
+			if(rc_ol + 80 <= rc_cap) rc_ol += snprintf(rc_out + rc_ol, rc_cap - rc_ol, "%s\t%llu\t%s\n", list_game_ID[i], (unsigned long long) rs, tok);
+			// (now and then : saved with the ones from before, a stop keeps them)
+			if(rc_read && rc_read % 200 == 0 && !sv) {
+				FILE *wf = fopen(rp, "wb");
+				if(wf) {
+					int q;
+					if(rc_ol) fwrite(rc_out, 1, rc_ol, wf);
+					for(q = 0; q < rc_n; q++) { fputs(rc_lines[q], wf); fputc('\n', wf); }
+					fclose(wf);
+				}
+			}
+		}
+		FREE(ord);
+		flow_log("Covers list : ROMs' checksums : %d to do, %d read, %d saved before, in %llu s%s", nn, rc_read, rc_saved,
+			(unsigned long long) ((sysGetSystemTime() - rc_t0) / 1000000), rc_stop ? " (stopped with O)" : "");
+	}
 	for(i = 0; i <= game_number; i++) {
 		u8 plat = list_game_platform[i];
 		if(plat == BDVD) continue;
@@ -25556,23 +25608,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		fput_fmt(ft, "%s\t%s\t%s\t%s\t%s", list_game_title[i], sys, list_game_ID[i], yn[has2 + 1], yn[has3 + 1]);
 		for(k = 0; k < n; k++) fput_fmt(ft, "\t%s", L[k].url);
 		// (its checksum : the PC tool finds its official name with it, the drive not on the PC)
-		if(is_rom(plat) && has2 != 1 && list_game_ID[i] && !strncmp(list_game_ID[i], "RM", 2)) {
-			if(cancel == YES && !rc_stop) { rc_stop = YES; flow_log("Covers list : the ROMs' checksums stopped (O) after %d read", rc_read); }
-			u64 rs = get_size(list_game_path[i]);
-			char tok[40] = "";
-			const char *sv = rc_find(list_game_ID[i], rs);
-			if(sv) { snprintf(tok, sizeof(tok), "%s", sv); rc_saved++; }
-			else if(!rc_stop && rs && rs != (u64) -1) {
-				rom_crc_token(list_game_path[i], tok, sizeof(tok));
-				rc_read++;
-				if(rc_read % 20 == 1) print_load("Covers list : the ROMs' checksums for the PC tool : %d read  (O : the rest without)", rc_read);
-			}
-			if(tok[0]) fput_fmt(ft, "\t%s", tok);
-			if(rs && rs != (u64) -1 && (sv || !rc_stop)) {
-				if(rc_ol + 80 > rc_cap) { int nc = rc_cap ? rc_cap * 2 : 65536; char *t2 = realloc(rc_out, nc); if(t2) { rc_out = t2; rc_cap = nc; } }
-				if(rc_ol + 80 <= rc_cap) rc_ol += snprintf(rc_out + rc_ol, rc_cap - rc_ol, "%s\t%llu\t%s\n", list_game_ID[i], (unsigned long long) rs, tok);
-			}
-		}
+		if(rc_tok && rc_tok[i] && rc_tok[i][0]) fput_fmt(ft, "\t%s", rc_tok[i]); // (read above, folder by folder)
 		fputs("\n", ft);
 		listed++;
 	}
@@ -25582,10 +25618,19 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	free(L);
 	loading_cancel_ok = 0;
 	cancel = NO; // (O only stopped the checksums : the list is made)
-	{ char rp[160]; rc_path(rp); if(rc_out && rc_ol) SaveFile(rp, rc_out, rc_ol); }
+	{
+		// (the ones done, and from before the ones not looked at this time (a stop) : kept)
+		char rp[160]; rc_path(rp);
+		FILE *wf = (rc_out && rc_ol) || rc_n ? fopen(rp, "wb") : NULL;
+		if(wf) {
+			int q;
+			if(rc_ol) fwrite(rc_out, 1, rc_ol, wf);
+			if(rc_stop) for(q = 0; q < rc_n; q++) { fputs(rc_lines[q], wf); fputc('\n', wf); }
+			fclose(wf);
+		}
+	}
+	if(rc_tok) { int q; for(q = 0; q <= game_number + 1; q++) FREE(rc_tok[q]); free(rc_tok); }
 	FREE(rc_out); FREE(rc_txt); FREE(rc_lines); rc_n = 0;
-	flow_log("Covers list : ROMs' checksums : %d read, %d saved before, in %llu ms%s", rc_read, rc_saved,
-		(unsigned long long) ((sysGetSystemTime() - rc_t0) / 1000), rc_stop ? " (stopped with O)" : "");
 
 	// a copy at the root of each USB drive, for the PC (noted : Settings "Clear exports from drives")
 	int copies = 0;
@@ -37817,7 +37862,7 @@ static u8 make_sys_icon0(char *src, char *dst)
 	out.width = W; out.height = H; out.pitch = W * 4;
 	out.bmp_out = malloc(W * H * 4);
 	if(out.bmp_out == NULL) { free(sm.bmp_out); return FAILED; }
-	u32 x, y;
+	u32 y;
 	memset(out.bmp_out, 0, W * H * 4); // (see-through)
 	u32 ox = (W - w) / 2, oy = (H - h) / 2;
 	for(y = 0; y < h; y++) {
