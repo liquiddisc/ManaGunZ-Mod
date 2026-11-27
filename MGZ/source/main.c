@@ -40156,6 +40156,10 @@ void hdd_isos_request()
 	if(strncmp(req, "#MGZDEL", 7) == 0) { flow_log("XMB : ISOs on internal HDD : %.200s", req); hdd_isos_delete_request(req); return; }
 	flow_log("XMB : ISOs on internal HDD : the tick list opened");
 	hdd_copies_menu();
+	// (asked for from the XMB : back to it, not on into ManaGunZ's start (~11 s of loading after the erase))
+	end_loading();
+	flow_log("XMB : ISOs on internal HDD : back to the XMB");
+	exit(0);
 }
 
 // "ISOs on internal HDD"'s info line in wm_custom.xml (written with all the webMAN folders only : its counts were old) :
