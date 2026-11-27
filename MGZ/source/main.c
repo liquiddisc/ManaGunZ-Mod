@@ -33563,6 +33563,8 @@ static u8 get_rom_nocopy_read()
 static int rom_nocopy_c = -1;
 u8 get_rom_nocopy()
 {
+	return YES; // (always : ROMs on USB drives load from there ; the Settings item is gone, the cores read the USB drives since
+	// they're signed with ManaGunZ's flags)
 	if(rom_nocopy_c < 0) rom_nocopy_c = get_rom_nocopy_read();
 	return rom_nocopy_c;
 }
@@ -35788,22 +35790,11 @@ u8 rom_launch(char *path)
 	u8 own_arcade = NO;
 	{ int k; char cn[64];
 	  for(k = 0; k < MAME_NCORES; k++) { snprintf(cn, sizeof(cn), "/%s_libretro_psl1ght.SELF", MAME_CORES[k]); if(strstr(core, cn)) own_arcade = YES; } }
-	// (test : the own cores given the USB drive's file itself, no copy, for the systems named in /dev_hdd0/tmp/mgz_usb_direct
-	// ("ALL" : every one) : the arcade cores read their zips there, so RetroArch should too)
-	u8 usb_direct = NO;
-	{
-		int dz = 0;
-		char *dm = (strncmp(path, "/dev_usb", 8) == 0) ? LoadFile("/dev_hdd0/tmp/mgz_usb_direct", &dz) : NULL;
-		if(dm) {
-			char *t2 = realloc(dm, dz + 3);
-			if(t2) { dm = t2; dm[dz] = 0;
-				char key[72]; snprintf(key, sizeof(key), "%s", sys);
-				usb_direct = (strstr(dm, "ALL") != NULL || strstr(dm, key) != NULL);
-			}
-			free(dm);
-		}
-		if(usb_direct) flow_log("ROM : USB direct test : %s given from the USB drive (no copy)", path);
-	}
+	// (a USB drive's ROM : given to the core from there, no copy : the cores read the USB drives since they're signed with
+	// ManaGunZ's flags (they were refused, 80010009, so everything was copied) ; NTFS / exFAT drives : copied, the cores
+	// don't read those)
+	u8 usb_direct = (strncmp(path, "/dev_usb", 8) == 0);
+	if(usb_direct) Delete("/dev_hdd0/tmp/mgz_usb_direct"); // (the old test switch)
 	u8 own_usb = own_psl && !own_arcade && !usb_direct && strncmp(path, "/dev_hdd0/", 10) != 0;
 	if(!unpacked && (rom_drive_needs_copy(path) || own_usb || !strcasecmp(get_ext(path), ".ccd"))) {
 		char cd[1100];
@@ -35840,7 +35831,7 @@ u8 rom_launch(char *path)
 	// "Could not read content file") nor read the USB drives : the ROM in its own folder (it writes its log there)
 	// (the arcade sets : below, with their parent's and BIOS's zips)
 	u8 own_copy = is_32x || (own_psl && !own_arcade && (strncmp(content, "/dev_hdd0/", 10) != 0 || strncmp(content, "/dev_hdd0/tmp", 13) == 0));
-	if(usb_direct && strncmp(content, "/dev_usb", 8) == 0) own_copy = NO; // (the test : the USB file itself)
+	if(usb_direct && strncmp(content, "/dev_usb", 8) == 0) own_copy = NO; // (the USB file itself)
 	if(own_copy && strncmp(content, slot, strlen(slot)) != 0) {
 		char *nm = strrchr(content, '/');
 		char dst[1100];
@@ -56465,8 +56456,7 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_quit_mode();
 	add_item_MENU(STR_RA_COMBO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_combo();
-	add_item_MENU(STR_ROM_NOCOPY, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_nocopy();
+	// (no "ROMS : play from USB drives without copying" : always, the cores read the USB drives)
 	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
 	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
 
