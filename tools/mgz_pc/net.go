@@ -449,6 +449,9 @@ func fetchCoversList(ps3Addr, listPath string) bool {
 	have := map[string]bool{}
 	for _, d := range []struct{ dir, key string }{{home + "/covers", "2:"}, {home + "/covers/3D", "3:"}} {
 		n := f.names(d.dir)
+		if d.key == "2:" {
+			n = f.coverNames(d.dir) // (and its sub-folders)
+		}
 		for name := range n {
 			have[d.key+strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))] = true
 		}

@@ -107,11 +107,11 @@ func iconsFromPS3(ps3Addr string, games []game, coversDir, work string) int {
 	}()
 	logln("  Reading the PS3's covers and icons folders ...")
 	have := map[string]bool{}
-	for n := range f.names(home) {
+	for n := range f.coverNames(home) {
 		have[strings.ToUpper(n)] = true
 	}
 	icons := map[string]bool{}
-	for n := range f.names(home + "/xmbfit") {
+	for n := range f.coverNames(home + "/xmbfit") {
 		icons[strings.ToUpper(n)] = true
 	}
 	var todo []game

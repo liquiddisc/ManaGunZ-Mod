@@ -4561,6 +4561,239 @@ u8 Get_PIC(char *path)
 	return Get_PICType(width, height);
 }
 
+// ManaGunZ's 2D covers and XMB icons in sub-folders : covers/<bucket>/<ID>.JPG, covers/xmbfit/<bucket>/<ID>.PNG (one
+// folder of 100000+ files : on the PS3's internal HDD each look-up went through the whole folder, reading its names took
+// many minutes). The bucket : "c" + the ID's FNV-1a (upper case), its low hex digits ("c3F" : 2 digits, 256 folders) ; the PC
+// tool uses the same. It grows by itself : at a start, sub-folders averaging over COV_MAX covers -> one more digit, the
+// covers moved in the background (cov_thread) ; covers left in the main folder (an old covers pkg) are moved in too.
+// setting/cov_level.txt : the digits ; setting/cov_moving.txt : "<from> <to>" while a move runs (from 0 : the main folder).
+#define COV_MAX 2000
+static int cov_level = -1, cov_from = -1;
+static void cov_state_read()
+{
+	if(cov_level >= 0) return;
+	char p[160]; int sz = 0; char *m;
+	cov_level = 2; cov_from = -1;
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/cov_level.txt", ManaGunZ_id);
+	if((m = LoadFile(p, &sz))) { if(sz > 0 && m[0] >= '1' && m[0] <= '4') cov_level = m[0] - '0'; free(m); }
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/cov_moving.txt", ManaGunZ_id);
+	if((m = LoadFile(p, &sz))) { if(sz > 0 && m[0] >= '0' && m[0] <= '4') cov_from = m[0] - '0'; free(m); }
+}
+static u32 cov_hash(const char *id)
+{
+	u32 h = 2166136261u;
+	for(; *id; id++) { h ^= (u8) toupper((u8) *id); h *= 16777619u; }
+	return h;
+}
+static void cov_bucket(const char *id, int level, char *out)
+{
+	static const char hx[] = "0123456789ABCDEF";
+	u32 h = cov_hash(id);
+	int k;
+	for(k = level - 1; k >= 0; k--) { out[k] = hx[h & 15]; h >>= 4; }
+	out[level] = 0;
+}
+// kind 0 : 2D cover (covers/), 1 : XMB icon (covers/xmbfit/) ; level 0 : the main folder (before the sub-folders)
+static void cov_path_l(char *out, int len, int kind, const char *id, const char *ext, int level)
+{
+	char b[8];
+	const char *sub = kind ? "/xmbfit" : "";
+	if(level <= 0) { snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/covers%s/%s.%s", ManaGunZ_id, sub, id, ext); return; }
+	cov_bucket(id, level, b);
+	snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/covers%s/c%s/%s.%s", ManaGunZ_id, sub, b, id, ext); // ("c" : never "3D", the 3D covers' folder)
+}
+// where a cover is written (its sub-folder made once a session)
+static void cov_path(char *out, int len, int kind, const char *id, const char *ext)
+{
+	cov_state_read();
+	cov_path_l(out, len, kind, id, ext, cov_level);
+	static u8 made[2][4096 / 8];
+	u32 b = cov_hash(id) & ((1u << (4 * cov_level)) - 1);
+	if(cov_level > 3 || !(made[kind][b >> 3] & (1 << (b & 7)))) {
+		char d[200];
+		snprintf(d, sizeof(d), "%s", out);
+		char *s = strrchr(d, '/'); if(s) { *s = 0; char *s2 = strrchr(d, '/'); if(s2) { *s2 = 0; mkdir(d, 0777); *s2 = '/'; } mkdir(d, 0777); }
+		if(cov_level <= 3) made[kind][b >> 3] |= 1 << (b & 7);
+	}
+}
+// the places it can be : its sub-folder, the one it's being moved from (a move running), the main folder
+static int cov_places()
+{
+	cov_state_read();
+	return cov_from > 0 ? 3 : 2;
+}
+static u8 cov_path_n(char *out, int len, int kind, const char *id, const char *ext, int n)
+{
+	int np = cov_places();
+	if(n < 0 || n >= np) return NO;
+	cov_path_l(out, len, kind, id, ext, n == 0 ? cov_level : (n == 1 && np == 3) ? cov_from : 0);
+	return YES;
+}
+// the first place it's there ; NO : nowhere (out : its sub-folder's path)
+static u8 cov_find(char *out, int len, int kind, const char *id, const char *ext)
+{
+	int n;
+	for(n = 0; cov_path_n(out, len, kind, id, ext, n); n++) {
+		int h = dc_has(out);
+		if(h == YES || (h < 0 && path_info(out) == _FILE)) return YES;
+	}
+	cov_path_l(out, len, kind, id, ext, cov_level);
+	return NO;
+}
+// ---- the move (a thread at each start : covers left in the main folder moved in ; a bigger level when they're full)
+static volatile u8 cov_busy = NO;
+static int cov_moved = 0;
+static void cov_set(const char *name, const char *v)
+{
+	char p[160];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/%s", ManaGunZ_id, name);
+	if(v) SaveFile(p, (char *) v, strlen(v)); else Delete(p);
+}
+// "<ID>.<jpg|JPG|png|PNG>" : its ID and extension (not ManaGunZ's own temp files)
+static u8 cov_name(const char *nm, char *id, int il, char *ext)
+{
+	const char *x = strrchr(nm, '.');
+	if(x == NULL || x == nm || strlen(x) != 4) return NO;
+	if(strcasecmp(x, ".jpg") && strcasecmp(x, ".png")) return NO;
+	if(!strncmp(nm, "dl_temp", 7)) return NO;
+	int l = (int) (x - nm);
+	if(l >= il) return NO;
+	memcpy(id, nm, l); id[l] = 0;
+	strcpy(ext, x + 1);
+	return YES;
+}
+static void cov_move_one(int kind, const char *dir, const char *nm)
+{
+	char id[64], ext[8], src[300], dst[300];
+	if(!cov_name(nm, id, sizeof(id), ext)) return;
+	snprintf(src, sizeof(src), "%s/%s", dir, nm);
+	cov_path(dst, sizeof(dst), kind, id, ext);
+	if(strcmp(src, dst) == 0) return;
+	if(rename(src, dst) != 0) {
+		if(path_info(dst) == _FILE) unlink(src); // (already in its sub-folder : the newer one kept)
+		else return;
+	}
+	if(++cov_moved % 1000 == 0) flow_log("covers sub-folders : %d moved so far", cov_moved);
+}
+// a folder's covers moved into their sub-folders (passes until one moves nothing : a folder changed while read)
+static void cov_move_dir(int kind, const char *dir)
+{
+	int pass, before;
+	for(pass = 0; pass < 4; pass++) {
+		before = cov_moved;
+		DIR *d = opendir(dir);
+		if(d == NULL) return;
+		struct dirent *e;
+		while((e = readdir(d))) if(e->d_name[0] != '.') cov_move_one(kind, dir, e->d_name);
+		closedir(d);
+		if(cov_moved == before) break;
+	}
+}
+// the main covers folder, the first time : in the order of its saved names (setting/dc_covers.txt, made when its names
+// were read : the folder's own order, each look-up then quick), from where it stopped (setting/cov_move_pos.txt)
+static void cov_move_main_list()
+{
+	char p[160], pp[160];
+	sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/dc_covers.txt", ManaGunZ_id);
+	sprintf(pp, "/dev_hdd0/game/%s/USRDIR/setting/cov_move_pos.txt", ManaGunZ_id);
+	int sz = 0, psz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return;
+	char *t = realloc(m, sz + 1); if(t == NULL) { free(m); return; }
+	m = t; m[sz] = 0;
+	char *pm = LoadFile(pp, &psz);
+	long from = 0; if(pm) { char b[24]; int l = psz < 23 ? psz : 23; memcpy(b, pm, l); b[l] = 0; from = atol(b); free(pm); }
+	char dir[160];
+	sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers", ManaGunZ_id);
+	char *l = strchr(m, '\n'); l = l ? l + 1 : m; // (its first line : "MGZDC <time>")
+	long k = 0;
+	while(*l) {
+		char *e = strchr(l, '\n'); if(e) *e = 0;
+		if(k >= from && *l) cov_move_one(0, dir, l);
+		k++;
+		if(k % 500 == 0) { char b[24]; snprintf(b, sizeof(b), "%ld", k); SaveFile(pp, b, strlen(b)); }
+		if(!e) break;
+		l = e + 1;
+	}
+	free(m);
+	Delete(pp);
+}
+static int cov_count(const char *dir)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return 0;
+	int n = 0;
+	struct dirent *e;
+	while((e = readdir(d))) if(e->d_name[0] != '.') n++;
+	closedir(d);
+	return n;
+}
+static void cov_thread(void *arg)
+{
+	u64 t0 = sysGetSystemTime();
+	cov_state_read();
+	char root[2][160], d[200], b[8];
+	sprintf(root[0], "/dev_hdd0/game/%s/USRDIR/covers", ManaGunZ_id);
+	sprintf(root[1], "/dev_hdd0/game/%s/USRDIR/covers/xmbfit", ManaGunZ_id);
+	int k;
+	// (the sub-folders full : one more digit, the covers moved from the old sub-folders)
+	if(cov_from < 0 && cov_level < 4) {
+		snprintf(d, sizeof(d), "%s/c%.*s", root[0], cov_level, "0000");
+		int n = cov_count(d);
+		if(n > COV_MAX) {
+			char v[8];
+			flow_log("covers sub-folders : %d covers in %s (over %d) : %d -> %d digits", n, d, COV_MAX, cov_level, cov_level + 1);
+			snprintf(v, sizeof(v), "%d %d", cov_level, cov_level + 1); cov_set("cov_moving.txt", v);
+			snprintf(v, sizeof(v), "%d", cov_level + 1); cov_set("cov_level.txt", v);
+			cov_from = cov_level; cov_level++;
+		}
+	}
+	// a move from the main folder (the first time) : its saved names first (quick), then what's left
+	if(cov_from == 0 || (cov_from < 0 && path_info(root[0]) == _DIRECTORY)) {
+		char lv[160]; sprintf(lv, "/dev_hdd0/game/%s/USRDIR/setting/cov_level.txt", ManaGunZ_id);
+		if(path_info(lv) != _FILE) {
+			// (the very first time : the move noted, so the readers look in the main folder too until it's done)
+			char v[8]; snprintf(v, sizeof(v), "%d", cov_level); cov_set("cov_level.txt", v);
+			snprintf(v, sizeof(v), "0 %d", cov_level); cov_set("cov_moving.txt", v);
+			cov_from = 0;
+			flow_log("covers sub-folders : the covers moved from the main folder into %d sub-folders (in the background)", 1 << (4 * cov_level));
+		}
+		if(cov_from == 0) cov_move_main_list();
+	}
+	// what's in the main folders (the first move's rest ; else : covers an old covers pkg put there) ; the icons' folder
+	for(k = 0; k < 2; k++) cov_move_dir(k, root[k]);
+	// from the old sub-folders (a bigger level)
+	if(cov_from > 0) {
+		int nb = 1 << (4 * cov_from), j, x;
+		for(x = 0; x < 2; x++) for(j = 0; j < nb; j++) {
+			static const char hx[] = "0123456789ABCDEF";
+			int q;
+			for(q = cov_from - 1, b[cov_from] = 0; q >= 0; q--) b[q] = hx[(j >> (4 * (cov_from - 1 - q))) & 15];
+			snprintf(d, sizeof(d), "%s/c%s", root[x], b);
+			if(path_info(d) != _DIRECTORY) continue;
+			cov_move_dir(x, d);
+			rmdir(d);
+		}
+	}
+	if(cov_from >= 0) {
+		cov_set("cov_moving.txt", NULL);
+		cov_from = -1;
+		char m[120];
+		snprintf(m, sizeof(m), "Covers : %d moved into their sub-folders (quicker look-ups)", cov_moved);
+		if(cov_moved) show_msg(m);
+	}
+	flow_log("covers sub-folders : %d moved, %d digits, in %llu s", cov_moved, cov_level, (unsigned long long) ((sysGetSystemTime() - t0) / 1000000));
+	cov_busy = NO;
+	sysThreadExit(0);
+}
+void cov_start()
+{
+	if(cov_busy) return;
+	cov_busy = YES;
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, cov_thread, NULL, 3000, 0x8000, 0, "covers_move") != 0) cov_busy = NO;
+}
+
 char *GetPath_GAMEPIC_COVER3D(int game_pos, int n)
 {
 	u8 is_PS1 = (list_game_platform[game_pos] == ISO_PS1 || list_game_platform[game_pos] == JB_PS1);
@@ -4578,10 +4811,17 @@ char *GetPath_GAMEPIC_COVER3D(int game_pos, int n)
 
 char *GetPath_GAMEPIC_COVER2D(int game_pos, int n)
 {	
-	if(n==0) return sprintf_malloc("/dev_hdd0/game/%s/USRDIR/covers/%s.jpg", ManaGunZ_id, list_game_ID[game_pos]);
-	if(n==1) return sprintf_malloc("/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[game_pos]);
-	if(n==2) return sprintf_malloc("/dev_hdd0/game/%s/USRDIR/covers/%s.png", ManaGunZ_id, list_game_ID[game_pos]);
-	if(n==3) return sprintf_malloc("/dev_hdd0/game/%s/USRDIR/covers/%s.PNG", ManaGunZ_id, list_game_ID[game_pos]);
+	// ManaGunZ's own : its sub-folder (cov_path_n : then where it's being moved from), .JPG first (what it saves)
+	{
+		static const char *ex[4] = {"JPG", "jpg", "png", "PNG"};
+		int np = cov_places();
+		if(n < np * 4) {
+			char p[300];
+			cov_path_n(p, sizeof(p), 0, list_game_ID[game_pos], ex[n % 4], n / 4);
+			return strcpy_malloc(p);
+		}
+		n -= np * 4 - 4; // (the others numbered from 4 as before)
+	}
 	
 	if(n==4) return sprintf_malloc("/dev_hdd0/tmp/covers/%s.jpg", list_game_ID[game_pos]);
 	if(n==5) return sprintf_malloc("/dev_hdd0/tmp/covers/%s.JPG", list_game_ID[game_pos]);
@@ -22866,7 +23106,8 @@ u32 Download_covers_2D()
 		if(list_game_platform[i] == BDVD || list_game_platform[i] == JB_PS3 || list_game_platform[i] == ISO_PS3)
 		if(strstr(game_ID, "NP") != NULL) continue;
 		
-		sprintf(out, "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, game_ID);
+		if(cov_find(out, sizeof(out), 0, game_ID, "JPG")) {print_load("OK : %s", list_game_title[i]); continue;}
+		cov_path(out, sizeof(out), 0, game_ID, "JPG");
 		
 		if(path_info(out)==_FILE) {print_load("OK : %s", list_game_title[i]); continue;}
 		
@@ -24292,6 +24533,8 @@ static int delete_mgz_covers()
 {
 	char dir[128], f[400];
 	int n = 0, k;
+	// (the main folder, 3D, and the 2D covers' sub-folders : covers/<hex>/, cov_path)
+	char subs[64][8]; int ns = 0, si;
 	for(k = 0; k < 2; k++) {
 		sprintf(dir, "/dev_hdd0/game/%s/USRDIR/covers%s", ManaGunZ_id, k ? "/3D" : "");
 		DIR *d = opendir(dir);
@@ -24299,12 +24542,27 @@ static int delete_mgz_covers()
 		struct dirent *e;
 		while((e = readdir(d))) {
 			char *x = strrchr(e->d_name, '.');
-			if(x == NULL) continue;
+			if(x == NULL) {
+				int l = strlen(e->d_name), q, hex = (k == 0 && l >= 2 && l <= 5 && e->d_name[0] == 'c');
+				for(q = 1; q < l && hex; q++) if(!isxdigit((u8) e->d_name[q]) || islower((u8) e->d_name[q])) hex = 0;
+				if(hex && ns < 64) strcpy(subs[ns++], e->d_name);
+				else if(hex) { // (more than 64 : done one by one)
+					char sd[200]; snprintf(sd, sizeof(sd), "%s/%s", dir, e->d_name);
+					DIR *d2 = opendir(sd); struct dirent *e2;
+					if(d2) { while((e2 = readdir(d2))) if(e2->d_name[0] != '.') { snprintf(f, sizeof(f), "%s/%s", sd, e2->d_name); if(unlink(f) == 0) n++; } closedir(d2); }
+				}
+				continue;
+			}
 			if(strcasecmp(x, ".jpg") && strcasecmp(x, ".png")) continue;
 			snprintf(f, sizeof(f), "%s/%s", dir, e->d_name);
 			if(unlink(f) == 0) n++;
 		}
 		closedir(d);
+	}
+	for(si = 0; si < ns; si++) {
+		char sd[200]; sprintf(sd, "/dev_hdd0/game/%s/USRDIR/covers/%s", ManaGunZ_id, subs[si]);
+		DIR *d2 = opendir(sd); struct dirent *e2;
+		if(d2) { while((e2 = readdir(d2))) if(e2->d_name[0] != '.') { snprintf(f, sizeof(f), "%s/%s", sd, e2->d_name); if(unlink(f) == 0) n++; } closedir(d2); }
 	}
 	sprintf(f, "/dev_hdd0/game/%s/USRDIR/covers/covers_status.txt", ManaGunZ_id);
 	unlink(f);
@@ -24482,7 +24740,7 @@ u32 Download_covers_v2(u8 auto_new)
 		// ----- 2D -----
 		// where ManaGunZ looks : covers/<ID>.JPG (GetPath_GAMEPIC_COVER2D n=1), or, for a game
 		// without a usable ID (they all share one placeholder ID), <game>.COVER.jpg next to it (n=12)
-		if(idok) snprintf(out, sizeof(out), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
+		if(idok) cov_path(out, sizeof(out), 0, list_game_ID[i], "JPG");
 		else {
 			char gp[512];
 			strncpy(gp, list_game_path[i], sizeof(gp)-1); gp[sizeof(gp)-1] = 0;
@@ -24529,7 +24787,7 @@ u32 Download_covers_v2(u8 auto_new)
 				cover_net_unsure = NO;
 				if(find_cover_2D(i, id, out, tmp_jpg, tmp_png, source) == SUCCESS) {
 					cover_log("New cover : %s  (%s)", list_game_title[i], source);
-					if(idok) { char xf[200]; snprintf(xf, sizeof(xf), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/%s.PNG", ManaGunZ_id, list_game_ID[i]); unlink(xf); }
+					if(idok) { char xf[300]; int xn; for(xn = 0; cov_path_n(xf, sizeof(xf), 1, list_game_ID[i], "PNG", xn); xn++) unlink(xf); }
 					if(rep) fput_fmt(rep, "NEW 2D\t%s\t%s\t%s\n", idok ? id : "-", list_game_title[i], source);
 				list_game_havepic[i] |= GAMEPIC_UNCHECKED;
 					covers_status_append(key, 2, YES);
@@ -25253,7 +25511,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		"<style>body{font-family:sans-serif;font-size:14px}td{padding:3px 8px;border-bottom:1px solid #ccc;vertical-align:top}"
 		"a{margin-right:10px}.no{color:#b00}</style></head><body>", fh);
 	fput_fmt(fh, "<h2>ManaGunZ : where to download the covers (%s)</h2>"
-		"<p>2D covers go in USRDIR/covers/&lt;ID&gt;.JPG, 3D ones in USRDIR/covers/3D/&lt;ID&gt;.jpg "
+		"<p>2D covers go in USRDIR/covers/&lt;sub-folder&gt;/&lt;ID&gt;.JPG (the PC tool knows which), 3D ones in USRDIR/covers/3D/&lt;ID&gt;.jpg "
 		"(PS3 950x520, PS2 850x570, PSP 800x640 : back + spine + front). mgz_covers.py builds and packs them.</p>"
 		"<table><tr><th>Game</th><th>System</th><th>ID</th><th>2D</th><th>3D</th><th>Links</th></tr>",
 		only_missing ? "games missing a cover" : "all games");
@@ -35190,7 +35448,7 @@ static void rom_disc_make(char *path, char *core)
 		int k;
 		rom_id(path, id);
 		for(k = 0; k < 8 && !ok; k++) {
-			if(k < 4) snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/covers/%s.%s", ManaGunZ_id, id, ex[k]);
+			if(k < 4) { if(!cov_find(s, sizeof(s), 0, id, ex[k])) continue; }
 			else snprintf(s, sizeof(s), "/dev_hdd0/tmp/covers/%s.%s", id, ex[k - 4]);
 			ok = pic0_from_file(s, ROM_DISC_DIR "/PS3_GAME/PIC0.PNG");
 		}
@@ -37858,15 +38116,15 @@ static char *xmb_game_icon(int i)
 	if(!usable_id(list_game_ID[i])) return NULL;
 	char p[256];
 	u64 tc = sysGetSystemTime();
-	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
+	cov_find(p, sizeof(p), 0, list_game_ID[i], "JPG");
 	// the cover check found it (covers/<ID>) : not looked for again (a look-up in the covers folder : ~50 ms each)
 	// not checked yet : no icon for now (a look-up each : 100000 games took hours ; the next webMAN folders after the cover check has it)
 	// (one checked before and marked again, a new cover from the PC : its cover2D flag kept, used)
 	if(!(hp & GAMEPIC_COVER2D)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
 	u8 ps3 = is_ps3(list_game_platform[i]);
 	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
-		char x[256];
-		snprintf(x, sizeof(x), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/%s.PNG", ManaGunZ_id, list_game_ID[i]);
+		char x[300];
+		cov_find(x, sizeof(x), 1, list_game_ID[i], "PNG"); // (where it is, else its sub-folder : made there)
 		struct stat sx, sp;
 		// the folder cache on (the webMAN folders) : an icon that's there is used (its cover's date not looked at : 2
 		// more look-ups ; a cover downloaded again has its icon deleted, Download_covers)
@@ -37878,6 +38136,7 @@ static char *xmb_game_icon(int i)
 		char d[200];
 		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit", ManaGunZ_id);
 		mkdir(d, 0777);
+		if(strstr(x, "/xmbfit/") && !strchr(strstr(x, "/xmbfit/") + 8, '/')) ; else cov_path(x, sizeof(x), 1, list_game_ID[i], "PNG"); // (its sub-folder made)
 		imgData img;
 		memset(&img, 0, sizeof(img));
 		u8 ok = NO;
@@ -38701,8 +38960,8 @@ static u8 rom_pic0_src(int i, char *src, int len, u8 look)
 		}
 	}
 	if(usable_id(list_game_ID[i]) && ((hp & GAMEPIC_COVER2D) || (look && (hp & GAMEPIC_UNCHECKED)))) {
-		snprintf(src, len, "/dev_hdd0/game/%s/USRDIR/covers/%s.JPG", ManaGunZ_id, list_game_ID[i]);
-		if(!look || path_info(src) == _FILE) return YES;
+		if(!look) { cov_find(src, len, 0, list_game_ID[i], "JPG"); return YES; }
+		if(cov_find(src, len, 0, list_game_ID[i], "JPG")) return YES;
 	}
 	src[0] = 0;
 	return NO;
@@ -63599,6 +63858,7 @@ int main(int argc, char *argv[])
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	wm_rom_icon_fix();
 	rom_icon_boot_ensure();
+	cov_start(); // (the covers moved into their sub-folders, in the background)
 	
 	// (a game listed twice : once)
 	{

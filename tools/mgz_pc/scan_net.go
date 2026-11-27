@@ -61,3 +61,53 @@ func (f *ftpConn) names(path string) map[string]bool {
 	}
 	return out
 }
+
+// ManaGunZ's covers / icons folder : its files and the ones in its sub-folders (covers/c<hex>/ : ManaGunZ Mod moves its
+// covers there, cov_path ; the PC's pkg puts them in the main folder, the PS3 moves them in at its next start)
+func (f *ftpConn) coverNames(path string) map[string]bool {
+	out := f.names(path)
+	for _, sub := range f.dirs(path) {
+		if len(sub) < 2 || len(sub) > 5 || sub[0] != 'c' {
+			continue
+		}
+		hex := true
+		for _, c := range sub[1:] {
+			if !(c >= '0' && c <= '9' || c >= 'A' && c <= 'F') {
+				hex = false
+			}
+		}
+		if !hex {
+			continue
+		}
+		for n := range f.names(path + "/" + sub) {
+			out[n] = true
+		}
+	}
+	return out
+}
+
+// a folder's sub-folders' names on the PS3
+func (f *ftpConn) dirs(path string) []string {
+	var out []string
+	d, err := f.pasv()
+	if err != nil {
+		return out
+	}
+	defer d.Close()
+	code, _, err := f.cmd("LIST " + path)
+	if err != nil || (code != 150 && code != 125) {
+		return out
+	}
+	d.SetDeadline(time.Now().Add(10 * time.Minute))
+	data, _ := io.ReadAll(d)
+	d.Close()
+	f.reply()
+	for _, l := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+		p := strings.Fields(l)
+		if len(p) < 9 || !strings.HasPrefix(p[0], "d") {
+			continue
+		}
+		out = append(out, strings.Join(p[8:], " "))
+	}
+	return out
+}
