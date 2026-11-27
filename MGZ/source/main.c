@@ -35331,7 +35331,8 @@ u8 rom_launch(char *path)
 	}
 	// ManaGunZ's arcade builds : the PSL1GHT RetroArch doesn't read the USB drives ("No romset found") : the zip in its
 	// own folder, with its parent's and BIOS's zips (the core's list : sys/mame/<core>.idx ; the cores look in the zip's folder)
-	if(own_psl && !is_32x) {
+	// (the USB direct test : nothing copied here either : it copied every own core's ROM, not only the arcade sets)
+	if(own_psl && !is_32x && !usb_direct) {
 		int k, mk = -1;
 		for(k = 0; k < MAME_NCORES; k++) {
 			char cn[64];
