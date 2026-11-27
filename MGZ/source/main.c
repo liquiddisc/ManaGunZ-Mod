@@ -32512,9 +32512,29 @@ static void rom_core_missing(const char *sys, const char *cores)
 typedef struct { char md5[33]; u32 size; char name[100]; } bios_t;
 static bios_t *BIOS_L = NULL;
 static int BIOS_N = 0;
-static char bios_dst[3][96];
+static char bios_dst[4][96]; // (ManaGunZ's own + RetroArch CE + the official two : 4)
 static int bios_ndst = 0;
-static int bios_placed = 0, bios_had = 0, bios_seen = 0;
+static int bios_placed = 0, bios_had = 0, bios_seen = 0, bios_tree_files = 0;
+// blueMSX's "Machines" and "Databases" folders (not single BIOS files : whole folders the core reads from the system
+// folder) : copied as they are, files that are already there with the same size left
+static void bios_copy_tree(const char *src, const char *dst)
+{
+	mkdir((char *) dst, 0777);
+	DIR *d = opendir(src);
+	if(d == NULL) return;
+	struct dirent *e;
+	while((e = readdir(d)) && cancel == NO) {
+		if(e->d_name[0] == '.') continue;
+		char s2[512], d2[512];
+		snprintf(s2, sizeof(s2), "%s/%s", src, e->d_name);
+		snprintf(d2, sizeof(d2), "%s/%s", dst, e->d_name);
+		if(dirent_is_dir(e, s2)) { bios_copy_tree(s2, d2); continue; }
+		if(get_size(d2) == get_size(s2)) continue;
+		copy_cancel = NO;
+		if(CopyFile(s2, d2) == SUCCESS) { SetFilePerms(d2); bios_tree_files++; }
+	}
+	closedir(d);
+}
 static char bios_log[2400];
 static int bios_log_n = 0;
 
@@ -32643,7 +32663,17 @@ static void bios_scan(char *dir, int depth)
 		if(e->d_name[0] == '.') continue;
 		char p[400];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
-		if(dirent_is_dir(e, p)) { if(depth > 0) bios_scan(p, depth - 1); continue; }
+		if(dirent_is_dir(e, p)) {
+			// (blueMSX's folders : copied whole to each system folder)
+			if(!bios_only_named && (!strcasecmp(e->d_name, "Machines") || !strcasecmp(e->d_name, "Databases"))) {
+				int k;
+				print_load("BIOS : %s (blueMSX : the whole folder)", p);
+				for(k = 0; k < bios_ndst; k++) { char t[200]; snprintf(t, sizeof(t), "%s/%s", bios_dst[k], !strcasecmp(e->d_name, "Machines") ? "Machines" : "Databases"); bios_copy_tree(p, t); }
+				continue;
+			}
+			if(depth > 0) bios_scan(p, depth - 1);
+			continue;
+		}
 		if(bios_only_named && !bios_named(e->d_name)) continue;
 		bios_check_file(p);
 	}
@@ -32679,7 +32709,7 @@ static u8 bios_present(const char *name)
 
 int bios_place(char *report, int rlen)
 {
-	bios_placed = bios_had = bios_seen = 0;
+	bios_placed = bios_had = bios_seen = bios_tree_files = 0;
 	bios_log[0] = 0; bios_log_n = 0;
 	bios_ndst = 0;
 	{ // ManaGunZ's own RetroArch folder (its cores read it) : always first
@@ -32784,7 +32814,8 @@ int bios_place(char *report, int rlen)
 		bios_placed, bios_ndst > 1 ? "s" : "", bios_had,
 		bios_log[0] ? "\n\nPlaced : " : "", bios_log,
 		need[0] ? "\n\nStill missing (put your own copy in a BIOS folder on a drive, then run this again) :\n" : "\n\nNothing missing for your ROMS systems.",
-		need, "");
+		need, bios_tree_files ? "\n\nblueMSX (MSX) : its Machines / Databases folders copied." : "");
+	if(bios_tree_files) flow_log("BIOS : blueMSX folders : %d files copied", bios_tree_files);
 	FREE(BIOS_L); BIOS_N = 0;
 	return bios_placed;
 }
@@ -49071,7 +49102,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawStringWrap(x, y, 780, 20, "Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5, copied under the names the cores need. Not the whole drive. Nothing is downloaded.");
+		DrawStringWrap(x, y, 780, 20, "Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. MSX : blueMSX's Machines and Databases folders in there too. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5. Not the whole drive. Nothing is downloaded.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		DrawStringWrap(x, y, 780, 20, "Adds your games to the XMB: as webMAN folders, or as a small shortcut pkg per game.");
