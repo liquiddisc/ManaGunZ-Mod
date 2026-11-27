@@ -31274,6 +31274,16 @@ void mount_step(char *format, ...)
 	flow_log("mount : %s", b);
 }
 
+// O on the mount's loading screen (from the game list) : the mount stops at its next step, nothing launched
+static u8 mount_cancelled = NO;
+static u8 mount_cancel_hit()
+{
+	if(cancel != YES) return NO;
+	if(!mount_cancelled) flow_log("mount : cancelled (O)");
+	mount_cancelled = YES;
+	return YES;
+}
+
 // "Internal HDD : 123.4 GB free of 465.6 GB"
 static void hdd_space_line(char *out, int len)
 {
@@ -36115,6 +36125,7 @@ u8 rom_launch(char *path)
 	// (unmounted, the PS3 closed ManaGunZ : back to the XMB, RetroArch never started)
 	if(!rom_disc_started) rom_disc_make(path, core);
 	char *args[2] = {content, NULL};
+	if(mount_cancel_hit()) return FAILED; // (O : the ROM's copy done, RetroArch not started)
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
 	sysModuleUnload(SYSMODULE_JPGDEC);
@@ -36247,6 +36258,7 @@ u8 MountGame(char *GamePath)
 	// RetroArch's games : started with the system's core (no webMAN last game : PKGLAUNCH's). (Not
 	// mounted by webMAN : its PKG Launcher opened RetroArch CE without the game, even with the core
 	// named in its retroarch.cfg.)
+	if(mount_cancel_hit()) return FAILED;
 	if(platform == ROM_GAME) return rom_launch(GamePath);
 
 	if(can_be_mounted(platform)==NO || is_66600(GamePath)) {
@@ -36365,6 +36377,7 @@ u8 MountGame(char *GamePath)
 	static char hdd_path[512];
 	if((platform == ISO_PS2 && strncmp(GamePath, "/dev_hdd0/", 10) != 0)
 	|| (platform == ISO_PSP && (is_ntfs(GamePath) || is_exFAT(GamePath)))) {
+		if(mount_cancel_hit()) return FAILED;
 		mount_step("Not on the internal HDD : the game is copied there first");
 		if(copy_to_hdd0(GamePath, platform, hdd_path) == FAILED) return FAILED;
 		GamePath = hdd_path;
@@ -36376,6 +36389,7 @@ u8 MountGame(char *GamePath)
 	// back without the disc
 	if(platform == ISO_PS3 && is_iso(GamePath) && is_splitted_iso(GamePath) == NO
 	&& (is_ntfs(GamePath) || is_exFAT(GamePath))) {
+		if(mount_cancel_hit()) return FAILED;
 		mount_step("Checking the ISO on the drive");
 		u32 *sec = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
 		u32 *sz = (u32 *) malloc(MAX_SECTIONS * sizeof(u32));
@@ -36392,6 +36406,7 @@ u8 MountGame(char *GamePath)
 	}
 
 	// before mounting : a PS3 game with direct boot doesn't come back here
+	if(mount_cancel_hit()) return FAILED;
 	mount_step("Saving it as webMAN's last game");
 	webman_save_last_game(GamePath);
 	mgz_jump_set(jump_key, !is_psp(platform));
@@ -36401,6 +36416,7 @@ u8 MountGame(char *GamePath)
 	memset(GamID, 0, 20);
 
 	strcpy(GamPath, GamePath);
+	if(mount_cancel_hit()) return FAILED;
 	mount_step("Reading the game ID");
 	Get_ID(GamPath, platform, GamID);
 	mount_time("read the game ID");
@@ -36487,6 +36503,7 @@ u8 MountGame(char *GamePath)
 		}
 		
 		psp_umd_ret = 0;
+		if(mount_cancel_hit()) return FAILED;
 		mount_step("Mounting with Cobra");
 		cobra_MountISO(emul);
 		if(emul != EMU_PSP) cobra_MountISO(emul); // (PSP : once is enough, it can wait on Cobra)
@@ -62207,7 +62224,12 @@ void input_MAIN()
 			mount_step("Settings read");
 			mount_platform_hint = list_game_platform[position];
 			
+			// (O : cancels the mount at its next step : "O : cancel" on the loading screen)
+			cancel = NO; mount_cancelled = NO;
+			loading_cancel_ok = CANCEL_PLAIN;
 			u8 mounted = MountGame(list_game_path[position]);
+			loading_cancel_ok = 0;
+			if(mount_cancelled) { mounted = NO; cancel = NO; mount_error[0] = 0; }
 			if(!mounted) resume_Load_GAMEPIC();
 
 			// mounted (not PSP : its dialogs below need the screen) : the loading screen stays
@@ -62261,8 +62283,11 @@ void input_MAIN()
 			} else {
 				// say why instead of doing nothing
 				char msg[320];
+				if(mount_cancelled) show_msg("Mount cancelled");
+				else {
 				snprintf(msg, sizeof(msg), "The game wasn't mounted.\n\n%s", mount_error[0] ? mount_error : "Unknown error.");
 				DrawDialogOK(msg);
+				}
 			}
 #endif
 		} else {
