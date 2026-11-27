@@ -35672,6 +35672,17 @@ static void rom_launcher_console_icon(const char *path)
 		unlink(dst[k]); // (webMAN's is a link to its wm_icons/ICON0.PNG : taken off, not written through)
 		CopyFile(ic, (char *) dst[k]);
 	}
+	// (and the PLAYSTATION 3 spot's title : the launcher's own PARAM.SFO (an app, SF : only its TITLE written, not the
+	// disc's whole file, DG) ; webMAN writes only the disc's)
+	if(path_info("/dev_hdd0/game/PKGLAUNCH/PARAM.SFO") == _FILE) {
+		char t[128] = "";
+		const char *ttl = NULL;
+		int g;
+		for(g = 0; g <= game_number && !ttl; g++) if(list_game_path[g] && strcmp(list_game_path[g], path) == 0) ttl = list_game_title[g];
+		if(ttl == NULL) { const char *n = strrchr(path, '/'); snprintf(t, sizeof(t), "%s", n ? n + 1 : path); char *x = strrchr(t, '.'); if(x) *x = 0; ttl = t; }
+		else snprintf(t, sizeof(t), "%s", ttl);
+		SetParamSFO("TITLE", t, "/dev_hdd0/game/PKGLAUNCH/PARAM.SFO");
+	}
 	flow_log("ROM : the launcher's icon : %s's", sys);
 }
 u8 rom_launch(char *path)
