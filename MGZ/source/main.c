@@ -25065,10 +25065,27 @@ static u8 pick_export_drive(const char *what)
 		if(tick++ % 30 == 0) {
 			u32 s2 = 0; int m = 0, d;
 			char cand[24][64];
-			for(d = 0; d < 128 && m < 24; d++) {
-				char p[24]; snprintf(p, sizeof(p), "/dev_usb%03d", d);
-				if(path_info(p) == _DIRECTORY) { snprintf(cand[m++], 64, "dev_usb%03d", d); s2 = s2 * 31 + d + 1; }
+			// (the system's own list of what's mounted, with each one's file system : a drive plugged in now shows ; a look
+			// at /dev_usbNNN itself is refused for drives that weren't there at the start (path_info : an NTFS drive at that
+			// number hung the stat))
+			{
+				u64 msz = 0;
+				if(sys_fs_get_mount_info_size(&msz) == 0 && msz > 0 && msz < 256) {
+					sys_fs_mount_info *mi = (sys_fs_mount_info *) calloc(msz, sizeof(sys_fs_mount_info));
+					u64 got = 0;
+					if(mi && sys_fs_get_mount_info(mi, msz, &got) == 0) {
+						u64 q;
+						for(q = 0; q < got && m < 24; q++) {
+							if(strncmp(mi[q].mount_point, "/dev_usb", 8) != 0) continue;
+							if(strstr(mi[q].filesystem, "FAT") == NULL) continue;
+							snprintf(cand[m++], 64, "%s", mi[q].mount_point + 1);
+							s2 = s2 * 31 + atoi(mi[q].mount_point + 8) + 1;
+						}
+					}
+					FREE(mi);
+				}
 			}
+			(void) d;
 			// (FAT32 only : /dev_usbNNN are the drives the PS3 mounts itself, FAT32 ; NTFS / exFAT ones aren't listed : big files
 			// failed on them, and the PS3's package installer reads FAT32 drives)
 			if(s2 != sig) {
@@ -25119,7 +25136,14 @@ static u8 pick_export_drive(const char *what)
 		ps3pad_read();
 		if(n > 0 && NewPad(BUTTON_UP))   sel = (sel + n - 1) % n;
 		if(n > 0 && NewPad(BUTTON_DOWN)) sel = (sel + 1) % n;
-		if(n > 0 && NewPad(BUTTON_CROSS)) { snprintf(export_only, sizeof(export_only), "%s", mp[sel]); return YES; }
+		if(n > 0 && NewPad(BUTTON_CROSS)) {
+			snprintf(export_only, sizeof(export_only), "%s", mp[sel]);
+			// (a drive plugged in now : added to the drives ManaGunZ knows, else its look-ups refuse it, drive_absent)
+			int k; u8 known = NO;
+			for(k = 0; k <= device_number; k++) if(strcmp(list_device[k], export_only) == 0) known = YES;
+			if(!known && device_number + 1 < (int) (sizeof(list_device) / sizeof(list_device[0]))) { device_number++; snprintf(list_device[device_number], sizeof(list_device[0]), "%s", export_only); flow_log("drives : %s added (plugged in while ManaGunZ was open)", export_only); }
+			return YES;
+		}
 		if(NewPad(BUTTON_CIRCLE)) { strcpy(export_only, "-"); return NO; }
 	}
 }
