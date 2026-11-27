@@ -34179,6 +34179,9 @@ static void rv_xmb_hook()
 		"if exist /dev_hdd0/tmp/mgz_link/link_all.bat\ncall /dev_hdd0/tmp/mgz_link/link_all.bat\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_last_rom_own\nmap /dev_bdvd/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\n"
 		"map /app_home/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\nend if\n"
+		// (a game of ManaGunZ's own cores quit with the PS button (Quit Game), its setting "back to ManaGunZ" : RetroArch
+		// left this note (starting ManaGunZ itself then switched the PS3 off) : ManaGunZ started from the XMB)
+		"if exist /dev_hdd0/tmp/mgz_ps_quit_home\ndel /dev_hdd0/tmp/mgz_ps_quit_home\n/play.ps3?MANAGUNZ0\nend if\n"
 		);
 }
 static u8 rv_xmb_since(time_t since)
@@ -63379,6 +63382,7 @@ int main(int argc, char *argv[])
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	wm_rom_icon_fix();
 	rom_icon_boot_ensure();
+	Delete("/dev_hdd0/tmp/mgz_ps_quit_home"); // (ManaGunZ is started : a PS-button quit's note (PS3 switched off before the XMB) not used at a later boot)
 	
 	// (a game listed twice : once)
 	{
