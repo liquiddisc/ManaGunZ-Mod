@@ -40001,7 +40001,7 @@ void hdd_copies_menu()
 	char *items[8], *helps[8];
 	int wc[8], ni = 0, x;
 	snprintf(sub, sizeof(sub), "%d game copies, %.1f GB on the internal HDD", n, tot / 1073741824.0);
-	snprintf(lb[ni], 96, "Pick which ones to delete"); snprintf(hl[ni], 160, "A list of them all : tick the ones to delete."); wc[ni] = -1; ni++;
+	snprintf(lb[ni], 96, "Select individual games to erase from HDD"); snprintf(hl[ni], 160, "A list of them all : tick the ones to erase."); wc[ni] = -1; ni++;
 	snprintf(lb[ni], 96, "Delete them all (%d, %.1f GB)", n, tot / 1073741824.0); snprintf(hl[ni], 160, "Every ISO and every Sega CD / PC Engine CD copy on the internal HDD."); wc[ni] = 9; ni++;
 	for(x = 0; x < 5; x++) if(cn[x]) {
 		snprintf(lb[ni], 96, "Delete all %s copies (%d, %.1f GB)", cname[x], cn[x], ctot[x] / 1073741824.0);
@@ -40017,7 +40017,7 @@ void hdd_copies_menu()
 		if(lab == NULL) { FREE(del); FREE(c); return; }
 		for(k = 0; k < n; k++)
 			lab[k] = sprintf_malloc("%s  %s  (%.2f GB)", cname[hddc_cons_i(c[k].path)], c[k].name, c[k].size / 1073741824.0);
-		int r = ChooseManyFromList("Delete which copies ?", "X : tick  -  Square : tick all  -  START : delete the ticked ones  -  O : cancel", lab, n, del, "Delete the ticked ones");
+		int r = ChooseManyFromList("Select individual games to erase from HDD", "X : tick  -  Square : tick all  -  START : erase the ticked ones  -  O : cancel", lab, n, del, "Erase the ticked ones");
 		for(k = 0; k < n; k++) FREE(lab[k]);
 		FREE(lab);
 		if(r < 0) { FREE(del); FREE(c); return; }
@@ -40321,7 +40321,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_hdd\"><A>%s", inc);
 		if(m == 0) xput(f, "<T key=\"pick\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>No BIN+CUE or ISOs on the internal HDD</></P>"
 			"<P key=\"info\"><>Nothing to delete</></P></T>");
-		else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
+		else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Select individual games to erase from HDD</></P>"
 			"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
 			";/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
 		for(x = 0; x < 5; x++) if(cn[x]) {
