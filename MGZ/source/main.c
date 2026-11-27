@@ -25107,7 +25107,7 @@ static u8 pick_export_drive(const char *what)
 		}
 		cls();
 		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
-		float lh = 28, w = 640, h = 60 + 24 + (n > 0 ? n : 1) * lh + 60;
+		float lh = 28, w = 700, h = 60 + 66 + (n > 0 ? n : 1) * lh + 60; // (66 : the explanation on 3 lines)
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
 		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
 		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
@@ -25118,9 +25118,9 @@ static u8 pick_export_drive(const char *what)
 		DrawFormatString(x + 20, yy, "Which drive for %s ?", what);
 		yy += 32;
 		FontSize(15); FontColor(0xB0B0B0FF);
-		DrawString(x + 20, yy, "It needs a FAT32 drive (the PS3 can't write NTFS / exFAT). Plug one in or out : the list follows.");
-		yy += 24;
-		FontSize(18);
+		DrawStringWrap(x + 20, yy, w - 40, 20, "It needs a FAT32 drive : the PS3 can't write to NTFS or exFAT drives. You can plug a drive in now : it shows up here after a second or two.");
+		yy += 66;
+		FontSize(17);
 		if(n <= 0) { FontColor(0xFFFFFFFF); DrawString(x + 30, yy, "No FAT32 USB drive : plug one in."); }
 		for(i = 0; i < n; i++) {
 			float yi = yy + i * lh;
