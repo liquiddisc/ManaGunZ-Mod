@@ -39982,6 +39982,8 @@ static int xmb_copies_folder(char *view_items, int vlen);
 static u8 hdd_iso_deletable(const char *p);
 static void xmb_copies_folder_refresh() { if(path_info(MGZ_XML_DIR "/mgz_hddisos.xml") == _FILE) xmb_copies_folder(NULL, 0); }
 // Settings "PS2 / PSP copies on the internal drive" : pick the ones to delete, or all of ManaGunZ's
+static u8 xmb_req_mode;
+static void xmb_notify_after(const char *text);
 void hdd_copies_menu()
 {
 	hdd_copies_register_xmb();
@@ -40050,9 +40052,10 @@ void hdd_copies_menu()
 	hdd_copies_write(copies, hdd_copies_read(copies, HDD_COPIES_MAX));
 	if(done) xmb_copies_folder_refresh(); // (the XMB's "ISOs on internal HDD" without them)
 	if(stopped) snprintf(q, sizeof(q), "Cancelled : %d of %d deleted (%.1f GB freed), the others kept.", done, nd, sz / 1073741824.0);
-	else snprintf(q, sizeof(q), "%d deleted (%.1f GB freed).", done, sz / 1073741824.0);
+	else snprintf(q, sizeof(q), "Deleted from the internal HDD : %d (%.1f GB freed)", done, sz / 1073741824.0);
 	FREE(del); FREE(c);
-	DrawDialogOK(q);
+	if(xmb_req_mode) xmb_notify_after(q); // (opened from the XMB : said there once ManaGunZ is gone)
+	else DrawDialogOK(q);
 }
 
 // the XMB folder "PS2 / PSP copies on the internal drive" (in Games MGZmod) : an item per ManaGunZ copy of a game
@@ -40090,6 +40093,23 @@ static u8 hdd_iso_deletable(const char *p)
 }
 // the XMB's "Delete : <ISO>" (a request "#MGZDEL <path>") or "Delete all <console> ISOs" ("#MGZDELALL <0..2>") : asked,
 // the file(s) deleted, the XMB folder made again, back to the XMB
+// a notification on the XMB once ManaGunZ has quit (webMAN waits for the XMB, then shows it) ; text : spaces become %20
+static u8 xmb_req_mode = NO; // (a delete asked for from the XMB : the result said there, not in ManaGunZ)
+static u8 wm_send_nowait(char *path);
+static void xmb_notify_after(const char *text)
+{
+	char enc[400], url[480];
+	int k = 0;
+	const char *q;
+	for(q = text; *q && k < (int) sizeof(enc) - 4; q++) {
+		u8 ch = (u8) *q;
+		if(isalnum(ch) || ch == '.' || ch == '-' || ch == '(' || ch == ')' || ch == ',') enc[k++] = ch;
+		else k += snprintf(enc + k, sizeof(enc) - k, "%%%02X", ch);
+	}
+	enc[k] = 0;
+	snprintf(url, sizeof(url), "/wait.ps3?xmb;/wait.ps3?1;/popup.ps3?%s", enc);
+	wm_send_nowait(url);
+}
 static void hdd_isos_delete_request(char *req)
 {
 	static const char *cname[5] = {"PS3", "PS2", "PSP", "Sega CD", "PC Engine CD"};
@@ -40137,8 +40157,8 @@ static void hdd_isos_delete_request(char *req)
 	}
 	if(done) {
 		xmb_copies_folder(NULL, 0); // (its item gone from the XMB folder)
-		snprintf(msg, sizeof(msg), "%d deleted (%.1f GB freed). Back to the XMB.", done, freed / 1073741824.0);
-		DrawDialogOK(msg);
+		snprintf(msg, sizeof(msg), "Deleted from the internal HDD : %d (%.1f GB freed)", done, freed / 1073741824.0);
+		xmb_notify_after(msg); // (said on the XMB, ManaGunZ gone : no box to close)
 	} else if(asked) flow_log("XMB : HDD ISO delete : not done (No, or it couldn't be deleted)");
 	exit(0); // (back to the XMB, where it was asked)
 }
@@ -40161,7 +40181,9 @@ void hdd_isos_request()
 	}
 	if(strncmp(req, "#MGZDEL", 7) == 0) { flow_log("XMB : ISOs on internal HDD : %.200s", req); hdd_isos_delete_request(req); return; }
 	flow_log("XMB : ISOs on internal HDD : the tick list opened");
+	xmb_req_mode = YES;
 	hdd_copies_menu();
+	xmb_req_mode = NO;
 	// (asked for from the XMB : back to it, not on into ManaGunZ's start (~11 s of loading after the erase))
 	end_loading();
 	flow_log("XMB : ISOs on internal HDD : back to the XMB");
