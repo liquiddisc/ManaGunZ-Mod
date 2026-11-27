@@ -12541,6 +12541,61 @@ static u64 dev_total_size(device_info_t *di)
 	return t;
 }
 
+// a FAT drive's label : the root folder's volume-label entry (attribute 08, found among its entries,
+// not only the first one), else the boot sector's label. The root folder is found from the partition's
+// first sector (the MBR / GPT one, not the boot sector's "hidden sectors", which can be counted in
+// 512-byte sectors on a 4096-byte-sector drive) and the boot sector's root cluster.
+// Returns where the label came from : 2 the root folder, 1 the boot sector, 0 none.
+static int fat_drive_label(u64 device_id, u32 sector_size, u32 part_first, FAT32_boot_sector_t *bs, char *label)
+{
+	int i, from = 0;
+	label[0] = 0;
+	u32 bps = ES(bs->bios_parameter.byte_per_sec);
+	u32 spc = bs->bios_parameter.sector_per_cluster;
+	u32 spf = ES(bs->bios_parameter.sector_per_FAT);
+	u32 root = ES(bs->bios_parameter.root_cluster);
+	if(bps == sector_size && spc > 0 && spf > 0 && root >= 2) {
+		u64 sec0 = (u64) part_first + ES(bs->bios_parameter.reserved_sector)
+				 + (u64) spf * bs->bios_parameter.number_of_FAT + (u64) (root - 2) * spc;
+		u32 n = spc; if(n > 8) n = 8; // (the label is near the top : the first 8 sectors are plenty)
+		u8 *buf = (u8 *) malloc(sector_size * n);
+		int source;
+		u32 read = 0;
+		if(buf && sec0 < 0xFFFFFFFFULL && sys_storage_open(device_id, &source) == 0) {
+			if(sys_storage_read(source, (u32) sec0, n, buf, &read, 0) == 0) {
+				u32 e, ne = (sector_size * n) / 32;
+				for(e = 0; e < ne; e++) {
+					u8 *d = buf + e * 32;
+					if(d[0] == 0) break; // (the end of the folder)
+					if(d[0] == 0xE5) continue; // (deleted)
+					if((d[11] & 0x3F) == 0x0F) continue; // (a long name's piece)
+					if((d[11] & 0x08) && !(d[11] & 0x10)) { memcpy(label, d, 11); label[11] = 0; from = 2; break; }
+				}
+			}
+			sys_storage_close(source);
+		}
+		FREE(buf);
+	}
+	if(from == 0) {
+		memcpy(label, bs->extended_bios_parameter.volume_label, 11); label[11] = 0;
+		if(strncmp(label, "NO NAME    ", 11) == 0 || (u8) label[0] < 0x20) label[0] = 0; else from = 1;
+	}
+	for(i = 10; i >= 0 && (label[i] == ' ' || label[i] == 0); i--) label[i] = 0;
+	if(label[0] == 0) from = 0;
+	return from;
+}
+
+// (flow.log : each drive's label once a run)
+static void fat_label_log(u64 device_id, u32 part_first, int from, char *label)
+{
+	static u64 seen[16]; static int ns = 0;
+	int i;
+	for(i = 0; i < ns; i++) if(seen[i] == device_id) return;
+	if(ns < 16) seen[ns++] = device_id;
+	flow_log("drive %llX : FAT partition at %u : label '%s' (%s)", (unsigned long long) device_id, part_first, label,
+		from == 2 ? "root folder" : from == 1 ? "boot sector" : "none found");
+}
+
 void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 {
 	char temp[64];
@@ -12686,16 +12741,10 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 							DeviceInfo->TotalSpace = dev_total_size(&device_info);
 							FAT32_boot_sector_t boot_sector;
 							if( DeviceDumpBootSector(device_id, device_info.sector_size, first_sector, &boot_sector) == SUCCESS) {
-								u32 entry_sector = ES(boot_sector.bios_parameter.sector_per_FAT) * boot_sector.bios_parameter.number_of_FAT
-													+ ES(boot_sector.bios_parameter.reserved_sector) + first_sector;
-								char *Label = (ES(boot_sector.bios_parameter.byte_per_sec) == device_info.sector_size)
-									? GetVolumeLabel(device_id, ES(boot_sector.bios_parameter.byte_per_sec), entry_sector) : NULL;
-								if(Label != NULL) { strncpy(DeviceInfo->Label, Label, 0xB); FREE(Label); }
-								else {
-									strncpy(DeviceInfo->Label, boot_sector.extended_bios_parameter.volume_label, 0xB);
-									if(strncmp(DeviceInfo->Label, "NO NAME    ", 0xB) == 0) memset(DeviceInfo->Label, 0, 32);
-								}
-								for(i = 0xA; i > 0 && DeviceInfo->Label[0]; i--) { if(DeviceInfo->Label[i] != ' ') break; DeviceInfo->Label[i] = 0; }
+								char lb[12];
+								int from = fat_drive_label(device_id, device_info.sector_size, first_sector, &boot_sector, lb);
+								strcpy(DeviceInfo->Label, lb);
+								fat_label_log(device_id, first_sector, from, lb);
 							}
 						} else
 						if(total_sector != 0) {
@@ -12704,29 +12753,11 @@ void GetDeviceInfo(char *mount_point, DeviceInfo_t *DeviceInfo)
 							
 							FAT32_boot_sector_t boot_sector;
 							if( DeviceDumpBootSector(device_id, device_info.sector_size, first_sector, &boot_sector) == SUCCESS) {
-								
-								u32 entry_sector = ES(boot_sector.bios_parameter.sector_per_FAT) * boot_sector.bios_parameter.number_of_FAT 
-													+ ES(boot_sector.bios_parameter.reserved_sector) 
-													+ ES(boot_sector.bios_parameter.hidden_sectors);
-								
-								char *Label = GetVolumeLabel(device_id, ES(boot_sector.bios_parameter.byte_per_sec), entry_sector);
-								if( Label != NULL) {
-									strncpy( DeviceInfo->Label, Label, 0xB);
-									FREE(Label);
-								} else {
-									strncpy( DeviceInfo->Label, boot_sector.extended_bios_parameter.volume_label, 0xB);
-									if(strncmp(DeviceInfo->Label, "NO NAME    ", 0xB) == 0) {
-										memset(DeviceInfo->Label, 0, 32);
-									}
-								}
-								
-								if( DeviceInfo->Label[0] != 0 ) {
-									for(i=0xA; i>0; i--) {
-										if( DeviceInfo->Label[i] != ' ') break;
-										DeviceInfo->Label[i] = 0;
-									}
-								}
-							}						
+								char lb[12];
+								int from = fat_drive_label(device_id, device_info.sector_size, first_sector, &boot_sector, lb);
+								strcpy(DeviceInfo->Label, lb);
+								fat_label_log(device_id, first_sector, from, lb);
+							}
 						} else {
 							DeviceInfo->TotalSpace = dev_total_size(&device_info);
 						}
