@@ -1816,15 +1816,15 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_SCAN_NEW_GAMES					"Scan games"
 #define STR_AUTO_COVERS						"Download covers of new games"
 #define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
-#define STR_RECENT_N						"Recently played games"
-#define STR_RECENT_CLEAR					"Clear recently played..."
+#define STR_RECENT_N						"Recently launched games"
+#define STR_RECENT_CLEAR					"Clear recently launched..."
 #define STR_TOGGLES_TITLE					"Toggles"
 // (the Settings' sections : the old Global settings + Toggles split by theme)
 #define STR_SEC_GAMES						"Games & scans"
 #define STR_SEC_COVERS						"Covers & XMB pictures"
 #define STR_SEC_RETROARCH					"RetroArch & ROMS"
 #define STR_SEC_XMB							"XMB & webMAN"
-#define STR_SEC_RECENT						"Recently played"
+#define STR_SEC_RECENT						"Recently launched"
 #define STR_SEC_DRIVES						"Drives & HDD copies"
 #define STR_QUIET_START						"Show startup warnings"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
@@ -33810,7 +33810,7 @@ void recent_add_to(char *path, int mask)
 	flow_rec_n = -1;
 	if(mask & 2) {
 		// (a ROM started from the ROM disc : made at ManaGunZ's next start, not before the game : 3.5 s)
-		if(recent_xml_later) { SaveFile(RECENT_XML_LATER, "1", 1); flow_log("Recently played folders : made at the next start"); }
+		if(recent_xml_later) { SaveFile(RECENT_XML_LATER, "1", 1); flow_log("Recently launched folders : made at the next start"); }
 		else make_recent_xml(); // webMAN's Recently played folders
 	}
 }
@@ -39650,7 +39650,7 @@ static void recent_xmb_cleared()
 		if(m) { char sk[128]; recent_wm_skip_path(sk); SaveFile(sk, m, sz); free(m); }
 	}
 	recent_use(NO);
-	flow_log("XMB's Recently played : %d cleared there (%d game%s taken out)", nw, gone, gone == 1 ? "" : "s");
+	flow_log("XMB's Recently launched : %d cleared there (%d game%s taken out)", nw, gone, gone == 1 ? "" : "s");
 }
 // at ManaGunZ's start : the XMB's files made again when a clear item was run there (or they're older
 // than the clear folder)
@@ -39676,7 +39676,7 @@ void recent_clear_menu(u8 xmb)
 {
 	recent_use(xmb);
 	recent_load();
-	if(recent_n <= 0) { recent_use(NO); show_msg(xmb ? "The XMB's Recently played is empty." : "ManaGunZ's Recently played is empty."); return; }
+	if(recent_n <= 0) { recent_use(NO); show_msg(xmb ? "The XMB's Recently launched is empty." : "ManaGunZ's Recently launched is empty."); return; }
 	// each game's category : 0-3 the consoles, 4 + k a ROMS system, -1 another
 	static int cat[RECENT_KEEP];
 	static char rsys[64][32];
@@ -39725,13 +39725,13 @@ void recent_clear_menu(u8 xmb)
 			what[n] = 100; opens[n] = YES; roms_row = n; items[n] = txt[n]; n++;
 		}
 		if(other) { snprintf(txt[n], 64, "Other  (%d)", other); what[n] = -1; items[n] = txt[n]; n++; }
-		c = ChooseManyCore(xmb ? "Clear recently played (XMB)" : "Clear recently played (ManaGunZ)",
-			xmb ? "Taken out of the XMB's Recently played (ManaGunZ's stays)" : "Taken out of ManaGunZ's Recently played (the XMB's stays)",
+		c = ChooseManyCore(xmb ? "Clear recently launched (XMB)" : "Clear recently launched (ManaGunZ)",
+			xmb ? "Taken out of the XMB's Recently launched (ManaGunZ's stays)" : "Taken out of ManaGunZ's Recently launched (the XMB's stays)",
 			items, n, ticked, "Clear them", NULL, opens, &sel);
 		if(roms_row >= 0 && c == -(10 + roms_row)) {
 			u8 keep[64];
 			memcpy(keep, sys_on, sizeof(keep));
-			if(ChooseManyFromList("Clear recently played : ROMS", "The ticked systems are taken out (Square : all / none)",
+			if(ChooseManyFromList("Clear recently launched : ROMS", "The ticked systems are taken out (Square : all / none)",
 				sitems, nrs, sys_on, "Done") < 0) memcpy(sys_on, keep, sizeof(keep)); // (O : as it was)
 			continue;
 		}
@@ -39765,7 +39765,7 @@ void recent_clear_menu(u8 xmb)
 	recent_use(NO);
 	if(xmb) make_recent_xml();
 	char msg[96];
-	snprintf(msg, sizeof(msg), "%d game%s taken out of %s Recently played.", gone, gone == 1 ? "" : "s", xmb ? "the XMB's" : "ManaGunZ's");
+	snprintf(msg, sizeof(msg), "%d game%s taken out of %s Recently launched.", gone, gone == 1 ? "" : "s", xmb ? "the XMB's" : "ManaGunZ's");
 	show_msg(msg);
 }
 // the XMB's clear item : ManaGunZ started with MGZ_CLEAR_REQ mapped : the tick list, then back to the XMB
@@ -39826,7 +39826,7 @@ void recent_keep_apply()
 	int was = -2; // (never applied : the folders made once, with their "Games kept per console" item)
 	if(m) { if(sz > 15) sz = 15; memcpy(b, m, sz); free(m); was = atoi(b); }
 	if(v == was) return;
-	flow_log("XMB's Recently played : %d games kept per console (was %d) : its folders made again", v, was);
+	flow_log("XMB's Recently launched : %d games kept per console (was %d) : its folders made again", v, was);
 	make_recent_xml();
 	int l = snprintf(b, sizeof(b), "%d", v);
 	SaveFile(p, b, l);
@@ -39839,15 +39839,15 @@ void recent_keep_request()
 	int cur = get_recent_per();
 	char in[16];
 	if(cur > 0) snprintf(in, sizeof(in), "%d", cur); else strcpy(in, "");
-	flow_log("XMB's Recently played : custom number asked");
-	if(Get_OSK_String("Games kept per console in the XMB's Recently played (0 : unlimited)", in, 8) == SUCCESS) {
+	flow_log("XMB's Recently launched : custom number asked");
+	if(Get_OSK_String("Games kept per console in the XMB's Recently launched (0 : unlimited)", in, 8) == SUCCESS) {
 		int v = atoi(in);
 		u8 ok = (in[0] >= '0' && in[0] <= '9' && v >= 0);
 		if(ok) {
 			if(v > RECENT_KEEP) v = 0;
 			set_recent_per(v);
 			start_loading();
-			print_head("Recently played");
+			print_head("Recently launched");
 			print_load("%s games per console : making the XMB's folders again", v ? in : "Unlimited");
 			recent_keep_apply();
 			end_loading();
@@ -39865,9 +39865,9 @@ void recent_clear_request()
 {
 	if(path_info(MGZ_CLEAR_REQ) != _FILE) return;
 	sys_map_path(MGZ_CLEAR_REQ, NULL); // (once)
-	flow_log("Clear recently played : from the XMB");
+	flow_log("Clear recently launched : from the XMB");
 	recent_clear_menu(YES);
-	flow_log("Clear recently played : done, back to the XMB");
+	flow_log("Clear recently launched : done, back to the XMB");
 	end_Load_GAMEPIC();
 	end_load_CURPIC();
 	sysModuleUnload(SYSMODULE_PNGDEC);
@@ -39886,7 +39886,7 @@ static void recent_xml_thread(void *a)
 	(void) a;
 	void make_recent_xml();
 	make_recent_xml();
-	flow_log("Recently played folders : made (left for later), in the background");
+	flow_log("Recently launched folders : made (left for later), in the background");
 	recent_xml_busy = NO;
 	sysThreadExit(0);
 }
@@ -39909,7 +39909,7 @@ void make_recent_xml()
 			recent_xml_stop = YES;
 			for(w = 0; recent_xml_busy && w < 200; w++) usleep(50000);
 			recent_xml_stop = NO;
-			flow_log("XMB's Recently played folders : the background run stopped (a game started : made now)");
+			flow_log("XMB's Recently launched folders : the background run stopped (a game started : made now)");
 		}
 	}
 	u64 t0 = sysGetSystemTime();
@@ -39921,7 +39921,7 @@ void make_recent_xml()
 	make_recent_xml_list();
 	recent_use(NO);
 	MGZ_wbc_counts(&w, &s);
-	flow_log("XMB's Recently played folders : %d files written, %d unchanged, %d ms", w, s, (int) ((sysGetSystemTime() - t0) / 1000));
+	flow_log("XMB's Recently launched folders : %d files written, %d unchanged, %d ms", w, s, (int) ((sysGetSystemTime() - t0) / 1000));
 	{ int k; const char *y; for(k = 0; (y = MGZ_wbc_why(k)); k++) flow_log("  written : %s", y); }
 }
 // its progress on the loading screen's line (the folders job's last step : the screen kept the step before's line, the
@@ -39932,7 +39932,7 @@ static void rx_status(int done)
 	char left[64];
 	prog_bar1_value = done * 100 / 69;
 	eta_text(&rx_eta, done, 69, NO, left, sizeof(left));
-	hdd_copy_status("Recently played folders : %d / 69 files%s", done, left);
+	hdd_copy_status("Recently launched folders : %d / 69 files%s", done, left);
 }
 static void make_recent_xml_list()
 {
@@ -39942,7 +39942,7 @@ static void make_recent_xml_list()
 	{
 		struct stat si;
 		int mb = (stat(MGZ_XML_DIR "/mgz_items.txt", &si) == 0) ? (int) (si.st_size >> 20) : 0;
-		hdd_copy_status("Recently played folders : reading the XMB's games list (%d MB)", mb);
+		hdd_copy_status("Recently launched folders : reading the XMB's games list (%d MB)", mb);
 	}
 	char *m = NULL;
 	int i, k, c;
@@ -39979,7 +39979,7 @@ static void make_recent_xml_list()
 				}
 				fclose(f);
 			}
-			if(m) { sz = cap; flow_log("XMB's Recently played : %d bytes read from mgz_items.txt with its index", cap); }
+			if(m) { sz = cap; flow_log("XMB's Recently launched : %d bytes read from mgz_items.txt with its index", cap); }
 		}
 		FREE(ix);
 	}
@@ -40019,7 +40019,7 @@ static void make_recent_xml_list()
 	for(k = 0; k < recent_n && (per_cap >= 0 || shown < max); k++) {
 		recent_item_t key = {recent_line[k], NULL, 0};
 		recent_item_t *h = (recent_item_t *) bsearch(&key, it, ni, sizeof(recent_item_t), recent_item_cmp);
-		if(h == NULL) { flow_log("XMB's Recently played : not in the webMAN folders (rebuild them) : %s", recent_line[k]); continue; }
+		if(h == NULL) { flow_log("XMB's Recently launched : not in the webMAN folders (rebuild them) : %s", recent_line[k]); continue; }
 		if(h->c < 0 || h->c > 4 || per[h->c] == NULL) continue;
 		if(per_cap > 0 && pn[h->c] >= per_cap) continue;
 		if(pn[h->c] >= room) continue;
@@ -40094,12 +40094,12 @@ static void make_recent_xml_list()
 				if(c == 4) nst &= ~32;
 				sprintf(to, MGZ_XML_DIR "/mgz_recent_m%d.xml", nst);
 				snprintf(t, sizeof(t), "Clear %s recent", cname[c]);
-				snprintf(d, sizeof(d), "%s recently played cleared", cname[c]);
+				snprintf(d, sizeof(d), "%s recently launched cleared", cname[c]);
 				sprintf(key, "mgz_cl_c%d", c);
-				rc_clear_item(f, key, t, c == 4 ? "Every ROMS system (no actual game files will be deleted)" : "Its recently played games (no actual game files will be deleted)", fp, efp, d, NO, to, NULL);
+				rc_clear_item(f, key, t, c == 4 ? "Every ROMS system (no actual game files will be deleted)" : "Its recently launched games (no actual game files will be deleted)", fp, efp, d, NO, to, NULL);
 			}
 			if(!(st & 16)) xput(f, "<T key=\"mgz_cl_roms\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>ROMS</></P>"
-				"<P key=\"info\"><>Clear one system's recently played</></P></T>");
+				"<P key=\"info\"><>Clear one system's recently launched</></P></T>");
 			rc_file(fp, "", -1, NO);
 			sprintf(efp, MGZ_XML_DIR "/mgz_recent_m31.xml");
 			{
@@ -40126,9 +40126,9 @@ static void make_recent_xml_list()
 			for(k = 0; k < nrs && !(st & 16); k++) {
 				rc_file(fp, "rs", k, NO); rc_file(efp, "rs", k, YES);
 				snprintf(t, sizeof(t), "Clear %s recent", rom_sys_label(rsys[k]));
-				snprintf(d, sizeof(d), "%s recently played cleared", rom_sys_label(rsys[k]));
+				snprintf(d, sizeof(d), "%s recently launched cleared", rom_sys_label(rsys[k]));
 				sprintf(key, "mgz_cl_r%d", k);
-				rc_clear_item(f, key, t, "This system's recently played games (no actual game files will be deleted)", fp, efp, d, NO, to, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
+				rc_clear_item(f, key, t, "This system's recently launched games (no actual game files will be deleted)", fp, efp, d, NO, to, MGZ_XML_DIR "/mgz_recent_rc4_nc.xml");
 			}
 			xput(f, "</A><I>");
 			for(k = 0; k < nrs && !(st & 16); k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"mgz_cl_r%d\" attr=\"mgz_cl_r%d\"/>", k, k);
@@ -40167,7 +40167,7 @@ static void make_recent_xml_list()
 		if(f == NULL) continue;
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_recent\"><A>%s", inc);
 		if(all) xput(f, RC_MARK "all</></P></T>");
-		xput(f, "<T key=\"mgz_rclear\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Clear recently played</></P>"
+		xput(f, "<T key=\"mgz_rclear\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Clear recently launched</></P>"
 			"<P key=\"info\"><>All, a console or a ROMS system</></P></T>");
 		int j;
 		for(j = 0; j < no && !all; j++) {
@@ -41051,6 +41051,20 @@ static void wm_custom_hdd_info(const char *counts)
 	// (its old name : "ISOs on internal HDD" -> "BIN+CUE and ISOs on internal HDD" (the folders job writes it ; this at each
 	// start : renamed without one))
 	u8 renamed = NO;
+	// ("Recently played" -> "Recently launched" : its title and info line)
+	{
+		static const char *rp[2][2] = {
+			{"<P key=\"title\"><>Recently played</></P>", "<P key=\"title\"><>Recently launched</></P>"},
+			{"<>The games played last : the console played last first</>", "<>The games launched last : the console launched last first</>"}};
+		int r;
+		for(r = 0; r < 2; r++) {
+			char *q = strstr(m, rp[r][0]);
+			if(q == NULL) continue;
+			int ol = strlen(rp[r][0]), nl = strlen(rp[r][1]), hd = q - m;
+			char *o2 = (char *) malloc(sz - ol + nl + 1);
+			if(o2) { memcpy(o2, m, hd); memcpy(o2 + hd, rp[r][1], nl); memcpy(o2 + hd + nl, q + ol, sz - hd - ol); sz = sz - ol + nl; o2[sz] = 0; free(m); m = o2; renamed = YES; }
+		}
+	}
 	{
 		const char *ot = "<P key=\"title\"><>BIN+CUE and ISOs on internal HDD</></P>", *nt = "<P key=\"title\"><>Select PS2 ISOs to clear from internal HDD</></P>";
 		char *q = strstr(m, ot);
@@ -42187,7 +42201,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	}
 	// (inside webMAN's "Games MGZmod" entry : "Games", as it was before flowfix "Games MGZmod" (the same name twice))
 	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
-		"<T key=\"mgz_recent\">%s<P key=\"title\"><>Recently played</></P><P key=\"info\"><>The games played last : the console played last first</></P></T>"
+		"<T key=\"mgz_recent\">%s<P key=\"title\"><>Recently launched</></P><P key=\"info\"><>The games launched last : the console launched last first</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Saved shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs : PS3, PS2, PS1, PSP, ROMS</></P></T>",
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
@@ -49083,7 +49097,7 @@ void Draw_HELP()
 			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
 	} else
 	if(item_is(STR_RECENT_CLEAR)) {
-		DrawStringWrap(x, y, 780, 20, "Choose what to remove from ManaGunZ's Recently played: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently played has its own Clear item. No game files are deleted.");
+		DrawStringWrap(x, y, 780, 20, "Choose what to remove from ManaGunZ's Recently launched: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently launched has its own Clear item. No game files are deleted.");
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.");
@@ -49137,7 +49151,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: at startup, warns if the last game wasn't remounted or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off: only written to flow.log.");
 	} else
 	if(item_is(STR_RECENT_N)) {
-		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's Recently played filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
+		DrawStringWrap(x, y, 780, 20, "How many recently launched games are shown : the XMB view's column, the coverflow's Recently launched filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
 	} else
 	if(item_is(STR_JUMP_LAST)) {
 		DrawStringWrap(x, y, 780, 20, "On: when ManaGunZ starts, the game that was selected when you left it is selected again (in the XMB view, in its column). Nothing saved yet : the last game played.");
@@ -58528,7 +58542,7 @@ void Draw_filter()
 		u32 c = (filter_position==0) ? COLOR_2 : COLOR_1;
 		FontColor(c);
 		FontSize(15);
-		const char *what = Only_RECENT ? "Recently played" : Only_FAV ? STR_ONLY_FAV : STR_ALL_GAMES;
+		const char *what = Only_RECENT ? "Recently launched" : Only_FAV ? STR_ONLY_FAV : STR_ALL_GAMES;
 		Draw_Triangle(x+4, y+4, x+4, y+15, x-4, y+9.5, 0, c);
 		DrawStringFromCenterX(filter_x + w/2, y, (char *) what);
 		Draw_Triangle(filter_x+w-12, y+4, filter_x+w-12, y+15, filter_x+w-4, y+9.5, 0, c);
@@ -61509,7 +61523,7 @@ void Draw_XMB_COLUMNS()
 			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, STR_FAVORITE);
 		} else
 		if(XMB_H_position==XMB_COLUMN_RECENT) {
-			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, "Recently played");
+			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, "Recently launched");
 		} else {
 			DrawStringFromCenterX(XMB_X_COLUMN, XMB_Y_COLUMN, XMB_COLUMN_NAME[XMB_H_position]);
 		}
@@ -64040,7 +64054,7 @@ int main(int argc, char *argv[])
 				u32 tot = (u32) (now - ft_frame);
 				if(tot > worst) {
 					worst = tot;
-					int k, o = snprintf(worst_txt, sizeof(worst_txt), "%u ms%s :", tot / 1000, Only_RECENT ? " (Recently played)" : "");
+					int k, o = snprintf(worst_txt, sizeof(worst_txt), "%u ms%s :", tot / 1000, Only_RECENT ? " (Recently launched)" : "");
 					for(k = 0; k < ft_n && k < FT_N && o < (int) sizeof(worst_txt) - 40; k++)
 						if(ft_us[k] >= 2000) o += snprintf(worst_txt + o, sizeof(worst_txt) - o, " %s %u", ft_name[k], ft_us[k] / 1000);
 				}
