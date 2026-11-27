@@ -5700,8 +5700,11 @@ void Load_GAMEPIC_thread(void *unused)
 			// cleared first : a new request made during the pass starts another pass
 			Load_GAMEPIC_init=NO;
 			flow_log("cover check : %d games, UI %d, 3D %d", (int) game_number+1, (int) UI_position, (int) FLOW_3D);
-			// the covers around the current game first (checked on the spot), then the rest
+			// the covers around the current game (checked on the spot) ; the rest : not in the background any more (user :
+			// heavy work only when asked : Download covers, the list for the PC, or the PC tool) ; COVER_BG_CHECK 1 : as before
 			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
+#define COVER_BG_CHECK 0
+			if(COVER_BG_CHECK) {
 			u64 check_start = sysGetSystemTime();
 			int i, oi, checked = 0;
 			// in folder order (not the list's, by title) : each folder read once by the folder cache (dc_has), the
@@ -5765,6 +5768,7 @@ void Load_GAMEPIC_thread(void *unused)
 				havepic_dirty = YES; // saved by the main loop
 			}
 			if(Load_GAMEPIC_flag == YES) Load_GAMEPIC();
+			} // (COVER_BG_CHECK)
 			flow_log("covers loaded");
 		} else
 		if(position < 0) {
