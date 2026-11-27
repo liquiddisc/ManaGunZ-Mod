@@ -37319,8 +37319,9 @@ static u8 make_icon_fit_sz(imgData *img, char *dst, u32 W, u32 H, u32 fw, u32 fh
 	return ret;
 }
 
-// a system's icon (RetroArch's : white on transparent, 64x64) as a disc's ICON0 : 320x176, a dark blue background, the
-// icon 128 high in the middle, blended (made opaque, its transparent parts were black : a black square)
+// a system's icon (RetroArch's : white on transparent, 64x64) as a disc's ICON0 : 320x176, the icon 128 high in the middle
+// on a see-through background (user : just the icon, no dark box ; the alpha kept as it is : an earlier version forced it
+// opaque, its transparent parts black : a black square)
 static u8 make_sys_icon0(char *src, char *dst)
 {
 	imgData img;
@@ -37336,18 +37337,11 @@ static u8 make_sys_icon0(char *src, char *dst)
 	out.bmp_out = malloc(W * H * 4);
 	if(out.bmp_out == NULL) { free(sm.bmp_out); return FAILED; }
 	u32 x, y;
-	for(y = 0; y < H; y++) {
-		u8 *d = (u8 *) out.bmp_out + y * out.pitch;
-		u8 r = 46 - y * 26 / H, g = 56 - y * 30 / H, b = 78 - y * 40 / H;
-		for(x = 0; x < W; x++) { d[4*x] = 0xFF; d[4*x+1] = r; d[4*x+2] = g; d[4*x+3] = b; }
-	}
+	memset(out.bmp_out, 0, W * H * 4); // (see-through)
 	u32 ox = (W - w) / 2, oy = (H - h) / 2;
 	for(y = 0; y < h; y++) {
 		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + ox * 4, *sp = (u8 *) sm.bmp_out + y * sm.pitch;
-		for(x = 0; x < w; x++) {
-			u32 a = sp[4*x], k;
-			for(k = 1; k < 4; k++) d[4*x+k] = (u8) ((sp[4*x+k] * a + d[4*x+k] * (255 - a)) / 255);
-		}
+		memcpy(d, sp, w * 4); // (ARGB : its own alpha)
 	}
 	u8 ret = make_png(dst, out);
 	free(sm.bmp_out);
@@ -37402,6 +37396,13 @@ static void rom_sysdisc_prepare(char *base, char *label, char *icon_src)
 		char e[300];
 		snprintf(e, sizeof(e), "%s/PS3_GAME/USRDIR/EBOOT.BIN", d);
 		if(get_size(e) != get_size(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) { copy_cancel = NO; CopyFile(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN", e); }
+		// (its icon made again once : the icon alone, no dark box)
+		snprintf(e, sizeof(e), "%s/PS3_GAME/USRDIR/mgz_icon_v2", d);
+		if(path_info(e) != _FILE) {
+			char ic[300];
+			snprintf(ic, sizeof(ic), "%s/PS3_GAME/ICON0.PNG", d);
+			if(make_sys_icon0(icon_src, ic) == SUCCESS) SaveFile(e, "1", 1);
+		}
 		return;
 	}
 	mkdir(d, 0777);
