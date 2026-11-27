@@ -35655,6 +35655,25 @@ static void rom_disc_request()
 
 static u8 ra_test_mode = NO;        // (the arcade test run : "test <frames>" instead of "play")
 static char ra_test_ctl[32] = "test 600\n";
+static void rom_icon0_sys(const char *sys, char *out, int len);
+// the mounted ROM launcher's icon : its console's (the glass RetroArch one shows only while it's mounted from the XMB ;
+// back on the XMB after the game, it shows the console's) ; kept for a restart too (mgz_rom_icon_last.png)
+static void rom_launcher_console_icon(const char *path)
+{
+	char sys[64], ic[200];
+	rom_system((char *) path, sys, sizeof(sys));
+	rom_icon0_sys(sys, ic, sizeof(ic));
+	if(!ic[0] || path_info(ic) != _FILE) return;
+	static const char *dst[3] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", "/dev_hdd0/game/PKGLAUNCH/ICON0.PNG", "/dev_hdd0/tmp/mgz_rom_icon_last.png"};
+	int k;
+	copy_cancel = NO;
+	for(k = 0; k < 3; k++) {
+		if(k < 2 && path_info("/dev_hdd0/game/PKGLAUNCH") != _DIRECTORY) continue;
+		unlink(dst[k]); // (webMAN's is a link to its wm_icons/ICON0.PNG : taken off, not written through)
+		CopyFile(ic, (char *) dst[k]);
+	}
+	flow_log("ROM : the launcher's icon : %s's", sys);
+}
 u8 rom_launch(char *path)
 {
 	Delete(MGZ_PSP_ICON_LAST); // (the last game isn't a PSP game any more)
@@ -36117,6 +36136,7 @@ u8 rom_launch(char *path)
 	if(!rom_disc_started) rom_disc_make(path, core);
 	char *args[2] = {content, NULL};
 	if(mount_cancel_hit()) return FAILED; // (O : the ROM's copy done, RetroArch not started)
+	rom_launcher_console_icon(path);
 	end_loading();
 	sysModuleUnload(SYSMODULE_PNGDEC);
 	sysModuleUnload(SYSMODULE_JPGDEC);
