@@ -4643,6 +4643,22 @@ static u8 cov_find(char *out, int len, int kind, const char *id, const char *ext
 // ---- the move (a thread at each start : covers left in the main folder moved in ; a bigger level when they're full)
 static volatile u8 cov_busy = NO;
 static int cov_moved = 0;
+static volatile u32 main_frames; // (defined below : the main loop's frames)
+// (the move steps aside : while the screen waits on something (a view change loading its theme, a loading screen) the
+// HDD is left to it : a view change took over a minute while the covers were moved)
+static void cov_yield()
+{
+	static u32 lf = 0;
+	static u64 tf = 0;
+	int w = 0;
+	while(w < 600) { // (10 min at most : then on anyway)
+		u64 now = sysGetSystemTime();
+		if(main_frames != lf) { lf = main_frames; tf = now; }
+		if(!loading && now - tf < 150000) return;
+		usleep(100000);
+		w++;
+	}
+}
 static void cov_set(const char *name, const char *v)
 {
 	char p[160];
@@ -4666,6 +4682,7 @@ static void cov_move_one(int kind, const char *dir, const char *nm)
 {
 	char id[64], ext[8], src[300], dst[300];
 	if(!cov_name(nm, id, sizeof(id), ext)) return;
+	cov_yield();
 	snprintf(src, sizeof(src), "%s/%s", dir, nm);
 	cov_path(dst, sizeof(dst), kind, id, ext);
 	if(strcmp(src, dst) == 0) return;
