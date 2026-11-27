@@ -25002,6 +25002,129 @@ void clear_exports()
 	if(kept) snprintf(line + strlen(line), sizeof(line) - strlen(line), " (%d)", kept);
 	DrawDialogOK(line);
 }
+// A ROM's checksum for the PC tool (as RetroArch finds its pictures : the CRC32 in libretro's game list gives the
+// official name) : "crc:XXXXXXXX" (a second one : without the cartridge's / copier's header) at the end of its line in
+// the covers list. A zip : its biggest file's CRC from the zip's directory (nothing unpacked) ; a CD game, a .7z, a file
+// over 64 MB : none. Kept in setting/rom_crc.txt (ID \t size \t token) : the next list reads nothing again.
+static u32 rc_le32(const u8 *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u32) p[3] << 24); }
+static u16 rc_le16(const u8 *p) { return p[0] | (p[1] << 8); }
+static u8 rom_zip_crc(const char *path, u64 size, u32 *crc)
+{
+	if(size < 22) return NO;
+	FILE *f = fopen(path, "rb");
+	if(f == NULL) return NO;
+	u32 tl = size < 66000 ? (u32) size : 66000;
+	u8 *t = (u8 *) malloc(tl);
+	u8 ok = NO;
+	if(t && fseek(f, (long) (size - tl), SEEK_SET) == 0 && fread(t, 1, tl, f) == tl) {
+		int k;
+		for(k = (int) tl - 22; k >= 0; k--) if(rc_le32(t + k) == 0x06054b50) break;
+		if(k >= 0) {
+			u32 cds = rc_le32(t + k + 12), cdo = rc_le32(t + k + 16);
+			if(cds > 0 && cds <= (1 << 20) && (u64) cdo + cds <= size) {
+				u8 *cd = (u8 *) malloc(cds);
+				if(cd && fseek(f, (long) cdo, SEEK_SET) == 0 && fread(cd, 1, cds, f) == cds) {
+					u32 p = 0, best = 0;
+					while(p + 46 <= cds && rc_le32(cd + p) == 0x02014b50) {
+						u32 c = rc_le32(cd + p + 16), us = rc_le32(cd + p + 24);
+						u16 nl = rc_le16(cd + p + 28), el = rc_le16(cd + p + 30), cl = rc_le16(cd + p + 32);
+						u8 dir = (nl > 0 && p + 46 + nl <= cds && cd[p + 46 + nl - 1] == '/');
+						if(!dir && (!ok || us > best)) { best = us; *crc = c; ok = YES; }
+						p += 46 + nl + el + cl;
+					}
+				}
+				FREE(cd);
+			}
+		}
+	}
+	FREE(t);
+	fclose(f);
+	return ok;
+}
+static void rom_crc_token(const char *path, char *out, int len)
+{
+	out[0] = 0;
+	const char *x = strrchr(path, '.');
+	if(x == NULL) return;
+	static const char *skip[] = {".cue", ".ccd", ".chd", ".cdi", ".m3u", ".7z", ".rar", ".iso", ".img", NULL};
+	int k;
+	for(k = 0; skip[k]; k++) if(!strcasecmp(x, skip[k])) return;
+	u64 size = get_size((char *) path);
+	if(size == 0 || size == (u64) -1) return;
+	u32 crc = 0;
+	if(!strcasecmp(x, ".zip")) { if(rom_zip_crc(path, size, &crc)) snprintf(out, len, "crc:%08X", crc); return; }
+	if(size > (64ULL << 20)) return;
+	// (the header a dump can have : NES 16 bytes ("NES" 1A), SNES copier 512 (size 512 over a 1 KB step), Lynx 64, 7800 128)
+	u32 hs = 0;
+	if(!strcasecmp(x, ".nes")) hs = 16;
+	else if((!strcasecmp(x, ".smc") || !strcasecmp(x, ".sfc") || !strcasecmp(x, ".swc") || !strcasecmp(x, ".fig")) && size % 1024 == 512) hs = 512;
+	else if(!strcasecmp(x, ".lnx")) hs = 64;
+	else if(!strcasecmp(x, ".a78")) hs = 128;
+	FILE *f = fopen(path, "rb");
+	if(f == NULL) return;
+	static u8 *buf = NULL;
+	if(buf == NULL) buf = (u8 *) malloc(1 << 20);
+	if(buf == NULL) { fclose(f); return; }
+	u32 c1 = crc32(0L, Z_NULL, 0), c2 = c1;
+	u64 pos = 0;
+	u8 ok = YES, hdr = NO;
+	while(pos < size) {
+		size_t n = fread(buf, 1, 1 << 20, f);
+		if(n == 0) { ok = NO; break; }
+		if(pos == 0 && hs == 16) hdr = (n >= 4 && memcmp(buf, "NES\x1a", 4) == 0);
+		else if(pos == 0 && hs) hdr = YES;
+		c1 = crc32(c1, buf, n);
+		if(hdr) {
+			if(pos >= hs) c2 = crc32(c2, buf, n);
+			else if(pos + n > hs) c2 = crc32(c2, buf + (hs - pos), n - (hs - pos));
+		}
+		pos += n;
+	}
+	fclose(f);
+	if(!ok) return;
+	if(hdr && size > hs) snprintf(out, len, "crc:%08X,%08X", c1, c2); else snprintf(out, len, "crc:%08X", c1);
+}
+// the saved ones (setting/rom_crc.txt)
+static char **rc_lines = NULL;
+static int rc_n = 0;
+static char *rc_txt = NULL;
+static int rc_line_cmp(const void *a, const void *b)
+{
+	const char *x = *(char * const *) a, *y = *(char * const *) b;
+	while(*x && *x != '\t' && *x == *y) { x++; y++; }
+	return (u8) (*x == '\t' ? 0 : *x) - (u8) (*y == '\t' ? 0 : *y);
+}
+static void rc_path(char *p) { sprintf(p, "/dev_hdd0/game/%s/USRDIR/setting/rom_crc.txt", ManaGunZ_id); }
+static void rc_load()
+{
+	char p[160]; rc_path(p);
+	int sz = 0;
+	FREE(rc_txt); FREE(rc_lines); rc_n = 0;
+	char *m = LoadFile(p, &sz);
+	if(m == NULL) return;
+	rc_txt = realloc(m, sz + 1); if(rc_txt == NULL) { free(m); return; }
+	rc_txt[sz] = 0;
+	int n = 0, k;
+	for(k = 0; k < sz; k++) if(rc_txt[k] == '\n') n++;
+	rc_lines = (char **) malloc((n + 1) * sizeof(char *));
+	if(rc_lines == NULL) return;
+	char *l = rc_txt;
+	while(*l) { char *e = strchr(l, '\n'); if(e) *e = 0; if(strncmp(l, "RM", 2) == 0) rc_lines[rc_n++] = l; if(!e) break; l = e + 1; }
+	qsort(rc_lines, rc_n, sizeof(char *), rc_line_cmp);
+}
+// a saved token for this ID and size ; NULL : none
+static const char *rc_find(const char *id, u64 size)
+{
+	if(rc_lines == NULL || rc_n == 0) return NULL;
+	char k[40]; snprintf(k, sizeof(k), "%s\t", id);
+	char *kp = k;
+	char **h = (char **) bsearch(&kp, rc_lines, rc_n, sizeof(char *), rc_line_cmp);
+	if(h == NULL) return NULL;
+	char *s = strchr(*h, '\t'); if(s == NULL) return NULL;
+	if(strtoull(s + 1, NULL, 10) != size) return NULL;
+	char *t = strchr(s + 1, '\t');
+	return t ? t + 1 : "";
+}
 
 int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report_size)
 {
@@ -25070,6 +25193,12 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		only_missing ? "games missing a cover" : "all games");
 	fputs("title\tsystem\tid\thas_2D\thas_3D\tlinks\n", ft);
 
+	// (the ROMs' checksums for the PC tool : saved ones, else read now ; O : the rest without)
+	rc_load();
+	char *rc_out = NULL; int rc_ol = 0, rc_cap = 0, rc_read = 0, rc_saved = 0;
+	u8 rc_stop = NO;
+	loading_cancel_ok = CANCEL_KEEPS;
+	u64 rc_t0 = sysGetSystemTime();
 	int i, listed = 0;
 	for(i = 0; i <= game_number; i++) {
 		u8 plat = list_game_platform[i];
@@ -25098,6 +25227,24 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 
 		fput_fmt(ft, "%s\t%s\t%s\t%s\t%s", list_game_title[i], sys, list_game_ID[i], yn[has2 + 1], yn[has3 + 1]);
 		for(k = 0; k < n; k++) fput_fmt(ft, "\t%s", L[k].url);
+		// (its checksum : the PC tool finds its official name with it, the drive not on the PC)
+		if(is_rom(plat) && has2 != 1 && list_game_ID[i] && !strncmp(list_game_ID[i], "RM", 2)) {
+			if(cancel == YES && !rc_stop) { rc_stop = YES; flow_log("Covers list : the ROMs' checksums stopped (O) after %d read", rc_read); }
+			u64 rs = get_size(list_game_path[i]);
+			char tok[40] = "";
+			const char *sv = rc_find(list_game_ID[i], rs);
+			if(sv) { snprintf(tok, sizeof(tok), "%s", sv); rc_saved++; }
+			else if(!rc_stop && rs && rs != (u64) -1) {
+				rom_crc_token(list_game_path[i], tok, sizeof(tok));
+				rc_read++;
+				if(rc_read % 20 == 1) print_load("Covers list : the ROMs' checksums for the PC tool : %d read  (O : the rest without)", rc_read);
+			}
+			if(tok[0]) fput_fmt(ft, "\t%s", tok);
+			if(rs && rs != (u64) -1 && (sv || !rc_stop)) {
+				if(rc_ol + 80 > rc_cap) { int nc = rc_cap ? rc_cap * 2 : 65536; char *t2 = realloc(rc_out, nc); if(t2) { rc_out = t2; rc_cap = nc; } }
+				if(rc_ol + 80 <= rc_cap) rc_ol += snprintf(rc_out + rc_ol, rc_cap - rc_ol, "%s\t%llu\t%s\n", list_game_ID[i], (unsigned long long) rs, tok);
+			}
+		}
 		fputs("\n", ft);
 		listed++;
 	}
@@ -25105,6 +25252,12 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	fclose(fh);
 	fclose(ft);
 	free(L);
+	loading_cancel_ok = 0;
+	cancel = NO; // (O only stopped the checksums : the list is made)
+	{ char rp[160]; rc_path(rp); if(rc_out && rc_ol) SaveFile(rp, rc_out, rc_ol); }
+	FREE(rc_out); FREE(rc_txt); FREE(rc_lines); rc_n = 0;
+	flow_log("Covers list : ROMs' checksums : %d read, %d saved before, in %llu ms%s", rc_read, rc_saved,
+		(unsigned long long) ((sysGetSystemTime() - rc_t0) / 1000), rc_stop ? " (stopped with O)" : "");
 
 	// a copy at the root of each USB drive, for the PC (noted : Settings "Clear exports from drives")
 	int copies = 0;

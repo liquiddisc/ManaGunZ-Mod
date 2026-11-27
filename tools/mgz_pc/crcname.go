@@ -3,8 +3,8 @@ package main
 // A ROM's official name from its checksum, as RetroArch finds its pictures : each ROM's CRC32 (a zip : its game's CRC
 // from the zip's directory, nothing unpacked) looked up in libretro's game database for its system (libretro-database
 // rdb/<system>.rdb, downloaded once into the cache), so "Final Fantasy VI (J) [b1].smc" finds the pictures saved as
-// "Final Fantasy VI (Japan)". Only for the ROMs whose drive is on the PC ; the names found are kept (crc_names.txt) for
-// the next runs.
+// "Final Fantasy VI (Japan)". The checksums : from ManaGunZ Mod's covers list (it reads them on the PS3), else from the
+// ROM itself when its drive is on the PC ; the names found are kept (crc_names.txt) for the next runs.
 
 import (
 	"archive/zip"
@@ -372,16 +372,21 @@ func officialName(g game, repo string) string {
 		return n
 	}
 	crcNamesMu.Unlock()
-	path := romIndex()[g.id]
-	if path == "" {
-		return "" // (its drive isn't on the PC : nothing kept, looked for again next time)
+	// its checksums : from ManaGunZ Mod's list (made on the PS3 : no drive needed), else read from its drive on the PC
+	crcs := g.crcs
+	if len(crcs) == 0 {
+		path := romIndex()[g.id]
+		if path == "" {
+			return "" // (its drive isn't on the PC : nothing kept, looked for again next time)
+		}
+		crcs = romCRCs(path)
 	}
 	name := ""
 	db := rdbFor(repo)
 	if len(db) == 0 {
 		return "" // (its list not downloaded : nothing kept)
 	}
-	for _, c := range romCRCs(path) {
+	for _, c := range crcs {
 		if n, ok := db[c]; ok {
 			name = n
 			break

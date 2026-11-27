@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,7 @@ import (
 type game struct {
 	title, system, id string
 	has2D, has3D      string // yes / no / ?
+	crcs              []uint32 // a ROM's checksums from ManaGunZ Mod's list ("crc:XXXXXXXX[,YYYYYYYY]")
 }
 
 func readList(path string) ([]game, error) {
@@ -57,7 +59,17 @@ func parseList(data []byte) []game {
 		if len(f) < 5 {
 			continue
 		}
-		games = append(games, game{title: f[0], system: f[1], id: f[2], has2D: f[3], has3D: f[4]})
+		g := game{title: f[0], system: f[1], id: f[2], has2D: f[3], has3D: f[4]}
+		for _, x := range f[5:] {
+			if strings.HasPrefix(x, "crc:") {
+				for _, h := range strings.Split(x[4:], ",") {
+					if v, err := strconv.ParseUint(h, 16, 32); err == nil {
+						g.crcs = append(g.crcs, uint32(v))
+					}
+				}
+			}
+		}
+		games = append(games, g)
 	}
 	return games
 }
