@@ -34942,8 +34942,11 @@ static void rom_disc_make(char *path, char *core)
 	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/disc_loader.self", ManaGunZ_id);
 	if(path_info(s) != _FILE) snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
 	if(get_size(s) != get_size(ROM_DISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) CopyFile(s, ROM_DISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN");
-	// ICON0 : its console's icon (RetroArch's, USRDIR/sys/roms_icons), in a 320x176 picture
-	{
+	// ICON0 : the glass RetroArch icon (the one webMAN's ROM launcher shows : user's choice) ; else its console's icon
+	// (RetroArch's, USRDIR/sys/roms_icons), in a 320x176 picture
+	snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png", ManaGunZ_id);
+	if(path_info(s) == _FILE && (get_size(s) == get_size(ROM_DISC_DIR "/PS3_GAME/ICON0.PNG") || CopyFile(s, ROM_DISC_DIR "/PS3_GAME/ICON0.PNG") == SUCCESS)) ;
+	else {
 		char sys[64];
 		rom_system(path, sys, sizeof(sys));
 		snprintf(s, sizeof(s), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
