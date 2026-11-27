@@ -63960,7 +63960,8 @@ int main(int argc, char *argv[])
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	wm_rom_icon_fix();
 	rom_icon_boot_ensure();
-	cov_start(); // (the covers moved into their sub-folders, in the background)
+	// (no covers move at the start any more : done on Frankie, user ; covers are written into their sub-folders, a cover in
+	// the main folder is still found there)
 	
 	// (a game listed twice : once)
 	{

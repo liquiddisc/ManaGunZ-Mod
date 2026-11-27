@@ -67,12 +67,12 @@ func makeIcons(games []game, coversDir string) int {
 			continue
 		}
 		seen[id] = true
-		cover := filepath.Join(coversDir, id+".JPG")
+		cover := filepath.Join(coversDir, covSub(id), id+".JPG")
 		cst, err := os.Stat(cover)
 		if err != nil {
 			continue
 		}
-		out := filepath.Join(coversDir, "xmbfit", id+".PNG")
+		out := filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG")
 		if ost, err := os.Stat(out); err == nil && !ost.ModTime().Before(cst.ModTime()) {
 			continue
 		}
@@ -125,7 +125,7 @@ func iconsFromPS3(ps3Addr string, games []game, coversDir, work string) int {
 		if !have[id+".JPG"] || icons[id+".PNG"] {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(coversDir, "xmbfit", id+".PNG")); err == nil {
+		if _, err := os.Stat(filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG")); err == nil {
 			continue
 		}
 		todo = append(todo, g)
@@ -135,7 +135,12 @@ func iconsFromPS3(ps3Addr string, games []game, coversDir, work string) int {
 	os.MkdirAll(work, 0755)
 	for i, g := range todo {
 		id := strings.ToUpper(g.id)
-		data, err := f.retr(home + "/" + id + ".JPG")
+		data, err := f.retr(home + "/" + covSub(id) + "/" + id + ".JPG") // (its sub-folder, else the main folder)
+		if err != nil || len(data) == 0 {
+			if d2, e2 := f.retr(home + "/" + id + ".JPG"); e2 == nil && len(d2) > 0 {
+				data, err = d2, nil
+			}
+		}
 		if err != nil { // (the connection dropped : again, once)
 			f.close()
 			if f, err = ftpDial(p.addr, 10*time.Second); err != nil {
@@ -151,7 +156,7 @@ func iconsFromPS3(ps3Addr string, games []game, coversDir, work string) int {
 		if os.WriteFile(tmp, data, 0644) != nil {
 			continue
 		}
-		if makeXMBIcon(tmp, filepath.Join(coversDir, "xmbfit", id+".PNG"), g.system == "PS3") == nil {
+		if makeXMBIcon(tmp, filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG"), g.system == "PS3") == nil {
 			made++
 		}
 		os.Remove(tmp)

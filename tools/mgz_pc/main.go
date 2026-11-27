@@ -718,7 +718,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 				var img image.Image
 				var src, rel string
 				if j.kind == 2 {
-					rel = j.g.id + ".JPG" // ManaGunZ : covers/<ID>.JPG
+					rel = covSub(j.g.id) + "/" + j.g.id + ".JPG" // ManaGunZ : covers/c<hex>/<ID>.JPG (its sub-folder)
 				} else {
 					rel = "3D/" + j.g.id + ".jpg" // covers/3D/<ID>.jpg
 				}
@@ -935,13 +935,26 @@ func markPresent(listPath, coversDir string) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	have := map[string]bool{}
-	if ents, err := os.ReadDir(coversDir); err == nil {
+	// (the 2D covers : in the main folder and its c<hex> sub-folders)
+	var walk2 func(dir string, top bool)
+	walk2 = func(dir string, top bool) {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
 		for _, e := range ents {
-			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".jpg") {
+			if e.IsDir() {
+				if top && len(e.Name()) >= 2 && e.Name()[0] == 'c' {
+					walk2(filepath.Join(dir, e.Name()), false)
+				}
+				continue
+			}
+			if strings.EqualFold(filepath.Ext(e.Name()), ".jpg") {
 				have["2:"+strings.ToUpper(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))] = true
 			}
 		}
 	}
+	walk2(coversDir, true)
 	if ents, err := os.ReadDir(filepath.Join(coversDir, "3D")); err == nil {
 		for _, e := range ents {
 			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".jpg") {
