@@ -1838,7 +1838,7 @@ static char *STR_GAME_PATHS=NULL;
 #define STR_FRAG_LIST						"Fragmented games list"
 #define STR_PC_SCANNER						"Put the ManaGunZ PC tool on drives"
 #define STR_NTFS_MAPS						"Remap defragmented NTFS / exFAT drives"
-#define STR_HDD_COPIES						"BIN+CUE and ISOs on internal HDD"
+#define STR_HDD_COPIES						"Select PS2 ISOs to clear from internal HDD"
 #define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
 void hdd_isos_request();
@@ -40787,6 +40787,14 @@ static int hdd_copies_scan(hddc_t **out)
 	return n;
 }
 
+// the PS2 ISOs only (user : the HDD folder and its Settings item are for clearing PS2 ISOs ; the ROMs play from the USB
+// drives now, PS3 / PSP ISOs aren't copied there by ManaGunZ)
+static int hdd_ps2_copies_scan(hddc_t **out)
+{
+	int n = hdd_copies_scan(out), k, m = 0;
+	for(k = 0; k < n; k++) if(hddc_cons_i((*out)[k].path) == 1) { if(m != k) (*out)[m] = (*out)[k]; m++; }
+	return m;
+}
 static int xmb_copies_folder(char *view_items, int vlen);
 static u8 hdd_iso_deletable(const char *p);
 static void xmb_copies_folder_refresh() { if(path_info(MGZ_XML_DIR "/mgz_hddisos.xml") == _FILE) xmb_copies_folder(NULL, 0); }
@@ -40797,11 +40805,11 @@ void hdd_copies_menu()
 {
 	hdd_copies_register_xmb();
 	start_loading();
-	print_load("Reading PS3ISO, PS2ISO and PSPISO on the internal HDD...");
+	print_load("Reading PS2ISO on the internal HDD...");
 	hddc_t *c = NULL;
-	int n = hdd_copies_scan(&c), k, nm = 0;
+	int n = hdd_ps2_copies_scan(&c), k, nm = 0;
 	end_loading();
-	if(n == 0) { FREE(c); DrawDialogOK("No game copies on the internal HDD (PS3ISO, PS2ISO, PSPISO, ROMS)."); return; }
+	if(n == 0) { FREE(c); DrawDialogOK("No PS2 ISOs on the internal HDD."); return; }
 	(void) nm;
 	// the choices : pick (tick boxes), all of them, all of one console
 	u64 tot = 0, ctot[5] = {0, 0, 0, 0, 0};
@@ -40811,15 +40819,15 @@ void hdd_copies_menu()
 	char sub[200], lb[8][96], hl[8][160];
 	char *items[8], *helps[8];
 	int wc[8], ni = 0, x;
-	snprintf(sub, sizeof(sub), "%d game copies, %.1f GB on the internal HDD", n, tot / 1073741824.0);
+	snprintf(sub, sizeof(sub), "%d PS2 ISOs, %.1f GB on the internal HDD", n, tot / 1073741824.0);
 	snprintf(lb[ni], 96, "Select individual games to erase from HDD"); snprintf(hl[ni], 160, "A list of them all : tick the ones to erase."); wc[ni] = -1; ni++;
-	snprintf(lb[ni], 96, "Delete them all (%d, %.1f GB)", n, tot / 1073741824.0); snprintf(hl[ni], 160, "Every ISO and every Sega CD / PC Engine CD copy on the internal HDD."); wc[ni] = 9; ni++;
-	for(x = 0; x < 5; x++) if(cn[x]) {
+	snprintf(lb[ni], 96, "Delete them all (%d, %.1f GB)", n, tot / 1073741824.0); snprintf(hl[ni], 160, "Every PS2 ISO on the internal HDD."); wc[ni] = 9; ni++;
+	for(x = 0; x < 5; x++) if(cn[x] && 0) { // (one console now : "them all" is it)
 		snprintf(lb[ni], 96, "Delete all %s copies (%d, %.1f GB)", cname[x], cn[x], ctot[x] / 1073741824.0);
 		snprintf(hl[ni], 160, x >= 3 ? "Every %s game copied to the internal HDD (its BIN+CUE) : copied again when played." : "Every %s ISO on the internal HDD.", cname[x]); wc[ni] = x; ni++;
 	}
 	for(x = 0; x < ni; x++) { items[x] = lb[x]; helps[x] = hl[x]; }
-	int w = ChooseFromList("BIN+CUE and ISOs on internal HDD", sub, items, helps, ni, 0);
+	int w = ChooseFromList("Select PS2 ISOs to clear from internal HDD", sub, items, helps, ni, 0);
 	if(w < 0) { FREE(c); return; }
 	u8 *del = (u8 *) calloc(n, 1);
 	if(del == NULL) { FREE(c); return; }
@@ -40930,12 +40938,12 @@ static void hdd_isos_delete_request(char *req)
 		int x = atoi(req + 11);
 		if(x < 0 || (x > 4 && x != 9)) return; // (9 : every group)
 		hddc_t *c = NULL;
-		int n = hdd_copies_scan(&c), k, gone = 0;
+		int n = hdd_ps2_copies_scan(&c), k, gone = 0;
 		u64 sz = 0;
 		for(k = 0; k < n; k++) if((x == 9 || hddc_cons_i(c[k].path) == x) && hdd_iso_deletable(c[k].path)) { asked++; sz += c[k].size; if(!c[k].orig) gone++; }
 		if(asked == 0) { FREE(c); xmb_copies_folder(NULL, 0); DrawDialogOK("Nothing to delete : those ISOs aren't on the internal HDD any more.\n\nThe XMB folder is made again without them."); }
 		else {
-			snprintf(msg, sizeof(msg), "Delete all %d %s copies from the internal HDD (%.1f GB) ?%s", asked, x == 9 ? "BIN+CUE and ISO" : cname[x], sz / 1073741824.0,
+			snprintf(msg, sizeof(msg), "Delete all %d %s copies from the internal HDD (%.1f GB) ?%s", asked, x == 9 ? "PS2 ISO" : cname[x], sz / 1073741824.0,
 				gone ? "\n\nSome of them aren't on a USB drive too : they'd be gone for good." : "\n\n(they're on the USB drives too : copied again when played)");
 			if(DrawDialogYesNo(msg) == YES) {
 				for(k = 0; k < n; k++) if((x == 9 || hddc_cons_i(c[k].path) == x) && hdd_iso_deletable(c[k].path)) {
@@ -40985,7 +40993,7 @@ void hdd_isos_request()
 	if(strncmp(req, "#MGZREFRESH", 11) == 0) { // (the folder's "Update this list" : made again, back to the XMB)
 		end_loading();
 		xmb_copies_folder(NULL, 0);
-		flow_log("XMB : BIN+CUE and ISOs on internal HDD : the list updated, back to the XMB");
+		flow_log("XMB : PS2 ISOs on internal HDD : the list updated, back to the XMB");
 		exit(0);
 	}
 	if(strncmp(req, "#MGZDEL", 7) == 0) { flow_log("XMB : ISOs on internal HDD : %.200s", req); hdd_isos_delete_request(req); return; }
@@ -41013,8 +41021,9 @@ static void wm_custom_hdd_info(const char *counts)
 	// start : renamed without one))
 	u8 renamed = NO;
 	{
-		const char *ot = "<P key=\"title\"><>ISOs on internal HDD</></P>", *nt = "<P key=\"title\"><>BIN+CUE and ISOs on internal HDD</></P>";
+		const char *ot = "<P key=\"title\"><>BIN+CUE and ISOs on internal HDD</></P>", *nt = "<P key=\"title\"><>Select PS2 ISOs to clear from internal HDD</></P>";
 		char *q = strstr(m, ot);
+		if(q == NULL) { ot = "<P key=\"title\"><>ISOs on internal HDD</></P>"; q = strstr(m, ot); }
 		if(q) {
 			int ol = strlen(ot), nl = strlen(nt), hd = q - m;
 			char *o2 = (char *) malloc(sz - ol + nl + 1);
@@ -41048,7 +41057,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	mkdir("/dev_hdd0/tmp/wmtmp", 0777); mkdir("/dev_hdd0/tmp/wmtmp/mgz", 0777); mkdir(MGZ_MADE_DIR, 0777);
 	if(path_info(MGZ_MADE_SRC) != _FILE) SaveFile(MGZ_MADE_SRC, "1", 1);
 	hddc_t *c = NULL;
-	int n = hdd_copies_scan(&c), k, m = 0;
+	int n = hdd_ps2_copies_scan(&c), k, m = 0;
 	// the old scripts out
 	for(k = 0; k < 4096; k++) {
 		char b[96];
@@ -41131,7 +41140,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 			if(!every_safe) fput_fmt(fe, "#MGZDELALL 9\n");
 			else {
 				for(k = 0; k < n; k++) if(num[k] >= 0 && safe[k]) fput_fmt(fe, "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
-				fput_fmt(fe, "popup All BIN+CUE and ISOs deleted from the internal HDD\n");
+				fput_fmt(fe, "popup All PS2 ISOs deleted from the internal HDD\n");
 				fput_fmt(fe, "fcopy " MGZ_XML_DIR "/mgz_hddisos_woall_every.xml=" MGZ_XML_DIR "/mgz_hddisos.xml\n");
 			}
 			fclose(fe);
@@ -41161,7 +41170,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		if(f == NULL) continue;
 		// the root : the tick list, the consoles
 		xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\"><V id=\"seg_mgz_hdd\"><A>%s", inc);
-		if(m == 0) xput(f, "<T key=\"pick\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>No BIN+CUE or ISOs on the internal HDD</></P>"
+		if(m == 0) xput(f, "<T key=\"pick\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>No PS2 ISOs on the internal HDD</></P>"
 			"<P key=\"info\"><>Nothing to delete</></P></T>");
 		else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Select individual games to erase from HDD</></P>"
 			"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
@@ -41173,9 +41182,9 @@ static int xmb_copies_folder(char *view_items, int vlen)
 				ckey[x], xmb_icon_file(cpng, x >= 3 ? -1 : x == 2 ? 3 : x), cname[x], cn[x], ctot[x] / 1073741824.0);
 		}
 		if(m > 0) {
-			if(every_safe) xput(f, "<T key=\"dalle\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all BIN+CUE and ISOs</></P>"
+			if(every_safe) xput(f, "<T key=\"dalle\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all PS2 ISOs</></P>"
 				"<P key=\"info\"><>%d, %.1f GB, from the internal HDD (X : then Yes to confirm)</></P></T>", m, tot / 1073741824.0);
-			else xput(f, "<T key=\"dalle\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all BIN+CUE and ISOs</></P>"
+			else xput(f, "<T key=\"dalle\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all PS2 ISOs</></P>"
 				"<P key=\"info\"><>%d, %.1f GB, from the internal HDD (ManaGunZ asks first)</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
 				"&amp;to=" MGZ_SCRIPT_PREFIX "delall_every.bat;/play.ps3?%s</></P></T>", m, tot / 1073741824.0, lh, ManaGunZ_id);
 		}
@@ -41192,7 +41201,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		xput(f, "<I class=\"type:x-xmb/module-action\" key=\"upd\" attr=\"upd\"/>");
 		xput(f, "</I></V>");
 		if(m > 0 && every_safe) xput(f, "<V id=\"seg_mgz_hdd_yall_every\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
-			"<P key=\"title\"><>Yes, delete all %d BIN+CUE and ISOs</></P><P key=\"info\"><>%.1f GB, from the internal HDD (your games on the USB drives stay)</></P>"
+			"<P key=\"title\"><>Yes, delete all %d PS2 ISOs</></P><P key=\"info\"><>%.1f GB, from the internal HDD (your games on the USB drives stay)</></P>"
 			"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall_every.bat</></P></T></A>"
 			"<I><I class=\"type:x-xmb/module-action\" key=\"yes\" attr=\"yes\"/></I></V>", inc, m, tot / 1073741824.0, lh);
 		// each console : delete them all, then each ISO
@@ -42152,7 +42161,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
 	if(ncopies) // (under Saved shortcuts)
-		xput(f, "<T key=\"mgz_hdd\">%s<P key=\"title\"><>BIN+CUE and ISOs on internal HDD</></P><P key=\"info\"><>%s : delete them  -  updated when ManaGunZ starts</></P></T>",
+		xput(f, "<T key=\"mgz_hdd\">%s<P key=\"title\"><>Select PS2 ISOs to clear from internal HDD</></P><P key=\"info\"><>%s : delete them  -  updated when ManaGunZ starts</></P></T>",
 			xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), cinfo);
 	xput(f, "</A><I>");
 	xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"mgz_games\" attr=\"mgz_games\" src=\"xmb://localhost%s/mgz_games.xml#seg_mgz_games\"/>", MGZ_XML_DIR);
@@ -49058,7 +49067,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the internal HDD (Unlimited, or 1 to 127). Beyond that, its oldest copies are deleted. Your own ISOs are never counted or deleted.");
 	} else
 	if(item_is(STR_HDD_COPIES)) {
-		DrawStringWrap(x, y, 780, 20, "Lists the PS3, PS2 and PSP ISOs and the ROM games' BIN+CUE copies (Sega CD, PC Engine CD...) on the internal HDD: tick the ones to delete, or delete them all (or one group's). Also on the XMB: My Games > ISOs on internal HDD.");
+		DrawStringWrap(x, y, 780, 20, "Lists the PS2 ISOs on the internal HDD (copied there to play them): tick the ones to clear, or clear them all. Your games on the USB drives stay. Also on the XMB: Games MGZmod > Select PS2 ISOs to clear from internal HDD.");
 	} else
 	if(item_is(STR_NTFS_MAPS)) {
 		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
@@ -56425,7 +56434,6 @@ static void init_SETTINGS_items()
 	}
 	add_item_MENU(STR_DIRECT_ALL, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_all();
-	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX);
 	add_item_MENU(STR_JUMP_MOUNTED, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_jump_mounted();
 
@@ -56507,6 +56515,7 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_DEL_PKGS, ITEM_TEXTBOX);
 	add_item_MENU(STR_CLEAR_EXPORTS, ITEM_TEXTBOX);
+	add_item_MENU(STR_FRAG_LIST, ITEM_TEXTBOX); // (here : the drives' fragmented games, with the NTFS maps)
 	add_item_MENU(STR_NTFS_MAPS, ITEM_TEXTBOX);
 	add_item_MENU(STR_NTFS_SPACE, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ntfs_space();
