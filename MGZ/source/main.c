@@ -43600,7 +43600,10 @@ u8 R2pad(u32 button)
 	// up : it pages now.
 	if(NewPad(button)) return YES;
 	
-	int speed = 6;
+	// the left stick : as in ManaGunZ 1.40 (user) : it goes on at once, faster the further it's pushed (R2speed : 0
+	// fastest .. 5) ; the d-pad : the steps above
+	int speed = (stick_btn & button) ? R2speed : 6;
+	if(speed > 5 && (stick_btn & button)) speed = 5;
 	
 	u64 t = OldPadDelay(button, n_ms(50));
 	if(0<t) {
@@ -43653,20 +43656,22 @@ void R2_SyncLeftJoystick()
 		int ay = y_L < 0 ? -y_L : y_L, ax = x_L < 0 ? -x_L : x_L;
 		int m = 0;
 		stick_btn = 0;
-		if(ay > 28) { stick_btn = y_L < 0 ? BUTTON_UP : BUTTON_DOWN; m = ay; } else
+		if(ay > 28 && ay > ax) { stick_btn = y_L < 0 ? BUTTON_UP : BUTTON_DOWN; m = ay; } else
 		if(ax > 28) { stick_btn = x_L < 0 ? BUTTON_LEFT : BUTTON_RIGHT; m = ax; }
 		stick_amt = stick_btn ? ((m - 28) * 255) / 100 : 0;
 		if(stick_amt > 255) stick_amt = 255;
 	}
 	
-	if (y_L < -28) {
+	// (the direction pushed the most : a stick pushed left drifting a little up or down was read as up / down)
+	int ax0 = x_L < 0 ? -x_L : x_L, ay0 = y_L < 0 ? -y_L : y_L;
+	if(ay0 > ax0 && y_L < -28) {
 		if(old_y == 0) new_pad |= BUTTON_UP; else
 		{
 			old_pad |= BUTTON_UP;
 			R2speed = 6 + y_L/20;
 		}
 	} else 
-	if (28 < y_L) {
+	if(ay0 > ax0 && 28 < y_L) {
 		if(old_y == 0) new_pad |= BUTTON_DOWN; else
 		{
 			old_pad |= BUTTON_DOWN;
