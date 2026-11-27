@@ -18827,7 +18827,7 @@ static void glc_finish()
 	Delete(glc_old);
 	bg_activity(NULL);
 	gamelist_known_count = glc_count;
-	bg_event("Game list saved : %d games", (int) glc_count);
+	flow_log("Game list saved : %d games", (int) glc_count); // (flow.log only : routine, at every start)
 	flow_log("Game list saved in %d ms (written in the background)", (int) ((sysGetSystemTime() - glc_t0) / 1000));
 	char msg[64];
 	sprintf(msg, "save : %d games", (int) glc_count);
@@ -63289,7 +63289,7 @@ static void ftpd_thread(void *unused)
 		if(netCtlGetInfo(NET_CTL_INFO_IP_ADDRESS, &info) == 0) snprintf(ftpd_ip, sizeof(ftpd_ip), "%s", info.ip_address);
 	}
 	flow_log("FTP : ftp://%s:%d", ftpd_ip[0] ? ftpd_ip : "(PS3's address)", ftpd_port);
-	bg_event("FTP : ftp://%s:%d", ftpd_ip[0] ? ftpd_ip : "(PS3's address)", ftpd_port);
+	flow_log("FTP : ftp://%s:%d", ftpd_ip[0] ? ftpd_ip : "(PS3's address)", ftpd_port); // (flow.log only : not on screen at every start)
 
 	while(1) {
 		int cl = accept(s, NULL, NULL);
