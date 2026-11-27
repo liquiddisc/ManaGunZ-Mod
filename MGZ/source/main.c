@@ -3113,13 +3113,13 @@ u8 path_info(char *path)
 // (FAT32 / the internal HDD : no index) : the webMAN folders spent 80 min only looking for icons, the cover check
 // did 1 ROM a second (up to 24 look-ups a game). Only for a thread that turned it on (dc_begin ... dc_end : the
 // cover thread's pass, the webMAN folders) and only the internal HDD's and FAT32 drives' folders (NTFS : as before).
-#define DC_SLOTS 24
-typedef struct { char dir[256]; char **names; char *arena; int n; u8 nocase; u64 used; } dc_t;
+#define DC_SLOTS 320 // (the covers' 256 sub-folders + 3D + the ROM folders : all kept, 24 re-read them again and again)
+typedef struct { char dir[256]; char **names; char *arena; int n; u8 nocase; u64 used; u32 h; int dl; } dc_t;
 static dc_t dc_slot[2][DC_SLOTS];
 static volatile sys_ppu_thread_t dc_owner[2] = {0, 0};
 static volatile u8 dc_on[2] = {NO, NO};
 static u64 dc_tick = 0;
-static void dc_free(dc_t *c) { FREE(c->names); FREE(c->arena); c->n = 0; c->dir[0] = 0; c->used = 0; }
+static void dc_free(dc_t *c) { FREE(c->names); FREE(c->arena); c->n = 0; c->dir[0] = 0; c->used = 0; c->h = 0; c->dl = 0; }
 static int dc_k()
 {
 	sys_ppu_thread_t me = 0;
@@ -3173,13 +3173,15 @@ static int dc_has(const char *path)
 	if(dl <= 0 || dl >= 256 || sl[1] == 0) return -1;
 	dc_t *S = dc_slot[k], *c = NULL;
 	int j;
-	for(j = 0; j < DC_SLOTS; j++) if(S[j].used && (int) strlen(S[j].dir) == dl && strncmp(S[j].dir, path, dl) == 0) { c = &S[j]; break; }
+	u32 ph = 2166136261u; // (the folder's hash : compared first, 320 folders kept)
+	{ int q; for(q = 0; q < dl; q++) { ph ^= (u8) path[q]; ph *= 16777619u; } }
+	for(j = 0; j < DC_SLOTS; j++) if(S[j].used && S[j].h == ph && S[j].dl == dl && strncmp(S[j].dir, path, dl) == 0) { c = &S[j]; break; }
 	if(c == NULL) {
 		// the least used lately made free, the folder read in
 		c = &S[0];
 		for(j = 1; j < DC_SLOTS; j++) if(S[j].used < c->used) c = &S[j];
 		dc_free(c);
-		memcpy(c->dir, path, dl); c->dir[dl] = 0;
+		memcpy(c->dir, path, dl); c->dir[dl] = 0; c->h = ph; c->dl = dl;
 		c->nocase = !hdd; // (FAT32 : a name in any case is the same file)
 		u64 dc_t0 = sysGetSystemTime();
 		int cap = 256, an = 0, acap = 8192, n = 0;
@@ -3238,7 +3240,7 @@ static int dc_has(const char *path)
 		}
 		// (a folder that isn't there : nothing in it, like stat says)
 		if(bad) { dc_free(c); return -1; }
-		if(hdd) flow_log("folder cache : %s : %d names %s in %llu ms", c->dir, n, from_ix ? "from its saved list" : "read", (unsigned long long) ((sysGetSystemTime() - dc_t0) / 1000));
+		{ u64 ms = (sysGetSystemTime() - dc_t0) / 1000; if(hdd && (n > 2000 || ms > 1000)) flow_log("folder cache : %s : %d names %s in %llu ms", c->dir, n, from_ix ? "from its saved list" : "read", (unsigned long long) ms); } // (the big ones only : a line each of 256 sub-folders slowed it)
 		// (read from the folder : its list saved for the next time, with the change time it had before the reading)
 		if(hdd && !from_ix && ixp[0] && ixm >= 0 && d) {
 			FILE *wf = fopen(ixp, "wb");
