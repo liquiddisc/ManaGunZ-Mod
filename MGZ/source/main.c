@@ -25441,7 +25441,7 @@ static const char *rc_find(const char *id, u64 size)
 	char **h = (char **) bsearch(&kp, rc_lines, rc_n, sizeof(char *), rc_line_cmp);
 	if(h == NULL) return NULL;
 	char *s = strchr(*h, '\t'); if(s == NULL) return NULL;
-	if(strtoull(s + 1, NULL, 10) != size) return NULL;
+	if(size != (u64) -2 && strtoull(s + 1, NULL, 10) != size) return NULL; // ((u64) -2 : any size)
 	char *t = strchr(s + 1, '\t');
 	return t ? t + 1 : "";
 }
@@ -25532,6 +25532,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	loading_cancel_ok = CANCEL_KEEPS;
 	u64 rc_t0 = sysGetSystemTime();
 	int i, listed = 0;
+#define RC_READ_ON_PS3 0
 	char **rc_tok = (char **) calloc(game_number + 2, sizeof(char *));
 	{
 		int nn = 0, oi;
@@ -25549,15 +25550,21 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 			i = ord[oi];
 			if(cancel == YES && !rc_stop) { rc_stop = YES; flow_log("Covers list : the ROMs' checksums stopped (O) after %d read", rc_read); }
 			if(rc_stop) break;
+			if(!RC_READ_ON_PS3) { // (the saved ones only, by ID : no look at the drive)
+				const char *sv0 = rc_find(list_game_ID[i], (u64) -2);
+				if(sv0 && sv0[0]) { rc_tok[i] = strdup(sv0); rc_saved++; }
+				continue;
+			}
 			u64 rs = get_size(list_game_path[i]);
 			if(rs == 0 || rs == (u64) -1) continue; // (its drive not there)
 			char tok[40] = "";
 			const char *sv = rc_find(list_game_ID[i], rs);
 			if(sv) { snprintf(tok, sizeof(tok), "%s", sv); rc_saved++; }
-			else {
+			else if(RC_READ_ON_PS3) {
 				rom_crc_token(list_game_path[i], tok, sizeof(tok));
 				rc_read++;
-			}
+			} else continue; // (not read on the PS3 any more : ~2 a second on the big FAT32 drive (each file's opening goes
+			// through a folder of thousands) ; the PC tool reads them itself when the drive is on the PC, else matches by name)
 			if(oi % 10 == 0 || oi == nn - 1) {
 				u64 el = (sysGetSystemTime() - rc_t0) / 1000000;
 				char eta[40] = "";
@@ -25623,7 +25630,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	{
 		// (the ones done, and from before the ones not looked at this time (a stop) : kept)
 		char rp[160]; rc_path(rp);
-		FILE *wf = (rc_out && rc_ol) || rc_n ? fopen(rp, "wb") : NULL;
+		FILE *wf = RC_READ_ON_PS3 && ((rc_out && rc_ol) || rc_n) ? fopen(rp, "wb") : NULL; // (not reading on the PS3 : the saved file kept as it is)
 		if(wf) {
 			int q;
 			if(rc_ol) fwrite(rc_out, 1, rc_ol, wf);
