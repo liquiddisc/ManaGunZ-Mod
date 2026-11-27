@@ -39858,6 +39858,7 @@ static void make_recent_xml_list();
 static void recent_xmb_cleared();
 // (the one left for later, at the start : in a thread ; one at a time : make_recent_xml waits for it)
 static volatile u8 recent_xml_busy = NO;
+static volatile u8 recent_xml_stop = NO; // (a game started : the background run stops, the game's own run makes them fresh)
 static void recent_xml_thread(void *a)
 {
 	(void) a;
@@ -39881,7 +39882,13 @@ void make_recent_xml()
 		static sys_ppu_thread_t bg = 0; (void) bg;
 		int w;
 		if(recent_xml_busy == 2) { recent_xml_busy = 1; } // (the thread's own call)
-		else for(w = 0; recent_xml_busy && w < 12000; w++) usleep(50000);
+		else if(recent_xml_busy) {
+			// (not waited for to its end : a MAME game's mount waited 155 s on it ; it stops at its next file, 10 s at most)
+			recent_xml_stop = YES;
+			for(w = 0; recent_xml_busy && w < 200; w++) usleep(50000);
+			recent_xml_stop = NO;
+			flow_log("XMB's Recently played folders : the background run stopped (a game started : made now)");
+		}
 	}
 	u64 t0 = sysGetSystemTime();
 	int w, s;
@@ -40015,6 +40022,7 @@ static void make_recent_xml_list()
 	static char rsys[ROM_SYS_MAX][64];
 	int nrs = 0;
 	for(c = 0; c < 5; c++) {
+		if(recent_xml_stop && recent_xml_busy == 1) return; // (the background run : a game started)
 		char vid[32], what[8];
 		rx_status(c);
 		sprintf(vid, "seg_mgz_rc%d", c);
@@ -40048,6 +40056,7 @@ static void make_recent_xml_list()
 	// 0 : mgz_recent.xml), whose clear folder (mgz_recent_clear<st>.xml) goes on from there. 31 : all (RC_MARK).
 	int st;
 	for(st = 0; st < 64; st++) {
+		if(recent_xml_stop && recent_xml_busy == 1) return; // (the background run : a game started)
 		rx_status(5 + st);
 		u8 all = ((st & 31) == 31);
 		char mfile[128], cfile[128], to[128], t[120], d[160], key[24];
