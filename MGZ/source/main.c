@@ -25049,10 +25049,93 @@ static void export_note(const char *path)
 	if(f) { fputs(path, f); fputs("\n", f); fclose(f); }
 }
 // src copied as <name> to each USB drive's root : how many ; where : the drives' names
+// the drive a file for the PC goes on (user : one drive, picked ; the list follows drives plugged in / unplugged) :
+// export_only set by pick_export_drive ; "" : every drive (as before) ; "-" : none
+static char export_only[64] = "";
+static void size_text(u64 b, char *out, int len);
+static u8 pick_export_drive(const char *what)
+{
+	char mp[24][64], txt[24][160], *items[24];
+	int n = -1, sel = 0, tick = 0, i;
+	u32 sig = 0xFFFFFFFF;
+	export_only[0] = 0;
+	ps3pad_read();
+	while(1) {
+		// (the drives : every second, again when one came or went)
+		if(tick++ % 30 == 0) {
+			u32 s2 = 0; int m = 0, d;
+			char cand[24][64];
+			for(d = 0; d < 128 && m < 24; d++) {
+				char p[24]; snprintf(p, sizeof(p), "/dev_usb%03d", d);
+				if(path_info(p) == _DIRECTORY) { snprintf(cand[m++], 64, "dev_usb%03d", d); s2 = s2 * 31 + d + 1; }
+			}
+			for(d = 0; d <= device_number && m < 24; d++)
+				if(strchr(list_device[d], ':')) { snprintf(cand[m++], 64, "%s", list_device[d]); s2 = s2 * 31 + 200 + d; }
+			if(s2 != sig) {
+				sig = s2; n = m;
+				char keep[64]; snprintf(keep, sizeof(keep), "%s", (sel < n && n > 0) ? mp[sel] : "");
+				sel = 0;
+				for(i = 0; i < n; i++) {
+					snprintf(mp[i], 64, "%s", cand[i]);
+					char p[80], fr[24] = "?";
+					snprintf(p, sizeof(p), "/%s/", mp[i]);
+					DeviceInfo_t di; memset(&di, 0, sizeof(di));
+					GetDeviceInfo(p, &di);
+					if(di.FreeSpace && di.FreeSpace != NTFS_FREE_UNKNOWN) size_text(di.FreeSpace, fr, sizeof(fr));
+					snprintf(txt[i], 160, "%s%s%s  (%s free)", mp[i], di.Label[0] ? "  " : "", di.Label, fr);
+					items[i] = txt[i];
+					if(keep[0] && !strcmp(keep, mp[i])) sel = i;
+				}
+			}
+		}
+		cls();
+		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
+		float lh = 28, w = 640, h = 60 + 24 + (n > 0 ? n : 1) * lh + 60;
+		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
+		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
+		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
+		Draw_Box(x, y + h - 2, 0, 0, w, 2, 0xFFFFFFFF, NO);
+		SetFontZ(0);
+		float yy = y + 15;
+		FontSize(20); FontColor(0xFFFFFFFF);
+		DrawFormatString(x + 20, yy, "Which drive for %s ?", what);
+		yy += 32;
+		FontSize(15); FontColor(0xB0B0B0FF);
+		DrawString(x + 20, yy, "Plug in or unplug a drive : the list follows.");
+		yy += 24;
+		FontSize(18);
+		if(n <= 0) { FontColor(0xFFFFFFFF); DrawString(x + 30, yy, "No USB drive : plug one in."); }
+		for(i = 0; i < n; i++) {
+			float yi = yy + i * lh;
+			if(i == sel) Draw_Box(x + 12, yi - 4, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
+			FontColor(0xFFFFFFFF);
+			DrawString(x + 30, yi, items[i]);
+		}
+		FontSize(17); FontColor(0xFFFFFFFF);
+		float bx = x + 20, by = y + h - 32;
+		if(n > 0) bx = DrawButton(bx, by, "Put it there", BUTTON_CROSS);
+		DrawButton(bx + 10, by, "Not on a drive", BUTTON_CIRCLE);
+		tiny3d_Flip();
+		ps3pad_read();
+		if(n > 0 && NewPad(BUTTON_UP))   sel = (sel + n - 1) % n;
+		if(n > 0 && NewPad(BUTTON_DOWN)) sel = (sel + 1) % n;
+		if(n > 0 && NewPad(BUTTON_CROSS)) { snprintf(export_only, sizeof(export_only), "%s", mp[sel]); return YES; }
+		if(NewPad(BUTTON_CIRCLE)) { strcpy(export_only, "-"); return NO; }
+	}
+}
 static int export_to_drives(const char *src, const char *name, char *where, int wlen)
 {
 	int copies = 0, d;
 	if(where) where[0] = 0;
+	if(export_only[0]) { // (the drive picked : that one only ; "-" : none)
+		if(export_only[0] == '-') return 0;
+		char dst[160];
+		snprintf(dst, sizeof(dst), "/%s/%s", export_only, name);
+		if(CopyFile((char *) src, dst) != SUCCESS) return 0;
+		export_note(dst);
+		if(where) snprintf(where, wlen, "%s", export_only);
+		return 1;
+	}
 	for(d = 0; d <= device_number; d++) {
 		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
 		char dst[160];
@@ -25073,6 +25156,7 @@ static int export_pc_tools()
 	int on = 0, d, k;
 	for(d = 0; d <= device_number; d++) {
 		if(strncmp(list_device[d], "dev_usb", 7) != 0 && strchr(list_device[d], ':') == NULL) continue;
+		if(export_only[0] && strcmp(export_only, list_device[d])) continue; // (the drive picked only)
 		u8 ok = YES;
 		for(k = 0; k < 3; k++) {
 			char src[160], dst[160];
@@ -25646,9 +25730,11 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 	char where[200] = {0};
 	int tools = 0;
 	if(usb_copies) {
+		{ u8 lw = (loading != NO); if(lw) end_loading(); pick_export_drive("the covers list (and the PC tool)"); if(lw) start_loading(); }
 		copies = export_to_drives(path_html, "ManaGunZ_covers_list.html", where, sizeof(where));
 		export_to_drives(path_txt, "ManaGunZ_covers_list.txt", NULL, 0);
 		if(copies) tools = export_pc_tools();
+		export_only[0] = 0;
 	}
 	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
 		".txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)",
@@ -35138,7 +35224,9 @@ void mame_export_missing()
 		fclose(f);
 	} else if(f) fclose(f);
 	char where[200];
+	{ u8 lw = (loading != NO); if(lw) end_loading(); pick_export_drive("the MAME list"); if(lw) start_loading(); }
 	int copies = export_to_drives(p, "ManaGunZ_MAME_missing.txt", where, sizeof(where));
+	export_only[0] = 0;
 	flow_log("MAME : %d games not in the list exported (%d clones) : %s, %d drives", nu, clones, p, copies);
 	char msg[400];
 	snprintf(msg, sizeof(msg), "%d games these cores run aren't in your list (%d originals, %d clones).\n\n"
