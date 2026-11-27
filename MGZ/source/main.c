@@ -31431,8 +31431,10 @@ static void mgz_autoexec_set(char *psp_enc)
 		"fcopy /dev_hdd0/tmp/mgz_mygames.xml=/dev_hdd0/xmlhost/game_plugin/mygames.xml\nend if\n");
 	// the last game is a PS2 game : mounted again (not started) when webMAN didn't (the restart after a PS2 game) ; last :
 	// "abort" ends the script
-	len += snprintf(txt + len, sizeof(txt) - len, "abort if not exist " MGZ_PS2_LAST "\nwait xmb\nwait 5\nwhile mounting\nwait 1\nloop\n"
-		"call " MGZ_PS2_LAST "\n");
+	// (and webMAN's own "last game" taken out first : it mounted the same PS2 game again after its list refresh, both a few
+	// seconds apart : looping "mounting" notes, one failed ; this one alone now, as for a PSP game)
+	len += snprintf(txt + len, sizeof(txt) - len, "abort if not exist " MGZ_PS2_LAST "\nif exist " WM_LAST_GAME_TXT "\ndel " WM_LAST_GAME_TXT "\nend if\n"
+		"wait xmb\nwait 5\nwhile mounting\nwait 1\nloop\ncall " MGZ_PS2_LAST "\n");
 	int sz = 0;
 	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
 	// (the fan line isn't in txt : the old file compared without it)
