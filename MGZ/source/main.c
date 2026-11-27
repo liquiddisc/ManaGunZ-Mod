@@ -31485,6 +31485,7 @@ static u8 fan_line(const char *l)
 {
 	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM_LINE, strlen(MGZ_FAN_MEM_LINE)) == 0
 		|| strncmp(l, MGZ_LINK_BOOT_CALL, strlen(MGZ_LINK_BOOT_CALL)) == 0
+		|| strncmp(l, "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat", 40) == 0
 		|| strncmp(l, "/cpursx.ps3?m=dyn", 17) == 0 || strncmp(l, "/cpursx.ps3?fan=", 16) == 0
 		|| strncmp(l, "/wait.ps3?xmb;/xmb.ps3$focus_category", 37) == 0;
 }
@@ -31609,14 +31610,15 @@ static void fan35_autoexec()
 	if(!mgz_autoexec_ours()) return;
 	u8 on = get_fan35(), gc = get_boot_gamecol();
 	u8 lk = (path_info("/dev_hdd0/tmp/mgz_link/link_boot.bat") == _FILE); // (the drives' links at a boot : after the fan lines)
+	u8 ri = (path_info("/dev_hdd0/tmp/mgz_rom_icon_boot.bat") == _FILE); // (the last ROM's console icon : first, before webMAN's remount)
 	int sz = 0;
 	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
 	static char txt[10000];
 	int o = 0;
 	if(old == NULL || sz <= 0) {
 		FREE(old);
-		if(!on && !gc && !lk) return;
-		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s%s", on ? MGZ_FAN_CMD "\n" : "", gc ? MGZ_GAMECOL_CMD "\n" : "", lk ? MGZ_LINK_BOOT_CALL "\n" : "");
+		if(!on && !gc && !lk && !ri) return;
+		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s%s%s", ri ? "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat\n" : "", on ? MGZ_FAN_CMD "\n" : "", gc ? MGZ_GAMECOL_CMD "\n" : "", lk ? MGZ_LINK_BOOT_CALL "\n" : "");
 		SaveFile(MGZ_AUTOEXEC, txt, o);
 		return;
 	}
@@ -31632,6 +31634,7 @@ static void fan35_autoexec()
 			memcpy(txt + o, l, n); o += n;
 			if(n > 0 && txt[o - 1] != '\n') txt[o++] = '\n';
 			// (as "%s" : the Game column's line has "%20" in it, as a format "%20n" wrote to memory : ManaGunZ froze)
+			if(line == 0 && ri) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat");
 			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_FAN_CMD);
 			if(line == 0 && gc) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_GAMECOL_CMD); // (right after : the XMB moves at once)
 			if(line == 0 && lk) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_LINK_BOOT_CALL);
@@ -34957,6 +34960,8 @@ static void rom_disc_make(char *path, char *core)
 		ok = (make_sys_icon0(s, ROM_DISC_DIR "/PS3_GAME/ICON0.PNG") == SUCCESS);
 		(void) img;
 		if(!ok) { snprintf(s, sizeof(s), "/dev_hdd0/game/%s/ICON0.PNG", ManaGunZ_id); CopyFile(s, ROM_DISC_DIR "/PS3_GAME/ICON0.PNG"); }
+		// (webMAN's remount of it at a restart, its last game : this console icon too, mgz_rom_icon_boot.bat)
+		if(ok) { Delete("/dev_hdd0/tmp/mgz_rom_icon_last.png"); CopyFile(ROM_DISC_DIR "/PS3_GAME/ICON0.PNG", "/dev_hdd0/tmp/mgz_rom_icon_last.png"); }
 	}
 	// PIC0 : its cover, big on the right (ManaGunZ's covers by its ID, else a picture next to the ROM) ; none : none
 	{
@@ -38598,13 +38603,69 @@ static void rom_pic0_wanted_write()
 // (the glass icon : webMAN puts its ROM icon, wm_icons/ICON0.PNG, on the disc at the mount : ManaGunZ keeps that one the
 // glass icon, wm_rom_icon_fix ; a copy after the mount came too late, the XMB had shown the last one. The picture : on the
 // disc and on the PLAYSTATION 3 spot (/app_home : the launcher's own folder, webMAN maps it too))
+// the XMB's disc icon (user's choice) : the glass RetroArch icon when a ROM is mounted from the XMB (the XMB reads the icon
+// at the mount), its console's icon after (an XMB reload, a restart) : the launcher's ICON0 links taken off and the console's
+// icon copied there after the mount, wm_icons/ICON0.PNG (webMAN links it at the mount) the glass one again before it ; at a
+// restart, webMAN's own remount of the last game : autoexec.bat (mgz_rom_icon_boot.bat) puts the last console icon in
+// wm_icons/ICON0.PNG first
+#define MGZ_ROM_ICON_LAST "/dev_hdd0/tmp/mgz_rom_icon_last.png"
+#define MGZ_ROM_ICON_BOOT "/dev_hdd0/tmp/mgz_rom_icon_boot.bat"
+#define MGZ_ROM_ICON_CALL "call " MGZ_ROM_ICON_BOOT
+static u8 make_sys_icon0(char *src, char *dst);
+// a system's console icon as a disc icon (320x176), made once : MGZ_PIC0_DIR/icon0_<folder>.png ("" : none)
+static void rom_icon0_sys(const char *sys, char *out, int len)
+{
+	char nm[80];
+	snprintf(nm, sizeof(nm), "icon0_%s.png", sys);
+	{ char *q; for(q = nm; *q; q++) if(*q == ' ') *q = '_'; }
+	snprintf(out, len, MGZ_PIC0_DIR "/%s", nm);
+	static char made[64][80];
+	static int nmade = 0;
+	int k;
+	for(k = 0; k < nmade; k++) if(strcmp(made[k], nm) == 0) return;
+	if(path_info(out) != _FILE) {
+		char src[300];
+		mkdir(MGZ_PIC0_DIR, 0777);
+		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/%s.png", ManaGunZ_id, rom_sys_label(sys));
+		if(path_info(src) != _FILE) snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/roms_icons/default.png", ManaGunZ_id);
+		if(make_sys_icon0(src, out) != SUCCESS) { out[0] = 0; return; }
+		SetFilePerms(out);
+	}
+	if(nmade < 64) snprintf(made[nmade++], 80, "%s", nm);
+}
+// (before the mount : the glass icon for webMAN to link)
+static void rom_icon_pre(char *out, int len)
+{
+	snprintf(out, len, "/delete_ps3/dev_hdd0/tmp/wm_icons/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/tmp/wm_icons/ICON0.PNG;", ManaGunZ_id);
+}
+// the boot script, once, and its line in autoexec.bat
+static void fan35_autoexec();
+static void rom_icon_boot_ensure()
+{
+	if(path_info(MGZ_ROM_ICON_BOOT) == _FILE) return;
+	static const char *b = "; ManaGunZ : at a restart, webMAN's remount of the last ROM shows its console's icon (glass : only when mounted from the XMB)\n"
+		"if exist " MGZ_ROM_ICON_LAST "\n"
+		"del /dev_hdd0/tmp/wm_icons/ICON0.PNG\n"
+		"fcopy " MGZ_ROM_ICON_LAST "=/dev_hdd0/tmp/wm_icons/ICON0.PNG\n"
+		"end if\n";
+	if(SaveFile(MGZ_ROM_ICON_BOOT, (char *) b, strlen(b)) == SUCCESS) { SetFilePerms(MGZ_ROM_ICON_BOOT); fan35_autoexec(); flow_log("autoexec.bat : the last ROM's console icon at a restart"); }
+}
 static void rom_media_copies(int i, char *out, int len)
 {
 	char sp[160], gp[160];
 	rom_pic0_sys(i, sp, sizeof(sp));
 	out[0] = 0;
 	int l = 0;
-	if(sp[0]) l = snprintf(out, len, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", sp, sp);
+	{
+		char sys[64], ic[200];
+		rom_system(list_game_path[i], sys, sizeof(sys));
+		rom_icon0_sys(sys, ic, sizeof(ic));
+		if(ic[0]) l = snprintf(out, len, ";/wait.ps3?1;/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG"
+			";/delete_ps3/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/ICON0.PNG"
+			";/delete_ps3" MGZ_ROM_ICON_LAST ";/copy.ps3%s&amp;to=" MGZ_ROM_ICON_LAST, ic, ic, ic);
+		if(l >= len) { l = 0; out[0] = 0; }
+	}
+	if(sp[0] && l < len) l += snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", sp, sp);
 	if(rom_pic0_has_cover(i) && l < len) { // (its own, when it's there by then : made later, by Download covers or the PC tool)
 		rom_pic0_game(i, gp, sizeof(gp));
 		snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", gp, gp);
@@ -38752,19 +38813,21 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
 					// ($insert : the XMB told a disc was put in : it shows in the disc spot, as an ISO's, not only in the
 					// PLAYSTATION 3 one)
-					char mc[700];
+					char mc[1500], pre[300];
 					rom_media_copies(i, mc, sizeof(mc));
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
-						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ "%s", mount[i], mc);
+					rom_icon_pre(pre, sizeof(pre));
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ "%s", pre, mount[i], mc);
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
 				if((!rom_webman_ok(list_game_path[i]) || cd_img) && mk_there)
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
-					char mc[700];
+					char mc[1500], pre[300];
 					rom_media_copies(i, mc, sizeof(mc));
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s", mount[i], mc);
+					rom_icon_pre(pre, sizeof(pre));
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s", pre, mount[i], mc);
 				}
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
@@ -63315,6 +63378,7 @@ int main(int argc, char *argv[])
 	lastgame_boot_report();
 	psp_launcher_guard(); // backs up working PSP launchers (a few small files, once)
 	wm_rom_icon_fix();
+	rom_icon_boot_ensure();
 	
 	// (a game listed twice : once)
 	{
