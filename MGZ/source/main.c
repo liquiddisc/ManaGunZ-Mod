@@ -25143,7 +25143,14 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		print_load("%d games to check%s  (O : cancel, the ones checked are remembered)", todo,
 			cl_fresh == CL_NEW_ONLY ? " (the others : the saved check)" : "");
 		loading_cancel_ok = CANCEL_KEEPS;
-		for(i = 0; i <= game_number && cancel == NO; i++) {
+		// (in folder order, each folder read once (dc_has, as the cover thread's pass) : game by game in title order each
+		// look-up went through a folder of thousands of files on the FAT32 drive : under 1 game a second)
+		int n_ord = (int) game_number + 1, o_n = 0, oi;
+		int *ord = n_ord > 0 ? (int *) malloc(n_ord * sizeof(int)) : NULL;
+		if(ord) { for(i = 0; i < n_ord; i++) ord[o_n++] = i; if(o_n > 1) qsort(ord, o_n, sizeof(int), cover_ord_cmp); }
+		dc_begin();
+		for(oi = 0; oi < (ord ? o_n : n_ord) && cancel == NO; oi++) {
+			i = ord ? ord[oi] : oi;
 			if(list_game_platform[i] == BDVD || !cl_in_scope(i)) continue;
 			if(cl_fresh == CL_NEW_ONLY && !(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
 			done++;
@@ -25153,11 +25160,13 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 			if(done % 200 == 0) print_load("Checking covers : %d / %d  -  %s", done, todo, cnt);
 			prog_bar1_value = todo ? (done * 100) / todo : 0;
 			u8 hp = Have_GAMEPIC(i);
-			if(hp == GAMEPIC_NONE && path_info(list_game_path[i]) == _NOT_EXIST) continue; // (its drive not there)
+			if(hp == GAMEPIC_NONE) { int dh = dc_has(list_game_path[i]); if(dh == NO || (dh < 0 && path_info(list_game_path[i]) == _NOT_EXIST)) continue; } // (its drive not there)
 			list_game_havepic[i] = hp;
 			if(!(hp & GAMEPIC_COVER2D)) missing++;
 			checked++;
 		}
+		dc_end();
+		FREE(ord);
 		prog_bar1_value = -1;
 		havepic_dirty = YES; // (saved with the game list : the next list doesn't check them again)
 		havepic_save_now = YES;
