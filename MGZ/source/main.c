@@ -3150,6 +3150,7 @@ void dc_end()
 static int dc_cmp_case(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
 static int dc_cmp_nocase(const void *a, const void *b) { return strcasecmp(*(char * const *) a, *(char * const *) b); }
 static void flow_log(char *format, ...);
+static sys_ppu_thread_t main_tid; // (defined below)
 // -1 : not answered here (looked at on the drive), else YES / NO
 static int dc_has(const char *path)
 {
@@ -3197,6 +3198,11 @@ static int dc_has(const char *path)
 				memcpy(c->arena + an, e->d_name, l);
 				c->names[n++] = (char *) (intptr_t) an;
 				an += l;
+				// (a big folder : its progress on the loading screen, from the main thread only)
+				if(n % 2000 == 0 && loading) {
+					sys_ppu_thread_t me = 0; sysThreadGetId(&me);
+					if(me == main_tid) print_load("Reading the names in %s : %d so far  (once, then every look-up is instant)", c->dir, n);
+				}
 				if(n > 400000) { bad = YES; break; }
 			}
 			closedir(d);
