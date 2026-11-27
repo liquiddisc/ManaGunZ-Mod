@@ -60612,6 +60612,17 @@ void init_XMB()
 				XMB_sys_line[XMB_sys_nb] = k;
 				XMB_value_line[XMB_sys_nb] = first[k];
 			}
+			// A-Z by the name shown (the systems were in the order they were found)
+			{
+				int a, b;
+				for(a = 1; a <= XMB_sys_nb; a++) {
+					int kl = XMB_sys_line[a]; u32 vl = XMB_value_line[a];
+					for(b = a - 1; b >= 0 && strcasecmp(rom_sys_label(rom_sys[XMB_sys_line[b]]), rom_sys_label(rom_sys[kl])) > 0; b--) {
+						XMB_sys_line[b + 1] = XMB_sys_line[b]; XMB_value_line[b + 1] = XMB_value_line[b];
+					}
+					XMB_sys_line[b + 1] = kl; XMB_value_line[b + 1] = vl;
+				}
+			}
 			XMB_nb_line = XMB_sys_nb;
 			if(XMB_V_position[XMB_H_position] > XMB_nb_line) XMB_V_position[XMB_H_position] = XMB_nb_line < 0 ? 0 : XMB_nb_line;
 			if(XMB_nb_line >= 0) position = XMB_value_line[XMB_V_position[XMB_H_position]];
