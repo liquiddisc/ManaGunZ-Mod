@@ -25069,8 +25069,8 @@ static u8 pick_export_drive(const char *what)
 				char p[24]; snprintf(p, sizeof(p), "/dev_usb%03d", d);
 				if(path_info(p) == _DIRECTORY) { snprintf(cand[m++], 64, "dev_usb%03d", d); s2 = s2 * 31 + d + 1; }
 			}
-			for(d = 0; d <= device_number && m < 24; d++)
-				if(strchr(list_device[d], ':')) { snprintf(cand[m++], 64, "%s", list_device[d]); s2 = s2 * 31 + 200 + d; }
+			// (FAT32 only : /dev_usbNNN are the drives the PS3 mounts itself, FAT32 ; NTFS / exFAT ones aren't listed : big files
+			// failed on them, and the PS3's package installer reads FAT32 drives)
 			if(s2 != sig) {
 				sig = s2; n = m;
 				char keep[64]; snprintf(keep, sizeof(keep), "%s", (sel < n && n > 0) ? mp[sel] : "");
@@ -25082,7 +25082,7 @@ static u8 pick_export_drive(const char *what)
 					DeviceInfo_t di; memset(&di, 0, sizeof(di));
 					GetDeviceInfo(p, &di);
 					if(di.FreeSpace && di.FreeSpace != NTFS_FREE_UNKNOWN) size_text(di.FreeSpace, fr, sizeof(fr));
-					snprintf(txt[i], 160, "%s%s%s  (%s free)", mp[i], di.Label[0] ? "  " : "", di.Label, fr);
+					snprintf(txt[i], 160, "%s%s%s  (FAT32, %s free)", mp[i], di.Label[0] ? "  " : "", di.Label, fr);
 					items[i] = txt[i];
 					if(keep[0] && !strcmp(keep, mp[i])) sel = i;
 				}
@@ -25101,10 +25101,10 @@ static u8 pick_export_drive(const char *what)
 		DrawFormatString(x + 20, yy, "Which drive for %s ?", what);
 		yy += 32;
 		FontSize(15); FontColor(0xB0B0B0FF);
-		DrawString(x + 20, yy, "Plug in or unplug a drive : the list follows.");
+		DrawString(x + 20, yy, "It needs a FAT32 drive (the PS3 can't write NTFS / exFAT). Plug one in or out : the list follows.");
 		yy += 24;
 		FontSize(18);
-		if(n <= 0) { FontColor(0xFFFFFFFF); DrawString(x + 30, yy, "No USB drive : plug one in."); }
+		if(n <= 0) { FontColor(0xFFFFFFFF); DrawString(x + 30, yy, "No FAT32 USB drive : plug one in."); }
 		for(i = 0; i < n; i++) {
 			float yi = yy + i * lh;
 			if(i == sel) Draw_Box(x + 12, yi - 4, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
