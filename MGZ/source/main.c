@@ -5510,6 +5510,7 @@ void mgz_autoexec_nojump();
 void hdd_xmb_folder_check();
 void recent_keep_apply();
 void webman_mygames_patch();
+static void xmb_copies_folder_refresh();
 void start_Load_GAMEPIC()
 {
 	if(Load_GAMEPIC_flag==NO) {
@@ -5519,6 +5520,7 @@ void start_Load_GAMEPIC()
 		if(path_info("/dev_hdd0/tmp/mgz_recent_xml_later") == _FILE) { unlink("/dev_hdd0/tmp/mgz_recent_xml_later"); void make_recent_xml_bg(); make_recent_xml_bg(); } // (in a thread : the start screen didn't wait for it)
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
+		if(path_info("/dev_hdd0/tmp/mgz_copies_changed") == _FILE) { Delete("/dev_hdd0/tmp/mgz_copies_changed"); xmb_copies_folder_refresh(); }
 		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); webman_mygames_patch(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
@@ -29066,7 +29068,8 @@ static unsigned int psx_cue_tracks(char *img, TrackDef *tracks)
 	return n;
 }
 
-#define MGZ_PS2_LAST	"/dev_hdd0/tmp/mgz_ps2_last.bat"	// (the last PS2 game's remount : see MGZ_PSP_ICON_LAST)
+#define MGZ_PS2_LAST	"/dev_hdd0/tmp/mgz_ps2_last.bat"
+#define MGZ_POPUP_ON	"/dev_hdd0/tmp/mgz_popup_on"	// (webMAN's updating popup turned on by a PS2 entry : off after its copy)	// (the last PS2 game's remount : see MGZ_PSP_ICON_LAST)
 static void url_encode_path(char *in, char *out, int len);
 void cobra_MountISO(int EMU)
 {
@@ -33029,6 +33032,7 @@ static u8 rom_cd_copy(char *path, const char *slot, const char *cache_base, char
 		SetFilePerms(dst);
 	}
 	snprintf(out, len, "%s/%s", slot, names[0]);
+	SaveFile("/dev_hdd0/tmp/mgz_copies_changed", "1", 1); // (the XMB's "ISOs on internal HDD" made again at the next start, with it)
 	rom_ccd_fix(out, len);
 	flow_log("ROM : CD : %d file%s in %s", nn, nn > 1 ? "s" : "", slot);
 	return YES;
@@ -39817,14 +39821,24 @@ void hdd_copies_register_xmb()
 }
 
 // the copies on the HDD (PS2ISO, PSPISO) : path, size, ManaGunZ's or not, its original still on a USB drive
-typedef struct { char path[256]; u64 size; u8 mgz, orig; } hddc_t;
-// an ISO's console by its folder : 0 PS3ISO, 1 PS2ISO, 2 PSPISO
+typedef struct { char path[256]; u64 size; u8 mgz, orig; char name[160]; } hddc_t;
+// an ISO's console by its folder : 0 PS3ISO, 1 PS2ISO, 2 PSPISO, 3 ROMS (a game's copy for RetroArch : its own folder in
+// PICO_32X_ROM_DIR / ROM_TMP_DIR : CD tracks, a ROM the own cores can't read on the USB drive)
+static u8 hddc_rom_slot(const char *path)
+{
+	const char *r[2] = {PICO_32X_ROM_DIR "/", ROM_TMP_DIR "/"};
+	int k;
+	for(k = 0; k < 2; k++) { int l = strlen(r[k]); if(strncmp(path, r[k], l) == 0 && path[l] && !strchr(path + l, '/') && !strstr(path, "..")) return YES; }
+	return NO;
+}
 static int hddc_cons_i(const char *path)
 {
+	if(hddc_rom_slot(path)) return 3;
 	if(strncmp(path, "/dev_hdd0/PS3ISO", 16) == 0) return 0;
 	if(strncmp(path, "/dev_hdd0/PS2ISO", 16) == 0) return 1;
 	return 2;
 }
+static void hddc_delete(const char *p);
 static int hddc_cmp(const void *a, const void *b) { return strcasecmp(((const hddc_t *) a)->path, ((const hddc_t *) b)->path); }
 static int hdd_copies_scan(hddc_t **out)
 {
@@ -39848,9 +39862,47 @@ static int hdd_copies_scan(hddc_t **out)
 		}
 		closedir(d);
 	}
+	for(k = 0; k < n; k++) { const char *b = strrchr(c[k].path, '/'); snprintf(c[k].name, sizeof(c[k].name), "%s", b ? b + 1 : c[k].path); }
+	// ROMS : each game's copy folder (its name : its .m3u / .cue / first file ; its size : its files')
+	int nrom0 = n;
+	{
+		const char *rd[2] = {PICO_32X_ROM_DIR, ROM_TMP_DIR};
+		int r;
+		for(r = 0; r < 2; r++) {
+			DIR *d = opendir((char *) rd[r]);
+			if(d == NULL) continue;
+			struct dirent *e;
+			while((e = readdir(d))) {
+				if(e->d_name[0] == '.' || !(e->d_type & DT_DIR)) continue;
+				char sp[256];
+				snprintf(sp, sizeof(sp), "%s/%s", rd[r], e->d_name);
+				DIR *d2 = opendir(sp);
+				if(d2 == NULL) continue;
+				u64 tot = 0; char best[160] = ""; int rank = 9;
+				struct dirent *f;
+				while((f = readdir(d2))) {
+					if(f->d_name[0] == '.' || (f->d_type & DT_DIR)) continue;
+					char fp[512]; snprintf(fp, sizeof(fp), "%s/%s", sp, f->d_name);
+					tot += get_size(fp);
+					const char *x = strrchr(f->d_name, '.');
+					int rk = (x && !strcasecmp(x, ".m3u")) ? 0 : (x && (!strcasecmp(x, ".cue") || !strcasecmp(x, ".ccd"))) ? 1 : 2;
+					if(rk < rank) { rank = rk; snprintf(best, sizeof(best), "%s", f->d_name); }
+				}
+				closedir(d2);
+				if(tot == 0) continue;
+				if(n >= mx) { hddc_t *t = (hddc_t *) realloc(c, (mx *= 2) * sizeof(hddc_t)); if(t == NULL) break; c = t; }
+				snprintf(c[n].path, sizeof(c[n].path), "%s", sp);
+				char *dt = strrchr(best, '.'); if(dt && rank < 2) *dt = 0;
+				snprintf(c[n].name, sizeof(c[n].name), "%s", best[0] ? best : e->d_name);
+				c[n].size = tot; c[n].mgz = YES; c[n].orig = YES; // (ROMs : their originals on the USB drives)
+				n++;
+			}
+			closedir(d);
+		}
+	}
 	// the originals : a PS2 / PSP game not on the HDD with that name (or the name webMAN gives its copy)
 	s64 i;
-	for(k = 0; k < n; k++) {
+	for(k = 0; k < nrom0; k++) {
 		c[k].size = get_size(c[k].path);
 		int j;
 		for(j = 0; j < nb; j++) if(strcmp(copies[j], c[k].path) == 0) { c[k].mgz = YES; break; }
@@ -39882,22 +39934,22 @@ void hdd_copies_menu()
 	hddc_t *c = NULL;
 	int n = hdd_copies_scan(&c), k, nm = 0;
 	end_loading();
-	if(n == 0) { FREE(c); DrawDialogOK("No ISO on the internal HDD (/dev_hdd0/PS3ISO, PS2ISO, PSPISO)."); return; }
+	if(n == 0) { FREE(c); DrawDialogOK("No game copies on the internal HDD (PS3ISO, PS2ISO, PSPISO, ROMS)."); return; }
 	(void) nm;
 	// the choices : pick (tick boxes), all of them, all of one console
-	u64 tot = 0, ctot[3] = {0, 0, 0};
-	int cn[3] = {0, 0, 0};
+	u64 tot = 0, ctot[4] = {0, 0, 0, 0};
+	int cn[4] = {0, 0, 0, 0};
 	for(k = 0; k < n; k++) { tot += c[k].size; int x = hddc_cons_i(c[k].path); cn[x]++; ctot[x] += c[k].size; }
-	static const char *cname[3] = {"PS3", "PS2", "PSP"};
-	char sub[200], lb[5][96], hl[5][160];
-	char *items[5], *helps[5];
-	int wc[5], ni = 0, x;
-	snprintf(sub, sizeof(sub), "%d ISOs, %.1f GB on the internal HDD", n, tot / 1073741824.0);
+	static const char *cname[4] = {"PS3", "PS2", "PSP", "ROMS"};
+	char sub[200], lb[6][96], hl[6][160];
+	char *items[6], *helps[6];
+	int wc[6], ni = 0, x;
+	snprintf(sub, sizeof(sub), "%d game copies, %.1f GB on the internal HDD", n, tot / 1073741824.0);
 	snprintf(lb[ni], 96, "Pick which ones to delete"); snprintf(hl[ni], 160, "A list of them all : tick the ones to delete."); wc[ni] = -1; ni++;
-	snprintf(lb[ni], 96, "Delete them all (%d ISOs, %.1f GB)", n, tot / 1073741824.0); snprintf(hl[ni], 160, "Every PS3, PS2 and PSP ISO on the internal HDD."); wc[ni] = 3; ni++;
-	for(x = 0; x < 3; x++) if(cn[x]) {
-		snprintf(lb[ni], 96, "Delete all %s ISOs (%d, %.1f GB)", cname[x], cn[x], ctot[x] / 1073741824.0);
-		snprintf(hl[ni], 160, "Every %s ISO on the internal HDD.", cname[x]); wc[ni] = x; ni++;
+	snprintf(lb[ni], 96, "Delete them all (%d, %.1f GB)", n, tot / 1073741824.0); snprintf(hl[ni], 160, "Every PS3, PS2 and PSP ISO and every ROM copy on the internal HDD."); wc[ni] = 9; ni++;
+	for(x = 0; x < 4; x++) if(cn[x]) {
+		snprintf(lb[ni], 96, "Delete all %s copies (%d, %.1f GB)", cname[x], cn[x], ctot[x] / 1073741824.0);
+		snprintf(hl[ni], 160, x == 3 ? "Every ROM game copied to the internal HDD (CD games...) : copied again when played." : "Every %s ISO on the internal HDD.", cname[x]); wc[ni] = x; ni++;
 	}
 	for(x = 0; x < ni; x++) { items[x] = lb[x]; helps[x] = hl[x]; }
 	int w = ChooseFromList("ISOs on internal HDD", sub, items, helps, ni, 0);
@@ -39908,13 +39960,13 @@ void hdd_copies_menu()
 		char **lab = (char **) calloc(n, sizeof(char *));
 		if(lab == NULL) { FREE(del); FREE(c); return; }
 		for(k = 0; k < n; k++)
-			lab[k] = sprintf_malloc("%s  %s  (%.2f GB)", cname[hddc_cons_i(c[k].path)], strrchr(c[k].path, '/') + 1, c[k].size / 1073741824.0);
-		int r = ChooseManyFromList("Delete which ISOs ?", "X : tick  -  Square : tick all  -  START : delete the ticked ones  -  O : cancel", lab, n, del, "Delete the ticked ones");
+			lab[k] = sprintf_malloc("%s  %s  (%.2f GB)", cname[hddc_cons_i(c[k].path)], c[k].name, c[k].size / 1073741824.0);
+		int r = ChooseManyFromList("Delete which copies ?", "X : tick  -  Square : tick all  -  START : delete the ticked ones  -  O : cancel", lab, n, del, "Delete the ticked ones");
 		for(k = 0; k < n; k++) FREE(lab[k]);
 		FREE(lab);
 		if(r < 0) { FREE(del); FREE(c); return; }
 	} else {
-		for(k = 0; k < n; k++) del[k] = (wc[w] == 3 || hddc_cons_i(c[k].path) == wc[w]);
+		for(k = 0; k < n; k++) del[k] = (wc[w] == 9 || hddc_cons_i(c[k].path) == wc[w]);
 	}
 	int nd = 0, gone = 0; u64 sz = 0;
 	for(k = 0; k < n; k++) if(del[k]) { nd++; sz += c[k].size; if(!c[k].orig) gone++; }
@@ -39931,7 +39983,7 @@ void hdd_copies_menu()
 	for(k = 0; k < n; k++) if(del[k]) {
 		if(cancel) { stopped = YES; break; }
 		print_load("Deleting %s", c[k].path);
-		if(hdd_iso_deletable(c[k].path)) unlink(c[k].path); // (a file only : never a folder)
+		if(hdd_iso_deletable(c[k].path)) hddc_delete(c[k].path); // (a file, or a ROM's own copy folder)
 		if(path_info(c[k].path) == _NOT_EXIST) { done++; fz += c[k].size; flow_log("HDD copies : deleted %s", c[k].path); }
 	}
 	loading_cancel_ok = 0;
@@ -39953,8 +40005,29 @@ void hdd_copies_menu()
 static int xmb_copies_folder(char *view_items, int vlen);
 // an ISO on the internal HDD that ManaGunZ may delete for the XMB : a file (never a folder) right in PS3ISO / PS2ISO / PSPISO
 // or below, no ".." (a webMAN script's "del" is recursive, and cut at ";" or "*" in a name : the deletes are done here now)
+// a ROM's copy folder (hddc_rom_slot) : its files, then the folder ; YES : gone
+static u8 hddc_rom_delete(const char *dir)
+{
+	if(!hddc_rom_slot(dir)) return NO;
+	DIR *d = opendir((char *) dir);
+	if(d) {
+		struct dirent *e;
+		char fp[512];
+		while((e = readdir(d))) {
+			if(e->d_name[0] == '.' && (e->d_name[1] == 0 || (e->d_name[1] == '.' && e->d_name[2] == 0))) continue;
+			snprintf(fp, sizeof(fp), "%s/%s", dir, e->d_name);
+			if(!(e->d_type & DT_DIR)) unlink(fp);
+		}
+		closedir(d);
+	}
+	rmdir(dir);
+	return path_info((char *) dir) == _NOT_EXIST;
+}
+// one copy deleted (an ISO file, or a ROM's copy folder)
+static void hddc_delete(const char *p) { if(hddc_rom_slot(p)) hddc_rom_delete(p); else unlink(p); }
 static u8 hdd_iso_deletable(const char *p)
 {
+	if(hddc_rom_slot(p)) return path_info((char *) p) == _DIRECTORY;
 	if(strncmp(p, "/dev_hdd0/PS3ISO/", 17) && strncmp(p, "/dev_hdd0/PS2ISO/", 17) && strncmp(p, "/dev_hdd0/PSPISO/", 17)) return NO;
 	if(strstr(p, "/..") || p[17] == 0) return NO;
 	return path_info((char *) p) == _FILE;
@@ -39963,25 +40036,25 @@ static u8 hdd_iso_deletable(const char *p)
 // the file(s) deleted, the XMB folder made again, back to the XMB
 static void hdd_isos_delete_request(char *req)
 {
-	static const char *cname[3] = {"PS3", "PS2", "PSP"};
+	static const char *cname[4] = {"PS3", "PS2", "PSP", "ROMS"};
 	char msg[600];
 	int done = 0, asked = 0;
 	u64 freed = 0;
 	end_loading();
 	if(strncmp(req, "#MGZDELALL ", 11) == 0) {
 		int x = atoi(req + 11);
-		if(x < 0 || x > 2) return;
+		if(x < 0 || x > 3) return;
 		hddc_t *c = NULL;
 		int n = hdd_copies_scan(&c), k, gone = 0;
 		u64 sz = 0;
 		for(k = 0; k < n; k++) if(hddc_cons_i(c[k].path) == x && hdd_iso_deletable(c[k].path)) { asked++; sz += c[k].size; if(!c[k].orig) gone++; }
 		if(asked == 0) { FREE(c); xmb_copies_folder(NULL, 0); DrawDialogOK("Nothing to delete : those ISOs aren't on the internal HDD any more.\n\nThe XMB folder is made again without them."); }
 		else {
-			snprintf(msg, sizeof(msg), "Delete all %d %s ISOs from the internal HDD (%.1f GB) ?%s", asked, cname[x], sz / 1073741824.0,
+			snprintf(msg, sizeof(msg), "Delete all %d %s copies from the internal HDD (%.1f GB) ?%s", asked, cname[x], sz / 1073741824.0,
 				gone ? "\n\nSome of them aren't on a USB drive too : they'd be gone for good." : "\n\n(they're on the USB drives too : copied again when played)");
 			if(DrawDialogYesNo(msg) == YES) {
 				for(k = 0; k < n; k++) if(hddc_cons_i(c[k].path) == x && hdd_iso_deletable(c[k].path)) {
-					unlink(c[k].path);
+					hddc_delete(c[k].path);
 					if(path_info(c[k].path) == _NOT_EXIST) { done++; freed += c[k].size; flow_log("XMB : HDD ISO deleted : %s", c[k].path); }
 				}
 			}
@@ -40001,7 +40074,7 @@ static void hdd_isos_delete_request(char *req)
 			asked = 1;
 			snprintf(msg, sizeof(msg), "Delete this ISO from the internal HDD (%.2f GB) ?\n\n%.300s", sz / 1073741824.0, strrchr(p, '/') + 1);
 			if(DrawDialogYesNo(msg) == YES) {
-				unlink(p);
+				hddc_delete(p);
 				if(path_info(p) == _NOT_EXIST) { done++; freed += sz; flow_log("XMB : HDD ISO deleted : %s", p); }
 			}
 		}
@@ -40087,25 +40160,25 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	char *lh = proxy ? "" : "0";
 	const char *inc = proxy ? "<T key=\"inc\"><P key=\"module_name\"><>idle_plugin</></P><P key=\"bar_action\"><>none</></P></T>"
 	                        : "<T key=\"inc\"><P key=\"module_name\"><>webrender_plugin</></P></T>";
-	static const char *cname[3] = {"PS3", "PS2", "PSP"}, *ckey[3] = {"ps3", "ps2", "psp"};
+	static const char *cname[4] = {"PS3", "PS2", "PSP", "ROMS"}, *ckey[4] = {"ps3", "ps2", "psp", "roms"};
 	int *num = (int *) malloc((n + 1) * sizeof(int)); // (each ISO's script number, -1 : none)
 	if(num == NULL) { FREE(c); return 0; }
-	int s = 0, x, cn[3] = {0, 0, 0};
-	u64 ctot[3] = {0, 0, 0};
-	FILE *fa[3] = {NULL, NULL, NULL};
+	int s = 0, x, cn[4] = {0, 0, 0, 0};
+	u64 ctot[4] = {0, 0, 0, 0};
+	FILE *fa[4] = {NULL, NULL, NULL, NULL};
 	// webMAN deletes it itself (ManaGunZ isn't opened) when the name can't be misread by its script : no ";" (cuts the
 	// line), "*" (a wildcard), "$" (its path tags) nor a control character : then the path is that file's, never a folder
 	// (its "del" is recursive : a cut name took the whole PS2ISO folder before). Each one : "if exist" the file, "del" it.
 	// Another name : a request for ManaGunZ (hdd_isos_request : asked, that file only deleted), as before.
 	u8 *safe = (u8 *) calloc(n + 1, 1);
-	u8 all_safe[3] = {YES, YES, YES};
+	u8 all_safe[4] = {YES, YES, YES, YES};
 	if(safe == NULL) { FREE(num); FREE(c); return 0; }
 	for(k = 0; k < n; k++) {
 		num[k] = -1;
 		char b[96], body[1400];
 		snprintf(b, sizeof(b), MGZ_SCRIPT_PREFIX "del%d.bat", s);
 		if(!hdd_iso_deletable(c[k].path)) continue;
-		const char *nm = strrchr(c[k].path, '/') + 1;
+		const char *nm = c[k].name;
 		u8 ok = (nm[0] != 0 && strpbrk(c[k].path, ";*$") == NULL);
 		const u8 *q;
 		for(q = (const u8 *) c[k].path; *q && ok; q++) if(*q < ' ') ok = NO;
@@ -40121,7 +40194,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		cn[x]++; ctot[x] += c[k].size; tot += c[k].size; m++;
 	}
 	// "Delete all <console> ISOs" : webMAN's script when every name is safe, else ManaGunZ's request
-	for(x = 0; x < 3; x++) if(cn[x]) {
+	for(x = 0; x < 4; x++) if(cn[x]) {
 		char ab[96];
 		snprintf(ab, sizeof(ab), MGZ_SCRIPT_PREFIX "delall_%s.bat", ckey[x]);
 		fa[x] = fopen(ab, "wb");
@@ -40130,7 +40203,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		else {
 			for(k = 0; k < n; k++) if(num[k] >= 0 && safe[k] && hddc_cons_i(c[k].path) == x)
 				fput_fmt(fa[x], "if exist %s\ndel %s\nend if\n", c[k].path, c[k].path);
-			fput_fmt(fa[x], "popup %s ISOs deleted from the internal HDD\n", cname[x]);
+			fput_fmt(fa[x], "popup %s copies deleted from the internal HDD\n", cname[x]);
 			fput_fmt(fa[x], "fcopy " MGZ_XML_DIR "/mgz_hddisos_woall_%s.xml=" MGZ_XML_DIR "/mgz_hddisos.xml\n", ckey[x]);
 		}
 		fclose(fa[x]);
@@ -40143,16 +40216,16 @@ static int xmb_copies_folder(char *view_items, int vlen)
 	int *num0 = (int *) malloc((n + 1) * sizeof(int));
 	if(num0 == NULL) { FREE(num); FREE(safe); FREE(c); return 0; }
 	memcpy(num0, num, (n + 1) * sizeof(int));
-	int cn0[3] = {cn[0], cn[1], cn[2]}, m0 = m, v;
-	for(v = -4; v < n; v++) {
+	int cn0[4] = {cn[0], cn[1], cn[2], cn[3]}, m0 = m, v;
+	for(v = -5; v < n; v++) {
 		char xp[128];
-		if(v == -4) snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos.xml"); else
-		if(v < 0) { int cx = v + 3; if(!cn0[cx] || !all_safe[cx]) continue; snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos_woall_%s.xml", ckey[cx]); }
+		if(v == -5) snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos.xml"); else
+		if(v < 0) { int cx = v + 4; if(!cn0[cx] || !all_safe[cx]) continue; snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos_woall_%s.xml", ckey[cx]); }
 		else { if(num0[v] < 0 || !safe[v]) continue; snprintf(xp, sizeof(xp), MGZ_XML_DIR "/mgz_hddisos_wo%d.xml", num0[v]); }
 		// this copy's ISOs and counts
 		memcpy(num, num0, (n + 1) * sizeof(int));
-		for(k = 0; k < n; k++) if(num[k] >= 0 && ((v >= 0 && k == v) || (v < 0 && v > -4 && hddc_cons_i(c[k].path) == v + 3))) num[k] = -1;
-		cn[0] = cn[1] = cn[2] = 0; ctot[0] = ctot[1] = ctot[2] = 0; m = 0;
+		for(k = 0; k < n; k++) if(num[k] >= 0 && ((v >= 0 && k == v) || (v < 0 && v > -5 && hddc_cons_i(c[k].path) == v + 4))) num[k] = -1;
+		cn[0] = cn[1] = cn[2] = cn[3] = 0; ctot[0] = ctot[1] = ctot[2] = ctot[3] = 0; m = 0;
 		for(k = 0; k < n; k++) if(num[k] >= 0) { x = hddc_cons_i(c[k].path); cn[x]++; ctot[x] += c[k].size; m++; }
 		f = fopen(xp, "wb");
 		if(f == NULL) continue;
@@ -40163,28 +40236,28 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		else xput(f, "<T key=\"pick\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Pick which ones to delete</></P>"
 			"<P key=\"info\"><>Opens ManaGunZ : a list of them all, tick the ones to delete</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_MADE_SRC
 			";/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
-		for(x = 0; x < 3; x++) if(cn[x]) {
+		for(x = 0; x < 4; x++) if(cn[x]) {
 			char cpng[160];
 			sprintf(cpng, "%s/%s.png", MGZ_ICON_DIR, ckey[x]);
-			xput(f, "<T key=\"c%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d ISOs, %.1f GB</></P></T>",
-				ckey[x], xmb_icon_file(cpng, x == 2 ? 3 : x), cname[x], cn[x], ctot[x] / 1073741824.0);
+			xput(f, "<T key=\"c%s\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d copies, %.1f GB</></P></T>",
+				ckey[x], xmb_icon_file(cpng, x == 3 ? -1 : x == 2 ? 3 : x), cname[x], cn[x], ctot[x] / 1073741824.0);
 		}
 		xput(f, "</A><I><I class=\"type:x-xmb/module-action\" key=\"pick\" attr=\"pick\"/>");
-		for(x = 0; x < 3; x++) if(cn[x]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%s\" attr=\"c%s\" src=\"#seg_mgz_hdd_%s\"/>", ckey[x], ckey[x], ckey[x]);
+		for(x = 0; x < 4; x++) if(cn[x]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%s\" attr=\"c%s\" src=\"#seg_mgz_hdd_%s\"/>", ckey[x], ckey[x], ckey[x]);
 		xput(f, "</I></V>");
 		// each console : delete them all, then each ISO
-		for(x = 0; x < 3; x++) if(cn[x]) {
+		for(x = 0; x < 4; x++) if(cn[x]) {
 			xput(f, "<V id=\"seg_mgz_hdd_%s\"><A>%s", ckey[x], inc);
-			if(all_safe[x]) xput(f, "<T key=\"dall\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s ISOs</></P>"
+			if(all_safe[x]) xput(f, "<T key=\"dall\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s copies</></P>"
 				"<P key=\"info\"><>%.1f GB, from the internal HDD (X : then Yes to confirm)</></P></T>", cn[x], cname[x], ctot[x] / 1073741824.0);
-			else xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s ISOs</></P>"
+			else xput(f, "<T key=\"dall\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete all %d %s copies</></P>"
 				"<P key=\"info\"><>%.1f GB, from the internal HDD (ManaGunZ asks first)</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
 				"&amp;to=" MGZ_SCRIPT_PREFIX "delall_%s.bat;/play.ps3?%s</></P></T>",
 				cn[x], cname[x], ctot[x] / 1073741824.0, lh, ckey[x], ManaGunZ_id);
 			for(k = 0; k < n; k++) {
 				if(num[k] < 0 || hddc_cons_i(c[k].path) != x) continue;
 				char t[600];
-				xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
+				xml_escape(c[k].name, t, sizeof(t));
 				if(safe[k]) xput(f, "<T key=\"d%05d\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Delete : %s</></P>"
 					"<P key=\"info\"><>%.2f GB%s (X : then Yes to confirm)</></P></T>",
 					num[k], t, c[k].size / 1073741824.0, c[k].orig ? ", also on a USB drive" : "");
@@ -40202,13 +40275,13 @@ static int xmb_copies_folder(char *view_items, int vlen)
 			xput(f, "</I></V>");
 			// the confirmations : one item, "Yes, delete ..." : webMAN runs the script (/play.ps3<script>)
 			if(all_safe[x]) xput(f, "<V id=\"seg_mgz_hdd_yall_%s\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
-				"<P key=\"title\"><>Yes, delete all %d %s ISOs</></P><P key=\"info\"><>%.1f GB, from the internal HDD (the folder stays)</></P>"
+				"<P key=\"title\"><>Yes, delete all %d %s copies</></P><P key=\"info\"><>%.1f GB, from the internal HDD (the folder stays)</></P>"
 				"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "delall_%s.bat</></P></T></A>"
 				"<I><I class=\"type:x-xmb/module-action\" key=\"yes\" attr=\"yes\"/></I></V>",
 				ckey[x], inc, cn[x], cname[x], ctot[x] / 1073741824.0, lh, ckey[x]);
 			for(k = 0; k < n; k++) if(num[k] >= 0 && safe[k] && hddc_cons_i(c[k].path) == x) {
 				char t[600];
-				xml_escape(strrchr(c[k].path, '/') + 1, t, sizeof(t));
+				xml_escape(c[k].name, t, sizeof(t));
 				xput(f, "<V id=\"seg_mgz_hdd_y%05d\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
 					"<P key=\"title\"><>Yes, delete it</></P><P key=\"info\"><>%s (%.2f GB)</></P>"
 					"<P key=\"module_action\"><>%s/play.ps3" MGZ_SCRIPT_PREFIX "del%d.bat</></P></T></A>"
@@ -40220,15 +40293,15 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		fclose(f);
 	}
 	memcpy(num, num0, (n + 1) * sizeof(int));
-	cn[0] = cn0[0]; cn[1] = cn0[1]; cn[2] = cn0[2]; m = m0;
+	cn[0] = cn0[0]; cn[1] = cn0[1]; cn[2] = cn0[2]; cn[3] = cn0[3]; m = m0;
 	FREE(num0);
 	FREE(num);
 	FREE(safe);
 	Delete(MGZ_XML_DIR "/mgz_copies.xml"); // (the old folder, in Games MGZmod)
 	FREE(c);
-	if(view_items && vlen > 0) snprintf(view_items, vlen, "PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]);
-	else { char ci[64]; snprintf(ci, sizeof(ci), "PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]); wm_custom_hdd_info(ci); }
-	flow_log("webMAN folders : ISOs on internal HDD : PS3 %d, PS2 %d, PSP %d", cn[0], cn[1], cn[2]);
+	if(view_items && vlen > 0) snprintf(view_items, vlen, "PS3 %d, PS2 %d, PSP %d, ROMS %d", cn[0], cn[1], cn[2], cn[3]);
+	else { char ci[64]; snprintf(ci, sizeof(ci), "PS3 %d, PS2 %d, PSP %d, ROMS %d", cn[0], cn[1], cn[2], cn[3]); wm_custom_hdd_info(ci); }
+	flow_log("webMAN folders : ISOs on internal HDD : PS3 %d, PS2 %d, PSP %d, ROMS %d", cn[0], cn[1], cn[2], cn[3]);
 	return m;
 }
 
@@ -40712,7 +40785,10 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 					char *fn = strrchr(list_game_path[i], '/');
 					char cn[256];
 					ps2_copy_name(fn ? fn + 1 : list_game_path[i], cn, sizeof(cn));
-					snprintf(mark, sizeof(mark), "if not exist /dev_hdd0/PS2ISO/%s\nfcopy " MGZ_MADE_SRC "=" MGZ_MADE_DIR "/%s.txt\nend if\n", cn, sid);
+					// (no copy yet : webMAN's popup that keeps updating turned on (/popup.ps3$ : its copy's MB and speed),
+					// turned off once the copy's done (MGZ_POPUP_ON : only when it was ManaGunZ's doing))
+					snprintf(mark, sizeof(mark), "if not exist /dev_hdd0/PS2ISO/%s\nfcopy " MGZ_MADE_SRC "=" MGZ_MADE_DIR "/%s.txt\n"
+						"fcopy " MGZ_MADE_SRC "=" MGZ_POPUP_ON "\n/popup.ps3$\nend if\n", cn, sid);
 				}
 				// the disc by its segment (as webMAN's play does : it isn't the column's first item),
 				// again a second later when its icon wasn't there yet
@@ -40728,10 +40804,11 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				} else strcpy(ps2l, "if exist " MGZ_PS2_LAST "\ndel " MGZ_PS2_LAST "\nend if\n");
 				len = snprintf(body, sizeof(body), "if exist " MGZ_PSP_ICON_LAST "\ndel " MGZ_PSP_ICON_LAST "\nend if\n%s"
 					"%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%.2s/%s.bat\n"
-					"/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n/xmb.ps3$close_all_list\n"
+					"/mount.ps3%s\nlwait /dev_bdvd\nwait 1\n%s/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
-					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid + 2, sid, mount[i]);
+					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid + 2, sid, mount[i],
+					mark[0] ? "while copying\nwait 2\nloop\nif exist " MGZ_POPUP_ON "\n/popup.ps3*\ndel " MGZ_POPUP_ON "\nend if\n" : "");
 			}
 			if(mf_save('B', sid, bat, body, len, new_scripts) == SUCCESS) {
 				FREE(mount[i]);
