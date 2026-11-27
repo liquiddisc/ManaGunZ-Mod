@@ -40168,15 +40168,31 @@ static void wm_custom_hdd_info(const char *counts)
 	char *t = realloc(m, sz + 1);
 	if(t == NULL) { free(m); return; }
 	m = t; m[sz] = 0;
+	// (its old name : "ISOs on internal HDD" -> "BIN+CUE and ISOs on internal HDD" (the folders job writes it ; this at each
+	// start : renamed without one))
+	u8 renamed = NO;
+	{
+		const char *ot = "<P key=\"title\"><>ISOs on internal HDD</></P>", *nt = "<P key=\"title\"><>BIN+CUE and ISOs on internal HDD</></P>";
+		char *q = strstr(m, ot);
+		if(q) {
+			int ol = strlen(ot), nl = strlen(nt), hd = q - m;
+			char *o2 = (char *) malloc(sz - ol + nl + 1);
+			if(o2) {
+				memcpy(o2, m, hd); memcpy(o2 + hd, nt, nl); memcpy(o2 + hd + nl, q + ol, sz - hd - ol);
+				sz = sz - ol + nl; o2[sz] = 0;
+				free(m); m = o2; renamed = YES;
+			}
+		}
+	}
 	char *it = strstr(m, "<T key=\"mgz_hdd\">");
 	char *a = it ? strstr(it, "<P key=\"info\"><>") : NULL;
 	char *b = a ? strstr(a, "</></P>") : NULL;
 	char *te = it ? strstr(it, "</T>") : NULL;
-	if(a == NULL || b == NULL || te == NULL || b > te) { free(m); return; }
+	if(a == NULL || b == NULL || te == NULL || b > te) { if(renamed) SaveFile(WM_CUSTOM_XML, m, sz); free(m); return; }
 	a += strlen("<P key=\"info\"><>");
 	char info[160];
 	int il = snprintf(info, sizeof(info), "%s : delete them  -  updated when ManaGunZ starts", counts);
-	if(b - a == il && memcmp(a, info, il) == 0) { free(m); return; } // (the same)
+	if(b - a == il && memcmp(a, info, il) == 0 && !renamed) { free(m); return; } // (the same)
 	int head = a - m, tail = sz - (b - m);
 	char *o = (char *) malloc(head + il + tail + 1);
 	if(o == NULL) { free(m); return; }
