@@ -40902,6 +40902,19 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 				// (the last game isn't a PSP game any more : the launchers' icon isn't put back at startup, mgz_psp_icon_last ;
 				// a PS2 game : its remount kept for the restart after it's quit, MGZ_PS2_LAST ; another : that one gone)
 				char ps2l[600];
+				// (a copy made now : once it's done, the updating popup off and "Copied" said : MGZ_POPUP_ON is there only then)
+				char done_l[700] = "";
+				if(mark[0]) {
+					char *fn2 = strrchr(list_game_path[i], '/');
+					char cn2[256];
+					ps2_copy_name(fn2 ? fn2 + 1 : list_game_path[i], cn2, sizeof(cn2));
+					char tt[120];
+					snprintf(tt, sizeof(tt), "%.100s", list_game_title[i]);
+					{ char *q; for(q = tt; *q; q++) if(*q == ';' || *q == '\n' || *q == '\r') *q = ' '; } // (";" : webMAN's separator)
+					// (no "if" inside another : webMAN's scripts : a jump past it instead)
+					snprintf(done_l, sizeof(done_l), "while copying\nwait 2\nloop\nif not exist " MGZ_POPUP_ON "\ngoto mgzcopied\nend if\n"
+						"/popup.ps3*\ndel " MGZ_POPUP_ON "\nif exist /dev_hdd0/PS2ISO/%s\npopup Copied to the internal HDD : %s\nend if\n:mgzcopied\n", cn2, tt);
+				}
 				if(xmb_console(i) == 1) {
 					char pf[96], pb[1300];
 					snprintf(pf, sizeof(pf), "%s/%s.ps2", bat_dir, sid);
@@ -40915,7 +40928,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
 					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid + 2, sid, mount[i],
-					mark[0] ? "while copying\nwait 2\nloop\nif exist " MGZ_POPUP_ON "\n/popup.ps3*\ndel " MGZ_POPUP_ON "\nend if\n" : "");
+					done_l);
 			}
 			if(mf_save('B', sid, bat, body, len, new_scripts) == SUCCESS) {
 				FREE(mount[i]);
