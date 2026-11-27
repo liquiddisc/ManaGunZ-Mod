@@ -1859,7 +1859,7 @@ static u8 undo_cut = NO;
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
-#define STR_JUMP_LAST						"Jump to last played game on MGZmod boot"
+#define STR_JUMP_LAST						"Start at last selected game in MGZmod at launch"
 #define STR_RA_43							"RetroArch : SD 4:3 output"
 #define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
 #define STR_RA_QUIT_MGZ						"RetroArch : After quitting a game"
@@ -49100,7 +49100,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "How many recently played games are shown : the XMB view's column, the coverflow's Recently played filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
 	} else
 	if(item_is(STR_JUMP_LAST)) {
-		DrawStringWrap(x, y, 780, 20, "On: when ManaGunZ starts, the last game played is selected (in the XMB view, in its column).");
+		DrawStringWrap(x, y, 780, 20, "On: when ManaGunZ starts, the game that was selected when you left it is selected again (in the XMB view, in its column). Nothing saved yet : the last game played.");
 	} else
 	if(item_is(STR_RA_43)) {
 		DrawStringWrap(x, y, 780, 20, "On: RetroArch's picture is 4:3 (for SD TVs: composite / component 480i). Off: 16:9. Applies to both RetroArch configs (ManaGunZ's and RetroArch's own).");
@@ -63317,6 +63317,11 @@ static void main_watchdog(void *unused)
 				t_pos = now;
 				last_pos = pos;
 				if(0 <= pos && pos <= game_number) flow_log("main : game %d/%d \"%.80s\"", pos, (int) game_number, list_game_title[pos]);
+				// (Settings "Start at last selected game" : the game selected, kept for the next start ; 2 s after a move)
+				if(0 <= pos && pos <= game_number && get_jump_last() && list_game_path[pos]) {
+					char lp[160]; sprintf(lp, "/dev_hdd0/game/%s/USRDIR/setting/last_selected.txt", ManaGunZ_id);
+					SaveFile(lp, list_game_path[pos], strlen(list_game_path[pos]));
+				}
 			}
 			if(now - t_alive > 30000000) {
 				t_alive = now;
@@ -63899,9 +63904,20 @@ int main(int argc, char *argv[])
 	}
 	// Settings "Jump to last played game on MGZmod boot" : the list starts on it (the XMB : in its column)
 	if(get_jump_last()) {
-		recent_load();
 		int g = -1;
-		if(recent_n > 0) for(i = 0; i <= game_number; i++) if(strcmp(list_game_path[i], recent_line[0]) == 0) { g = i; break; }
+		// the game selected when ManaGunZ was left (setting/last_selected.txt), else the last one played
+		{
+			char lp[160]; int lsz = 0;
+			sprintf(lp, "/dev_hdd0/game/%s/USRDIR/setting/last_selected.txt", ManaGunZ_id);
+			char *ls = LoadFile(lp, &lsz);
+			if(ls) {
+				char *t = realloc(ls, lsz + 1);
+				if(t) { ls = t; ls[lsz] = 0; for(i = 0; i <= game_number; i++) if(list_game_path[i] && strcmp(list_game_path[i], ls) == 0) { g = i; break; } }
+				free(ls);
+			}
+		}
+		recent_load();
+		if(g < 0 && recent_n > 0) for(i = 0; i <= game_number; i++) if(strcmp(list_game_path[i], recent_line[0]) == 0) { g = i; break; }
 		if(g >= 0 && Show_it(g) == YES) {
 			position = g;
 			if(UI_position == XMB) {
@@ -63915,7 +63931,7 @@ int main(int argc, char *argv[])
 				for(l = 0; l <= XMB_nb_line; l++) if((int) XMB_value_line[l] == g) { XMB_V_position[XMB_H_position] = l; break; }
 				position = g;
 			}
-			flow_log("start : on the last played game : %s", list_game_path[g]);
+			flow_log("start : on the last selected game : %s", list_game_path[g]);
 		}
 	}
 
