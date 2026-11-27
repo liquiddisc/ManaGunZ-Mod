@@ -30993,10 +30993,7 @@ void webman_lastgame_check(char *header)
 	if(found_in >= 0) CHK("1. webMAN loads at startup : yes (%s)\n", strrchr(lists[found_in], '/') + 1);
 	else { CHK("1. webMAN loads at startup : NOT FOUND in boot_plugins.txt\n"); problems++; }
 
-	// 2. running now
-	int code = http_response("http://127.0.0.1/cpursx.ps3");
-	if(code == 200) CHK("2. webMAN running now : yes\n");
-	else { CHK("2. webMAN running now : NO (no answer)\n"); problems++; }
+	// 2. (webMAN running now : not asked any more : the request could wait forever, ManaGunZ froze in Settings)
 
 	// 3. its option
 	int lastp = webman_lastgame_state();
@@ -56534,7 +56531,8 @@ static void init_SETTINGS_items()
 			wm_lastgame_shown = wm_lastp;
 		}
 	}
-	add_item_MENU(STR_WM_CHECK, ITEM_TEXTBOX);
+	// (no "Check mount last game (webMAN)" item : a diagnostic ; ManaGunZ runs it by itself when the last game wasn't mounted
+	// at startup)
 
 // RECENTLY PLAYED
 	st_step(__LINE__);
