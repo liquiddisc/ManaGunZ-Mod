@@ -38527,7 +38527,7 @@ static void xd_progress()
 {
 	char m[96];
 	snprintf(m, sizeof(m), "Fixing the XMB's entries (a USB drive's number changed) : %d files, %d fixed", xd_seen, xd_fixed);
-	show_msg(m);
+	flow_log("%s", m); // (flow.log only : on screen it blinked the whole time, user)
 }
 static int xd_dir(const char *dir, const char *pre, const char *ext, const int *map)
 {
@@ -38551,7 +38551,7 @@ static int xd_dir(const char *dir, const char *pre, const char *ext, const int *
 		if(xd_stop) break;
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
 		if(xd_file(p, map, NO)) { ch++; xd_fixed++; }
-		if((++xd_seen % 50) == 0) xd_progress();
+		if((++xd_seen % 1000) == 0) xd_progress(); // (flow.log : every 1000)
 	}
 	closedir(d);
 	return ch;
@@ -38755,7 +38755,7 @@ static void xd_thread(void *arg)
 	if(!xd_stop) ch += xd_dir("/dev_hdd0/tmp/mgz_bat", "", ".ps2", map); // (not .boot : they look on every drive already)
 	if(!xd_stop) { if(xd_job.o) SaveFile(xd_job.sp, xd_job.out, xd_job.o); else Delete(xd_job.sp); }
 	flow_log("XMB drives : %d files changed (%d looked at) in %d ms%s", ch, xd_seen, (int) ((sysGetSystemTime() - xd_job.t0) / 1000), xd_stop ? " (stopped : the folders job)" : "");
-	if(!xd_stop) { char m[96]; snprintf(m, sizeof(m), "The XMB's entries fixed (a USB drive's number changed) : %d files", ch); show_msg(m); }
+	(void) ch; // (no notice on screen : flow.log has it)
 	xd_busy = NO;
 	if(arg == NULL) return;
 	sysThreadExit(0);
@@ -61617,8 +61617,14 @@ void Draw_XMB_LINES()
 			Draw_GAMEPIC(XMB_value_line[i], GAMEPIC_ICON0 | GAMEPIC_COVER2D | GAMEPIC_ICON0_DEFAULT, ITEM_moveX[i], ITEM_moveY[i], ITEM_moveZ[i], w, h, YES, color);			
 		}
 		
-		// the game's cover : big on the right (Settings "XMB : big cover on the right"), else small on the left
+		// the game's cover : big on the right, at once and kept (the icon's cover, already loaded ; before, while the big one
+		// loaded after a move, a medium one flashed on the left : user)
+		int bslot;
+		u8 gp2d = !MENU && Get_GAMEPIC_TYPE(position, &bslot) == GAMEPIC_COVER2D;
 		u8 big = get_xmb_bigcover() && COVER_offset != 0 && !MENU;
+		if(gp2d && !((list_game_platform[position] == ISO_PS1 || list_game_platform[position] == JB_PS1) && big)) {
+			Draw_GAMEPIC(position, GAMEPIC_COVER2D, X_MAX - 270, 130, 10, 240, 0, NO, WHITE);
+		} else
 		if(big) {
 			if((list_game_platform[position] == ISO_PS1 || list_game_platform[position] == JB_PS1) && COVER.width && COVER.height) {
 				// PS1 : a jewel case's shape, 142 x 125 (in its case frame, the cover was square : too narrow)
@@ -61626,14 +61632,6 @@ void Draw_XMB_LINES()
 				Draw_Box(X_MAX - 270, 130, 10, 0, 240, 240.0f * 125 / 142, WHITE, YES);
 			} else
 			Draw_COVER(position, X_MAX - 270, 130, 10, 240, 0, COVER_offset, COVER, NO, WHITE);
-		} else
-		if(Show_COVER) {
-			int slot;
-			if(Get_GAMEPIC_TYPE(position, &slot) == GAMEPIC_COVER2D) {
-				Draw_GAMEPIC(position, GAMEPIC_COVER2D, 30, 200, 10, 130, 0, NO, WHITE);
-			} else {
-				Draw_COVER(position, 30, 200, 10, 130, 0, COVER_offset, COVER, NO, WHITE);
-			}
 		}
 		
 		w = XMB_W * XMB_FakeZoom(ITEM_moveZ[XMB_V_position[XMB_H_position]]);
