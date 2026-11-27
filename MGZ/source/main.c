@@ -3185,8 +3185,37 @@ static int dc_has(const char *path)
 		int cap = 256, an = 0, acap = 8192, n = 0;
 		c->names = (char **) malloc(cap * sizeof(char *));
 		c->arena = (char *) malloc(acap);
-		DIR *d = (c->names && c->arena) ? opendir(c->dir) : NULL;
 		u8 bad = (c->names == NULL || c->arena == NULL);
+		// (the internal HDD's covers folders : their names kept in setting/dc_<folder>.txt with the folder's change time ;
+		// unchanged : read from there (reading the folder itself took many minutes : 100000+ files))
+		char ixp[160] = ""; long ixm = -1;
+		u8 from_ix = NO;
+		if(hdd && !bad) {
+			struct stat dst;
+			if(stat(c->dir, &dst) == 0) ixm = (long) dst.st_mtime;
+			const char *b = strstr(c->dir, "/USRDIR/");
+			char nm[64]; int q = 0;
+			for(b = b ? b + 8 : c->dir; *b && q < 60; b++) nm[q++] = (*b == '/') ? '_' : *b;
+			nm[q] = 0;
+			snprintf(ixp, sizeof(ixp), "/dev_hdd0/game/%s/USRDIR/setting/dc_%s.txt", ManaGunZ_id, nm);
+			int isz = 0;
+			char *ix = (ixm >= 0) ? LoadFile(ixp, &isz) : NULL;
+			char hd[40]; int hl = snprintf(hd, sizeof(hd), "MGZDC %ld\n", ixm);
+			if(ix && isz > hl && memcmp(ix, hd, hl) == 0) {
+				int k;
+				FREE(c->arena); c->arena = ix; ix = NULL; acap = isz;
+				for(k = hl; k < isz; k++) {
+					if(c->arena[k] == '\n') { c->arena[k] = 0; continue; }
+					if(k == hl || c->arena[k - 1] == 0) {
+						if(n == cap) { char **g = (char **) realloc(c->names, (cap *= 2) * sizeof(char *)); if(g == NULL) { bad = YES; break; } c->names = g; }
+						c->names[n++] = (char *) (intptr_t) k;
+					}
+				}
+				from_ix = YES;
+			}
+			FREE(ix);
+		}
+		DIR *d = (c->names && c->arena && !from_ix && !bad) ? opendir(c->dir) : NULL;
 		if(d) {
 			struct dirent *e;
 			// (offsets first : the arena moves as it grows)
@@ -3209,7 +3238,16 @@ static int dc_has(const char *path)
 		}
 		// (a folder that isn't there : nothing in it, like stat says)
 		if(bad) { dc_free(c); return -1; }
-		if(hdd) flow_log("folder cache : %s : %d names read in %llu ms", c->dir, n, (unsigned long long) ((sysGetSystemTime() - dc_t0) / 1000));
+		if(hdd) flow_log("folder cache : %s : %d names %s in %llu ms", c->dir, n, from_ix ? "from its saved list" : "read", (unsigned long long) ((sysGetSystemTime() - dc_t0) / 1000));
+		// (read from the folder : its list saved for the next time, with the change time it had before the reading)
+		if(hdd && !from_ix && ixp[0] && ixm >= 0 && d) {
+			FILE *wf = fopen(ixp, "wb");
+			if(wf) {
+				char hd2[40]; snprintf(hd2, sizeof(hd2), "MGZDC %ld\n", ixm); fputs(hd2, wf);
+				for(j = 0; j < n; j++) { fputs(c->arena + (intptr_t) c->names[j], wf); fputc('\n', wf); }
+				fclose(wf);
+			}
+		}
 		for(j = 0; j < n; j++) c->names[j] = c->arena + (intptr_t) c->names[j];
 		c->n = n;
 		qsort(c->names, n, sizeof(char *), c->nocase ? dc_cmp_nocase : dc_cmp_case);
