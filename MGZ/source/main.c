@@ -17136,6 +17136,76 @@ static u8 rt_has(char *path)
 	}
 	return path_info(path) == _FILE;
 }
+// SPS's Amiga floppies (.ipf, "Game_Disk1.ipf", "Game_Disk2.ipf", "Game_DiskA.ipf", "Game_Disk1of3.ipf"...) : the files
+// sharing the name before the first "_" are one game's disks ; its first disk is the game (listed, it loads the others)
+static int ipf_prefix(const char *name)
+{
+	const char *x = strrchr(name, '.');
+	if(x == NULL || strcasecmp(x, ".ipf") != 0) return 0;
+	const char *sl = strrchr(name, '/');
+	const char *u = strchr(sl ? sl + 1 : name, '_'); // (the game's name : up to the first "_" : "Game_Disk1_BootDisk.ipf")
+	if(u == NULL || u == name || (sl && u == sl + 1)) return 0;
+	return (int) (u - name);
+}
+// natural order ("Disk2" before "Disk10"), case not counted
+static int ipf_natcmp(const char *a, const char *b)
+{
+	while(*a && *b) {
+		if(isdigit((u8) *a) && isdigit((u8) *b)) {
+			unsigned long x = strtoul(a, (char **) &a, 10), y = strtoul(b, (char **) &b, 10);
+			if(x != y) return x < y ? -1 : 1;
+			continue;
+		}
+		int c = tolower((u8) *a) - tolower((u8) *b);
+		if(c) return c;
+		a++; b++;
+	}
+	return (u8) *a - (u8) *b;
+}
+// 0 : looks like a first / boot disk ("Disk1", "DiskA", "DiskOne", "Disk I", "Disk1of3", "1", "BootDisk", "ProgramDisk"...)
+static int ipf_score(const char *name, int pl)
+{
+	char s[64];
+	int i, j = 0;
+	const char *p = name + pl + 1;
+	for(i = 0; p[i] && p[i] != '.' && j < 63; i++) if(p[i] != ' ' && p[i] != '-' && p[i] != '_') s[j++] = tolower((u8) p[i]);
+	s[j] = 0;
+	static const char *boot[] = {"boot", "bootdisk", "programdisk", "program", "startupdisk", "startup", "gamedisk", "game", "disk", "disc", "maindisk", NULL};
+	for(i = 0; boot[i]; i++) if(strcmp(s, boot[i]) == 0) return 0;
+	char *q = s;
+	static const char *pre[] = {"amiga", "game", "program", "track", "data", NULL};
+	for(i = 0; pre[i]; i++) if(strncmp(q, pre[i], strlen(pre[i])) == 0 && q[strlen(pre[i])]) { q += strlen(pre[i]); break; }
+	static const char *dk[] = {"diskette", "disquette", "disque", "disk", "disc", "dsk", NULL};
+	for(i = 0; dk[i]; i++) if(strncmp(q, dk[i], strlen(dk[i])) == 0) { q += strlen(dk[i]); break; }
+	if(q[0] == '1' && !isdigit((u8) q[1])) return 0;
+	if(strncmp(q, "one", 3) == 0 && (q[3] == 0 || q[3] == 'o' || q[3] == 'v')) return 0;
+	if((q[0] == 'a' || q[0] == 'i') && (q[1] == 0 || !strncmp(q + 1, "of", 2) || !strncmp(q + 1, "von", 3))) return 0;
+	return 1;
+}
+// before b : the better first disk
+static int ipf_first_cmp(const char *a, const char *b, int pl)
+{
+	int sa = ipf_score(a, pl), sb = ipf_score(b, pl);
+	if(sa != sb) return sa - sb;
+	return ipf_natcmp(a + pl, b + pl);
+}
+// names : sorted by rt_cmp (strcasecmp), the same folder (or full paths). YES : name is a set's 2nd, 3rd... disk
+static u8 ipf_is_extra(const char *name, char **names, int n)
+{
+	int pl = ipf_prefix(name);
+	if(pl <= 0 || names == NULL || n < 2) return NO;
+	// the first name starting with "<prefix>_"
+	int lo = 0, hi = n;
+	while(lo < hi) { int m = (lo + hi) / 2; if(strncasecmp(names[m], name, pl + 1) < 0) lo = m + 1; else hi = m; }
+	const char *best = NULL;
+	int k, cnt = 0;
+	for(k = lo; k < n && strncasecmp(names[k], name, pl + 1) == 0; k++) {
+		if(ipf_prefix(names[k]) != pl) continue; // (a longer name with its own "_" : another set)
+		cnt++;
+		if(best == NULL || ipf_first_cmp(names[k], best, pl) < 0) best = names[k];
+	}
+	return (cnt >= 2 && best && strcasecmp(best, name) != 0) ? YES : NO;
+}
 static u8 rom_track_file(char *path)
 {
 	char *e = strrchr(path, '.');
@@ -17144,6 +17214,14 @@ static u8 rom_track_file(char *path)
 	int i;
 	for(i = 0; i < (int) (sizeof(ROM_TRACK_EXT) / sizeof(ROM_TRACK_EXT[0])); i++)
 		if(strcasecmp(e + 1, ROM_TRACK_EXT[i]) == 0) return YES;
+	// (an SPS Amiga set's 2nd, 3rd... disk : its first disk is the game ; with the folder's names only)
+	if(!strcasecmp(e, ".ipf")) {
+		if(rt_dir && rt_names && sl) {
+			int dl = strlen(rt_dir);
+			if(strncmp(path, rt_dir, dl) == 0 && path[dl] == '/' && sl == path + dl) return ipf_is_extra(sl + 1, rt_names, rt_n);
+		}
+		return NO;
+	}
 	u8 is_ccd = (strcasecmp(e, ".ccd") == 0);
 	if(strcasecmp(e, ".bin") && strcasecmp(e, ".iso") && strcasecmp(e, ".img") && !is_ccd) return NO;
 	char b[600];
@@ -17190,9 +17268,27 @@ static int rom_tracks_remove()
 		if(full ? rom_track_file(list_game_path[i]) : rom_track_ext(list_game_path[i])) { del[i] = 1; n++; }
 	}
 	if(full) SaveFile(once, "1", 1);
-	if(n) remove_GAMELIST_many(del);
+	// SPS Amiga sets (.ipf) : their 2nd, 3rd... disks out (listed by a version before ; from the list, no drive read)
+	int ni = 0, nx = 0;
+	{
+		char **ip = NULL;
+		int ipn = 0;
+		for(i = 0; i <= game_number; i++) if(list_game_platform[i] == ROM_GAME && !del[i] && ipf_prefix(list_game_path[i]) > 0) ipn++;
+		if(ipn >= 2 && (ip = (char **) malloc(ipn * sizeof(char *)))) {
+			int k = 0;
+			for(i = 0; i <= game_number; i++) if(list_game_platform[i] == ROM_GAME && !del[i] && ipf_prefix(list_game_path[i]) > 0) ip[k++] = list_game_path[i];
+			qsort(ip, ipn, sizeof(char *), rt_cmp);
+			for(i = 0; i <= game_number; i++)
+				if(list_game_platform[i] == ROM_GAME && !del[i] && ipf_prefix(list_game_path[i]) > 0 && ipf_is_extra(list_game_path[i], ip, ipn)) { del[i] = 1; nx++; }
+			free(ip);
+		}
+		ni = ipn;
+	}
+	if(n + nx) remove_GAMELIST_many(del);
 	free(del);
 	if(n) flow_log("ROMS : %d CD tracks (music, subchannel, data next to its .cue) taken out", n);
+	if(nx) flow_log("ROMS : %d SPS Amiga disks (2nd, 3rd... of a set, of %d .ipf) taken out", nx, ni);
+	n += nx;
 	return n;
 }
 
@@ -35265,6 +35361,53 @@ u8 rom_launch(char *path)
 					flow_log("Amiga : %d of %d disks as a playlist : %s", found, nd, m3u);
 				}
 			}
+		}
+		// an SPS set (.ipf, "Game_Disk1.ipf" "Game_Disk2.ipf"...) : the same, its disks found by the name before the first "_"
+		int ipl = nm ? ipf_prefix(nm + 1) : 0;
+		if(!d1 && ipl > 0) {
+			char odir[1100], cdir[1100], pre[300], m3u[1200], lst[4096];
+			snprintf(odir, sizeof(odir), "%.*s", (int) (nm - path), path);
+			snprintf(pre, sizeof(pre), "%.*s", ipl, nm + 1);
+			char *oth[16];
+			int no = 0, k;
+			DIR *d = opendir(odir);
+			if(d) {
+				struct dirent *e;
+				while((e = readdir(d)) && no < 16) {
+					if(strcasecmp(e->d_name, nm + 1) == 0) continue;
+					if(ipf_prefix(e->d_name) == ipl && strncasecmp(e->d_name, nm + 1, ipl + 1) == 0) oth[no++] = strdup(e->d_name);
+				}
+				closedir(d);
+			}
+			// (their order : natural, "Disk2" before "Disk10")
+			int a, b;
+			for(a = 1; a < no; a++) { char *t = oth[a]; for(b = a - 1; b >= 0 && ipf_natcmp(oth[b] + ipl, t + ipl) > 0; b--) oth[b + 1] = oth[b]; oth[b + 1] = t; }
+			if(no > 0) {
+				snprintf(cdir, sizeof(cdir), "%s", content);
+				char *cs = strrchr(cdir, '/'); if(cs) *cs = 0;
+				u8 am_usb = (strncmp(content, "/dev_usb", 8) == 0);
+				if(am_usb) { rom_cache_mkdir(cache_base, slot); snprintf(cdir, sizeof(cdir), "%s", slot); }
+				const char *cn = strrchr(content, '/');
+				int ll = snprintf(lst, sizeof(lst), "%s\n", am_usb ? content : (cn ? cn + 1 : content)), found = 1;
+				for(k = 0; k < no; k++) {
+					char src[1200], dst[1200], want[32];
+					snprintf(src, sizeof(src), "%s/%s", odir, oth[k]);
+					snprintf(want, sizeof(want), "(disk %d of %d)", k + 2, no + 1);
+					if(am_usb) { if(ll < (int) sizeof(lst) - 1200) { ll += snprintf(lst + ll, sizeof(lst) - ll, "%s\n", src); found++; } continue; }
+					snprintf(dst, sizeof(dst), "%s/%s", cdir, oth[k]);
+					if(get_size(dst) != get_size(src)) { if(rom_copy_prog(src, dst, want) != SUCCESS) { flow_log("Amiga : couldn't copy %s", src); continue; } SetFilePerms(dst); }
+					if(ll < (int) sizeof(lst) - 310) { ll += snprintf(lst + ll, sizeof(lst) - ll, "%s\n", oth[k]); found++; }
+				}
+				if(found > 1) {
+					snprintf(m3u, sizeof(m3u), "%s/%s.m3u", cdir, pre);
+					if(SaveFile(m3u, lst, ll) == SUCCESS) {
+						SetFilePerms(m3u);
+						strncpy(content, m3u, sizeof(content) - 1);
+						flow_log("Amiga : SPS set : %d disks as a playlist : %s", found, m3u);
+					}
+				}
+			}
+			for(k = 0; k < no; k++) free(oth[k]);
 		}
 	}
 	// Doom (PrBoom) : the WAD alone in the game's folder ran nothing : a mod (FISTFUL.WAD...) needs the game it's for
