@@ -39455,6 +39455,20 @@ static void webman_xml_label(char *label)
 // first letter past XMB_PAGE games, a letter past XMB_PAGE in pages ; its collage <base>.png.
 // c : the console (icons, the PSP launchers' folder first).
 #define XMB_PAGE 250
+// a page's name from its first and last game : their first 3 letters, "Abc" (first letter capital, the next two lower
+// case) : "Ace - Arm" (it was "A 1 - 250")
+static void xmb_abbr(const char *t, char *out)
+{
+	int n = 0;
+	while(*t && n < 3) {
+		u8 ch = (u8) *t++;
+		if(!isalnum(ch)) { if(n == 0) continue; else break; } // (leading spaces, quotes... skipped ; a word's end : stop)
+		out[n] = n == 0 ? toupper(ch) : tolower(ch);
+		n++;
+	}
+	out[n] = 0;
+	if(n == 0) strcpy(out, "#");
+}
 static void xmb_write_list(char *base, int c, int *games, int g, char **mount, char **icon)
 {
 	snprintf(xmb_cur_base, sizeof(xmb_cur_base), "%s", base);
@@ -39521,17 +39535,23 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 		if(len[L] <= XMB_PAGE) {
 			xmb_write_games(fl, "seg_mgz_l", grp + start[L], len[L], mount, icon);
 		} else {
+			// (the games shared out evenly : 252 -> 126 + 126, not 250 + 2)
 			int np = (len[L] + XMB_PAGE - 1) / XMB_PAGE, pg;
-			char ch = L ? 'A' + L - 1 : '#';
+			int per = (len[L] + np - 1) / np;
 			xput(fl, "<V id=\"seg_mgz_l\"><A>");
 			for(pg = 0; pg < np; pg++) {
-				int first = pg * XMB_PAGE + 1, last = (pg + 1) * XMB_PAGE;
+				int first = pg * per + 1, last = (pg + 1) * per;
 				if(last > len[L]) last = len[L];
-				char ppng[160];
+				if(first > last) continue;
+				char ppng[160], a1[8], a2[8], te[64];
 				sprintf(ppng, "%s/%s_%02d_%02d.png", MGZ_ICON_DIR, base, L, pg);
 				xmb_collage(grp + start[L] + first - 1, last - first + 1, icon, ppng);
-				xput(fl, "<T key=\"p%02d\">%s<P key=\"title\"><>%c  %d - %d</></P></T>",
-					pg, xmb_icon_file(ppng, c), ch, first, last);
+				xmb_abbr(list_game_title[grp[start[L] + first - 1]], a1);
+				xmb_abbr(list_game_title[grp[start[L] + last - 1]], a2);
+				snprintf(te, sizeof(te), "%s - %s", a1, a2);
+				char tx[128]; xml_escape(te, tx, sizeof(tx));
+				xput(fl, "<T key=\"p%02d\">%s<P key=\"title\"><>%s</></P><P key=\"info\"><>%d games</></P></T>",
+					pg, xmb_icon_file(ppng, c), tx, last - first + 1);
 			}
 			xput(fl, "</A><I>");
 			for(pg = 0; pg < np; pg++)
@@ -39543,8 +39563,10 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 				sprintf(pp, "%s/mgz_%s_%02d_%02d.xml", MGZ_XML_DIR, base, L, pg);
 				FILE *fp2 = fopen(pp, "wb");
 				if(fp2 == NULL) continue;
-				int first = pg * XMB_PAGE, num = len[L] - first;
-				if(num > XMB_PAGE) num = XMB_PAGE;
+				int per2 = (len[L] + np - 1) / np;
+				int first = pg * per2, num = len[L] - first;
+				if(num > per2) num = per2;
+				if(num <= 0) { fclose(fp2); continue; }
 				xput(fp2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
 				char psave[96];
 				xmb_jump_push(pg, psave);
