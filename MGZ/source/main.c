@@ -35115,7 +35115,23 @@ u8 rom_launch(char *path)
 	u8 own_arcade = NO;
 	{ int k; char cn[64];
 	  for(k = 0; k < MAME_NCORES; k++) { snprintf(cn, sizeof(cn), "/%s_libretro_psl1ght.SELF", MAME_CORES[k]); if(strstr(core, cn)) own_arcade = YES; } }
-	u8 own_usb = own_psl && !own_arcade && strncmp(path, "/dev_hdd0/", 10) != 0;
+	// (test : the own cores given the USB drive's file itself, no copy, for the systems named in /dev_hdd0/tmp/mgz_usb_direct
+	// ("ALL" : every one) : the arcade cores read their zips there, so RetroArch should too)
+	u8 usb_direct = NO;
+	{
+		int dz = 0;
+		char *dm = (strncmp(path, "/dev_usb", 8) == 0) ? LoadFile("/dev_hdd0/tmp/mgz_usb_direct", &dz) : NULL;
+		if(dm) {
+			char *t2 = realloc(dm, dz + 3);
+			if(t2) { dm = t2; dm[dz] = 0;
+				char key[72]; snprintf(key, sizeof(key), "%s", sys);
+				usb_direct = (strstr(dm, "ALL") != NULL || strstr(dm, key) != NULL);
+			}
+			free(dm);
+		}
+		if(usb_direct) flow_log("ROM : USB direct test : %s given from the USB drive (no copy)", path);
+	}
+	u8 own_usb = own_psl && !own_arcade && !usb_direct && strncmp(path, "/dev_hdd0/", 10) != 0;
 	if(!unpacked && (rom_drive_needs_copy(path) || own_usb || !strcasecmp(get_ext(path), ".ccd"))) {
 		char cd[1100];
 		if(rom_cd_copy(path, slot, cache_base, cd, sizeof(cd))) { strncpy(content, cd, sizeof(content) - 1); unpacked = YES; }
@@ -35151,6 +35167,7 @@ u8 rom_launch(char *path)
 	// "Could not read content file") nor read the USB drives : the ROM in its own folder (it writes its log there)
 	// (the arcade sets : below, with their parent's and BIOS's zips)
 	u8 own_copy = is_32x || (own_psl && !own_arcade && (strncmp(content, "/dev_hdd0/", 10) != 0 || strncmp(content, "/dev_hdd0/tmp", 13) == 0));
+	if(usb_direct && strncmp(content, "/dev_usb", 8) == 0) own_copy = NO; // (the test : the USB file itself)
 	if(own_copy && strncmp(content, slot, strlen(slot)) != 0) {
 		char *nm = strrchr(content, '/');
 		char dst[1100];
@@ -35178,9 +35195,11 @@ u8 rom_launch(char *path)
 			snprintf(odir, sizeof(odir), "%.*s", (int) (nm - path), path);
 			snprintf(cdir, sizeof(cdir), "%s", content);
 			char *cs = strrchr(cdir, '/'); if(cs) *cs = 0;
+			u8 am_usb = (strncmp(content, "/dev_usb", 8) == 0); // (not copied : the playlist in the game's own HDD folder, its disks' USB paths)
+			if(am_usb) { rom_cache_mkdir(cache_base, slot); snprintf(cdir, sizeof(cdir), "%s", slot); }
 			snprintf(pre, sizeof(pre), "%.*s", (int) (d1 - nm - 1), nm + 1); // (the name before "(Disk 1 of N)")
 			const char *cn = strrchr(content, '/');
-			int ll = snprintf(lst, sizeof(lst), "%s\n", cn ? cn + 1 : content), k, found = 1;
+			int ll = snprintf(lst, sizeof(lst), "%s\n", am_usb ? content : (cn ? cn + 1 : content)), k, found = 1;
 			for(k = 2; k <= nd; k++) {
 				char want[64], src[1200], dst[1200], pick[300] = "";
 				snprintf(want, sizeof(want), "(Disk %d of %d)", k, nd);
@@ -35200,6 +35219,7 @@ u8 rom_launch(char *path)
 					snprintf(src, sizeof(src), "%s/%s", odir, pick);
 				}
 				snprintf(dst, sizeof(dst), "%s/%s", cdir, pick);
+				if(am_usb) { if(ll < (int) sizeof(lst) - 1200) ll += snprintf(lst + ll, sizeof(lst) - ll, "%s\n", src); found++; continue; }
 				if(get_size(dst) != get_size(src)) { if(rom_copy_prog(src, dst, want) != SUCCESS) { flow_log("Amiga : couldn't copy %s", src); continue; } SetFilePerms(dst); }
 				if(ll < (int) sizeof(lst) - 310) ll += snprintf(lst + ll, sizeof(lst) - ll, "%s\n", pick);
 				found++;
