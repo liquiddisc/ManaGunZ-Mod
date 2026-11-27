@@ -291,6 +291,10 @@ func findROM(g game) (image.Image, string) {
 		return nil, ""
 	}
 	names := []string{g.title}
+	// its official name first (its checksum in libretro's game list, as RetroArch does : crcname.go)
+	if on := officialName(g, repo); on != "" && on != g.title {
+		names = append([]string{on}, names...)
+	}
 	// "Game (USA) (Rev 1)" : also "Game (USA)", then "Game"
 	if i := strings.LastIndex(g.title, " ("); i > 0 {
 		names = append(names, g.title[:i])
@@ -763,6 +767,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 	}
 	close(ch)
 	wg.Wait()
+	crcNamesSave() // (the official names found : kept for the next runs)
 	sort.Strings(r.missing)
 	return r
 }
