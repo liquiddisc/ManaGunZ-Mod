@@ -172,6 +172,14 @@ func exeDir() string {
 // Files lists the pkgs there), and the PS3 itself over the network (its packages folder, listed there too)
 func destChoices() []map[string]string {
 	var out []map[string]string
+	// (user : the desktop first, the PS3 over the network second, then the FAT32 drives)
+	if home, err := os.UserHomeDir(); err == nil {
+		desk := filepath.Join(home, "Desktop")
+		if st, err := os.Stat(desk); err == nil && st.IsDir() {
+			out = append(out, map[string]string{"path": desk, "what": "the desktop"})
+		}
+	}
+	out = append(out, map[string]string{"path": "ps3", "what": "The PS3 over the network (FTP) : " + ps3Packages})
 	for _, d := range pcDrives() {
 		if driveFS(d.Path) != "FAT32" {
 			continue
@@ -182,14 +190,11 @@ func destChoices() []map[string]string {
 		}
 		out = append(out, map[string]string{"path": d.Path, "what": w + ", " + d.Size + " : its root"})
 	}
-	// no FAT32 drive connected : this PC first (next to the program), not the PS3 (the pkg was then made in the temp
-	// folder and could be left there)
-	if len(out) == 0 {
+	if len(out) == 1 { // (no desktop folder : next to the program)
 		if exe, err := os.Executable(); err == nil {
-			out = append(out, map[string]string{"path": filepath.Dir(exe), "what": "this PC, next to the program : no FAT32 drive connected (plug one in : it's picked by itself)"})
+			out = append([]map[string]string{{"path": filepath.Dir(exe), "what": "this PC, next to the program"}}, out...)
 		}
 	}
-	out = append(out, map[string]string{"path": "ps3", "what": "The PS3 over the network (FTP) : " + ps3Packages})
 	return out
 }
 
@@ -337,10 +342,10 @@ func runGUI() {
 		r.ParseMultipartForm(64 << 20)
 		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1",
 			clean: r.FormValue("clean") == "1", icons: r.FormValue("icons") == "1", iconsPS3: r.FormValue("iconsps3") == "1",
-			ps3: strings.TrimSpace(r.FormValue("ip"))}
+			ps3: strings.TrimSpace(r.FormValue("ip")), noTitles: r.FormValue("titles") == "0"}
 		mode := r.FormValue("mode")
-		if mode == "pkg" && opt.no2d && opt.no3d {
-			http.Error(w, "Pick 2D or 3D covers (or both).", 400)
+		if mode == "pkg" && opt.no2d && opt.no3d && opt.noTitles {
+			http.Error(w, "Pick covers or title screens.", 400)
 			return
 		}
 		var run func() error
@@ -574,9 +579,12 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-a
 main{max-width:860px;margin:0 auto;padding:24px 16px 40px}
 h1{font-size:22px;margin:0 0 4px}
 .sub{color:var(--muted);margin:0 0 20px}
-.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.tab{border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px;border-radius:8px;cursor:pointer;font:inherit}
-.tab.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.tabs{display:flex;gap:4px;margin-bottom:-1px;flex-wrap:wrap;position:relative;z-index:1}
+.tab{border:1px solid var(--line);border-bottom:none;background:var(--bar);color:var(--muted);padding:14px 26px;border-radius:12px 12px 0 0;cursor:pointer;font:600 17px system-ui,sans-serif}
+.tab.on{background:var(--card);color:var(--text);border-color:var(--line);box-shadow:inset 0 3px 0 var(--accent)}
+.tabs + .card{border-top-left-radius:0}
+.okmark{color:var(--ok);font-weight:600;margin-left:6px}
+.badmark{color:var(--bad);font-weight:600;margin-left:6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
 .card h2{font-size:16px;margin:0 0 6px}
 .card p{margin:0 0 12px;color:var(--muted)}
@@ -602,8 +610,7 @@ footer{display:flex;justify-content:flex-end}
 
 <div class="tabs">
  <button class="tab on" data-t="scan">Create games list for ManaGunZ</button>
- <button class="tab" data-t="pkg">Make a covers .pkg</button>
- <button class="tab" data-t="pics">Make XMB pictures for ROMs</button>
+ <button class="tab" data-t="pkg">Download covers and title screens</button>
 </div>
 
 <div class="card" id="t-scan">
@@ -613,7 +620,7 @@ footer{display:flex;justify-content:flex-end}
  <div id="drives">Looking for the drives ...</div>
  <button class="small" id="gbrowse" type="button">Browse ...</button>
  <div class="row"><label><input type="checkbox" id="cache" checked> Read only changed game paths (Added/Deleted title paths) (Faster)</label></div>
- <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs : use the last list as it is (don't look for added or removed ROM files : much faster when they haven't changed)</label></div>
+ <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs only : use their last list as it is (doesn't look for added or removed ROM files, much faster ; PS3 / PS2 / PS1 / PSP games are still checked for changes)</label></div>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
   <h3 style="margin:0 0 6px">MAME ROMs</h3>
   <div class="row sub">Checks the MAME zips on the selected drives against the arcade cores ManaGunZ Mod uses, then lists the ones that won't run and the duplicates in ROMS/MAME_check.txt. Doesn't make a games list.</div>
@@ -623,8 +630,8 @@ footer{display:flex;justify-content:flex-end}
 </div>
 
 <div class="card hidden" id="t-pkg">
- <h2>Make a covers .pkg</h2>
- <p>Makes a covers pkg using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads the missing covers and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : it puts the covers in ManaGunZ Mod's folder on the PS3, so they appear.</p>
+ <h2>Download covers and title screens</h2>
+ <p>Downloads the missing covers, and for ROMs their title screen (the big picture next to them on the XMB ; their box when there's no title screen), and makes one pkg of them, using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads them and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : the covers and title screens go in ManaGunZ Mod's folder, they appear at its next start.</p>
  <label>The covers list</label>
  <div class="row" style="margin-top:4px">
   <label><input type="radio" name="src" value="drives" checked> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
@@ -636,10 +643,8 @@ footer{display:flex;justify-content:flex-end}
   <button class="small" id="dbrowse" type="button">Browse ...</button>
  </div>
  <div id="src-file" class="hidden">
-  <label for="list">Covers list</label>
-  <select id="list"><option value="">Looking for it ...</option></select>
-  <label for="file">... or pick the file</label>
-  <input type="file" id="file" accept=".txt">
+  <label for="file">The covers list file (ManaGunZ_covers_list.txt)</label>
+  <input type="file" id="file" accept=".txt"> <span id="fileok"></span>
  </div>
  <label for="dest">Where to put MGZModCovers.pkg</label>
  <div style="display:flex;gap:8px"><select id="dest"><option value="">Looking for FAT32 drives ...</option></select><button class="small" id="browse" type="button">Browse ...</button></div>
@@ -649,18 +654,12 @@ footer{display:flex;justify-content:flex-end}
  <div class="row">
   <label><input type="checkbox" id="c2" checked> 2D covers (fronts)</label>
   <label><input type="checkbox" id="c3" checked> 3D covers (PS3 boxes)</label>
+  <label><input type="checkbox" id="ctitles" checked> ROM title screens (the big XMB pictures)</label>
   <label><input type="checkbox" id="call"> Also games that already have one</label>
   <label><input type="checkbox" id="clean" checked> Delete the downloaded pictures once the pkg is made</label>
   <label><input type="checkbox" id="icons" checked> Put the XMB icons in the pkg (webMAN XMB folders : made here, the PS3 doesn't have to make them)</label>
   <label><input type="checkbox" id="iconsps3"> Also make the XMB icons of the covers already on the PS3 (reads them over FTP : the PS3 on)</label>
  </div>
-</div>
-
-<div class="card hidden" id="t-pics">
- <h2>Make XMB pictures for ROMs</h2>
- <p>The big picture next to a ROM on the PS3's XMB (webMAN XMB folders), made from its cover. The PS3 takes about 2.5 seconds for each one ; here it's much faster. This reads the list of the missing ones from the PS3 over the network (ManaGunZ Mod writes it when it makes the webMAN XMB folders), makes them, and sends them to the PS3. They show on the XMB right away : no need to make the folders again. The PS3 must be on, with webMAN or ManaGunZ Mod running.</p>
- <label for="pip">PS3 address (optional)</label>
- <input type="text" id="pip" placeholder="found by itself, or e.g. 192.168.1.20">
 </div>
 
 <div class="card">
@@ -678,8 +677,8 @@ let mode='scan', polling=null;
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
- mode=b.dataset.t; ['scan','pkg','pics'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
- $('go').textContent = mode==='scan' ? 'Create the games list' : mode==='pics' ? 'Make the XMB pictures' : 'Make the covers .pkg';
+ mode=b.dataset.t; ['scan','pkg'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
+ $('go').textContent = mode==='scan' ? 'Create the games list' : 'Download them and make the .pkg';
 });
 const src=()=>document.querySelector('input[name=src]:checked').value;
 document.querySelectorAll('input[name=src]').forEach(r=>r.onchange=()=>{
@@ -690,7 +689,13 @@ function addList(l,on){ const e=$('dlists'); if(e.dataset.empty){e.innerHTML='';
  if([...document.querySelectorAll('.dl')].some(c=>c.value===l.path)) return;
  const lb=document.createElement('label'); lb.style.fontWeight='400';
  const c=document.createElement('input'); c.type='checkbox'; c.className='dl'; c.value=l.path; c.checked=on;
- lb.appendChild(c); lb.appendChild(document.createTextNode(' '+l.path+'  ('+l.date+', '+l.games+' games, '+l.missing+' missing a cover)')); e.appendChild(lb); }
+ lb.appendChild(c); lb.appendChild(document.createTextNode(' '+l.path+'  ('+l.date+', '+l.games+' games, '+l.missing+' missing a cover)'));
+ const ok=document.createElement('span'); ok.className='okmark'; ok.textContent=' \u2714 a valid covers list'; ok.style.display=(c.checked&&l.games>0)?'inline':'none';
+ c.onchange=()=>{ ok.style.display=(c.checked&&l.games>0)?'inline':'none'; }; lb.appendChild(ok); e.appendChild(lb); }
+$('file').onchange=async()=>{ const f=$('file').files[0], m=$('fileok'); m.textContent=''; if(!f) return;
+ const head=(await f.slice(0,200).text()).split('\n')[0];
+ if(head.startsWith('title\tsystem\tid')){ m.className='okmark'; m.textContent=' \u2714 a valid covers list'; }
+ else { m.className='badmark'; m.textContent=' \u2716 not a ManaGunZ covers list'; } };
 fetch('/lists').then(r=>r.json()).then(ls=>{ const e=$('dlists'); e.innerHTML='';
  const roots=(ls||[]).filter(l=>l.root);
  if(!roots.length){ e.dataset.empty='1'; e.textContent='No covers list at the root of the drives connected to this PC. Connect the drive ManaGunZ Mod saved it on, or Browse to it.'; return; }
@@ -709,7 +714,7 @@ $('browse').onclick=async()=>{
  if(!p) return;
  const o=document.createElement('option'); o.value=p; o.textContent=p+'  (picked)'; $('dest').appendChild(o); $('dest').value=p; destHand=true;
 };
-// (looked at again every 4 s : a FAT32 drive plugged in later is picked by itself, unless one was chosen by hand)
+// (looked at again every 4 s : a FAT32 drive plugged in later shows in the list ; the desktop stays chosen unless one was chosen by hand)
 let destHand=false, destKey='';
 $('dest').addEventListener('change',()=>{destHand=true;});
 function loadDests(){
@@ -733,23 +738,18 @@ fetch('/drives').then(r=>r.json()).then(ds=>{
   l.appendChild(c);l.appendChild(document.createTextNode(' '+d.path+'  '+(d.label||'')+'  ('+d.size+')'+(d.games?'  : game folders':'  : no game folders')+(d.own?'  : this program is on it':'')));
   e.appendChild(l);});
 });
-fetch('/lists').then(r=>r.json()).then(ls=>{
- const s=$('list'); s.innerHTML='';
- if(!ls||!ls.length){s.innerHTML='<option value="">Not found : pick the file below</option>';return;}
- ls.forEach(l=>{const o=document.createElement('option');o.value=l.path;
-  o.textContent=l.path+'  ('+l.date+', '+l.games+' games, '+l.missing+' missing a cover)';s.appendChild(o);});
 });
 $('go').onclick=()=>start(mode);
 $('mameonly').onclick=()=>start('mame');
 async function start(mode){
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- if(mode==='pics'){ fd.append('ip',$('pip').value); }
+ fd.append('titles',$('ctitles').checked?'1':'0');
  else if(mode==='scan'||mode==='mame'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
-  if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); else fd.append('list',$('list').value); } }
+  if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); } }
  const r=await fetch('/start',{method:'POST',body:fd});
  if(!r.ok){show('bad',await r.text());return;}
  $('result').className='result'; $('go').disabled=true; if(!polling) polling=setInterval(poll,700); poll();

@@ -39,6 +39,7 @@ type game struct {
 	title, system, id string
 	has2D, has3D      string // yes / no / ?
 	crcs              []uint32 // a ROM's checksums from ManaGunZ Mod's list ("crc:XXXXXXXX[,YYYYYYYY]")
+	pic0              string   // a ROM's XMB picture to make ("pic0:<name>.png" : ManaGunZ Mod hasn't got it)
 }
 
 func readList(path string) ([]game, error) {
@@ -61,6 +62,9 @@ func parseList(data []byte) []game {
 		}
 		g := game{title: f[0], system: f[1], id: f[2], has2D: f[3], has3D: f[4]}
 		for _, x := range f[5:] {
+			if strings.HasPrefix(x, "pic0:") {
+				g.pic0 = x[5:]
+			}
 			if strings.HasPrefix(x, "crc:") {
 				for _, h := range strings.Split(x[4:], ",") {
 					if v, err := strconv.ParseUint(h, 16, 32); err == nil {
@@ -298,6 +302,11 @@ func libretroName(name string) string {
 
 // a ROM's picture : its box (else its title screen), by its file's name, from its system's repo
 func findROM(g game) (image.Image, string) {
+	return findROMKinds(g, []string{"Named_Boxarts", "Named_Titles"})
+}
+
+// a ROM's picture of these kinds, in this order (libretro-thumbnails : Named_Boxarts, Named_Titles, Named_Snaps)
+func findROMKinds(g game, kinds []string) (image.Image, string) {
 	repo := romRepos[strings.ToUpper(strings.TrimPrefix(g.system, "ROM-"))]
 	if repo == "" {
 		return nil, ""
@@ -314,7 +323,7 @@ func findROM(g game) (image.Image, string) {
 			names = append(names, g.title[:j])
 		}
 	}
-	for _, kind := range []string{"Named_Boxarts", "Named_Titles"} {
+	for _, kind := range kinds {
 		for _, n := range names {
 			u := "https://raw.githubusercontent.com/libretro-thumbnails/" + repo + "/master/" + kind + "/" + url.PathEscape(libretroName(n)) + ".png"
 			if img := fetch(u); img != nil {
@@ -657,6 +666,7 @@ func findList() string {
 
 type options struct {
 	all, no2d, no3d, check bool
+	noTitles               bool // no ROM title screens (their big XMB pictures)
 	clean                  bool // the downloaded pictures deleted once the pkg is made
 	icons                  bool // the XMB icons (covers/xmbfit) of this pkg's covers made and put in it
 	iconsPS3               bool // also the icons of the covers already on the PS3 (read over FTP)
@@ -668,21 +678,21 @@ type options struct {
 const coversPkgName = "MGZModCovers.pkg"
 
 type result struct {
-	got2, got3, notFound, noID int
+	got2, got3, gotPic, notFound, noID int
 	missing                    []string
 	files                      []string // this run's covers, relative to coversDir (<ID>.JPG, 3D/<ID>.jpg)
 }
 
 func (r result) print() {
-	logf("\n%d 2D and %d 3D covers found, %d not found, %d games without a disc ID skipped.\n",
-		r.got2, r.got3, r.notFound, r.noID)
+	logf("\n%d 2D and %d 3D covers found, %d ROM title screens (XMB pictures), %d not found, %d games without a disc ID skipped.\n",
+		r.got2, r.got3, r.gotPic, r.notFound, r.noID)
 }
 
 // the covers of the games without one (or all : -all), into coversDir : <ID>.JPG, 3D/<ID>.jpg
 func downloadCovers(games []game, coversDir string, opt options) result {
 	type job struct {
 		g    game
-		kind int // 2 or 3
+		kind int // 2, 3, or 4 : a ROM's title screen (its big XMB picture)
 	}
 	var r result
 	var work []job
@@ -699,6 +709,9 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 		}
 		if !opt.no3d && g.system == "PS3" && (opt.all || g.has3D != "yes") {
 			work = append(work, job{g, 3})
+		}
+		if !opt.noTitles && isROM(g.system) && g.pic0 != "" && !strings.ContainsAny(g.pic0, "/\\") {
+			work = append(work, job{g, 4})
 		}
 	}
 	if len(work) == 0 {
@@ -717,7 +730,9 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 			for j := range ch {
 				var img image.Image
 				var src, rel string
-				if j.kind == 2 {
+				if j.kind == 4 {
+					rel = "pic0/" + j.g.pic0 // (ManaGunZ Mod moves covers/pic0/ into its XMB pictures' folder)
+				} else if j.kind == 2 {
 					rel = covSub(j.g.id) + "/" + j.g.id + ".JPG" // ManaGunZ : covers/c<hex>/<ID>.JPG (its sub-folder)
 				} else {
 					rel = "3D/" + j.g.id + ".jpg" // covers/3D/<ID>.jpg
@@ -728,7 +743,9 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 					mu.Lock()
 					done++
 					setProgress("Downloading covers", done, len(work))
-					if j.kind == 2 {
+					if j.kind == 4 {
+						r.gotPic++
+					} else if j.kind == 2 {
 						r.got2++
 					} else {
 						r.got3++
@@ -736,6 +753,29 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 					r.files = append(r.files, rel)
 					if done%100 == 0 || done == len(work) {
 						logf("[%d/%d] (already downloaded)\n", done, len(work))
+					}
+					mu.Unlock()
+					continue
+				}
+				if j.kind == 4 {
+					// its title screen (libretro's Named_Titles, its official name first), else its box
+					img, src = findROMKinds(j.g, []string{"Named_Titles", "Named_Boxarts"})
+					var pb []byte
+					var err error
+					if img != nil {
+						pb, err = pic0Make(img)
+					}
+					mu.Lock()
+					done++
+					setProgress("Downloading covers and title screens", done, len(work))
+					if img != nil && err == nil && os.MkdirAll(filepath.Dir(path), 0755) == nil && os.WriteFile(path, pb, 0644) == nil {
+						r.gotPic++
+						r.files = append(r.files, rel)
+						logf("[%d/%d] title screen  %s  (%s)\n", done, len(work), j.g.title, src)
+					} else {
+						r.notFound++
+						r.missing = append(r.missing, fmt.Sprintf("title\t%s\t%s", j.g.id, j.g.title))
+						logf("[%d/%d] title screen not found : %s\n", done, len(work), j.g.title)
 					}
 					mu.Unlock()
 					continue
