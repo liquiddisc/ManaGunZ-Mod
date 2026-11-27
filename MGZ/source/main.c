@@ -40153,6 +40153,12 @@ void hdd_isos_request()
 	FREE(m);
 	sys_map_path(MGZ_HDD_ISOS_FLAG, NULL); // (a map : once)
 	if(path_info(MGZ_HDD_ISOS_FLAG) == _FILE) { Delete(MGZ_HDD_ISOS_FLAG); return; } // (a file left by the first version : not a request)
+	if(strncmp(req, "#MGZREFRESH", 11) == 0) { // (the folder's "Update this list" : made again, back to the XMB)
+		end_loading();
+		xmb_copies_folder(NULL, 0);
+		flow_log("XMB : BIN+CUE and ISOs on internal HDD : the list updated, back to the XMB");
+		exit(0);
+	}
 	if(strncmp(req, "#MGZDEL", 7) == 0) { flow_log("XMB : ISOs on internal HDD : %.200s", req); hdd_isos_delete_request(req); return; }
 	flow_log("XMB : ISOs on internal HDD : the tick list opened");
 	hdd_copies_menu();
@@ -40284,6 +40290,7 @@ static int xmb_copies_folder(char *view_items, int vlen)
 		}
 		fclose(fa[x]);
 	}
+	SaveFile(MGZ_SCRIPT_PREFIX "hddrefresh.bat", "#MGZREFRESH\n", 12); // ("Update this list"'s request)
 	// "Delete all ISOs and copies" (the root's last item) : every group's at once ; webMAN's script when every name is
 	// safe, else ManaGunZ's request (#MGZDELALL 9)
 	u8 every_safe = (all_safe[0] && all_safe[1] && all_safe[2] && all_safe[3] && all_safe[4]);
@@ -40341,12 +40348,17 @@ static int xmb_copies_folder(char *view_items, int vlen)
 				"<P key=\"info\"><>%d, %.1f GB, from the internal HDD (ManaGunZ asks first)</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG
 				"&amp;to=" MGZ_SCRIPT_PREFIX "delall_every.bat;/play.ps3?%s</></P></T>", m, tot / 1073741824.0, lh, ManaGunZ_id);
 		}
+		// (a copy webMAN made itself (a PS2 game from the XMB) isn't in it until ManaGunZ makes it again : "Update this list")
+		xput(f, "<T key=\"upd\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P><P key=\"title\"><>Update this list</></P>"
+			"<P key=\"info\"><>Adds the games copied since (a PS2 game played from the XMB) : ManaGunZ for a few seconds, then back here</></P>"
+			"<P key=\"module_action\"><>%s/remap_ps3" MGZ_HDD_ISOS_FLAG "&amp;to=" MGZ_SCRIPT_PREFIX "hddrefresh.bat;/play.ps3?%s</></P></T>", lh, ManaGunZ_id);
 		xput(f, "</A><I><I class=\"type:x-xmb/module-action\" key=\"pick\" attr=\"pick\"/>");
 		for(x = 0; x < 5; x++) if(cn[x]) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"c%s\" attr=\"c%s\" src=\"#seg_mgz_hdd_%s\"/>", ckey[x], ckey[x], ckey[x]);
 		if(m > 0) {
 			if(every_safe) xput(f, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"dalle\" attr=\"dalle\" src=\"#seg_mgz_hdd_yall_every\"/>");
 			else xput(f, "<I class=\"type:x-xmb/module-action\" key=\"dalle\" attr=\"dalle\"/>");
 		}
+		xput(f, "<I class=\"type:x-xmb/module-action\" key=\"upd\" attr=\"upd\"/>");
 		xput(f, "</I></V>");
 		if(m > 0 && every_safe) xput(f, "<V id=\"seg_mgz_hdd_yall_every\"><A>%s<T key=\"yes\" include=\"inc\"><P key=\"icon_rsc\"><>item_tex_ps3util</></P>"
 			"<P key=\"title\"><>Yes, delete all %d BIN+CUE and ISOs</></P><P key=\"info\"><>%.1f GB, from the internal HDD (your games on the USB drives stay)</></P>"
