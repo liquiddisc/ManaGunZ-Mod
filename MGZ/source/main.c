@@ -56513,8 +56513,7 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_SIDE_MENU, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Use_SideMenu;
 	
-	add_item_MENU(STR_FLOW_ZOOM, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_flow_zoom();
+	// (no "Coverflow (3D) : zoomed in" item : L3 in the 3D coverflow turns the zoom on / off, kept for the next time)
 	
 	add_item_MENU(STR_SHOW_PIC1, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Show_PIC1;
@@ -62124,7 +62123,7 @@ static void view_l3r3_input()
 		flow_log("%s : let go after %d ms : %s", b == BUTTON_L3 ? "L3" : "R3", (int) ((t_up[i] - t_press[i]) / 1000), tap ? "a press (coverflow : zoom / box back)" : "held (the view) or both");
 		t_press[i] = 0; used[i] = NO;
 		if(tap && UI_position == FLOW && FLOW_3D) {
-			if(b == BUTTON_L3) { FLOW_Zoom = FLOW_Zoom ? NO : YES; set_flow_zoom(FLOW_Zoom); } // (kept : Settings "Coverflow (3D) : zoomed in")
+			if(b == BUTTON_L3) { FLOW_Zoom = FLOW_Zoom ? NO : YES; set_flow_zoom(FLOW_Zoom); } // (saved : the same at the next start)
 			else FLOW_ShowBack = FLOW_ShowBack ? NO : YES;
 		}
 	}
@@ -63936,7 +63935,7 @@ int main(int argc, char *argv[])
 	main_loop_started = YES;
 	recent_clear_request(); // (the XMB's Clear recently played : the tick list, then back to the XMB)
 	recent_keep_request(); // (the XMB's Recently played : "Custom number" kept per console, then back to the XMB)
-	FLOW_Zoom = get_flow_zoom(); // (Settings "Coverflow (3D) : zoomed in (L3)")
+	FLOW_Zoom = get_flow_zoom(); // (as L3 left it last time)
 	startup_stage("running");
 	if(!rom_disc_started) { void rom_verdict_check(); rom_verdict_check(); } // (the last ROM started : did it run)
 	start_ftpd(); // FTP server while ManaGunZ is open
