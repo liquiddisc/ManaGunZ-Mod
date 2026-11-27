@@ -3149,13 +3149,23 @@ void dc_end()
 }
 static int dc_cmp_case(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
 static int dc_cmp_nocase(const void *a, const void *b) { return strcasecmp(*(char * const *) a, *(char * const *) b); }
+static void flow_log(char *format, ...);
 // -1 : not answered here (looked at on the drive), else YES / NO
 static int dc_has(const char *path)
 {
 	int k = dc_k();
 	if(k < 0 || path == NULL) return -1;
-	// (not the internal HDD's : Frankie's listed ~34 names a second, the covers folder (100000+) took about an hour)
+	// (the internal HDD : only ManaGunZ's covers folders (100000+ files : each look-up of a missing cover went through the
+	// whole folder, ~30 a game : the covers list's check did under 1 game a second ; read once instead, its time in flow.log ;
+	// the HDD's other folders as before)
 	u8 hdd = NO;
+	if(strncmp(path, "/dev_hdd0/", 10) == 0) {
+		static char cov[96] = "";
+		if(!cov[0]) snprintf(cov, sizeof(cov), "/dev_hdd0/game/%s/USRDIR/covers", ManaGunZ_id);
+		int cl = strlen(cov);
+		if(strncmp(path, cov, cl) != 0 || (path[cl] != '/')) return -1;
+		hdd = YES;
+	} else
 	if(strncmp(path, "/dev_usb", 8) != 0) return -1;
 	const char *sl = strrchr(path, '/');
 	int dl = sl ? (int) (sl - path) : 0;
@@ -3170,6 +3180,7 @@ static int dc_has(const char *path)
 		dc_free(c);
 		memcpy(c->dir, path, dl); c->dir[dl] = 0;
 		c->nocase = !hdd; // (FAT32 : a name in any case is the same file)
+		u64 dc_t0 = sysGetSystemTime();
 		int cap = 256, an = 0, acap = 8192, n = 0;
 		c->names = (char **) malloc(cap * sizeof(char *));
 		c->arena = (char *) malloc(acap);
@@ -3192,6 +3203,7 @@ static int dc_has(const char *path)
 		}
 		// (a folder that isn't there : nothing in it, like stat says)
 		if(bad) { dc_free(c); return -1; }
+		if(hdd) flow_log("folder cache : %s : %d names read in %llu ms", c->dir, n, (unsigned long long) ((sysGetSystemTime() - dc_t0) / 1000));
 		for(j = 0; j < n; j++) c->names[j] = c->arena + (intptr_t) c->names[j];
 		c->n = n;
 		qsort(c->names, n, sizeof(char *), c->nocase ? dc_cmp_nocase : dc_cmp_case);
@@ -25158,6 +25170,7 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 			snprintf(cnt, sizeof(cnt), "%d checked, %d missing a cover", checked, missing);
 			cover_sift("Checking covers", done, todo, cnt);
 			if(done % 200 == 0) print_load("Checking covers : %d / %d  -  %s", done, todo, cnt);
+			if(done % 2000 == 0) flow_log("covers list : %d / %d checked", done, todo);
 			prog_bar1_value = todo ? (done * 100) / todo : 0;
 			u8 hp = Have_GAMEPIC(i);
 			if(hp == GAMEPIC_NONE) { int dh = dc_has(list_game_path[i]); if(dh == NO || (dh < 0 && path_info(list_game_path[i]) == _NOT_EXIST)) continue; } // (its drive not there)
