@@ -49018,7 +49018,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawStringWrap(x, y, 780, 20, "Finds your BIOS files on the drives (BIOS / system folders, ROMS/BIOS, next to the ROMs), checks them by MD5 and copies them to RetroArch CE's system folder. Nothing is downloaded.");
+		DrawStringWrap(x, y, 780, 20, "Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5, copied under the names the cores need. Not the whole drive. Nothing is downloaded.");
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		DrawStringWrap(x, y, 780, 20, "Adds your games to the XMB: as webMAN folders, or as a small shortcut pkg per game.");
@@ -57491,12 +57491,12 @@ u8 SETTINGS_CROSS()
 		XMB_shortcuts();
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		if(DrawDialogYesNo("Look for BIOS files on your drives and copy them to RetroArch's system folder ?\n\n"
-			"Searched : BIOS, bios and system folders at the root of each drive, ROMS/BIOS, and the files named like "
-			"a BIOS next to your ROMs (ROMS/<system>/). Recognised by their MD5 (libretro's list), copied under the names the cores "
-			"need. Nothing is downloaded.\n\n"
-			"Copied to the RetroArch installed now (CE : game/RETROARCH/USRDIR/system, official : "
-			"game/SSNE10000/USRDIR/cores/system) : run it again after installing another RetroArch.") == YES) {
+		if(DrawDialogYesNo("Look for BIOS files on your drives and copy them where the cores read them ?\n\n"
+			"Where to put them : a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), "
+			"with any names and sub-folders (2 levels). Also looked at : BIOS / system / RetroArch/system folders at the root, "
+			"and files named like a BIOS in ROMS/<system>/. The whole drive isn't searched.\n\n"
+			"Recognised by their MD5 (libretro's list), copied under the names the cores need, to ManaGunZ's own RetroArch "
+			"folder (and RetroArch CE's if it's installed). Nothing is downloaded.") == YES) {
 			char report[1500];
 			start_loading();
 			print_head("BIOS files");
