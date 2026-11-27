@@ -24872,7 +24872,7 @@ u32 Download_covers_v2(u8 auto_new)
 	FREE(CS); CS_n = CS_max = 0;
 	if(cancel == NO && arcade_retry) SaveFile(arcade_mark, "1", 1); // (the arcade ROMs looked for again once)
 	// the ROMs' XMB pictures (the big picture next to them on the XMB) : made here, not by the folders job
-	if(cancel == NO && !auto_new && have_webman_xml()) rom_pic0_make_missing();
+	// (not here any more : the PC tool makes them, "Make XMB pictures for ROMs" : user's choice, too slow on the PS3)
 	return nb_dl;
 }
 
@@ -38996,6 +38996,7 @@ static int pic0_bg_on = -1;
 static void pic0_bg_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/pic0_bg.txt", ManaGunZ_id); }
 u8 get_pic0_bg()
 {
+	return NO; // (the setting is gone : the PC tool makes the XMB pictures ; an old "on" file ignored)
 	if(pic0_bg_on < 0) { char p[128]; pic0_bg_path(p); FILE *f = fopen(p, "rb"); pic0_bg_on = NO; if(f) { pic0_bg_on = (fgetc(f) == '1') ? YES : NO; fclose(f); } }
 	return pic0_bg_on;
 }
@@ -56365,8 +56366,7 @@ static void init_SETTINGS_items()
 	// "Check covers again" is part of "Download covers" now (Scan all covers + None)
 	add_item_MENU(STR_AUTO_COVERS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_auto_covers();
-	add_item_MENU(STR_PIC0_BG, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_pic0_bg();
+	// (no "XMB pictures : make them in the background" : the ROMs' XMB pictures are made by the PC tool only, user's choice)
 	add_item_MENU(STR_PC_SCANNER, ITEM_TEXTBOX);
 
 // RETROARCH & ROMS
