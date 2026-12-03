@@ -32372,24 +32372,46 @@ static void rom_xdisc_sysdir(char *path, char *out, int olen)
 	if(a == 0 || path_info(mk) != _FILE) snprintf(out, olen, "%s", ROM_XDISC_DIR);
 }
 // at startup (webMAN's "load last game" on) : the last ROM mounted again on the XMB's ROM disc (not started)
+// (12-03, user : remounted at startup without the XMB moving to it) webMAN's remount of a ROM file goes through its ROM
+// mount, which moves the XMB to the disc spot (launch_app_home_icon) ; a folder isn't : webMAN's last game is now the ROM's
+// own disc (a plain mount, disc auto-start held off as for any last game : mount_autoboot), and ManaGunZ's startup script
+// (first, before webMAN's remount) maps the disc's mgz_rom.txt to the ROM and puts the console's icon on the disc
+static void rom_icon0_sys(const char *sys, char *out, int len);
+#define MGZ_AUTOEXEC_ROM_TAG	"; (the last ROM : its disc pointed at it, webMAN mounts the disc)\n"
 static void mgz_autoexec_rom(char *path)
 {
 	if(!mgz_autoexec_ours()) return;
-	// nothing of ManaGunZ's at startup for a ROM : webMAN mounts the ROMs (its "load last game" brings the last one
-	// back) ; the XMB's ROM disc mounted here was the one that came back, and the XMB went to it
-	(void) path;
 	mgz_autoexec_set(NULL);
-	return;
-	if(webman_lastgame_state() != 1) { mgz_autoexec_set(NULL); return; }
-	if(path_info(ROM_XDISC_MARK) != _FILE) { mgz_autoexec_set(NULL); return; }
-	char t[3000], enc[2048], sd[256];
-	url_encode_path(path, enc, sizeof(enc));
+	if(webman_lastgame_state() == 0) return; // (webMAN's "load last game" off : nothing comes back)
+	char sd[256], mk[320];
 	rom_xdisc_sysdir(path, sd, sizeof(sd));
-	int n = snprintf(t, sizeof(t), MGZ_AUTOEXEC_MARK "\n; (now : the last ROM mounted again at startup, not started)\n"
-		"wait xmb\nwait 2\n"
-		"/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&to=%s\n/mount.ps3%s\n", sd, enc, sd);
-	if(n > 0 && n < (int) sizeof(t) && SaveFile(MGZ_AUTOEXEC, t, n) == SUCCESS) flow_log("autoexec.bat : the last ROM mounted again at startup (not started)");
-	fan35_autoexec();
+	snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
+	if(path_info(mk) != _FILE) return; // (no ROM disc made : webMAN's remount of the ROM file, as before)
+	char enc[2048], sys[64], ic[200], lines[3000];
+	url_encode_path(path, enc, sizeof(enc));
+	rom_system(path, sys, sizeof(sys));
+	rom_icon0_sys(sys, ic, sizeof(ic));
+	int n = snprintf(lines, sizeof(lines), MGZ_AUTOEXEC_ROM_TAG "/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&to=%s\n", sd, enc);
+	if(ic[0] && path_info(ic) == _FILE) n += snprintf(lines + n, sizeof(lines) - n, "fcopy %s=%s/PS3_GAME/ICON0.PNG\n", ic, sd);
+	if(n <= 0 || n >= (int) sizeof(lines)) return;
+	int sz = 0;
+	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
+	char *t = (char *) malloc(sz + n + 256);
+	if(t == NULL) { FREE(m); return; }
+	int l;
+	if(m && sz > 0) { // (after its first line, the mark : before everything else)
+		char *nl = memchr(m, '\n', sz);
+		int h = nl ? (int) (nl - m) + 1 : sz;
+		memcpy(t, m, h); memcpy(t + h, lines, n); memcpy(t + h + n, m + h, sz - h); l = sz + n;
+	} else l = snprintf(t, sz + n + 256, MGZ_AUTOEXEC_MARK "\n%s", lines);
+	FREE(m);
+	u8 ok = (SaveFile(MGZ_AUTOEXEC, t, l) == SUCCESS);
+	free(t);
+	if(!ok) return;
+	// webMAN's last game : the disc (its folder), not the ROM file
+	FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
+	if(fp) { fwrite(sd, 1, strlen(sd), fp); fclose(fp); }
+	flow_log("autoexec.bat : at startup the ROM's disc (%s) points at it and webMAN mounts the disc (no move to it)", sd);
 }
 
 static void mgz_autoexec_drop_old()
@@ -32397,7 +32419,7 @@ static void mgz_autoexec_drop_old()
 	// (at ManaGunZ's start) the last PSP game's script stays : only the next mount changes it
 	int sz = 0;
 	char *m = LoadFile(MGZ_AUTOEXEC, &sz);
-	u8 psp = (m && sz > 0 && strstr(m, MGZ_AUTOEXEC_MARK) && (strstr(m, "/mount.ps3") || strstr(m, MGZ_BOOT_ROM)));
+	u8 psp = (m && sz > 0 && strstr(m, MGZ_AUTOEXEC_MARK) && (strstr(m, "/mount.ps3") || strstr(m, MGZ_BOOT_ROM) || strstr(m, MGZ_AUTOEXEC_ROM_TAG)));
 	FREE(m);
 	if(psp) return;
 	mgz_autoexec_set(NULL);
