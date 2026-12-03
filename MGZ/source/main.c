@@ -39646,6 +39646,8 @@ static void pkg_core_unmap()
 	sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/launch.txt", NULL);
 	sys_map_path("/app_home/PS3_GAME/USRDIR/launch.txt", NULL); // (the PLAYSTATION 3 spot's path, mapped too)
 	sys_map_path("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt", NULL);
+	sys_map_path("/dev_bdvd/PS3_GAME/ICON0.PNG", NULL); // (the glass icon's map of an XMB ROM mount : the console's icon after)
+	sys_map_path("/app_home/PS3_GAME/ICON0.PNG", NULL);
 	for(d = 0; d < 3; d++) for(k = 0; k < 5; k++) for(v = 0; v < 2; v++) {
 		snprintf(p, sizeof(p), "/dev_hdd0/%sgame/%s/USRDIR/cores/%s%s", v ? "/" : "", PKG_RA_DIRS[d], PKG_MAME[k], PKG_RA_SUF[d]);
 		sys_map_path(p, NULL);
@@ -40055,7 +40057,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			// ManaGunZ : the user's choice, it's how it was before), then the XMB on the disc ; unmounted first (the same
 			// launcher disc mounted again : the XMB kept the last ROM's title). 32X : its own ROM disc (ManaGunZ starts
 			// it with the newer PicoDrive : RetroArch CE's, webMAN's way, was a black screen)
-			char ract[2600];
+			char ract[4096];
 			{
 				char sd[200], mk[260];
 				snprintf(sd, sizeof(sd), ROM_XDISC_DIR "/%s", xmb_cur_base);
@@ -40085,7 +40087,13 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
-						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ "%s", pre, mount[i], mc);
+						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+						// (12-03 : webMAN's ROM mount deletes the disc's ICON0 (its copy_rom_media) : the XMB kept the last game's
+						// icon or showed a PS3 disc. The disc's icon path mapped to the glass one (only read : nothing written
+						// through it) ; ManaGunZ's start unmaps it (pkg_core_unmap) : the console's icon after)
+						";/remap_ps3/dev_bdvd/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png"
+						";/remap_ps3/app_home/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png%s",
+						pre, mount[i], ManaGunZ_id, ManaGunZ_id, mc);
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
 				if((!rom_webman_ok(list_game_path[i]) || cd_img) && mk_there)
