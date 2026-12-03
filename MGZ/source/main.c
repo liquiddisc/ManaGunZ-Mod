@@ -34205,11 +34205,13 @@ void recent_add_to(char *path, int mask)
 {
 	if(path == NULL || path[0] != '/') return;
 	int w;
+	u8 xmb_changed = NO;
 	for(w = 0; w < 2; w++) {
 		if(!(mask & (1 << w))) continue;
 		recent_use(w);
 		recent_load();
 		if(recent_n > 0 && strcmp(recent_line[0], path) == 0) continue; // (already first)
+		if(w == 1) xmb_changed = YES;
 		char p[128];
 		recent_path(p);
 		FILE *f = fopen(p, "wb");
@@ -34226,9 +34228,12 @@ void recent_add_to(char *path, int mask)
 	recent_use(NO);
 	flow_rec_n = -1;
 	if(mask & 2) {
-		// (a ROM started from the ROM disc : made at ManaGunZ's next start, not before the game : 3.5 s)
-		if(recent_xml_later) { SaveFile(RECENT_XML_LATER, "1", 1); flow_log("Recently launched folders : made at the next start"); }
-		else make_recent_xml(); // webMAN's Recently played folders
+		// (a ROM started from the XMB (its disc, webMAN's launcher) : made now too, before the game (user : updated at once ;
+		// "at the next start" : a start from the XMB never got there, the folders stayed old, 12-03). Its files only when
+		// they changed. Nothing changed (already first) and none left for later : not made again (no wait before the game)
+		u8 pend = (path_info(RECENT_XML_LATER) == _FILE);
+		if(recent_xml_later && !xmb_changed && !pend) flow_log("Recently launched folders : already first, not made again");
+		else { if(pend) unlink(RECENT_XML_LATER); make_recent_xml(); } // webMAN's Recently played folders
 	}
 }
 void recent_add(char *path) { recent_add_to(path, 3); }
