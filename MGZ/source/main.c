@@ -3201,7 +3201,9 @@ static int dc_has(const char *path)
 			nm[q] = 0;
 			snprintf(ixp, sizeof(ixp), "/dev_hdd0/game/%s/USRDIR/setting/dc_%s.txt", ManaGunZ_id, nm);
 			int isz = 0;
-			char *ix = (ixm >= 0) ? LoadFile(ixp, &isz) : NULL;
+			// (only a big folder's saved list : loading one took ~1 s, reading a covers sub-folder itself ~0.05 s ; after the
+			// folders job its 256 lists held Settings ~4 min)
+			char *ix = (ixm >= 0 && get_size(ixp) > 32768) ? LoadFile(ixp, &isz) : NULL;
 			char hd[40]; int hl = snprintf(hd, sizeof(hd), "MGZDC %ld\n", ixm);
 			if(ix && isz > hl && memcmp(ix, hd, hl) == 0) {
 				int k;
@@ -3242,7 +3244,7 @@ static int dc_has(const char *path)
 		if(bad) { dc_free(c); return -1; }
 		{ u64 ms = (sysGetSystemTime() - dc_t0) / 1000; if(hdd && (n > 2000 || ms > 1000)) flow_log("folder cache : %s : %d names %s in %llu ms", c->dir, n, from_ix ? "from its saved list" : "read", (unsigned long long) ms); } // (the big ones only : a line each of 256 sub-folders slowed it)
 		// (read from the folder : its list saved for the next time, with the change time it had before the reading)
-		if(hdd && !from_ix && ixp[0] && ixm >= 0 && d) {
+		if(hdd && !from_ix && ixp[0] && ixm >= 0 && d && n > 2000) { // (big folders only)
 			FILE *wf = fopen(ixp, "wb");
 			if(wf) {
 				char hd2[40]; snprintf(hd2, sizeof(hd2), "MGZDC %ld\n", ixm); fputs(hd2, wf);
@@ -35816,6 +35818,11 @@ static void rom_launcher_console_icon(const char *path)
 	static const char *dst[3] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", "/dev_hdd0/game/PKGLAUNCH/ICON0.PNG", "/dev_hdd0/tmp/mgz_rom_icon_last.png"};
 	int k;
 	copy_cancel = NO;
+	// (started from a system's ROM disc (an XMB mount) : that disc's icon, glass for the mount, its console's now)
+	if(rom_disc_started && rom_xdisc_dir[0] && strcmp(rom_xdisc_dir, ROM_XDISC_DIR)) {
+		char xd[300]; snprintf(xd, sizeof(xd), "%s/PS3_GAME/ICON0.PNG", rom_xdisc_dir);
+		unlink(xd); CopyFile(ic, xd);
+	}
 	for(k = 0; k < 3; k++) {
 		if(k < 2 && path_info("/dev_hdd0/game/PKGLAUNCH") != _DIRECTORY) continue;
 		unlink(dst[k]); // (webMAN's is a link to its wm_icons/ICON0.PNG : taken off, not written through)
@@ -39538,7 +39545,9 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
 				if((!rom_webman_ok(list_game_path[i]) || cd_img) && mk_there)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
+					// (the system disc's icon : the glass RetroArch one for a mount from the XMB ; the game's start puts its
+					// console's back, rom_launcher_console_icon)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/delete_ps3%s/PS3_GAME/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=%s/PS3_GAME/ICON0.PNG;/wait.ps3?3;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, ManaGunZ_id, sd, sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
 					char mc[1500], pre[300];
