@@ -32378,6 +32378,59 @@ static void rom_xdisc_sysdir(char *path, char *out, int olen)
 // (first, before webMAN's remount) maps the disc's mgz_rom.txt to the ROM and puts the console's icon on the disc
 static void rom_icon0_sys(const char *sys, char *out, int len);
 static u8 rom_badge_icon(char *path, char *ic, int len);
+// (12-03, timings) when ManaGunZ's main() began ; RetroArch's start (the clock, at ManaGunZ's hand-over)
+static u64 mgz_t_main = 0;
+#define RA_HANDOFF	"/dev_hdd0/tmp/mgz_ra_handoff.txt"
+// (user 12-03) a ROM's own PARAM.SFO for its system's disc : the system's (USRDIR/PARAM_sys.SFO, kept once) with the game's
+// title ; MGZ_ROM_SFO/<ID>.SFO, made once (only when not there : ~1 KB each, the folders job)
+#define MGZ_ROM_SFO	"/dev_hdd0/tmp/mgz_rom_sfo"
+static int sfo_set_title_mem(u8 *b, int n, const char *title)
+{
+	if(n < 20 || memcmp(b, "\0PSF", 4)) return FAILED;
+	u32 kt = b[8] | b[9] << 8 | b[10] << 16 | (u32) b[11] << 24, dt = b[12] | b[13] << 8 | b[14] << 16 | (u32) b[15] << 24;
+	u32 ne = b[16] | b[17] << 8 | b[18] << 16 | (u32) b[19] << 24, k;
+	for(k = 0; k < ne && 20 + k * 16 + 16 <= (u32) n; k++) {
+		u8 *e = b + 20 + k * 16;
+		u32 ko = e[0] | e[1] << 8, mx = e[8] | e[9] << 8 | e[10] << 16 | (u32) e[11] << 24, doff = e[12] | e[13] << 8 | e[14] << 16 | (u32) e[15] << 24;
+		if(kt + ko + 6 > (u32) n || memcmp(b + kt + ko, "TITLE\0", 6)) continue;
+		if(dt + doff + mx > (u32) n || mx == 0) return FAILED;
+		u32 l = strlen(title); if(l > mx - 1) l = mx - 1;
+		memset(b + dt + doff, 0, mx);
+		memcpy(b + dt + doff, title, l);
+		l++; e[4] = l & 0xFF; e[5] = (l >> 8) & 0xFF; e[6] = (l >> 16) & 0xFF; e[7] = (l >> 24) & 0xFF;
+		return SUCCESS;
+	}
+	return FAILED;
+}
+static u8 rom_title_sfo(char *sd, char *id, char *title, char *out, int olen)
+{
+	if(id == NULL || title == NULL || !id[0]) return FAILED;
+	snprintf(out, olen, MGZ_ROM_SFO "/%s.SFO", id);
+	int h = dc_has(out);
+	if(h == YES || (h < 0 && path_info(out) == _FILE)) return SUCCESS;
+	static char c_sd[256] = ""; static u8 *c_b = NULL; static int c_n = 0;
+	if(strcmp(c_sd, sd)) {
+		FREE(c_b); c_n = 0; c_sd[0] = 0;
+		char ps[320], pp[320];
+		snprintf(ps, sizeof(ps), "%s/PS3_GAME/USRDIR/PARAM_sys.SFO", sd);
+		snprintf(pp, sizeof(pp), "%s/PS3_GAME/PARAM.SFO", sd);
+		sysFSStat kst; // (the drive itself, not the folder cache)
+		if(sysLv2FsStat(ps, &kst) != 0) { copy_cancel = NO; CopyFile(pp, ps); } // (the system's own : no game's title on it yet)
+		c_b = (u8 *) LoadFile(ps, &c_n);
+		if(c_b == NULL) return FAILED;
+		snprintf(c_sd, sizeof(c_sd), "%s", sd);
+	}
+	u8 *b = (u8 *) malloc(c_n);
+	if(b == NULL) return FAILED;
+	memcpy(b, c_b, c_n);
+	u8 ret = FAILED;
+	if(sfo_set_title_mem(b, c_n, title) == SUCCESS) {
+		mkdir(MGZ_ROM_SFO, 0777);
+		if(SaveFile(out, (char *) b, c_n) == SUCCESS) ret = SUCCESS;
+	}
+	free(b);
+	return ret;
+}
 // the last ROM's own disc : a copy of its system's ROM disc (MGZ_ROM_LAST/<its title>), only the one game's (the others'
 // deleted : a launch of another, any other game's mount here, and at the XMB's load when webMAN mounted another one or
 // unmounted it : onxmb.bat). The marker (mgz_xdisc.txt) stays the system disc's ; MGZ_ROM_LAST_MARK tells it's the copy
@@ -36193,11 +36246,14 @@ static void rom_launcher_console_icon(const char *path)
 		snprintf(sf, sizeof(sf), "%s/PS3_GAME/PARAM.SFO", rom_xdisc_dir);
 		snprintf(sk, sizeof(sk), "%s/PS3_GAME/USRDIR/PARAM_sys.SFO", rom_xdisc_dir);
 		snprintf(rt, sizeof(rt), "%s/PARAM.SFO", rom_xdisc_dir);
-		if(path_info(sk) != _FILE) CopyFile(sf, sk);
+		// (asked of the drive itself : path_info went by the folder cache, an old list said "not there" and the system's own
+		// was overwritten with a game's title, 12-03)
+		sysFSStat kst;
+		if(sysLv2FsStat(sk, &kst) != 0) { copy_cancel = NO; CopyFile(sf, sk); }
 		int g;
 		for(g = 0; g <= game_number && !t[0]; g++) if(list_game_path[g] && !strcmp(list_game_path[g], path) && list_game_title[g]) snprintf(t, sizeof(t), "%s", list_game_title[g]);
 		if(!t[0]) { const char *n = strrchr(path, '/'); snprintf(t, sizeof(t), "%s", n ? n + 1 : path); char *x = strrchr(t, '.'); if(x) *x = 0; }
-		if(path_info(sk) == _FILE && SetParamSFO("TITLE", t, sf) == SUCCESS) { unlink(rt); CopyFile(sf, rt); }
+		if(sysLv2FsStat(sk, &kst) == 0 && SetParamSFO("TITLE", t, sf) == SUCCESS) { unlink(rt); CopyFile(sf, rt); }
 	}
 	for(k = 0; k < 3; k++) {
 		if(k < 2 && path_info("/dev_hdd0/game/PKGLAUNCH") != _DIRECTORY) continue;
@@ -36688,6 +36744,10 @@ u8 rom_launch(char *path)
 	// (3071, the lowest, and no data : the picture was a green mess)
 	static char spawn_data[256];
 	for(i = 0; i < (int) sizeof(spawn_data); i++) spawn_data[i] = i & 0xff;
+	// (12-03, timings) ManaGunZ's part done : the time kept (the clock's, RetroArch's "loaded" note has the same) ; at the
+	// next start : how long RetroArch took to load the game (ra_load_time_log)
+	{ char tb[48]; int tl = snprintf(tb, sizeof(tb), "%lld %.2f\n", (long long) time(NULL), (double) sysGetSystemTime() / 1000000.0); SaveFile(RA_HANDOFF, tb, tl); }
+	flow_log("ROM : ManaGunZ's part done (%.1f s since ManaGunZ's start) : RetroArch starting", (double) (sysGetSystemTime() - mgz_t_main) / 1000000.0);
 	glc_wait(); sysProcessExitSpawn2(core, (const char **) args, NULL, spawn_data, sizeof(spawn_data), 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
 	snprintf(mount_error, sizeof(mount_error), "RetroArch didn't start (%s).", core);
 	return FAILED;
@@ -39935,20 +39995,31 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// (webMAN's own ROM mount jumps by itself, this one didn't). Tested 12-02 on the XMB.
 					char gb[300];
 					snprintf(gb, sizeof(gb), MGZ_SCRIPT_PREFIX "glass_%s.bat", xmb_cur_base);
+					// (user 12-03) the game's title already at the mount : its own PARAM.SFO (the system's with its title, ~1 KB,
+					// made once : MGZ_ROM_SFO/<ID>.SFO) mapped to the disc's USRDIR/mgz_title.SFO, the glass script copies it on
+					char tsfo[200] = "";
+					if(rom_title_sfo(sd, list_game_ID[i], list_game_title[i], tsfo, sizeof(tsfo)) != SUCCESS) tsfo[0] = 0;
 					static char gb_last[300] = "";
 					if(strcmp(gb_last, gb)) {
 						snprintf(gb_last, sizeof(gb_last), "%s", gb);
 						char gt[600];
+						// (the game's title : its own PARAM.SFO mapped to mgz_title.SFO ; none : the system's (a game's start wrote its own))
 						int gl = snprintf(gt, sizeof(gt), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
-							"if exist %s/PS3_GAME/USRDIR/PARAM_sys.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PS3_GAME/PARAM.SFO\n"
-							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n", ManaGunZ_id, sd, sd, sd, sd, sd, sd); // (the system's title back : a game's start wrote its own)
+							"if exist %s/PS3_GAME/USRDIR/mgz_title.SFO\nfcopy %s/PS3_GAME/USRDIR/mgz_title.SFO=%s/PS3_GAME/PARAM.SFO\n"
+							"fcopy %s/PS3_GAME/USRDIR/mgz_title.SFO=%s/PARAM.SFO\nelse\n"
+							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PS3_GAME/PARAM.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n",
+							ManaGunZ_id, sd, sd, sd, sd, sd, sd, sd, sd, sd, sd);
 						mkdir("/dev_hdd0/tmp/wm_combo", 0777);
 						int ol = 0; char *old = LoadFile(gb, &ol);
 						if(!(old && ol == gl && !memcmp(old, gt, gl))) SaveFile(gb, gt, gl);
 						FREE(old);
 					}
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?2;/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2"
-						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
+					// (12-03 : the waits 1 s, were 2 s (user : slow) ; the title's map first, then the glass script)
+					char tmap[500] = "";
+					if(tsfo[0]) snprintf(tmap, sizeof(tmap), "/remap_ps3%s/PS3_GAME/USRDIR/mgz_title.SFO&amp;to=%s;", sd, tsfo);
+					else snprintf(tmap, sizeof(tmap), "/unmap.ps3%s/PS3_GAME/USRDIR/mgz_title.SFO;", sd);
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/play.ps3%s;/wait.ps3?1;/mount.ps3/unmount;/wait.ps3?1;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?1"
+						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", tmap, gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
@@ -58684,6 +58755,21 @@ void open_SETTINGS()
 //*******************************************************
 
 static void boot_mark(const char *who, const char *what);
+// at the start : the last game's load in RetroArch : its "loaded" note's date minus the hand-over's (whole seconds)
+static void ra_load_time_log()
+{
+	int sz = 0;
+	char *m = LoadFile(RA_HANDOFF, &sz);
+	if(m == NULL) return;
+	long long t0 = 0; double up = 0;
+	sscanf(m, "%lld %lf", &t0, &up);
+	free(m);
+	Delete(RA_HANDOFF);
+	char rp[160]; struct stat st;
+	sprintf(rp, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_result.txt", ManaGunZ_id);
+	if(stat(rp, &st) == 0 && (long long) st.st_mtime >= t0) flow_log("timing : the last game : RetroArch had it loaded about %lld s after ManaGunZ handed over", (long long) st.st_mtime - t0);
+	else flow_log("timing : the last game : no \"loaded\" note from RetroArch after the hand-over");
+}
 u8 is_AutoMount()
 {
 
@@ -64121,7 +64207,8 @@ static void boot_mark(const char *who, const char *what)
 	s32 fd;
 	u64 w;
 	char line[300];
-	int n = snprintf(line, sizeof(line), "%s : %s\n", who, what);
+	// (12-03 : the time too, as flow.log's [seconds since the PS3 started] : how long each step takes)
+	int n = snprintf(line, sizeof(line), "[%9.2f] %s : %s\n", (double) sysGetSystemTime() / 1000000.0, who, what);
 	if(sysLv2FsOpen("/dev_hdd0/tmp/mgz_boot.txt", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_APPEND, &fd, 0666, NULL, 0) == 0) {
 		sysLv2FsWrite(fd, line, n, &w);
 		sysLv2FsClose(fd);
@@ -64131,6 +64218,7 @@ static void boot_mark(const char *who, const char *what)
 int main(int argc, char *argv[])
 {
 	u8 LoopBreak=1;
+	mgz_t_main = sysGetSystemTime();
 	boot_mark("ManaGunZ", "main");
 	
 	// a shortcut's loader passes its title ID : 9 letters / digits, not a path ; "mgz_app_home" :
@@ -64332,6 +64420,8 @@ int main(int argc, char *argv[])
 	}
 	pkg_core_unmap(); // (webMAN's launcher's launch.txt given back : an XMB arcade / 32X entry pointed it at ManaGunZ)
 	pkg_launch_file();
+	ra_load_time_log(); // (timings : the last game's load in RetroArch)
+	flow_log("timing : ManaGunZ ready for its request %.1f s after its start", (double) (sysGetSystemTime() - mgz_t_main) / 1000000.0);
 	rom_disc_request(); // started from the ROM disc (the Game column) : its ROM started again
 	{ void ra_return_request(); if(ra_return) ra_return_request(); } // (ManaGunZ's RetroArch build came back : the next core)
 	if(pkg_rom[0]) { // (webMAN's launcher : the ROM picked in the XMB)
