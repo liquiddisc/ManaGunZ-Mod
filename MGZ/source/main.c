@@ -42413,7 +42413,8 @@ end:
 	u8 items_made = (xmb_items_f != NULL);
 	if(xmb_items_f) { u8 cok = (fclose(xmb_items_f) == 0); xmb_items_f = NULL; if(cok) xmb_items_idx_write(); else { FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; } }
 	if(xd_after_folders) { xd_after_folders = NO; xmb_drives_quiet = YES; xmb_drives_check(); xmb_drives_quiet = NO; }
-	if(items_made) make_recent_xml();
+	// (in the background : it took 7 min on Frankie to change 2 of its 161 files, Settings waited for it)
+	if(items_made) { void make_recent_xml_bg(); make_recent_xml_bg(); }
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
 	if(icon) for(i = 0; i < n; i++) FREE(icon[i]);
