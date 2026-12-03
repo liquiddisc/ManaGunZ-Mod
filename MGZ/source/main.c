@@ -38118,7 +38118,7 @@ static void rom_sysdisc_prepare(char *base, char *label, char *icon_src)
 		snprintf(e, sizeof(e), "%s/PS3_GAME/USRDIR/EBOOT.BIN", d);
 		if(get_size(e) != get_size(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN")) { copy_cancel = NO; CopyFile(ROM_XDISC_DIR "/PS3_GAME/USRDIR/EBOOT.BIN", e); }
 		// (its icon made again once : the icon alone, no dark box)
-		snprintf(e, sizeof(e), "%s/PS3_GAME/USRDIR/mgz_icon_v2", d);
+		snprintf(e, sizeof(e), "%s/PS3_GAME/USRDIR/mgz_icon_v3", d); // (v3 : remade once more, a half-copied glass icon was left on some)
 		if(path_info(e) != _FILE) {
 			char ic[300];
 			snprintf(ic, sizeof(ic), "%s/PS3_GAME/ICON0.PNG", d);
@@ -39549,7 +39549,9 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				if((!rom_webman_ok(list_game_path[i]) || cd_img) && mk_there)
 					// (the system disc's icon : the glass RetroArch one for a mount from the XMB ; the game's start puts its
 					// console's back, rom_launcher_console_icon)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/delete_ps3%s/PS3_GAME/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=%s/PS3_GAME/ICON0.PNG;/wait.ps3?3;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, ManaGunZ_id, sd, sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
+					// (no glass icon copied onto the disc here any more : webMAN copies in the background, the mount began while
+					// it was half written : a broken icon, no jump, a black screen at the start)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
 					char mc[1500], pre[300];
