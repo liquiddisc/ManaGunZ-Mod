@@ -39672,6 +39672,7 @@ static void pkg_core_unmap()
 	sys_map_path("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt", NULL);
 	sys_map_path("/dev_bdvd/PS3_GAME/ICON0.PNG", NULL); // (the glass icon's map of an XMB ROM mount : the console's icon after)
 	sys_map_path("/app_home/PS3_GAME/ICON0.PNG", NULL);
+	sys_map_path("/app_home/PS3_GAME/USRDIR/EBOOT.BIN", NULL); sys_map_path("/app_home/USRDIR/EBOOT.BIN", NULL); // (an XMB mount's, if left)
 	for(d = 0; d < 3; d++) for(k = 0; k < 5; k++) for(v = 0; v < 2; v++) {
 		snprintf(p, sizeof(p), "/dev_hdd0/%sgame/%s/USRDIR/cores/%s%s", v ? "/" : "", PKG_RA_DIRS[d], PKG_MAME[k], PKG_RA_SUF[d]);
 		sys_map_path(p, NULL);
@@ -39927,6 +39928,7 @@ static void rom_icon0_sys(const char *sys, char *out, int len)
 	}
 	if(nmade < 64) snprintf(made[nmade++], 80, "%s", nm);
 }
+#define MGZ_APP_HOME_BACK ";/unmap.ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN;/unmap.ps3/app_home/USRDIR/EBOOT.BIN"
 // (before the mount : the glass icon for webMAN to link)
 static void rom_icon_pre(char *out, int len)
 {
@@ -39935,7 +39937,12 @@ static void rom_icon_pre(char *out, int len)
 	// every writer of these deletes them first)
 	snprintf(out, len, "/delete_ps3/dev_hdd0/tmp/wm_icons/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/tmp/wm_icons/ICON0.PNG;"
 		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;"
-		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;", ManaGunZ_id, ManaGunZ_id, ManaGunZ_id);
+		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;"
+		// (user 12-03 : straight to the disc spot) webMAN's ROM mount jumps to the PLAYSTATION 3 spot when it finds the
+		// launcher's EBOOT through /app_home, else to the disc spot : hidden during the mount (/remap_ps3 : no check that
+		// the target is there), back right after it (MGZ_APP_HOME_BACK). Tested on the XMB 12-03 : one jump, to the disc
+		"/remap_ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;/remap_ps3/app_home/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;",
+		ManaGunZ_id, ManaGunZ_id, ManaGunZ_id);
 }
 // the boot script, once, and its line in autoexec.bat
 static void fan35_autoexec();
@@ -40150,7 +40157,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						// icon or showed a PS3 disc. The disc's icon path mapped to the glass one (only read : nothing written
 						// through it) ; ManaGunZ's start unmaps it (pkg_core_unmap) : the console's icon after)
 						";/remap_ps3/dev_bdvd/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png"
-						";/remap_ps3/app_home/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png%s",
+						";/remap_ps3/app_home/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png" MGZ_APP_HOME_BACK "%s",
 						pre, mount[i], ManaGunZ_id, ManaGunZ_id, mc);
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
@@ -40198,7 +40205,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;"
-						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s", pre, mount[i], mc);
+						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1" MGZ_APP_HOME_BACK "%s", pre, mount[i], mc);
 				}
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
