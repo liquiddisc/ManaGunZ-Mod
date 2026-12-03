@@ -5922,6 +5922,11 @@ void Draw_CASE(int pos, float xi, float yi, float z, float wi, float hi)
 	
 }
 
+// A cover's width on the 848 x 512 screen for its real shape on the TV : the virtual screen fills the TV whatever its shape,
+// so a virtual unit is (TV aspect / 1.656) wider than tall : x (1.656 / TV aspect) cancels it (4:3 : x 1.24, 16:9 : x 0.93).
+// The 3D coverflow did it already (its projection) ; the 2D views (XMB view, 2D coverflow, grid, list) now too (user :
+// the real shapes, objectively)
+static float pic_xk() { float tv = (Video_aspect == 1) ? 4.0f / 3.0f : 16.0f / 9.0f; return (848.0f / 512.0f) / tv; }
 void Draw_COVER(int pos, float x, float y, float z, float w, float h, u32 CoverOffset, imgData CoverIMG, u8 center, u32 color)
 {
 	if(pos < 0 || game_number < pos) return;
@@ -5945,9 +5950,9 @@ void Draw_COVER(int pos, float x, float y, float z, float w, float h, u32 CoverO
 	
 	if(list_game_platform[pos] == ISO_PS3 || list_game_platform[pos] == JB_PS3 || list_game_platform[pos] == BDVD) {
 		plat = PS3_CASE;
-		xl = 0;
+		xl = 11; // (a Blu-ray case : 135 x 171 mm, 237 x 300 ; 260 was 10 % too wide : centred in the case picture)
 		yl = 30;
-		wl = 260;
+		wl = 237;
 		hl = 300;
 	} else
 	if(list_game_platform[pos] == ISO_PS2 || list_game_platform[pos] == JB_PS2) {
@@ -6003,6 +6008,8 @@ void Draw_COVER(int pos, float x, float y, float z, float w, float h, u32 CoverO
 		hi = h;
 	}
 	
+	// (its real shape on the TV : only when its size comes from its shape, one side given)
+	if((h == 0) != (w == 0)) { float k = pic_xk(); if(w != 0) { hi /= k; } else { wi *= k; } }
 	if(center) {
 		xi -= wi/2;
 		yi -= hi/2;
@@ -6311,7 +6318,7 @@ static u8 Draw_ROM_PIC(int pos, float x, float y, float z, float w, float h, u8 
 	float cx = center ? x : x + w/2, cy = center ? y : y + h/2;
 	int TextSlot = 0;
 	if(Get_GAMEPIC_TYPE(pos, &TextSlot) != GAMEPIC_NONE && GAMEPIC[TextSlot].width && GAMEPIC[TextSlot].height) {
-		float pw = GAMEPIC[TextSlot].width, ph = GAMEPIC[TextSlot].height;
+		float pw = GAMEPIC[TextSlot].width * pic_xk(), ph = GAMEPIC[TextSlot].height; // (its real shape on the TV)
 		float s = (w / pw < h / ph) ? w / pw : h / ph;
 		float w1 = pw * s, h1 = ph * s;
 		tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
@@ -6362,8 +6369,9 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 		if(PICType == GAMEPIC_COVER2D) {
 			if(UI_position==GRID) {
 				tiny3d_SetTexture(0, GAMEPIC_offset[TextSlot], GAMEPIC[TextSlot].width, GAMEPIC[TextSlot].height, GAMEPIC[TextSlot].pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
-				float w1= (GAMEPIC[TextSlot].width * h) / GAMEPIC[TextSlot].height;
+				float w1= (GAMEPIC[TextSlot].width * h) / GAMEPIC[TextSlot].height * pic_xk(); // (its real shape on the TV)
 				float h1=h;
+				if(w > 0 && w1 > w) { h1 = h * w / w1; w1 = w; } // (wider than its cell : fitted)
 				float x1 = x + (w-w1)/2;
 				float y1 = y;
 				if(center) {
@@ -6383,9 +6391,10 @@ void Draw_GAMEPIC(int pos, u8 pic, float x, float y, float z,  float w, float h,
 				if(gp == ISO_PS1 || gp == JB_PS1) { sw = 142; sh = 125; } else // (a PS1 jewel case : 142 x 125 mm. The case-framed
 				// cover was stretched wide, a square looked narrow)
 				if(gp == ISO_PS2 || gp == JB_PS2) { sw = 260; sh = 370; } else
-				if(gp == ISO_PS3 || gp == JB_PS3) { sw = 260; sh = 300; } else
+				if(gp == ISO_PS3 || gp == JB_PS3) { sw = 237; sh = 300; } else // (a Blu-ray case : 135 x 171 mm ; 260 was 10 % too wide)
 				if((gp == ISO_PSP || gp == JB_PSP) && strncasecmp(list_game_ID[pos], "NP", 2) != 0) { sw = 200; sh = 340; }
 				// (a PSN game, the minis : its picture isn't a UMD box : its own shape, it was squeezed narrow)
+				sw *= pic_xk(); // (its real shape on the TV)
 				float w1 = (sw * h) / sh, h1 = h;
 				if(w1 > w) { w1 = w; h1 = (sh * w) / sw; }
 				float x1 = center ? x - w1/2 : x + (w - w1)/2;
@@ -61793,7 +61802,7 @@ void Draw_XMB_LINES()
 			if((list_game_platform[position] == ISO_PS1 || list_game_platform[position] == JB_PS1) && COVER.width && COVER.height) {
 				// PS1 : a jewel case's shape, 142 x 125 (in its case frame, the cover was square : too narrow)
 				tiny3d_SetTexture(0, COVER_offset, COVER.width, COVER.height, COVER.pitch, TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_LINEAR);
-				Draw_Box(X_MAX - 270, 130, 10, 0, 240, 240.0f * 125 / 142, WHITE, YES);
+				Draw_Box(X_MAX - 270, 130, 10, 0, 240, 240.0f * 125 / 142 / pic_xk(), WHITE, YES);
 			} else
 			Draw_COVER(position, X_MAX - 270, 130, 10, 240, 0, COVER_offset, COVER, NO, WHITE);
 		}
