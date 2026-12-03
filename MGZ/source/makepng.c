@@ -27,10 +27,15 @@ u8 make_png(char *outfile, imgData data)
        return FAILED;
     }
 
+	setvbuf(fp, NULL, _IOFBF, 65536); // (fewer, bigger writes)
 	png_init_io(png_ptr, fp);
 	// fast : zlib's default level took most of the time of an XMB icon (12000 games' icons : hours on the PS3) ;
 	// a little bigger
 	png_set_compression_level(png_ptr, 1);
+	// (user 12-03 : the ROMs' XMB icons, tens of thousands, ~0.4 s each) one filter (UP) instead of trying them all per row
+	// and run-length matching : ~2x faster on a real cover, ~10% bigger (tested on the PC with a 260x300 XMB icon)
+	png_set_filter(png_ptr, 0, PNG_FILTER_UP);
+	png_set_compression_strategy(png_ptr, 3); // (Z_RLE)
 
     png_set_IHDR(png_ptr, info_ptr, data.width, data.height, 8, PNG_COLOR_TYPE_RGB_ALPHA, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
     
