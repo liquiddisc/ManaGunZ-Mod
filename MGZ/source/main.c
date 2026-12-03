@@ -1877,6 +1877,7 @@ static u8 undo_cut = NO;
 #define STR_RESTORE_GAMELIST				"Restore the previous game list"
 #define STR_COVERS_LIST						"Make a covers download list"
 #define STR_BIOS_PLACE						"ROMS : place the BIOS files"
+#define STR_BIOS_CHOOSE						"ROMS : choose the BIOS for each system"
 #define STR_XMB_SHORTCUTS					"XMB shortcuts"
 void XMB_shortcuts();
 void settings_scan_games();
@@ -32835,6 +32836,168 @@ static u8 bios_present(const char *name)
 	return NO;
 }
 
+
+//*******************************************************
+// BIOS for each system (Settings, user 12-02) : the file a core reads (its fixed name) replaced by another BIOS of the
+// same size found on the drives (the same BIOS folders as the placer looks in, any name). "Standard" puts back the one
+// that was there first (kept in USRDIR/setting/bios_std the first time). Per system, not per game (user's choice).
+//*******************************************************
+typedef struct { const char *sys; const char *label; const char *target; u32 size; } bios_slot_t;
+static const bios_slot_t BIOS_SLOTS[] = {
+	{"SEGACD",    "Sega CD : USA games",       "bios_CD_U.bin",     131072},
+	{"SEGACD",    "Sega CD : Europe games",    "bios_CD_E.bin",     131072},
+	{"SEGACD",    "Sega CD : Japan games",     "bios_CD_J.bin",     131072},
+	{"PCECD",     "PC Engine CD",              "syscard3.pce",      262144},
+	{"FDS",       "Famicom Disk System",       "disksys.rom",       8192},
+	{"AMIGA",     "Amiga 500 (Kickstart 1.3)", "kick34005.A500",    262144},
+	{"AMIGA",     "Amiga 1200 (Kickstart 3.1)","kick40068.A1200",   524288},
+	{"ATARI5200", "Atari 5200",                "5200.rom",          2048},
+	{"ATARI800",  "Atari 800 (XL OS)",         "ATARIXL.ROM",       16384},
+	{"LYNX",      "Atari Lynx",                "lynxboot.img",      512},
+	{"INTV",      "Intellivision (Exec)",      "exec.bin",          8192},
+	{"ODYSSEY",   "Odyssey2",                  "o2rom.bin",         1024},
+	{"COLECO",    "ColecoVision",              "colecovision.rom",  8192},
+};
+#define BIOS_CAND_MAX 9
+static char bios_cand[BIOS_CAND_MAX][300];
+static int bios_cand_n = 0;
+static void bios_cand_scan(const char *dir, u32 size, int depth)
+{
+	DIR *d = opendir((char *) dir);
+	if(d == NULL) return;
+	struct dirent *e;
+	while((e = readdir(d)) && bios_cand_n < BIOS_CAND_MAX) {
+		if(e->d_name[0] == '.') continue;
+		char p[300];
+		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+		if(dirent_is_dir(e, p)) { if(depth > 0) bios_cand_scan(p, size, depth - 1); continue; }
+		if(get_size(p) != size) continue;
+		int k; u8 dup = NO;
+		for(k = 0; k < bios_cand_n; k++) if(!strcmp(bios_cand[k], p)) dup = YES;
+		if(!dup) snprintf(bios_cand[bios_cand_n++], 300, "%s", p);
+	}
+	closedir(d);
+}
+static void bios_std_path(const char *target, char *out, int len) { snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/setting/bios_std/%s", ManaGunZ_id, target); }
+static void bios_pick_path(const char *target, char *out, int len) { snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/setting/bios_pick_%s.txt", ManaGunZ_id, target); }
+// the folders the cores read the BIOS from (ManaGunZ's own first, RetroArch CE's, the official ones)
+static int bios_sys_dirs(char d[4][96])
+{
+	int n = 0;
+	snprintf(d[n++], 96, "/dev_hdd0/game/%s/USRDIR/retroarch/system", ManaGunZ_id);
+	if(path_info("/dev_hdd0/game/RETROARCH/USRDIR") == _DIRECTORY) strcpy(d[n++], "/dev_hdd0/game/RETROARCH/USRDIR/system");
+	if(path_info("/dev_hdd0/game/SSNE10000/USRDIR") == _DIRECTORY) strcpy(d[n++], "/dev_hdd0/game/SSNE10000/USRDIR/cores/system");
+	if(path_info("/dev_hdd0/game/SSNE10001/USRDIR") == _DIRECTORY) strcpy(d[n++], "/dev_hdd0/game/SSNE10001/USRDIR/cores/system");
+	return n;
+}
+static void bios_choose_slot(const bios_slot_t *sl)
+{
+	char dirs[4][96];
+	int nd = bios_sys_dirs(dirs), i, k;
+	char cur[300];
+	snprintf(cur, sizeof(cur), "%s/%s", dirs[0], sl->target);
+	// the candidates : the drives' BIOS folders (as the placer : BIOS / bios / system / ROMS/BIOS at the root, a BIOS
+	// folder one folder down), files of the BIOS's size, any name
+	bios_cand_n = 0;
+	start_loading();
+	print_head("BIOS : looking on the drives for %s files (%d bytes)", sl->label, (int) sl->size);
+	char *folders[] = {"BIOS", "bios", "Bios", "system", "System", "RetroArch/system", "ROMS/BIOS", "ROMS/bios", "ROMS/system"};
+	for(i = 0; i <= device_number && bios_cand_n < BIOS_CAND_MAX; i++) {
+		if(strncmp(list_device[i], "dev_hdd0", 8) == 0) continue;
+		for(k = 0; k < (int) (sizeof(folders) / sizeof(folders[0])); k++) {
+			char p[200];
+			snprintf(p, sizeof(p), "/%s/%s", list_device[i], folders[k]);
+			if(path_info(p) == _DIRECTORY) bios_cand_scan(p, sl->size, 2);
+		}
+		char root[200];
+		snprintf(root, sizeof(root), "/%s", list_device[i]);
+		DIR *rd = opendir(root);
+		if(rd) {
+			struct dirent *e;
+			char tops[48][128]; int nt = 0, t;
+			while((e = readdir(rd)) && nt < 48) {
+				if(e->d_name[0] == '.' || e->d_name[0] == '$') continue;
+				char q[400];
+				snprintf(q, sizeof(q), "%s/%s", root, e->d_name);
+				if(strlen(e->d_name) < 128 && dirent_is_dir(e, q)) strcpy(tops[nt++], e->d_name);
+			}
+			closedir(rd);
+			for(t = 0; t < nt; t++) {
+				char *sub[3] = {"BIOS", "bios", "Bios"};
+				for(k = 0; k < 3; k++) {
+					char p[400];
+					snprintf(p, sizeof(p), "%s/%s/%s", root, tops[t], sub[k]);
+					if(path_info(p) == _DIRECTORY) { bios_cand_scan(p, sl->size, 2); break; }
+				}
+			}
+		}
+	}
+	end_loading();
+	// the one in use : its source as picked last time
+	char pk[200], picked[300] = "";
+	bios_pick_path(sl->target, pk, sizeof(pk));
+	{ int sz = 0; char *m = LoadFile(pk, &sz); if(m && sz > 0 && sz < 300) { memcpy(picked, m, sz); picked[sz] = 0; } FREE(m); }
+	char *items[BIOS_CAND_MAX + 1], *helps[BIOS_CAND_MAX + 1];
+	static char lab[BIOS_CAND_MAX + 1][120], hl[BIOS_CAND_MAX + 1][360];
+	int n = 0, def = 0;
+	snprintf(lab[n], 120, "%sStandard (the one placed first)", picked[0] ? "" : "* ");
+	snprintf(hl[n], 360, "Puts back the %s that was there before any choice here.", sl->target);
+	items[n] = lab[n]; helps[n] = hl[n]; n++;
+	for(i = 0; i < bios_cand_n; i++) {
+		const char *b = strrchr(bios_cand[i], '/');
+		u8 on = picked[0] && !strcmp(picked, bios_cand[i]);
+		if(on) def = n;
+		snprintf(lab[n], 120, "%s%.100s", on ? "* " : "", b ? b + 1 : bios_cand[i]);
+		snprintf(hl[n], 360, "%s", bios_cand[i]);
+		items[n] = lab[n]; helps[n] = hl[n]; n++;
+	}
+	char sub[160];
+	snprintf(sub, sizeof(sub), "Used as %s (* : in use). Other BIOS : put them in a BIOS folder on a drive.", sl->target);
+	int c = ChooseFromList((char *) sl->label, sub, items, helps, n, def);
+	if(c < 0) return;
+	char std[200];
+	bios_std_path(sl->target, std, sizeof(std));
+	// the first time : the one there kept as the Standard one
+	if(path_info(std) != _FILE && path_info(cur) == _FILE) { bios_mkdirs(std); copy_cancel = NO; CopyFile(cur, std); }
+	const char *src = (c == 0) ? std : bios_cand[c - 1];
+	if(path_info((char *) src) != _FILE) { DrawDialogOK("There's no Standard one kept : nothing changed (no BIOS was there before)."); return; }
+	int ok = 0;
+	start_loading();
+	print_head("BIOS : %s", sl->target);
+	for(k = 0; k < nd; k++) {
+		char dst[300];
+		snprintf(dst, sizeof(dst), "%s/%s", dirs[k], sl->target);
+		if(k > 0 && path_info(dst) != _FILE) continue; // (RetroArch's own folders : only where the BIOS was placed)
+		bios_mkdirs(dst);
+		copy_cancel = NO;
+		if(CopyFile((char *) src, dst) == SUCCESS) { SetFilePerms(dst); ok++; }
+	}
+	end_loading();
+	if(c == 0) unlink(pk); else SaveFile(pk, (char *) src, strlen(src));
+	flow_log("BIOS chosen : %s <- %s (%d folders)", sl->target, src, ok);
+	char msg[600];
+	if(ok) snprintf(msg, sizeof(msg), "%s : %s now used for %s.", sl->label, c == 0 ? "the standard BIOS" : items[c], sl->target);
+	else snprintf(msg, sizeof(msg), "%s : the copy failed, nothing changed.", sl->label);
+	DrawDialogOK(msg);
+}
+static void bios_choose_menu()
+{
+	rom_sys_ensure();
+	const bios_slot_t *sl[16];
+	char *items[16];
+	int n = 0, i, k;
+	for(i = 0; i < (int) (sizeof(BIOS_SLOTS) / sizeof(BIOS_SLOTS[0])) && n < 16; i++) {
+		u8 have = NO;
+		for(k = 0; k < rom_sys_n; k++) if(!strcasecmp(rom_sys[k], BIOS_SLOTS[i].sys) || (!strcasecmp(BIOS_SLOTS[i].sys, "SEGACD") && !strcasecmp(rom_sys[k], "MEGACD"))) have = YES;
+		if(!have) continue;
+		sl[n] = &BIOS_SLOTS[i]; items[n] = (char *) BIOS_SLOTS[i].label; n++;
+	}
+	if(n == 0) { DrawDialogOK("None of your ROMS systems uses a BIOS that can be chosen here."); return; }
+	int c = 0;
+	while((c = ChooseFromList("BIOS for each system", "Pick a system, then its BIOS (from the BIOS folders on your drives)", items, NULL, n, c)) >= 0)
+		bios_choose_slot(sl[c]);
+}
+
 int bios_place(char *report, int rlen)
 {
 	bios_placed = bios_had = bios_seen = bios_tree_files = 0;
@@ -49262,6 +49425,9 @@ void Draw_HELP()
 	if(item_is(STR_COVERS_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
+	if(item_is(STR_BIOS_CHOOSE)) {
+		DrawStringWrap(x, y, 780, 20, "For each system that uses a BIOS: pick which BIOS file its games use, from the BIOS folders on your drives (any file name, the right size). Standard puts back the one placed first.");
+	} else
 	if(item_is(STR_BIOS_PLACE)) {
 		DrawStringWrap(x, y, 780, 20, "Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. MSX : blueMSX's Machines and Databases folders in there too. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5. Not the whole drive. Nothing is downloaded.");
 	} else
@@ -56702,6 +56868,7 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_combo();
 	// (no "ROMS : play from USB drives without copying" : always, the cores read the USB drives)
 	add_item_MENU(STR_BIOS_PLACE, ITEM_TEXTBOX);
+	add_item_MENU(STR_BIOS_CHOOSE, ITEM_TEXTBOX);
 	// (the MAME ROMs check : taken out on request, its results were out of date after the ROMs moved)
 
 // XMB & WEBMAN
@@ -57735,6 +57902,9 @@ u8 SETTINGS_CROSS()
 	} else 
 	if(item_is(STR_XMB_SHORTCUTS)) {
 		XMB_shortcuts();
+	} else
+	if(item_is(STR_BIOS_CHOOSE)) {
+		bios_choose_menu();
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
 		if(DrawDialogYesNo("Look for BIOS files on your drives and copy them where the cores read them ?\n\n"
