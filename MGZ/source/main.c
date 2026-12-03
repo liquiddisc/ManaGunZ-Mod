@@ -32419,7 +32419,10 @@ static u8 rom_last_copy(char *path, char *sd, char *ic, char *out, int olen)
 	rom_last_drop(out);
 	char f[600], s2[600];
 	snprintf(f, sizeof(f), "%s" MGZ_ROM_LAST_MARK, out);
-	if(path_info(f) == _FILE) return SUCCESS; // (this game's already : kept, it may be the disc ManaGunZ runs from)
+	if(path_info(f) == _FILE) { // (this game's already : kept, it may be the disc ManaGunZ runs from ; its icon the latest)
+		if(ic && ic[0] && path_info(ic) == _FILE) { snprintf(f, sizeof(f), "%s/PS3_GAME/ICON0.PNG", out); unlink(f); CopyFile(ic, f); }
+		return SUCCESS;
+	}
 	mkdir(MGZ_ROM_LAST, 0777);
 	mkdir(out, 0777);
 	snprintf(f, sizeof(f), "%s/PS3_GAME", out); mkdir(f, 0777);
@@ -35131,12 +35134,18 @@ static void rv_xmb_hook()
 		"if exist /dev_hdd0/tmp/mgz_link/link_all.bat\ncall /dev_hdd0/tmp/mgz_link/link_all.bat\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_last_rom_own\nmap /dev_bdvd/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\n"
 		"map /app_home/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\nend if\n"
-		// (the last ROM's disc copy : gone when webMAN unmounted (its last_game.txt deleted) or mounted another game ; last :
-		// "abort" ends the script ; at startup before webMAN's remount nothing is mounted : kept)
+		// (the last ROM's disc copy : gone when webMAN unmounted (its last_game.txt deleted). Not by what's mounted : back from
+		// the game the system's disc is (the game started from it), not the copy : the copy was deleted, nothing came back at
+		// the restart (12-03). Another game webMAN mounted : at ManaGunZ's next start (rom_last_check))
 		"if not exist /dev_hdd0/tmp/wmtmp/last_game.txt\ndel /dev_hdd0/tmp/mgz_rom_last\nend if\n"
-		"abort if not exist /dev_bdvd/PS3_GAME/PARAM.SFO\nabort if exist /dev_bdvd/PS3_GAME/USRDIR/mgz_last_copy.txt\n"
-		"abort if not exist /dev_hdd0/tmp/mgz_rom_last\ndel /dev_hdd0/tmp/mgz_rom_last\n"
 		);
+	// webMAN's last game isn't the copy any more (another game mounted from the XMB) : the copy deleted
+	{
+		int sz = 0;
+		char *m = LoadFile(WM_LAST_GAME_TXT, &sz);
+		if(m == NULL || sz < (int) strlen(MGZ_ROM_LAST) || strncmp(m, MGZ_ROM_LAST "/", strlen(MGZ_ROM_LAST) + 1)) rom_last_drop(NULL);
+		FREE(m);
+	}
 }
 static u8 rv_xmb_since(time_t since)
 {
@@ -36104,25 +36113,56 @@ static u8 make_badge_icon0(char *cover, char *badge, char *dst)
 		for(x = 0; x < w; x++) d[x * 4] = 0xFF; // (a JPG : no alpha of its own)
 	}
 	free(cs.bmp_out);
-	// the console's icon (320x176, see-through around it) at 45 % of the icon, its bottom right on the cover's
+	// the console's icon (320x176, see-through around it ; white on most) : cut to what's drawn in it, half the cover's width,
+	// on a dark rounded patch in the cover's bottom right corner (12-03 : white on the cover's white corner, it didn't show)
 	if(badge && imgLoadFromFile(badge, &b, NO) == SUCCESS && b.bmp_out && b.width && b.height) {
-		u32 bw = W * 45 / 100, bh = (u64) b.height * bw / b.width;
-		imgData bs;
-		if(bh > 0 && resize_img(&b, &bs, bw, bh) == SUCCESS) {
-			int bx = (int) (ox + w) - (int) bw + (int) bw / 8, by = (int) (oy + h) - (int) bh + (int) bh / 8;
-			if(bx + (int) bw > (int) W) bx = W - bw;
-			if(by + (int) bh > (int) H) by = H - bh;
-			if(bx < 0) bx = 0;
-			if(by < 0) by = 0;
-			for(y = 0; y < bh; y++) for(x = 0; x < bw; x++) {
-				u8 *sp = (u8 *) bs.bmp_out + y * bs.pitch + x * 4, *d = (u8 *) out.bmp_out + (by + y) * out.pitch + (bx + x) * 4;
-				u32 a = sp[0];
-				if(a == 0) continue;
-				int k;
-				for(k = 1; k < 4; k++) d[k] = (u8) ((sp[k] * a + d[k] * (255 - a)) / 255);
-				d[0] = (u8) (a + d[0] * (255 - a) / 255);
+		u32 x0 = b.width, y0 = b.height, x1 = 0, y1 = 0;
+		for(y = 0; y < b.height; y++) for(x = 0; x < b.width; x++) if(((u8 *) b.bmp_out)[y * b.pitch + x * 4] > 16) {
+			if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+		}
+		if(x1 >= x0 && y1 >= y0) {
+			imgData bc;
+			bc.width = x1 - x0 + 1; bc.height = y1 - y0 + 1; bc.pitch = bc.width * 4;
+			bc.bmp_out = malloc(bc.pitch * bc.height);
+			if(bc.bmp_out) {
+				for(y = 0; y < bc.height; y++) memcpy((u8 *) bc.bmp_out + y * bc.pitch, (u8 *) b.bmp_out + (y0 + y) * b.pitch + x0 * 4, bc.pitch);
+				u32 bw = w / 2, bh;
+				if(bw < 48) bw = 48;
+				bh = (u64) bc.height * bw / bc.width;
+				if(bh > h / 3) { bh = h / 3; bw = (u64) bc.width * bh / bc.height; }
+				imgData bs;
+				if(bw > 0 && bh > 0 && resize_img(&bc, &bs, bw, bh) == SUCCESS) {
+					int pad = 5, m = 4, rad = 7;
+					int pw = bw + 2 * pad, ph = bh + 2 * pad;
+					int px = (int) (ox + w) - pw - m, py = (int) (oy + h) - ph - m;
+					if(px < 0) px = 0;
+					if(py < 0) py = 0;
+					int i2, j2;
+					for(j2 = 0; j2 < ph && py + j2 < (int) H; j2++) for(i2 = 0; i2 < pw && px + i2 < (int) W; i2++) {
+						// (rounded corners)
+						int cx = i2 < rad ? rad - i2 : (i2 >= pw - rad ? i2 - (pw - rad - 1) : 0);
+						int cy = j2 < rad ? rad - j2 : (j2 >= ph - rad ? j2 - (ph - rad - 1) : 0);
+						if(cx * cx + cy * cy > rad * rad) continue;
+						u8 *d = (u8 *) out.bmp_out + (py + j2) * out.pitch + (px + i2) * 4;
+						u32 a = 0xD0; int k;
+						for(k = 1; k < 4; k++) d[k] = (u8) ((0x18 * a + d[k] * (255 - a)) / 255);
+						d[0] = (u8) (a + d[0] * (255 - a) / 255);
+					}
+					for(y = 0; y < bh; y++) for(x = 0; x < bw; x++) {
+						u8 *sp = (u8 *) bs.bmp_out + y * bs.pitch + x * 4;
+						int dx = px + pad + x, dy = py + pad + y;
+						if(dx >= (int) W || dy >= (int) H) continue;
+						u8 *d = (u8 *) out.bmp_out + dy * out.pitch + dx * 4;
+						u32 a = sp[0];
+						if(a == 0) continue;
+						int k;
+						for(k = 1; k < 4; k++) d[k] = (u8) ((sp[k] * a + d[k] * (255 - a)) / 255);
+						d[0] = (u8) (a + d[0] * (255 - a) / 255);
+					}
+					free(bs.bmp_out);
+				}
+				free(bc.bmp_out);
 			}
-			free(bs.bmp_out);
 		}
 	}
 	FREE(b.bmp_out);
