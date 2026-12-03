@@ -38919,7 +38919,8 @@ static char *xmb_game_icon(int i)
 	// (one checked before and marked again, a new cover from the PC : its cover2D flag kept, used)
 	if(!(hp & GAMEPIC_COVER2D)) { xmb_t_check += sysGetSystemTime() - tc; return NULL; }
 	u8 ps3 = is_ps3(list_game_platform[i]);
-	if(is_ps2(list_game_platform[i]) || is_psp(list_game_platform[i]) || ps3) { // (PSP's cover is tall too ; PS3 : see below)
+	// (user 12-03 : NES covers stretched wide : a ROM's cover too, at its own shape ; PS1 left as it was)
+	if(!is_ps1(list_game_platform[i])) { // (PSP's cover is tall too ; PS3 : see below)
 		char x[300];
 		cov_find(x, sizeof(x), 1, list_game_ID[i], "PNG"); // (where it is, else its sub-folder : made there)
 		struct stat sx, sp;
