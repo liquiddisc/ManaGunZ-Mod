@@ -36385,11 +36385,10 @@ static void rom_launcher_console_icon(const char *path)
 		for(g = 0; g <= game_number && gi < 0; g++) if(list_game_path[g] && strcmp(list_game_path[g], path) == 0) gi = g;
 		char pp[160]; pp[0] = 0;
 		if(gi >= 0 && rom_pic0_has_cover(gi)) rom_pic0_game(gi, pp, sizeof(pp));
-		if(gi >= 0 && (!pp[0] || path_info(pp) != _FILE)) rom_pic0_sys(gi, pp, sizeof(pp));
-		if(pp[0] && path_info(pp) == _FILE) {
-			static const char *pd[2] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", "/dev_hdd0/game/PKGLAUNCH/PIC0.PNG"};
-			for(k = 0; k < 2; k++) { unlink(pd[k]); copy_cancel = NO; CopyFile(pp, (char *) pd[k]); }
-		}
+		// (no cover : no picture, not the console's icon blown up, user 12-03)
+		static const char *pd[2] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", "/dev_hdd0/game/PKGLAUNCH/PIC0.PNG"};
+		u8 has = (pp[0] && path_info(pp) == _FILE);
+		for(k = 0; k < 2; k++) { unlink(pd[k]); if(has) { copy_cancel = NO; CopyFile(pp, (char *) pd[k]); } }
 	}
 	// (and the PLAYSTATION 3 spot's title : the launcher's own PARAM.SFO (an app, SF : only its TITLE written, not the
 	// disc's whole file, DG) ; webMAN writes only the disc's)
@@ -40000,8 +39999,10 @@ static void rom_media_copies(int i, char *out, int len)
 	pp[0] = 0;
 	out[0] = 0;
 	if(rom_pic0_has_cover(i)) rom_pic0_game(i, pp, sizeof(pp));
-	if(!pp[0]) rom_pic0_sys(i, pp, sizeof(pp));
-	if(pp[0]) snprintf(out, len, ";/remap_ps3/dev_bdvd/PS3_GAME/PIC0.PNG&amp;to=%s;/remap_ps3/app_home/PS3_GAME/PIC0.PNG&amp;to=%s", pp, pp);
+	// (user 12-03 : the console's icon blown up on the right looked terrible) no cover : no picture at all (mapped to a
+	// missing file : the last game's isn't shown) ; the console's own icon stays the game's icon
+	if(!pp[0]) snprintf(pp, sizeof(pp), "/dev_hdd0/tmp/mgz_none.bin");
+	snprintf(out, len, ";/remap_ps3/dev_bdvd/PS3_GAME/PIC0.PNG&amp;to=%s;/remap_ps3/app_home/PS3_GAME/PIC0.PNG&amp;to=%s", pp, pp);
 }
 // webMAN's ROM icon (it links /dev_hdd0/tmp/wm_icons/ICON0.PNG onto its launcher disc at each ROM mount ; it had become a
 // 1941 screenshot, on every ROM) : the glass RetroArch icon. The PSP launchers' icon webMAN puts back at an unmount
