@@ -38960,7 +38960,16 @@ static char *xmb_game_icon(int i)
 		u64 t1 = sysGetSystemTime();
 		u8 loaded = (imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out);
 		u64 t2 = sysGetSystemTime();
-		if(loaded) ok = (make_icon_fit_sz(&img, x, 260, 300, ps3 ? 237 : 0, ps3 ? 300 : 0) == SUCCESS);
+		// (12-03 : a folders job stopped while an icon was written left a 33-byte icon, used from then on : no cover) written
+		// under a temporary name, renamed when whole
+		if(loaded) {
+			char xt[310];
+			snprintf(xt, sizeof(xt), "%s.tmp", x);
+			unlink(xt);
+			ok = (make_icon_fit_sz(&img, xt, 260, 300, ps3 ? 237 : 0, ps3 ? 300 : 0) == SUCCESS);
+			if(ok) { unlink(x); ok = (rename(xt, x) == 0); }
+			if(!ok) unlink(xt);
+		}
 		xmb_t_load += t2 - t1; xmb_t_make += sysGetSystemTime() - t2;
 		FREE(img.bmp_out);
 		if(ok) {
