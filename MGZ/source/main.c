@@ -39204,7 +39204,9 @@ static u8 rom_pic0_src(int i, char *src, int len, u8 look)
 		}
 	}
 	if(usable_id(list_game_ID[i]) && ((hp & GAMEPIC_COVER2D) || (look && (hp & GAMEPIC_UNCHECKED)))) {
-		if(!look) { cov_find(src, len, 0, list_game_ID[i], "JPG"); return YES; }
+		// (not looked at : its sub-folder's path, the cover check said it's there ; a look read each covers sub-folder, up
+		// to 27 s each on Frankie's HDD : the folders job's last step looked stuck)
+		if(!look) { cov_state_read(); cov_path_l(src, len, 0, list_game_ID[i], "JPG", cov_level); return YES; }
 		if(cov_find(src, len, 0, list_game_ID[i], "JPG")) return YES;
 	}
 	src[0] = 0;
@@ -39303,7 +39305,7 @@ static void rom_pic0_wanted_write()
 	for(i = 0; i <= game_number && cancel == NO; i++) {
 		if((i & 255) == 0) {
 			prog_bar1_value = game_number > 0 ? i * 100 / (game_number + 1) : -1;
-			hdd_copy_status("List of the XMB pictures still to make (for the PC tool)  -  %d / %d games, O : stop", i, game_number + 1);
+			hdd_copy_status("Noting which ROMs still need a big XMB picture (the PC tool makes them)  -  %d / %d games  (O : stop)", i, game_number + 1);
 		}
 		if(list_game_platform[i] != ROM_GAME || !rom_pic0_has_cover(i)) continue;
 		rom_pic0_game(i, g, sizeof(g));
