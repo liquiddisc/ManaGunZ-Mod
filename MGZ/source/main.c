@@ -38962,15 +38962,20 @@ static void xmb_items_idx_write()
 	char p[160];
 	items_idx_path(p);
 	Delete(p);
-	if(xmb_idx == NULL || xmb_idx_n == 0) return;
+	if(xmb_idx == NULL || xmb_idx_n == 0) { flow_log("mgz_items.idx : not made (%d games kept)", xmb_idx_n); return; }
 	qsort(xmb_idx, xmb_idx_n, sizeof(items_idx_t), items_idx_cmp);
-	FILE *f = fopen(p, "wb");
-	if(f) {
+	// (12-03 : none on Frankie : the Recently launched rebuild read the whole 95 MB file, Settings waited minutes)
+	int sz = 24 + xmb_idx_n * (int) sizeof(items_idx_t);
+	char *b = (char *) malloc(sz);
+	u8 ok = NO;
+	if(b) {
 		u64 hd[3] = {ITEMS_IDX_MAGIC, xmb_items_off, (u64) xmb_idx_n};
-		u8 ok = (fwrite(hd, sizeof(hd), 1, f) == 1 && fwrite(xmb_idx, sizeof(items_idx_t), xmb_idx_n, f) == (size_t) xmb_idx_n);
-		if(fclose(f) != 0) ok = NO;
-		if(!ok) Delete(p);
+		memcpy(b, hd, 24); memcpy(b + 24, xmb_idx, sz - 24);
+		ok = (SaveFile(p, b, sz) == SUCCESS);
+		free(b);
 	}
+	if(!ok) Delete(p);
+	flow_log("mgz_items.idx : %s (%d games, mgz_items.txt %u bytes)", ok ? "written" : "NOT written", xmb_idx_n, (unsigned) xmb_items_off);
 	FREE(xmb_idx);
 	xmb_idx_n = xmb_idx_cap = 0;
 }
@@ -40640,8 +40645,10 @@ static void make_recent_xml_list()
 		u8 *ix = (u8 *) LoadFile(ip, &isz);
 		struct stat st;
 		u64 *hd = (u64 *) ix;
-		if(ix && isz >= 24 && hd[0] == ITEMS_IDX_MAGIC && stat(MGZ_XML_DIR "/mgz_items.txt", &st) == 0 && (u64) st.st_size == hd[1]
-		&& (u64) isz == 24 + hd[2] * sizeof(items_idx_t)) {
+		u8 ixok = (ix && isz >= 24 && hd[0] == ITEMS_IDX_MAGIC && stat(MGZ_XML_DIR "/mgz_items.txt", &st) == 0 && (u64) st.st_size == hd[1]
+		&& (u64) isz == 24 + hd[2] * sizeof(items_idx_t));
+		if(!ixok) flow_log("XMB's Recently launched : mgz_items.idx %s : the whole mgz_items.txt read", ix == NULL ? "not there" : "not for this mgz_items.txt");
+		if(ixok) {
 			items_idx_t *X = (items_idx_t *) (ix + 24);
 			int nx = (int) hd[2];
 			recent_load();
@@ -42940,7 +42947,9 @@ end:
 	if(xmb_items_f) { u8 cok = (fclose(xmb_items_f) == 0); xmb_items_f = NULL; if(cok) xmb_items_idx_write(); else { FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; } }
 	if(xd_after_folders) { xd_after_folders = NO; xmb_drives_quiet = YES; xmb_drives_check(); xmb_drives_quiet = NO; }
 	// (in the background : it took 7 min on Frankie to change 2 of its 161 files, Settings waited for it)
-	if(items_made) { void make_recent_xml_bg(); make_recent_xml_bg(); }
+	// (12-03 : it read the 95 MB items file under Settings, every small read waited minutes : left for the next start, the
+	// restart the job asks for ; made at once there, in the background)
+	if(items_made) { SaveFile("/dev_hdd0/tmp/mgz_recent_xml_later", "1", 1); flow_log("Recently launched folders : made at the next start"); }
 	if(xmb_jump) { for(i = 0; i < n; i++) FREE(xmb_jump[i]); FREE(xmb_jump); }
 	if(mount) for(i = 0; i < n; i++) FREE(mount[i]);
 	if(icon) for(i = 0; i < n; i++) FREE(icon[i]);
