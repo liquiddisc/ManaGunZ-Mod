@@ -40115,6 +40115,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// launch.txt pointed at ManaGunZ's (X : ManaGunZ, the ROM webMAN mounted, its cores, the next one when one
 					// doesn't load, its Quit)
 					pkg_launch_file();
+					// (user 12-03 : "jump directly to the glass icon") the disc spot selected right after the mount : webMAN's own jump
+					// went to the PLAYSTATION 3 spot from the XMB's list even with its EBOOT hidden
 					// (the disc's own path : a remap of the launcher's folder didn't show through /dev_bdvd ; after the mount, as
 					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
 					// ($insert : the XMB told a disc was put in : it shows in the disc spot, as an ISO's, not only in the
@@ -40151,7 +40153,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;b=/dev_hdd0/tmp/mgz_zero128.bin;"
 							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;t=%s;", te);
 					}
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						// (12-03 : webMAN's ROM mount deletes the disc's ICON0 (its copy_rom_media) : the XMB kept the last game's
 						// icon or showed a PS3 disc. The disc's icon path mapped to the glass one (only read : nothing written
@@ -40205,7 +40207,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;"
-						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1" MGZ_APP_HOME_BACK "%s", pre, mount[i], mc);
+						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device" MGZ_APP_HOME_BACK "%s", pre, mount[i], mc);
 				}
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
