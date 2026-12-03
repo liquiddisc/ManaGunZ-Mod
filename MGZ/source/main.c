@@ -36098,79 +36098,60 @@ static void rom_icon0_sys(const char *sys, char *out, int len);
 #define MGZ_ROM_BADGE	"/dev_hdd0/tmp/mgz_rom_badge.png"
 static u8 make_badge_icon0(char *cover, char *badge, char *dst)
 {
+	// (user 12-03) the cover at the icon's height, the console's icon to its right at its usual size (as in its own icon :
+	// what's drawn in it, not scaled ; smaller only when both don't fit), the pair centred ; the rest see-through
 	imgData c, b;
 	memset(&c, 0, sizeof(c)); memset(&b, 0, sizeof(b));
 	if(imgLoadFromFile(cover, &c, NO) != SUCCESS || c.bmp_out == NULL || c.width == 0 || c.height == 0) { FREE(c.bmp_out); return FAILED; }
-	u32 W = 320, H = 176, h = H, w = (u64) c.width * h / c.height;
-	if(w > W) { w = W; h = (u64) c.height * w / c.width; }
+	u32 W = 320, H = 176, h = H, w = (u64) c.width * h / c.height, x, y;
+	if(w > W * 2 / 3) { w = W * 2 / 3; h = (u64) c.height * w / c.width; } // (a wide cover : room left for the icon)
 	imgData cs;
 	if(w == 0 || h == 0 || resize_img(&c, &cs, w, h) == FAILED) { free(c.bmp_out); return FAILED; }
 	free(c.bmp_out);
-	imgData out;
-	out.width = W; out.height = H; out.pitch = W * 4;
-	out.bmp_out = malloc(W * H * 4);
-	if(out.bmp_out == NULL) { free(cs.bmp_out); return FAILED; }
-	memset(out.bmp_out, 0, W * H * 4);
-	u32 ox = (W - w) / 2, oy = (H - h) / 2, x, y;
-	for(y = 0; y < h; y++) {
-		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + ox * 4, *sp = (u8 *) cs.bmp_out + y * cs.pitch;
-		memcpy(d, sp, w * 4);
-		for(x = 0; x < w; x++) d[x * 4] = 0xFF; // (a JPG : no alpha of its own)
-	}
-	free(cs.bmp_out);
-	// the console's icon (320x176, see-through around it ; white on most) : cut to what's drawn in it, half the cover's width,
-	// on a dark rounded patch in the cover's bottom right corner (12-03 : white on the cover's white corner, it didn't show)
+	// the console's icon : cut to what's drawn in it
+	imgData bc; memset(&bc, 0, sizeof(bc));
 	if(badge && imgLoadFromFile(badge, &b, NO) == SUCCESS && b.bmp_out && b.width && b.height) {
 		u32 x0 = b.width, y0 = b.height, x1 = 0, y1 = 0;
 		for(y = 0; y < b.height; y++) for(x = 0; x < b.width; x++) if(((u8 *) b.bmp_out)[y * b.pitch + x * 4] > 16) {
 			if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
 		}
 		if(x1 >= x0 && y1 >= y0) {
-			imgData bc;
 			bc.width = x1 - x0 + 1; bc.height = y1 - y0 + 1; bc.pitch = bc.width * 4;
 			bc.bmp_out = malloc(bc.pitch * bc.height);
-			if(bc.bmp_out) {
-				for(y = 0; y < bc.height; y++) memcpy((u8 *) bc.bmp_out + y * bc.pitch, (u8 *) b.bmp_out + (y0 + y) * b.pitch + x0 * 4, bc.pitch);
-				u32 bw = w / 2, bh;
-				if(bw < 48) bw = 48;
-				bh = (u64) bc.height * bw / bc.width;
-				if(bh > h / 3) { bh = h / 3; bw = (u64) bc.width * bh / bc.height; }
-				imgData bs;
-				if(bw > 0 && bh > 0 && resize_img(&bc, &bs, bw, bh) == SUCCESS) {
-					int pad = 5, m = 4, rad = 7;
-					int pw = bw + 2 * pad, ph = bh + 2 * pad;
-					int px = (int) (ox + w) - pw - m, py = (int) (oy + h) - ph - m;
-					if(px < 0) px = 0;
-					if(py < 0) py = 0;
-					int i2, j2;
-					for(j2 = 0; j2 < ph && py + j2 < (int) H; j2++) for(i2 = 0; i2 < pw && px + i2 < (int) W; i2++) {
-						// (rounded corners)
-						int cx = i2 < rad ? rad - i2 : (i2 >= pw - rad ? i2 - (pw - rad - 1) : 0);
-						int cy = j2 < rad ? rad - j2 : (j2 >= ph - rad ? j2 - (ph - rad - 1) : 0);
-						if(cx * cx + cy * cy > rad * rad) continue;
-						u8 *d = (u8 *) out.bmp_out + (py + j2) * out.pitch + (px + i2) * 4;
-						u32 a = 0xD0; int k;
-						for(k = 1; k < 4; k++) d[k] = (u8) ((0x18 * a + d[k] * (255 - a)) / 255);
-						d[0] = (u8) (a + d[0] * (255 - a) / 255);
-					}
-					for(y = 0; y < bh; y++) for(x = 0; x < bw; x++) {
-						u8 *sp = (u8 *) bs.bmp_out + y * bs.pitch + x * 4;
-						int dx = px + pad + x, dy = py + pad + y;
-						if(dx >= (int) W || dy >= (int) H) continue;
-						u8 *d = (u8 *) out.bmp_out + dy * out.pitch + dx * 4;
-						u32 a = sp[0];
-						if(a == 0) continue;
-						int k;
-						for(k = 1; k < 4; k++) d[k] = (u8) ((sp[k] * a + d[k] * (255 - a)) / 255);
-						d[0] = (u8) (a + d[0] * (255 - a) / 255);
-					}
-					free(bs.bmp_out);
-				}
-				free(bc.bmp_out);
-			}
+			if(bc.bmp_out) for(y = 0; y < bc.height; y++) memcpy((u8 *) bc.bmp_out + y * bc.pitch, (u8 *) b.bmp_out + (y0 + y) * b.pitch + x0 * 4, bc.pitch);
 		}
 	}
 	FREE(b.bmp_out);
+	u32 gap = 10, bw = 0, bh = 0;
+	if(bc.bmp_out) {
+		bw = bc.width; bh = bc.height;
+		u32 room = W - w - gap;
+		if(bw > room) { bh = (u64) bh * room / bw; bw = room; }
+		if(bh > H) { bw = (u64) bw * H / bh; bh = H; }
+	}
+	imgData out;
+	out.width = W; out.height = H; out.pitch = W * 4;
+	out.bmp_out = malloc(W * H * 4);
+	if(out.bmp_out == NULL) { free(cs.bmp_out); FREE(bc.bmp_out); return FAILED; }
+	memset(out.bmp_out, 0, W * H * 4);
+	u32 tw = w + (bw ? gap + bw : 0);
+	u32 ox = (W - tw) / 2, oy = (H - h) / 2;
+	for(y = 0; y < h; y++) {
+		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + ox * 4, *sp = (u8 *) cs.bmp_out + y * cs.pitch;
+		memcpy(d, sp, w * 4);
+		for(x = 0; x < w; x++) d[x * 4] = 0xFF; // (a JPG : no alpha of its own)
+	}
+	free(cs.bmp_out);
+	if(bc.bmp_out && bw && bh) {
+		imgData bs; u8 ok = YES;
+		if(bw == bc.width && bh == bc.height) bs = bc; else if(resize_img(&bc, &bs, bw, bh) == FAILED) ok = NO;
+		if(ok) {
+			u32 bx = ox + w + gap, by = (H - bh) / 2;
+			for(y = 0; y < bh; y++) memcpy((u8 *) out.bmp_out + (by + y) * out.pitch + bx * 4, (u8 *) bs.bmp_out + y * bs.pitch, bw * 4);
+			if(bs.bmp_out != bc.bmp_out) free(bs.bmp_out);
+		}
+	}
+	FREE(bc.bmp_out);
 	u8 ret = make_png(dst, out);
 	free(out.bmp_out);
 	return ret;
