@@ -57323,8 +57323,6 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
 	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
-	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
 #endif
 
 #ifndef FILEMANAGER
@@ -57392,6 +57390,10 @@ static void init_SETTINGS_items()
 #endif
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
+#ifndef FILEMANAGER
+	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE); // (user 12-03 : in the XMB section)
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
+#endif
 #ifndef FILEMANAGER
 	{
 		// (webMAN's file read once a Settings opening : the list is made again at many changes ; webMAN can change it itself)
