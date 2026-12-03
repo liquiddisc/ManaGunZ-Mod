@@ -32539,6 +32539,9 @@ static u8 rom_last_copy(char *path, char *sd, char *ic, char *out, int olen)
 	return SUCCESS;
 }
 #define MGZ_AUTOEXEC_ROM_TAG	"; (the last ROM : its disc pointed at it, webMAN mounts the disc)\n"
+static void pkg_launch_file();
+static u8 pkg_dir_there();
+static u8 rom_sys_own_core(const char *sys);
 static void mgz_autoexec_rom(char *path)
 {
 	if(!mgz_autoexec_ours()) return;
@@ -32547,7 +32550,27 @@ static void mgz_autoexec_rom(char *path)
 	char sd[256], mk[320];
 	rom_xdisc_sysdir(path, sd, sizeof(sd));
 	snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
-	if(path_info(mk) != _FILE) return; // (no ROM disc made : webMAN's remount of the ROM file, as before)
+	if(path_info(mk) != _FILE) {
+		// (user 12-03 : the jump to the disc spot at every boot, late, scared them) a ROM on webMAN's launcher disc : webMAN
+		// remounts the launcher's folder (a folder's mount doesn't move the XMB), not the ROM file (its ROM mount does).
+		// The disc's own launch.txt (read first by the launcher) starts ManaGunZ ("mgz_pkg"), which starts the ROM in the
+		// launcher's USRDIR/launch.txt with its own cores
+		char rs[64];
+		rom_system(path, rs, sizeof(rs));
+		if(!pkg_dir_there() || !rom_sys_own_core(rs)) return; // (webMAN's remount of the ROM file, as before)
+		char lt[1100];
+		int ll = snprintf(lt, sizeof(lt), "%s", path);
+		if(ll <= 0 || ll >= (int) sizeof(lt) || SaveFile("/dev_hdd0/game/PKGLAUNCH/USRDIR/launch.txt", lt, ll) != SUCCESS) return;
+		pkg_launch_file();
+		int pz = 0; char *pm = LoadFile("/dev_hdd0/tmp/mgz_pkg_launch.txt", &pz);
+		u8 ok = (pm && pz > 0 && (unlink("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt"), SaveFile("/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt", pm, pz) == SUCCESS));
+		FREE(pm);
+		if(!ok) return;
+		FILE *fp = fopen(WM_LAST_GAME_TXT, "wb");
+		if(fp) { fputs("/dev_hdd0/game/PKGLAUNCH", fp); fclose(fp); }
+		flow_log("autoexec : at startup webMAN mounts the launcher's folder (no move to it) ; X : ManaGunZ starts %s", path);
+		return;
+	}
 	char enc[2048], sys[64], ic[200], lines[3000], cd[400];
 	url_encode_path(path, enc, sizeof(enc));
 	rom_system(path, sys, sizeof(sys));
@@ -40139,7 +40162,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					char mc[1500], pre[300];
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s", pre, mount[i], mc);
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;"
+						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1%s", pre, mount[i], mc);
 				}
 			}
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
