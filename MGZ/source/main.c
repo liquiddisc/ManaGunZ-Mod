@@ -1870,6 +1870,7 @@ static u8 undo_cut = NO;
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_BOOT_GAMECOL					"XMB : Game column at startup"
+#define STR_XMB_MOUNT_JUMP					"XMB : go to the game after mounting it"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -39979,6 +39980,37 @@ static void rom_icon_pre_bat()
 	if(!(old && ol == (int) strlen(u) && !memcmp(old, u, ol))) SaveFile(MGZ_PKG_UNHIDE_BAT, (char *) u, strlen(u));
 	FREE(old);
 }
+// (user 12-03) Settings "XMB : go to the game after mounting it" : the webMAN folders' entries (every console) select the
+// mounted game on the XMB (the disc spot ; PSP : the launchers). On unless setting/xmb_mount_jump_off.txt is there.
+// Read by the webMAN folders job : the entries made again for a change
+static int xmb_mount_jump_c = -1;
+static void xmb_mount_jump_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/xmb_mount_jump_off.txt", ManaGunZ_id); }
+u8 get_xmb_mount_jump()
+{
+	if(xmb_mount_jump_c < 0) { char p[160]; xmb_mount_jump_path(p); xmb_mount_jump_c = (path_info(p) == _FILE) ? NO : YES; }
+	return xmb_mount_jump_c;
+}
+void set_xmb_mount_jump(u8 on)
+{
+	if(get_xmb_mount_jump() == on) return;
+	xmb_mount_jump_c = on;
+	char p[160]; xmb_mount_jump_path(p);
+	if(on) Delete(p); else SaveFile(p, "1", 1);
+	flow_log("XMB : go to the game after mounting it : %s (webMAN folders to be made again)", on ? "on" : "off");
+}
+#define MGZ_FOCUS_DISC ";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20seg_device"
+// (off : the jump taken out of an entry's commands)
+static void xmb_strip_jump(char *a)
+{
+	if(get_xmb_mount_jump()) return;
+	const char *cut[] = { MGZ_FOCUS_DISC,
+		"/remap_ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;",
+		"/remap_ps3/app_home/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;",
+		";/play.ps3/dev_hdd0/tmp/wm_combo/wm_custom_mgz_unhide.bat",
+		";/xmb.ps3$focus_index%200;/wait.ps3?1;/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200" };
+	int k;
+	for(k = 0; k < 5; k++) { char *q; int l = strlen(cut[k]); while((q = strstr(a, cut[k]))) memmove(q, q + l, strlen(q + l) + 1); }
+}
 static void rom_icon_pre(char *out, int len)
 {
 	static u8 made = NO;
@@ -40105,8 +40137,9 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				// own mount does (a copy, never a map : maps froze the XMB) ; the original is put back at the next start
 				// (autoexec.bat, from USRDIR/backup)
 				";/play.ps3" MGZ_SCRIPT_PREFIX "pspicon.bat;/wait.ps3?1"
-				";/xmb.ps3$focus_index%%200;/wait.ps3?1;/xmb.ps3$open_list%%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%%200</></P></T>",
-				i, ic, t, list_game_ID[i], lh, sid + 2, sid, lk, enc2);
+				"%s</></P></T>",
+				i, ic, t, list_game_ID[i], lh, sid + 2, sid, lk, enc2,
+				get_xmb_mount_jump() ? ";/xmb.ps3$focus_index%200;/wait.ps3?1;/xmb.ps3$open_list%20nocheck;/wait.ps3?1;/xmb.ps3$focus_index%200" : "");
 			static u8 pspicon_made = NO;
 			if(!pspicon_made) {
 				pspicon_made = YES;
@@ -40248,6 +40281,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device" MGZ_APP_HOME_BACK "%s", pre, mount[i], mc);
 				}
 			}
+			xmb_strip_jump(ract);
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s"
 				"</></P></T>", // (no jump of its own : webMAN's mount lands on the PLAYSTATION 3 spot ; a second one, to the disc
@@ -40257,8 +40291,10 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			continue;
 		}
 		xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
-			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s/%s%s</></P></T>",
-			i, ic, t, list_game_ID[i], lh, pre, cmd, mount[i]);
+			"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s%s/%s%s%s</></P></T>",
+			i, ic, t, list_game_ID[i], lh, pre, cmd, mount[i],
+			// (user 12-03 : every console) the disc spot selected after the mount
+			(!is_script && get_xmb_mount_jump()) ? ";/wait.ps3?1" MGZ_FOCUS_DISC : "");
 		xmb_item_keep(i);
 	}
 	xput(f, "</A><I>");
@@ -50040,6 +50076,9 @@ void Draw_HELP()
 	if(item_is(STR_ROM_NOCOPY)) {
 		DrawStringWrap(x, y, 780, 20, "On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.");
 	} else
+	if(item_is(STR_XMB_MOUNT_JUMP)) {
+		DrawStringWrap(x, y, 780, 20, "On: mounting a game from the webMAN folders moves the XMB to it (the disc spot; PSP: the launcher), every console. Off: the XMB stays where it is. Run the webMAN folders again after changing it.");
+	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
 		DrawStringWrap(x, y, 780, 20, "On: when the PS3 starts, the XMB goes to the Game column as soon as it appears (the PS3 itself starts wherever the XMB was left, e.g. the Network column). Off: left where the PS3 starts it.");
 	} else
@@ -57403,6 +57442,8 @@ static void init_SETTINGS_items()
 #ifndef FILEMANAGER
 	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE); // (user 12-03 : in the XMB section)
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
+	add_item_MENU(STR_XMB_MOUNT_JUMP, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_mount_jump();
 #endif
 #ifndef FILEMANAGER
 	{
@@ -57988,6 +58029,9 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_FAN35)) {
 		set_fan35(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(STR_XMB_MOUNT_JUMP)) {
+		set_xmb_mount_jump(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
 		set_boot_gamecol(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
