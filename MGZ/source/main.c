@@ -43675,6 +43675,11 @@ int init_ManaGunZ()
 		// was closed, back to the XMB, right after its start)
 		// (back from ManaGunZ's RetroArch build too : the game started from the XMB disc, unmounting it closed
 		// ManaGunZ at once, back to the XMB)
+		// (the XMB's system ROM disc, mounted by webMAN : left as it is. Unmounted and mounted again here (cobra_map_game,
+		// ManaGunZ's ID), back on the XMB it showed "-" in the disc spot, the system's name in the PLAYSTATION 3 one, and
+		// webMAN's next mount from the XMB didn't take (12-02). ManaGunZ's own mounts unmount it first anyway)
+		if(rom_xdisc_was && !rom_disc_boot && !ra_return && !ra_quit && !pkg_rom[0]) flow_log("ROM disc (XMB) : webMAN's mount left as it is");
+		else
 		if(!rom_disc_boot && !ra_return && !ra_quit && !pkg_rom[0]) {
 		umount_iso();
 		usleep(4000);
@@ -43693,7 +43698,7 @@ int init_ManaGunZ()
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
 		usleep(4000);
 		wm_unset_psp_umd();
-		if(!rom_disc_boot && !ra_return && !ra_quit && !pkg_rom[0] && rom_disc_was && (rom_xdisc_was || path_info(ROM_DISC_ROM) == _FILE)) {
+		if(!rom_disc_boot && !ra_return && !ra_quit && !pkg_rom[0] && rom_disc_was && !rom_xdisc_was && path_info(ROM_DISC_ROM) == _FILE) {
 			int sm = 0;
 			int r = cobra_map_game(rom_xdisc_was ? xwas : ROM_DISC_DIR, ManaGunZ_id, &sm);
 			flow_log("ROM disc%s : mounted again (cobra_map_game %d)", rom_xdisc_was ? " (XMB)" : "", r);
