@@ -39955,12 +39955,13 @@ static void rom_icon0_sys(const char *sys, char *out, int len)
 	}
 	if(nmade < 64) snprintf(made[nmade++], 80, "%s", nm);
 }
-#define MGZ_APP_HOME_BACK "" // (the EBOOT isn't hidden any more, rom_icon_pre)
+#define MGZ_APP_HOME_BACK ";/play.ps3/dev_hdd0/tmp/wm_combo/wm_custom_mgz_unhide.bat" // (rom_icon_pre_bat)
 // (before the mount : the glass icon for webMAN to link)
 // (user 12-03 : webMAN copied the whole internal drive to the USB drive during a ROM mount ; while it ran every other
 // copy came out empty) no /copy.ps3 in these entries any more : a fixed webMAN script (its fcopy : the file copy itself,
 // not webMAN's copy command) puts the glass icon on, before the mount
 #define MGZ_PKG_PRE_BAT "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_pkgpre.bat"
+#define MGZ_PKG_UNHIDE_BAT "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_unhide.bat"
 static void rom_icon_pre_bat()
 {
 	char t[900];
@@ -39971,6 +39972,12 @@ static void rom_icon_pre_bat()
 	int ol = 0; char *old = LoadFile(MGZ_PKG_PRE_BAT, &ol);
 	if(!(old && ol == l && !memcmp(old, t, l))) SaveFile(MGZ_PKG_PRE_BAT, t, l);
 	FREE(old);
+	// the launcher's EBOOT seen again through /app_home after the mount : a script's "unmap" (no check ; the URL's
+	// /unmap.ps3 refuses a path whose file it doesn't see : it stayed hidden, 80010012). Tested 12-03 on a file
+	static const char *u = "unmap /app_home/PS3_GAME/USRDIR/EBOOT.BIN\nunmap /app_home/USRDIR/EBOOT.BIN\n";
+	old = LoadFile(MGZ_PKG_UNHIDE_BAT, &ol);
+	if(!(old && ol == (int) strlen(u) && !memcmp(old, u, ol))) SaveFile(MGZ_PKG_UNHIDE_BAT, (char *) u, strlen(u));
+	FREE(old);
 }
 static void rom_icon_pre(char *out, int len)
 {
@@ -39979,7 +39986,10 @@ static void rom_icon_pre(char *out, int len)
 	// (12-03 : the launcher's EBOOT hidden from /app_home during the mount (one jump, to the disc spot) taken out again : webMAN's
 	// /unmap.ps3 refuses a path whose file it doesn't see, the EBOOT stayed hidden : error 80010012 at the game's start.
 	// The entry selects the disc spot itself after the mount)
-	snprintf(out, len, "/play.ps3" MGZ_PKG_PRE_BAT ";");
+	// (user 12-03 : jump straight to the disc spot) webMAN's ROM mount jumps to the PLAYSTATION 3 spot when it finds the
+	// launcher's EBOOT through /app_home, else to the disc spot : hidden during the mount, back after it (MGZ_APP_HOME_BACK)
+	snprintf(out, len, "/play.ps3" MGZ_PKG_PRE_BAT ";"
+		"/remap_ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;/remap_ps3/app_home/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;");
 }
 // the boot script, once, and its line in autoexec.bat
 static void fan35_autoexec();
