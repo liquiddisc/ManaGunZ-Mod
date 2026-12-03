@@ -32423,7 +32423,8 @@ static int sfo_set_title_mem(u8 *b, int n, const char *title)
 // (v2 : and its path on the disc (MGZ_ROM_SFO/<ID>.txt -> USRDIR/mgz_rom_path.txt : started after a restart, the map gone))
 static u8 rom_title_bat(char *sd, char *id, char *sfo, char *rom, char *out, int olen)
 {
-	snprintf(out, olen, MGZ_ROM_SFO "/%s_v2.bat", id);
+	// (12-03 : in MGZ_ROM_SFO webMAN's /play.ps3 didn't run it (scripts only as wm_combo/wm_custom_*) : no glass icon)
+	snprintf(out, olen, "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_t_%s.bat", id);
 	int h = dc_has(out);
 	if(h == YES || (h < 0 && path_info(out) == _FILE)) return SUCCESS;
 	char tp[220], t[1400];
@@ -40666,7 +40667,8 @@ static void make_recent_xml_list()
 						char *g = (char *) realloc(m, cap + h->len + 1);
 						if(g == NULL) break;
 						m = g;
-						if(fseek(f, h->off, SEEK_SET) != 0 || fread(m + cap, 1, h->len, f) != h->len) continue;
+						// (12-03 : ManaGunZ's fseek gives the new position, not 0 : "!= 0" skipped every game, the folders came out empty)
+						if(fseek(f, h->off, SEEK_SET) < 0 || fread(m + cap, 1, h->len, f) != h->len) continue;
 						cap += h->len;
 						m[cap] = 0;
 					}
@@ -40674,6 +40676,7 @@ static void make_recent_xml_list()
 				fclose(f);
 			}
 			if(m) { sz = cap; flow_log("XMB's Recently launched : %d bytes read from mgz_items.txt with its index", cap); }
+			if(cap == 0 && recent_n > 0) { FREE(m); flow_log("XMB's Recently launched : nothing found with the index : the whole file read"); } // (never empty folders from a bad index)
 		}
 		FREE(ix);
 	}
