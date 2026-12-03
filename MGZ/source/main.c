@@ -36084,6 +36084,7 @@ static void rom_disc_make(char *path, char *core)
 		u8 ok = NO;
 		int k;
 		rom_id(path, id);
+		ok = YES; // (user 12-03 : no background picture for ROMs : the XMB hides the title while it shows)
 		for(k = 0; k < 8 && !ok; k++) {
 			if(k < 4) { if(!cov_find(s, sizeof(s), 0, id, ex[k])) continue; }
 			else snprintf(s, sizeof(s), "/dev_hdd0/tmp/covers/%s.%s", id, ex[k - 4]);
@@ -36096,7 +36097,7 @@ static void rom_disc_make(char *path, char *core)
 			snprintf(s, sizeof(s), "%s.%s", base, ex[k]);
 			ok = pic0_from_file(s, ROM_DISC_DIR "/PS3_GAME/PIC0.PNG");
 		}
-		if(!ok) Delete(ROM_DISC_DIR "/PS3_GAME/PIC0.PNG");
+		Delete(ROM_DISC_DIR "/PS3_GAME/PIC0.PNG"); ok = NO;
 		flow_log("ROM disc : %s : cover %s", t, ok ? "on the right" : "none found");
 	}
 	// the ROM, for the loader's start ; RetroArch's config (started from the disc, it may read the disc's)
@@ -36383,11 +36384,10 @@ static void rom_launcher_console_icon(const char *path)
 	if(path_info("/dev_hdd0/game/PKGLAUNCH") == _DIRECTORY) {
 		int g, gi = -1;
 		for(g = 0; g <= game_number && gi < 0; g++) if(list_game_path[g] && strcmp(list_game_path[g], path) == 0) gi = g;
-		char pp[160]; pp[0] = 0;
-		if(gi >= 0 && rom_pic0_has_cover(gi)) rom_pic0_game(gi, pp, sizeof(pp));
-		// (no cover : no picture, not the console's icon blown up, user 12-03)
+		(void) gi;
+		// (user 12-03 : the XMB hides the title while a PIC0 shows) no background picture for ROMs
 		static const char *pd[2] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", "/dev_hdd0/game/PKGLAUNCH/PIC0.PNG"};
-		u8 has = (pp[0] && path_info(pp) == _FILE);
+		char pp[4] = ""; u8 has = NO;
 		for(k = 0; k < 2; k++) { unlink(pd[k]); if(has) { copy_cancel = NO; CopyFile(pp, (char *) pd[k]); } }
 	}
 	// (and the PLAYSTATION 3 spot's title : the launcher's own PARAM.SFO (an app, SF : only its TITLE written, not the
@@ -39998,10 +39998,9 @@ static void rom_media_copies(int i, char *out, int len)
 	char pp[160];
 	pp[0] = 0;
 	out[0] = 0;
-	if(rom_pic0_has_cover(i)) rom_pic0_game(i, pp, sizeof(pp));
-	// (user 12-03 : the console's icon blown up on the right looked terrible) no cover : no picture at all (mapped to a
-	// missing file : the last game's isn't shown) ; the console's own icon stays the game's icon
-	if(!pp[0]) snprintf(pp, sizeof(pp), "/dev_hdd0/tmp/mgz_none.bin");
+	// (user 12-03 : the XMB hides a game's title while its PIC0 shows ; the console's icon blown up looked terrible) no
+	// background picture for ROMs at all : mapped to a missing file (the last game's isn't shown)
+	snprintf(pp, sizeof(pp), "/dev_hdd0/tmp/mgz_none.bin");
 	snprintf(out, len, ";/remap_ps3/dev_bdvd/PS3_GAME/PIC0.PNG&amp;to=%s;/remap_ps3/app_home/PS3_GAME/PIC0.PNG&amp;to=%s", pp, pp);
 }
 // webMAN's ROM icon (it links /dev_hdd0/tmp/wm_icons/ICON0.PNG onto its launcher disc at each ROM mount ; it had become a
