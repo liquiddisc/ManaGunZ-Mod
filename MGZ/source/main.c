@@ -36884,10 +36884,10 @@ static u8 wm_send_nowait(char *path);
 // the game's place in the webMAN folders (its jump script's steps). setting/xmb_jump_off.txt : off
 static int xmb_jump_on = -1;
 static void xmb_jump_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/xmb_jump_off.txt", ManaGunZ_id); }
+// (user 12-03 : the option taken away, never a jump : a mount from ManaGunZ leaves the XMB where it is)
 u8 get_xmb_jump()
 {
-	if(xmb_jump_on < 0) { char p[128]; xmb_jump_path(p); xmb_jump_on = (path_info(p) == _FILE) ? NO : YES; }
-	return xmb_jump_on;
+	return NO;
 }
 void set_xmb_jump(u8 on)
 {
@@ -57357,8 +57357,6 @@ static void init_SETTINGS_items()
 	add_title_MENU(STR_SEC_XMB);
 	
 	add_item_MENU(STR_XMB_SHORTCUTS, ITEM_TEXTBOX);
-	add_item_MENU(STR_XMB_JUMP, ITEM_TOGGLE);
-	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_jump();
 #endif
 	add_item_MENU(STR_XMB_PRIO, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = XMB_priority;
