@@ -33763,8 +33763,35 @@ static int mgz_ra_copy_tree(const char *src, const char *dst, int *seen)
 	closedir(d);
 	return n;
 }
+// (user 12-03 : RetroArch CE not needed) webMAN's launcher (PKGLAUNCH, ManaGunZ Mod's build : these cores started as
+// RetroArch starts them) looks in RETROARCH, SSNE10000, then SSNE10001/USRDIR/cores for *_libretro_psl1ght.SELF :
+// ManaGunZ's own cores copied there (again when one changed : another size)
+static void mgz_cores_for_launcher()
+{
+	char src[160], dst[200], a[300], b[300];
+	snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/cores", ManaGunZ_id);
+	strcpy(dst, "/dev_hdd0/game/SSNE10001/USRDIR/cores");
+	mkdir("/dev_hdd0/game/SSNE10001", 0777); mkdir("/dev_hdd0/game/SSNE10001/USRDIR", 0777); mkdir(dst, 0777);
+	DIR *d = opendir(src);
+	if(d == NULL) return;
+	struct dirent *e;
+	int n = 0, seen = 0;
+	u64 t0 = sysGetSystemTime();
+	while((e = readdir(d))) {
+		if(strstr(e->d_name, "_libretro_psl1ght.SELF") == NULL) continue;
+		seen++;
+		snprintf(a, sizeof(a), "%s/%s", src, e->d_name);
+		snprintf(b, sizeof(b), "%s/%s", dst, e->d_name);
+		if(get_size(a) == get_size(b)) continue;
+		unlink(b); copy_cancel = NO;
+		if(CopyFile(a, b) == SUCCESS) n++;
+	}
+	closedir(d);
+	if(n) flow_log("webMAN's launcher : %d of ManaGunZ's %d cores copied to SSNE10001 (%d ms)", n, seen, (int) ((sysGetSystemTime() - t0) / 1000));
+}
 void mgz_ra_migrate()
 {
+	mgz_cores_for_launcher();
 	static const char *sub[5] = {"system", "savefiles", "savestates", "remaps", "cheats"};
 	char dst[160], src[160];
 	int k, n = 0, seen = 0;
@@ -39632,6 +39659,13 @@ static u8 rom_webman_ok(char *path)
 	char sys[64];
 	rom_system(path, sys, sizeof(sys));
 	if(strcmp(sys, "SEGACD") == 0 || strcmp(sys, "MEGACD") == 0 || strcmp(sys, "PCECD") == 0 || strcmp(sys, "32X") == 0) return NO;
+	// (12-03) no RetroArch CE nor the official one : the launcher has only ManaGunZ's cores ; it knows only Gearsystem for
+	// the Game Gear and Mednafen Lynx for the Lynx (not ManaGunZ's) : those through ManaGunZ (Genesis Plus GX, Handy)
+	{
+		static int ce = -1;
+		if(ce < 0) ce = (path_info("/dev_hdd0/game/RETROARCH/USRDIR/cores") == _DIRECTORY || path_info("/dev_hdd0/game/SSNE10000/USRDIR/cores") == _DIRECTORY);
+		if(!ce && (strcmp(sys, "GG") == 0 || strcmp(sys, "LYNX") == 0)) return NO;
+	}
 	// an arcade zip the PC's MAME check found runs in another core than MAME 2003 (webMAN's launcher's) : ManaGunZ
 	// starts it with that core
 	if(is_arcade_sys(sys)) return NO; // (ManaGunZ knows each launch and its core : the next core after one that didn't run, rom_verdict_check)
