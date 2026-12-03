@@ -4,6 +4,7 @@
 #include "mgz_io.h"
 
 #define MGZ_WBUF_SIZE (32*1024)
+#define MGZ_RBUF_SIZE (16 * 1024)
 #include "ff.h"
 
 #define FREE(x) if(x!=NULL) {free(x);x=NULL;}
@@ -119,6 +120,8 @@ MGZ_FILE* MGZ_fopen(char *filepath, const char *mode)
 	mgz_file->wlen = 0;
 	mgz_file->cpath = NULL;
 	mgz_file->wcap = 0;
+	mgz_file->rbuf = NULL;
+	mgz_file->rpos = mgz_file->rlen = 0;
 	
 	if(exfat) {
 		int res = f_open(&mgz_file->fp, filepath, oflags);
@@ -141,10 +144,20 @@ MGZ_FILE* MGZ_fopen(char *filepath, const char *mode)
 	}
 	
 	if(!exfat && (m == O_WRONLY)) mgz_file->wbuf = (char *) malloc(MGZ_WBUF_SIZE); // (none : written straight, as before)
+	if(!exfat && (m == O_RDONLY)) mgz_file->rbuf = (char *) malloc(MGZ_RBUF_SIZE); // (none : read straight, as before)
 	
 	return mgz_file;
 }
 
+// the read buffer refilled ; its bytes left (0 : the end)
+static int MGZ_rfill(MGZ_FILE* mgz_file)
+{
+	if(mgz_file->rpos < mgz_file->rlen) return mgz_file->rlen - mgz_file->rpos;
+	int r = ps3ntfs_read(mgz_file->fd, mgz_file->rbuf, MGZ_RBUF_SIZE);
+	mgz_file->rpos = 0;
+	mgz_file->rlen = (r > 0) ? r : 0;
+	return mgz_file->rlen;
+}
 // all of it written (a write can take only a part) ; -1 : failed
 static int MGZ_wall(int fd, const char *p, int n)
 {
@@ -193,7 +206,14 @@ static int MGZ_wput(MGZ_FILE* mgz_file, const char *p, int len)
 
 s64 MGZ_fseek(MGZ_FILE* mgz_file, s64 pos, int whence)
 {
-	if(mgz_file->type==TYPE_NTFS) { MGZ_wflush(mgz_file); return ps3ntfs_seek64(mgz_file->fd, (s64) pos, whence); }
+	if(mgz_file->type==TYPE_NTFS) {
+		MGZ_wflush(mgz_file);
+		if(mgz_file->rbuf) { // (the buffered bytes not read yet : the drive is ahead of the reader)
+			if(whence == SEEK_CUR) pos -= (mgz_file->rlen - mgz_file->rpos);
+			mgz_file->rpos = mgz_file->rlen = 0;
+		}
+		return ps3ntfs_seek64(mgz_file->fd, (s64) pos, whence);
+	}
 		
 	FRESULT res = -1;
 	
@@ -209,7 +229,20 @@ s64 MGZ_fseek(MGZ_FILE* mgz_file, s64 pos, int whence)
 
 size_t MGZ_fread(void *ptr, size_t size, size_t count, MGZ_FILE* mgz_file)
 {
-	if(mgz_file->type==TYPE_NTFS) { MGZ_wflush(mgz_file); return ps3ntfs_read(mgz_file->fd, (char*)ptr, size*count); }
+	if(mgz_file->type==TYPE_NTFS) {
+		MGZ_wflush(mgz_file);
+		if(mgz_file->rbuf) {
+			size_t want = size * count, got = 0;
+			int have = mgz_file->rlen - mgz_file->rpos;
+			if(have > 0) { got = (size_t) have < want ? (size_t) have : want; memcpy(ptr, mgz_file->rbuf + mgz_file->rpos, got); mgz_file->rpos += got; }
+			if(got < want) {
+				if(want - got >= MGZ_RBUF_SIZE) { int r = ps3ntfs_read(mgz_file->fd, (char *) ptr + got, want - got); if(r > 0) got += r; else if(got == 0) return r; }
+				else while(got < want && MGZ_rfill(mgz_file) > 0) { size_t k = mgz_file->rlen - mgz_file->rpos; if(k > want - got) k = want - got; memcpy((char *) ptr + got, mgz_file->rbuf + mgz_file->rpos, k); mgz_file->rpos += k; got += k; }
+			}
+			return got;
+		}
+		return ps3ntfs_read(mgz_file->fd, (char*)ptr, size*count);
+	}
 	
 	u32 br=0;
 	
@@ -241,6 +274,15 @@ char *MGZ_fgets(char *str, int length, MGZ_FILE* mgz_file)
 		if(length==0) return NULL;
 		
 		memset(str, 0, length);
+		if(mgz_file->rbuf) { // (from the read buffer : the same lines as below)
+			while(count < length - 1 && MGZ_rfill(mgz_file) > 0) {
+				c = mgz_file->rbuf[mgz_file->rpos++];
+				str[count++] = c;
+				if(c == '\n' || c == 0) break;
+			}
+			if(count == 0) return NULL;
+			return str;
+		}
 		while(ps3ntfs_read(mgz_file->fd, &c, 1))
 		{	
 			str[count]=c;
@@ -316,6 +358,7 @@ int MGZ_fclose(MGZ_FILE* mgz_file)
 		if(wf < 0) ret = -1;
 	}
 	FREE(mgz_file->wbuf);
+	FREE(mgz_file->rbuf);
 	if(mgz_file->type==TYPE_EXFAT) ret=f_close(&mgz_file->fp);
 	
 	FREE(mgz_file);
@@ -328,7 +371,7 @@ int MGZ_fclose(MGZ_FILE* mgz_file)
 u64 MGZ_ftell(MGZ_FILE* mgz_file)
 {
 	if(mgz_file->cpath) return mgz_file->wlen;
-	if(mgz_file->type==TYPE_NTFS) { MGZ_wflush(mgz_file); return ps3ntfs_seek64(mgz_file->fd, 0, SEEK_CUR); }
+	if(mgz_file->type==TYPE_NTFS) { MGZ_wflush(mgz_file); return ps3ntfs_seek64(mgz_file->fd, 0, SEEK_CUR) - (mgz_file->rbuf ? (mgz_file->rlen - mgz_file->rpos) : 0); }
 	
 	return f_tell(&mgz_file->fp);
 }
@@ -339,6 +382,7 @@ char MGZ_fgetc(MGZ_FILE* mgz_file)
 	
 	if(mgz_file->type==TYPE_NTFS) {
 		MGZ_wflush(mgz_file);
+		if(mgz_file->rbuf) { if(MGZ_rfill(mgz_file) <= 0) return -1; return mgz_file->rbuf[mgz_file->rpos++]; }
 		if( ps3ntfs_read(mgz_file->fd, &c, 1) != 1) return -1;
 		return c;
 	} else

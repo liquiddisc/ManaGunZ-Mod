@@ -37,6 +37,10 @@ typedef struct {
 // the PS3's HDD, ~1 s each : the XMB's Recently played folders, ~150 files mostly the same, took 4 min)
 	char *cpath;
 	int wcap;
+// read buffer (files opened "r" only : fgets / fgetc read the drive a byte at a time, each a call of its own : a
+// 422-byte colorset.ini took ~100 s on the busy HDD) ; seek / tell / fread take it into account
+	char *rbuf;
+	int rpos, rlen;
 } MGZ_FILE;
 
 int MGZ_truncate(char *path, u64 len);
