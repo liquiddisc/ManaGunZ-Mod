@@ -39560,7 +39560,26 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// console's back, rom_launcher_console_icon)
 					// (no glass icon copied onto the disc here any more : webMAN copies in the background, the mount began while
 					// it was half written : a broken icon, no jump, a black screen at the start)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2", sd, mount[i], sd); // (ManaGunZ's system disc shows later than webMAN's : the jump 2 s later)
+				{
+					// the glass RetroArch icon put on the disc before the mount by a webMAN script (fcopy overwrites : nothing deleted,
+					// a late copy leaves the old icon ; the chain's delete + /copy.ps3 left webMAN's own disc icon). Then the jump
+					// to the PLAYSTATION 3 spot : webMAN's "play disc after mount" is off, a plain mount doesn't move the XMB
+					// (webMAN's own ROM mount jumps by itself, this one didn't). Tested 12-02 on the XMB.
+					char gb[300];
+					snprintf(gb, sizeof(gb), MGZ_SCRIPT_PREFIX "glass_%s.bat", xmb_cur_base);
+					static char gb_last[300] = "";
+					if(strcmp(gb_last, gb)) {
+						snprintf(gb_last, sizeof(gb_last), "%s", gb);
+						char gt[600];
+						int gl = snprintf(gt, sizeof(gt), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n", ManaGunZ_id, sd);
+						mkdir("/dev_hdd0/tmp/wm_combo", 0777);
+						int ol = 0; char *old = LoadFile(gb, &ol);
+						if(!(old && ol == gl && !memcmp(old, gt, gl))) SaveFile(gb, gt, gl);
+						FREE(old);
+					}
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2"
+						";/xmb.ps3$close_all_list;/wait.ps3?1;/xmb.ps3$focus_category%%20game;/wait.ps3?1;/xmb.ps3$focus_segment_index%%20seg_gamedebug", gb, sd, mount[i], sd);
+				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
 					char mc[1500], pre[300];
