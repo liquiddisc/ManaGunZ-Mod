@@ -36243,9 +36243,10 @@ static u8 make_badge_icon0(char *cover, char *badge, char *dst)
 	if(out.bmp_out == NULL) { free(cs.bmp_out); FREE(bc.bmp_out); return FAILED; }
 	memset(out.bmp_out, 0, W * H * 4);
 	u32 tw = w + (bw ? gap + bw : 0);
-	u32 ox = (W - tw) / 2, oy = (H - h) / 2;
+	// (user 12-03 : the console's icon on the cover's left, was its right)
+	u32 ox = (W - tw) / 2, oy = (H - h) / 2, cx = ox + (bw ? bw + gap : 0);
 	for(y = 0; y < h; y++) {
-		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + ox * 4, *sp = (u8 *) cs.bmp_out + y * cs.pitch;
+		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + cx * 4, *sp = (u8 *) cs.bmp_out + y * cs.pitch;
 		memcpy(d, sp, w * 4);
 		for(x = 0; x < w; x++) d[x * 4] = 0xFF; // (a JPG : no alpha of its own)
 	}
@@ -36254,7 +36255,7 @@ static u8 make_badge_icon0(char *cover, char *badge, char *dst)
 		imgData bs; u8 ok = YES;
 		if(bw == bc.width && bh == bc.height) bs = bc; else if(resize_img(&bc, &bs, bw, bh) == FAILED) ok = NO;
 		if(ok) {
-			u32 bx = ox + w + gap, by = (H - bh) / 2;
+			u32 bx = ox, by = (H - bh) / 2;
 			for(y = 0; y < bh; y++) memcpy((u8 *) out.bmp_out + (by + y) * out.pitch + bx * 4, (u8 *) bs.bmp_out + y * bs.pitch, bw * 4);
 			if(bs.bmp_out != bc.bmp_out) free(bs.bmp_out);
 		}
