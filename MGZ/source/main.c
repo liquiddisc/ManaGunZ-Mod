@@ -39563,7 +39563,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				{
 					// the glass RetroArch icon put on the disc before the mount by a webMAN script (fcopy overwrites : nothing deleted,
 					// a late copy leaves the old icon ; the chain's delete + /copy.ps3 left webMAN's own disc icon). Then the jump
-					// to the PLAYSTATION 3 spot : webMAN's "play disc after mount" is off, a plain mount doesn't move the XMB
+					// to the disc spot : webMAN's "play disc after mount" is off, a plain mount doesn't move the XMB
 					// (webMAN's own ROM mount jumps by itself, this one didn't). Tested 12-02 on the XMB.
 					char gb[300];
 					snprintf(gb, sizeof(gb), MGZ_SCRIPT_PREFIX "glass_%s.bat", xmb_cur_base);
@@ -39578,7 +39578,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						FREE(old);
 					}
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2"
-						";/xmb.ps3$close_all_list;/wait.ps3?1;/xmb.ps3$focus_category%%20game;/wait.ps3?1;/xmb.ps3$focus_segment_index%%20seg_gamedebug", gb, sd, mount[i], sd);
+						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster)
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
