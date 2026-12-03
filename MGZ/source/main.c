@@ -42251,6 +42251,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	if(loading_cancel_ok == 0) loading_cancel_ok = CANCEL_KEEPS; // (O stops it : what's made is kept)
 	wmi_on = YES; // (the NTFS / exFAT maps' index : wmi_save at the end)
 	u64 wmi_t0 = sysGetSystemTime();
+	flow_log("webMAN folders : asked (the drive-number fix %s)", xd_busy ? "busy : stopped first" : "not running");
 	{ int w; xd_stop = YES; for(w = 0; xd_busy && w < 300; w++) usleep(100000); } // (the drive-number fix : stopped, all made again here)
 	u64 t0 = sysGetSystemTime();
 	int n = game_number + 1, i, c;
@@ -42283,11 +42284,17 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	{ char ip[160]; items_idx_path(ip); Delete(ip); } // (the old index : not for the new file)
 	FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; xmb_items_off = 0;
 	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
+	// (12-03 : it hung here once with nothing in the log : each step logged with its time)
+	u64 ts = sysGetSystemTime();
+	flow_log("webMAN folders : started (mgz_items.txt opened %s)", xmb_items_f ? "ok" : "FAILED");
 	dc_begin(); // (the covers folders read once : dc_has)
+	flow_log("webMAN folders : covers folders read in %d ms", (int) ((sysGetSystemTime() - ts) / 1000)); ts = sysGetSystemTime();
 	pic0_jobs_busy = YES; // (the background maker waits : the list is read again here)
 	pic0_set_load(); pic0_bg_loaded = YES; // (the ROMs' big pictures made before : MGZ_PIC0_DIR read once)
+	flow_log("webMAN folders : XMB pictures list read in %d ms", (int) ((sysGetSystemTime() - ts) / 1000)); ts = sysGetSystemTime();
 	own_sys_reset(); // (which systems ManaGunZ's own cores start : asked again)
 	rom_xdisc_prepare(); // (the 32X's ROM disc is made from it ; the other ROMS : webMAN's own ROM mount)
+	flow_log("webMAN folders : ROM disc ready in %d ms ; part 1 starts", (int) ((sysGetSystemTime() - ts) / 1000));
 
 	// the path webMAN mounts (no ISO read : NTFS games need the file webMAN made for them), a picture
 	print_head("webMAN XMB folders");
@@ -42297,6 +42304,8 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	char left[64];
 	eta_begin(&eta);
 	for(i = 0; i < n && cancel == NO; i++) {
+		// (12-03 : it stayed at 0 / 79000 : the first 200 games each logged before they're done, the last one is where it hangs)
+		if(i < 200) flow_log("webMAN folders : part 1, game %d : %.150s", i, list_game_path[i]);
 		// a MAME ROM the check found won't run (Settings : hide MAME ROMs that won't run) : not in the folders either
 		if(list_game_platform[i] == ROM_GAME && mame_hidden(i)) continue;
 		// the game's drive isn't connected now (not in ManaGunZ's drive list) : nothing is read on it
