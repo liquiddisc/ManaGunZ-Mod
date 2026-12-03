@@ -39740,8 +39740,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						if(!(old && ol == gl && !memcmp(old, gt, gl))) SaveFile(gb, gt, gl);
 						FREE(old);
 					}
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?4;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2"
-						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?2;/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2"
+						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
