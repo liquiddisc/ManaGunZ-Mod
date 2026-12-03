@@ -32190,7 +32190,7 @@ static void mgz_autoexec_set(char *psp_enc)
 	}
 	char *ids[2] = {"PSPC66820", "PSPM66820"};
 	char *media[3] = {"PIC0.PNG", "PIC1.PNG", "SND0.AT3"};
-	char txt[3072], f[160];
+	char txt[6144], f[160];
 	int len = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n; (now : the PSP launchers' own pictures and sound put back, nothing mounted)\n");
 	int i, k, lines = 0;
 	for(i = 0; i < 2; i++) {
@@ -32212,6 +32212,23 @@ static void mgz_autoexec_set(char *psp_enc)
 		// the last game is a PSP game (webMAN mounts it again at startup) : its icon on the launcher again
 		len += snprintf(txt + len, sizeof(txt) - len, "if exist " MGZ_PSP_ICON_LAST "\nfcopy " MGZ_PSP_ICON_LAST "=/dev_hdd0/game/%s/ICON0.PNG\nend if\n", ids[i]);
 		len += snprintf(txt + len, sizeof(txt) - len, "del /dev_hdd0/game/%s/ICON1.PAM\n", ids[i]);
+	}
+	// (user 12-03) each system's ROM disc : its console's icon again at startup, before webMAN's remount (a disc mounted from the
+	// XMB had the glass icon, the remount after a restart showed it)
+	{
+		static const char *sx[] = {"rom_pcecd", "rom_segacd", "rom_amiga", "rom_mame", NULL};
+		int q;
+		for(q = 0; sx[q]; q++) {
+			char d[200], ic[200], up[40]; int a;
+			snprintf(d, sizeof(d), "/dev_hdd0/tmp/mgz_rom_xdisc/%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sx[q]);
+			if(path_info(d) != _FILE) continue;
+			for(a = 0; sx[q][4 + a] && a < 39; a++) up[a] = toupper((u8) sx[q][4 + a]);
+			up[a] = 0;
+			snprintf(ic, sizeof(ic), "/dev_hdd0/tmp/mgz_pic0/icon0_%s.png", up);
+			if(path_info(ic) != _FILE) continue;
+			len += snprintf(txt + len, sizeof(txt) - len, "fcopy %s=/dev_hdd0/tmp/mgz_rom_xdisc/%s/PS3_GAME/ICON0.PNG\n", ic, sx[q]);
+			lines++;
+		}
 	}
 	if(lines == 0) {
 		if(path_info(MGZ_AUTOEXEC) == _FILE) unlink(MGZ_AUTOEXEC);
@@ -32401,6 +32418,18 @@ static int sfo_set_title_mem(u8 *b, int n, const char *title)
 		return SUCCESS;
 	}
 	return FAILED;
+}
+// the game's mount script : the glass icon and its title's PARAM.SFO on its system's disc (made once, ~400 bytes)
+static u8 rom_title_bat(char *sd, char *id, char *sfo, char *out, int olen)
+{
+	snprintf(out, olen, MGZ_ROM_SFO "/%s.bat", id);
+	int h = dc_has(out);
+	if(h == YES || (h < 0 && path_info(out) == _FILE)) return SUCCESS;
+	char t[1200];
+	int n = snprintf(t, sizeof(t), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
+		"fcopy %s=%s/PS3_GAME/PARAM.SFO\nfcopy %s=%s/PARAM.SFO\n", ManaGunZ_id, sd, sfo, sd, sfo, sd);
+	if(n <= 0 || n >= (int) sizeof(t)) return FAILED;
+	return SaveFile(out, t, n) == SUCCESS ? SUCCESS : FAILED;
 }
 static u8 rom_title_sfo(char *sd, char *id, char *title, char *out, int olen)
 {
@@ -39997,29 +40026,28 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					snprintf(gb, sizeof(gb), MGZ_SCRIPT_PREFIX "glass_%s.bat", xmb_cur_base);
 					// (user 12-03) the game's title already at the mount : its own PARAM.SFO (the system's with its title, ~1 KB,
 					// made once : MGZ_ROM_SFO/<ID>.SFO) mapped to the disc's USRDIR/mgz_title.SFO, the glass script copies it on
-					char tsfo[200] = "";
+					// (12-03 : the map isn't followed by webMAN's script : the system's title came instead ; now a script per game,
+					// its title's file named in it : MGZ_ROM_SFO/<ID>.bat, made once with it)
+					char tsfo[200] = "", tbat[200] = "";
 					if(rom_title_sfo(sd, list_game_ID[i], list_game_title[i], tsfo, sizeof(tsfo)) != SUCCESS) tsfo[0] = 0;
+					else if(rom_title_bat(sd, list_game_ID[i], tsfo, tbat, sizeof(tbat)) != SUCCESS) tbat[0] = 0;
 					static char gb_last[300] = "";
 					if(strcmp(gb_last, gb)) {
 						snprintf(gb_last, sizeof(gb_last), "%s", gb);
 						char gt[600];
-						// (the game's title : its own PARAM.SFO mapped to mgz_title.SFO ; none : the system's (a game's start wrote its own))
+						// (a game without its own title file : the system's title back (a game's start wrote its own))
 						int gl = snprintf(gt, sizeof(gt), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
-							"if exist %s/PS3_GAME/USRDIR/mgz_title.SFO\nfcopy %s/PS3_GAME/USRDIR/mgz_title.SFO=%s/PS3_GAME/PARAM.SFO\n"
-							"fcopy %s/PS3_GAME/USRDIR/mgz_title.SFO=%s/PARAM.SFO\nelse\n"
-							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PS3_GAME/PARAM.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n",
-							ManaGunZ_id, sd, sd, sd, sd, sd, sd, sd, sd, sd, sd);
+							"if exist %s/PS3_GAME/USRDIR/PARAM_sys.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PS3_GAME/PARAM.SFO\n"
+							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n", ManaGunZ_id, sd, sd, sd, sd, sd, sd);
 						mkdir("/dev_hdd0/tmp/wm_combo", 0777);
 						int ol = 0; char *old = LoadFile(gb, &ol);
 						if(!(old && ol == gl && !memcmp(old, gt, gl))) SaveFile(gb, gt, gl);
 						FREE(old);
 					}
-					// (12-03 : the waits 1 s, were 2 s (user : slow) ; the title's map first, then the glass script)
-					char tmap[500] = "";
-					if(tsfo[0]) snprintf(tmap, sizeof(tmap), "/remap_ps3%s/PS3_GAME/USRDIR/mgz_title.SFO&amp;to=%s;", sd, tsfo);
-					else snprintf(tmap, sizeof(tmap), "/unmap.ps3%s/PS3_GAME/USRDIR/mgz_title.SFO;", sd);
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/play.ps3%s;/wait.ps3?1;/mount.ps3/unmount;/wait.ps3?1;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?1"
-						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", tmap, gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
+					// (12-03 : 1 s waits tried : the disc mounted while the script was still copying, a black screen at the start :
+					// 2 s again)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?2;/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?2"
+						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", tbat[0] ? tbat : gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
