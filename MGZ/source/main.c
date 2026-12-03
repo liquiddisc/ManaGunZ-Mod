@@ -40112,9 +40112,38 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
 					// ($insert : the XMB told a disc was put in : it shows in the disc spot, as an ISO's, not only in the
 					// PLAYSTATION 3 one)
-					char mc[1500], pre[800];
+					char mc[1500], pre[1400];
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
+					// (user 12-03 : the disc spot showed the last game's title) webMAN writes the title after the disc is in, the XMB
+					// had read the old one : the game's title written into the launcher's PARAM.SFO first (TITLE at 0x378, 128 bytes,
+					// where webMAN's copy_rom_media writes it ; zeros after it)
+					{
+						static u8 zero_ok = NO;
+						if(!zero_ok) {
+							char z[128]; memset(z, 0, sizeof(z));
+							sysFSStat zs;
+							zero_ok = (sysLv2FsStat("/dev_hdd0/tmp/mgz_zero128.bin", &zs) == 0 && zs.st_size == 128)
+								|| SaveFile("/dev_hdd0/tmp/mgz_zero128.bin", z, 128) == SUCCESS;
+						}
+						const char *tt = list_game_title[i] ? list_game_title[i] : "";
+						int tl = strlen(tt), k, hexonly = (tl > 0);
+						if(tl > 127) tl = 127;
+						while(tl > 0 && ((u8) tt[tl] & 0xC0) == 0x80) tl--; // (not cut in the middle of a UTF-8 character)
+						for(k = 0; k < tl; k++) if(!isxdigit((u8) tt[k])) hexonly = NO;
+						char te[600]; int el = 0;
+						for(k = 0; k < tl && el < (int) sizeof(te) - 4; k++) {
+							u8 c = (u8) tt[k];
+							// webMAN takes text made only of hex digits as hex ("1942") : those written as bytes
+							if(!hexonly && (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '(' || c == ')' || c == '!' || c == ',')) te[el++] = c;
+							else el += snprintf(te + el, sizeof(te) - el, hexonly ? "%02X" : "%%%02X", c); // (hex : its bytes as hex digits)
+						}
+						te[el] = 0;
+						int pl = strlen(pre);
+						if(zero_ok && el > 0) snprintf(pre + pl, sizeof(pre) - pl,
+							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;b=/dev_hdd0/tmp/mgz_zero128.bin;"
+							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;t=%s;", te);
+					}
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						// (12-03 : webMAN's ROM mount deletes the disc's ICON0 (its copy_rom_media) : the XMB kept the last game's
@@ -40165,7 +40194,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
-					char mc[1500], pre[800];
+					char mc[1500], pre[1400];
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;"
