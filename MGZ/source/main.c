@@ -39981,13 +39981,13 @@ static void rom_icon_pre_bat()
 	FREE(old);
 }
 // (user 12-03) Settings "XMB : go to the game after mounting it" : the webMAN folders' entries (every console) select the
-// mounted game on the XMB (the disc spot ; PSP : the launchers). On unless setting/xmb_mount_jump_off.txt is there.
+// mounted game on the XMB (the disc spot ; PSP : the launchers). Off unless setting/xmb_mount_jump_on.txt is there (user 12-03).
 // Read by the webMAN folders job : the entries made again for a change
 static int xmb_mount_jump_c = -1;
-static void xmb_mount_jump_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/xmb_mount_jump_off.txt", ManaGunZ_id); }
+static void xmb_mount_jump_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/xmb_mount_jump_on.txt", ManaGunZ_id); }
 u8 get_xmb_mount_jump()
 {
-	if(xmb_mount_jump_c < 0) { char p[160]; xmb_mount_jump_path(p); xmb_mount_jump_c = (path_info(p) == _FILE) ? NO : YES; }
+	if(xmb_mount_jump_c < 0) { char p[160]; xmb_mount_jump_path(p); xmb_mount_jump_c = (path_info(p) == _FILE) ? YES : NO; }
 	return xmb_mount_jump_c;
 }
 void set_xmb_mount_jump(u8 on)
@@ -39995,7 +39995,7 @@ void set_xmb_mount_jump(u8 on)
 	if(get_xmb_mount_jump() == on) return;
 	xmb_mount_jump_c = on;
 	char p[160]; xmb_mount_jump_path(p);
-	if(on) Delete(p); else SaveFile(p, "1", 1);
+	if(on) SaveFile(p, "1", 1); else Delete(p);
 	flow_log("XMB : go to the game after mounting it : %s (webMAN folders to be made again)", on ? "on" : "off");
 }
 #define MGZ_FOCUS_DISC ";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20seg_device"
