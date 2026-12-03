@@ -36336,6 +36336,9 @@ static u8 rom_badge_icon(char *path, char *ic, int len)
 	flow_log("ROM icon : cover + console's icon made (%s)", cv);
 	return YES;
 }
+static void rom_pic0_game(int i, char *out, int len);
+static u8 rom_pic0_has_cover(int i);
+static void rom_pic0_sys(int i, char *out, int len);
 static void rom_launcher_console_icon(const char *path)
 {
 	char sys[64], ic[200];
@@ -36375,6 +36378,18 @@ static void rom_launcher_console_icon(const char *path)
 		if(k < 2 && path_info("/dev_hdd0/game/PKGLAUNCH") != _DIRECTORY) continue;
 		unlink(dst[k]); // (webMAN's is a link to its wm_icons/ICON0.PNG : taken off, not written through)
 		CopyFile(ic, (char *) dst[k]);
+	}
+	// (12-03) the launcher's background too (the XMB entry only maps it now : unmapped at this start)
+	if(path_info("/dev_hdd0/game/PKGLAUNCH") == _DIRECTORY) {
+		int g, gi = -1;
+		for(g = 0; g <= game_number && gi < 0; g++) if(list_game_path[g] && strcmp(list_game_path[g], path) == 0) gi = g;
+		char pp[160]; pp[0] = 0;
+		if(gi >= 0 && rom_pic0_has_cover(gi)) rom_pic0_game(gi, pp, sizeof(pp));
+		if(gi >= 0 && (!pp[0] || path_info(pp) != _FILE)) rom_pic0_sys(gi, pp, sizeof(pp));
+		if(pp[0] && path_info(pp) == _FILE) {
+			static const char *pd[2] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG", "/dev_hdd0/game/PKGLAUNCH/PIC0.PNG"};
+			for(k = 0; k < 2; k++) { unlink(pd[k]); copy_cancel = NO; CopyFile(pp, (char *) pd[k]); }
+		}
 	}
 	// (and the PLAYSTATION 3 spot's title : the launcher's own PARAM.SFO (an app, SF : only its TITLE written, not the
 	// disc's whole file, DG) ; webMAN writes only the disc's)
@@ -39673,6 +39688,7 @@ static void pkg_core_unmap()
 	sys_map_path("/dev_bdvd/PS3_GAME/ICON0.PNG", NULL); // (the glass icon's map of an XMB ROM mount : the console's icon after)
 	sys_map_path("/app_home/PS3_GAME/ICON0.PNG", NULL);
 	sys_map_path("/app_home/PS3_GAME/USRDIR/EBOOT.BIN", NULL); sys_map_path("/app_home/USRDIR/EBOOT.BIN", NULL); // (an XMB mount's, if left)
+	sys_map_path("/dev_bdvd/PS3_GAME/PIC0.PNG", NULL); sys_map_path("/app_home/PS3_GAME/PIC0.PNG", NULL); // (its picture : written by the game's start)
 	for(d = 0; d < 3; d++) for(k = 0; k < 5; k++) for(v = 0; v < 2; v++) {
 		snprintf(p, sizeof(p), "/dev_hdd0/%sgame/%s/USRDIR/cores/%s%s", v ? "/" : "", PKG_RA_DIRS[d], PKG_MAME[k], PKG_RA_SUF[d]);
 		sys_map_path(p, NULL);
@@ -39930,19 +39946,30 @@ static void rom_icon0_sys(const char *sys, char *out, int len)
 }
 #define MGZ_APP_HOME_BACK ";/unmap.ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN;/unmap.ps3/app_home/USRDIR/EBOOT.BIN"
 // (before the mount : the glass icon for webMAN to link)
+// (user 12-03 : webMAN copied the whole internal drive to the USB drive during a ROM mount ; while it ran every other
+// copy came out empty) no /copy.ps3 in these entries any more : a fixed webMAN script (its fcopy : the file copy itself,
+// not webMAN's copy command) puts the glass icon on, before the mount
+#define MGZ_PKG_PRE_BAT "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_pkgpre.bat"
+static void rom_icon_pre_bat()
+{
+	char t[900];
+	int l = 0, k;
+	static const char *d[3] = {"/dev_hdd0/tmp/wm_icons/ICON0.PNG", "/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", "/dev_hdd0/game/PKGLAUNCH/ICON0.PNG"};
+	for(k = 0; k < 3; k++) l += snprintf(t + l, sizeof(t) - l, "del %s\nfcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s\n", d[k], ManaGunZ_id, d[k]);
+	mkdir("/dev_hdd0/tmp/wm_combo", 0777);
+	int ol = 0; char *old = LoadFile(MGZ_PKG_PRE_BAT, &ol);
+	if(!(old && ol == l && !memcmp(old, t, l))) SaveFile(MGZ_PKG_PRE_BAT, t, l);
+	FREE(old);
+}
 static void rom_icon_pre(char *out, int len)
 {
-	// (user 12-03 : a SNES mount showed the NES game's icon) the XMB reads the launcher's icon as soon as its disc is in,
-	// before webMAN links the glass one on (copy_rom_media) : the launcher's own icons glass before the mount too (links :
-	// every writer of these deletes them first)
-	snprintf(out, len, "/delete_ps3/dev_hdd0/tmp/wm_icons/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/tmp/wm_icons/ICON0.PNG;"
-		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;"
-		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;"
+	static u8 made = NO;
+	if(!made) { rom_icon_pre_bat(); made = YES; }
+	snprintf(out, len, "/play.ps3" MGZ_PKG_PRE_BAT ";"
 		// (user 12-03 : straight to the disc spot) webMAN's ROM mount jumps to the PLAYSTATION 3 spot when it finds the
 		// launcher's EBOOT through /app_home, else to the disc spot : hidden during the mount (/remap_ps3 : no check that
-		// the target is there), back right after it (MGZ_APP_HOME_BACK). Tested on the XMB 12-03 : one jump, to the disc
-		"/remap_ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;/remap_ps3/app_home/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;",
-		ManaGunZ_id, ManaGunZ_id, ManaGunZ_id);
+		// the target is there), back right after it (MGZ_APP_HOME_BACK)
+		"/remap_ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;/remap_ps3/app_home/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;");
 }
 // the boot script, once, and its line in autoexec.bat
 static void fan35_autoexec();
@@ -39958,24 +39985,14 @@ static void rom_icon_boot_ensure()
 }
 static void rom_media_copies(int i, char *out, int len)
 {
-	char sp[160], gp[160];
-	rom_pic0_sys(i, sp, sizeof(sp));
+	// (12-03 : no /copy.ps3, see rom_icon_pre) the disc's background mapped (the game's own picture, else its system's) ;
+	// the console's icon and the picture written for real by ManaGunZ when the game starts (rom_launcher_console_icon)
+	char pp[160];
+	pp[0] = 0;
 	out[0] = 0;
-	int l = 0;
-	{
-		char sys[64], ic[200];
-		rom_system(list_game_path[i], sys, sizeof(sys));
-		rom_icon0_sys(sys, ic, sizeof(ic));
-		if(ic[0]) l = snprintf(out, len, ";/wait.ps3?1;/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG"
-			";/delete_ps3/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/ICON0.PNG"
-			";/delete_ps3" MGZ_ROM_ICON_LAST ";/copy.ps3%s&amp;to=" MGZ_ROM_ICON_LAST, ic, ic, ic);
-		if(l >= len) { l = 0; out[0] = 0; }
-	}
-	if(sp[0] && l < len) l += snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", sp, sp);
-	if(rom_pic0_has_cover(i) && l < len) { // (its own, when it's there by then : made later, by Download covers or the PC tool)
-		rom_pic0_game(i, gp, sizeof(gp));
-		snprintf(out + l, len - l, ";/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PIC0.PNG;/copy.ps3%s&amp;to=/dev_hdd0/game/PKGLAUNCH/PIC0.PNG", gp, gp);
-	}
+	if(rom_pic0_has_cover(i)) rom_pic0_game(i, pp, sizeof(pp));
+	if(!pp[0]) rom_pic0_sys(i, pp, sizeof(pp));
+	if(pp[0]) snprintf(out, len, ";/remap_ps3/dev_bdvd/PS3_GAME/PIC0.PNG&amp;to=%s;/remap_ps3/app_home/PS3_GAME/PIC0.PNG&amp;to=%s", pp, pp);
 }
 // webMAN's ROM icon (it links /dev_hdd0/tmp/wm_icons/ICON0.PNG onto its launcher disc at each ROM mount ; it had become a
 // 1941 screenshot, on every ROM) : the glass RetroArch icon. The PSP launchers' icon webMAN puts back at an unmount
