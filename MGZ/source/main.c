@@ -1870,7 +1870,7 @@ static u8 undo_cut = NO;
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
 #define STR_BOOT_GAMECOL					"XMB : Game column at startup"
-#define STR_XMB_MOUNT_JUMP					"XMB : go to the game after mounting it"
+#define STR_XMB_MOUNT_JUMP					"XMB: Jump to mounted game upon initial mount"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
