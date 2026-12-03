@@ -39930,7 +39930,12 @@ static void rom_icon0_sys(const char *sys, char *out, int len)
 // (before the mount : the glass icon for webMAN to link)
 static void rom_icon_pre(char *out, int len)
 {
-	snprintf(out, len, "/delete_ps3/dev_hdd0/tmp/wm_icons/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/tmp/wm_icons/ICON0.PNG;", ManaGunZ_id);
+	// (user 12-03 : a SNES mount showed the NES game's icon) the XMB reads the launcher's icon as soon as its disc is in,
+	// before webMAN links the glass one on (copy_rom_media) : the launcher's own icons glass before the mount too (links :
+	// every writer of these deletes them first)
+	snprintf(out, len, "/delete_ps3/dev_hdd0/tmp/wm_icons/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/tmp/wm_icons/ICON0.PNG;"
+		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG;"
+		"/delete_ps3/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;/copy.ps3/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png&amp;to=/dev_hdd0/game/PKGLAUNCH/ICON0.PNG;", ManaGunZ_id, ManaGunZ_id, ManaGunZ_id);
 }
 // the boot script, once, and its line in autoexec.bat
 static void fan35_autoexec();
@@ -40107,7 +40112,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// tested. Only the launcher reads it : ManaGunZ and the other ROM entries unmap it)
 					// ($insert : the XMB told a disc was put in : it shows in the disc spot, as an ISO's, not only in the
 					// PLAYSTATION 3 one)
-					char mc[1500], pre[300];
+					char mc[1500], pre[800];
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
@@ -40160,7 +40165,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
-					char mc[1500], pre[300];
+					char mc[1500], pre[800];
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;"
