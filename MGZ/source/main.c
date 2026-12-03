@@ -32377,6 +32377,72 @@ static void rom_xdisc_sysdir(char *path, char *out, int olen)
 // own disc (a plain mount, disc auto-start held off as for any last game : mount_autoboot), and ManaGunZ's startup script
 // (first, before webMAN's remount) maps the disc's mgz_rom.txt to the ROM and puts the console's icon on the disc
 static void rom_icon0_sys(const char *sys, char *out, int len);
+// the last ROM's own disc : a copy of its system's ROM disc (MGZ_ROM_LAST/<its title>), only the one game's (the others'
+// deleted : a launch of another, any other game's mount here, and at the XMB's load when webMAN mounted another one or
+// unmounted it : onxmb.bat). The marker (mgz_xdisc.txt) stays the system disc's ; MGZ_ROM_LAST_MARK tells it's the copy
+#define MGZ_ROM_LAST		"/dev_hdd0/tmp/mgz_rom_last"
+#define MGZ_ROM_LAST_MARK	"/PS3_GAME/USRDIR/mgz_last_copy.txt"
+static void rom_last_drop(const char *keep)
+{
+	DIR *d = opendir(MGZ_ROM_LAST);
+	if(d == NULL) return;
+	char names[8][256]; int nn = 0;
+	struct dirent *e;
+	while((e = readdir(d)) && nn < 8) {
+		if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+		snprintf(names[nn++], 256, "%s", e->d_name);
+	}
+	closedir(d);
+	int k;
+	for(k = 0; k < nn; k++) {
+		char p[400];
+		snprintf(p, sizeof(p), MGZ_ROM_LAST "/%s", names[k]);
+		if(keep && !strcmp(p, keep)) continue;
+		Delete(p);
+		flow_log("the last ROM's disc copy deleted : %s", p);
+	}
+}
+static u8 rom_last_copy(char *path, char *sd, char *ic, char *out, int olen)
+{
+	char t[128] = "";
+	int g;
+	for(g = 0; g <= game_number && !t[0]; g++) if(list_game_path[g] && !strcmp(list_game_path[g], path) && list_game_title[g]) snprintf(t, sizeof(t), "%s", list_game_title[g]);
+	if(!t[0]) { char *b = strrchr(path, '/'); snprintf(t, sizeof(t), "%s", b ? b + 1 : path); char *x = strrchr(t, '.'); if(x) *x = 0; }
+	// (a folder name : no / \\ : * ? " < > | ; & % # (paths, webMAN's commands and scripts))
+	char nm[100]; int a = 0, i;
+	for(i = 0; t[i] && a < (int) sizeof(nm) - 1; i++) { char c = t[i]; if(strchr("/\\:*?\"<>|;&%#\r\n", c)) c = ' '; if(c == ' ' && (a == 0 || nm[a-1] == ' ')) continue; nm[a++] = c; }
+	while(a > 0 && (nm[a-1] == ' ' || nm[a-1] == '.')) a--;
+	nm[a] = 0;
+	if(a == 0) return FAILED;
+	snprintf(out, olen, MGZ_ROM_LAST "/%s", nm);
+	rom_last_drop(out);
+	char f[600], s2[600];
+	snprintf(f, sizeof(f), "%s" MGZ_ROM_LAST_MARK, out);
+	if(path_info(f) == _FILE) return SUCCESS; // (this game's already : kept, it may be the disc ManaGunZ runs from)
+	mkdir(MGZ_ROM_LAST, 0777);
+	mkdir(out, 0777);
+	snprintf(f, sizeof(f), "%s/PS3_GAME", out); mkdir(f, 0777);
+	snprintf(f, sizeof(f), "%s/PS3_GAME/USRDIR", out); mkdir(f, 0777);
+	copy_cancel = NO;
+	const char *files[3] = {"/PS3_GAME/PARAM.SFO", "/PS3_GAME/USRDIR/EBOOT.BIN", "/PS3_GAME/USRDIR/mgz_xdisc.txt"};
+	for(i = 0; i < 3; i++) {
+		snprintf(s2, sizeof(s2), "%s%s", sd, files[i]);
+		snprintf(f, sizeof(f), "%s%s", out, files[i]);
+		if(CopyFile(s2, f) != SUCCESS) { flow_log("the last ROM's disc copy : %s not copied", s2); Delete(out); return FAILED; }
+	}
+	snprintf(f, sizeof(f), "%s/PS3_GAME/PARAM.SFO", out);
+	SetParamSFO("TITLE", t, f);
+	snprintf(s2, sizeof(s2), "%s/PARAM.SFO", out);
+	CopyFile(f, s2);
+	snprintf(f, sizeof(f), "%s/PS3_GAME/ICON0.PNG", out);
+	if(!(ic && ic[0] && CopyFile(ic, f) == SUCCESS)) { snprintf(s2, sizeof(s2), "%s/PS3_GAME/ICON0.PNG", sd); CopyFile(s2, f); }
+	snprintf(f, sizeof(f), "%s/PS3_GAME/USRDIR/mgz_rom.txt", out);
+	SaveFile(f, "#MGZROM \n", 9);
+	snprintf(f, sizeof(f), "%s" MGZ_ROM_LAST_MARK, out);
+	SaveFile(f, "1", 1);
+	flow_log("the last ROM's disc copy made : %s (%s)", out, t);
+	return SUCCESS;
+}
 #define MGZ_AUTOEXEC_ROM_TAG	"; (the last ROM : its disc pointed at it, webMAN mounts the disc)\n"
 static void mgz_autoexec_rom(char *path)
 {
@@ -32387,10 +32453,13 @@ static void mgz_autoexec_rom(char *path)
 	rom_xdisc_sysdir(path, sd, sizeof(sd));
 	snprintf(mk, sizeof(mk), "%s/PS3_GAME/USRDIR/mgz_xdisc.txt", sd);
 	if(path_info(mk) != _FILE) return; // (no ROM disc made : webMAN's remount of the ROM file, as before)
-	char enc[2048], sys[64], ic[200], lines[3000];
+	char enc[2048], sys[64], ic[200], lines[3000], cd[400];
 	url_encode_path(path, enc, sizeof(enc));
 	rom_system(path, sys, sizeof(sys));
 	rom_icon0_sys(sys, ic, sizeof(ic));
+	// (user 12-03 : webMAN said "rom_segacd loaded" and the disc spot showed the system's name) : a copy of the system's disc
+	// for this game alone, named after it, its title in it (~60 KB) : webMAN says "<game> loaded", the disc spot shows the game
+	if(rom_last_copy(path, sd, ic, cd, sizeof(cd)) == SUCCESS) snprintf(sd, sizeof(sd), "%s", cd);
 	int n = snprintf(lines, sizeof(lines), MGZ_AUTOEXEC_ROM_TAG "/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&to=%s\n", sd, enc);
 	if(ic[0] && path_info(ic) == _FILE) n += snprintf(lines + n, sizeof(lines) - n, "fcopy %s=%s/PS3_GAME/ICON0.PNG\n", ic, sd);
 	if(n <= 0 || n >= (int) sizeof(lines)) return;
@@ -35060,6 +35129,11 @@ static void rv_xmb_hook()
 		"if exist /dev_hdd0/tmp/mgz_link/link_all.bat\ncall /dev_hdd0/tmp/mgz_link/link_all.bat\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_last_rom_own\nmap /dev_bdvd/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\n"
 		"map /app_home/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\nend if\n"
+		// (the last ROM's disc copy : gone when webMAN unmounted (its last_game.txt deleted) or mounted another game ; last :
+		// "abort" ends the script ; at startup before webMAN's remount nothing is mounted : kept)
+		"if not exist /dev_hdd0/tmp/wmtmp/last_game.txt\ndel /dev_hdd0/tmp/mgz_rom_last\nend if\n"
+		"abort if not exist /dev_bdvd/PS3_GAME/PARAM.SFO\nabort if exist /dev_bdvd/PS3_GAME/USRDIR/mgz_last_copy.txt\n"
+		"abort if not exist /dev_hdd0/tmp/mgz_rom_last\ndel /dev_hdd0/tmp/mgz_rom_last\n"
 		);
 }
 static u8 rv_xmb_since(time_t since)
@@ -36616,6 +36690,7 @@ u8 MountGame(char *GamePath)
 		strncpy(mgz_autoexec_raw, GamePath, sizeof(mgz_autoexec_raw) - 1);
 		mgz_autoexec_set(enc0);
 	} else mgz_autoexec_set(NULL);
+	rom_last_drop(NULL); // (another game mounted : the last ROM's disc copy gone)
 	mount_platform_hint = 0;
 	if(platform) mount_step("Game type (from the game list) : %d", platform);
 	else {
