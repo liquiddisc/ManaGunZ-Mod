@@ -1869,7 +1869,7 @@ static u8 undo_cut = NO;
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
 #define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
-#define STR_BOOT_GAMECOL					"Boot to the XMB's webMAN Games folder"
+#define STR_BOOT_GAMECOL					"XMB : Game column at startup"
 #define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
@@ -32116,7 +32116,9 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // the Game column focused (another column first : the XMB moves for sure, as webMAN does) ; again 1 s after, should the
 // XMB not have taken it the first time
 // then webMAN Games (the Game column's xmb_app3 : fb.xml), as webMAN's own goto_xmb_home
-#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20network;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20xmb_app3;/wait.ps3?1;/xmb.ps3$focus_category%20game;/xmb.ps3$focus_segment_index%20xmb_app3"
+// (user 12-03, back as an option : the PS3 started on the Network column) the Game column straight away, nothing passed through
+// on the way (the old one went by Network to force a move) and no folder selected ; once more 1 s after
+#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20game;/wait.ps3?1;/xmb.ps3$focus_category%20game"
 static void boot_gamecol_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/boot_game_column.txt", ManaGunZ_id); }
 static u8 get_boot_gamecol_read()
 {
@@ -32128,13 +32130,14 @@ static u8 get_boot_gamecol_read()
 static int boot_gamecol_c = -1;
 u8 get_boot_gamecol()
 {
-	// (the option is gone : the XMB can't be made to start in a column, it starts where it was left ; ManaGunZ moving it
-	// there at each boot was a jump. Its setting file and autoexec.bat line : taken out at the start, boot_gamecol_drop)
-	return NO;
+	// (the PS3 starts where the XMB was left ; on : moved to the Game column as soon as the XMB is there)
+	if(boot_gamecol_c < 0) boot_gamecol_c = get_boot_gamecol_read();
+	return boot_gamecol_c;
 }
 static void fan35_autoexec();
 void boot_gamecol_drop()
 {
+	return; // (12-03 : the option is back, nothing dropped)
 	if(!get_boot_gamecol_read()) return;
 	char p[128];
 	boot_gamecol_path(p);
@@ -50028,7 +50031,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.");
 	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
-		DrawStringWrap(x, y, 780, 20, "On: when the PS3 starts, the XMB jumps to the Game column's webMAN Games folder as soon as it appears. Off: the XMB starts where it normally does.");
+		DrawStringWrap(x, y, 780, 20, "On: when the PS3 starts, the XMB goes to the Game column as soon as it appears (the PS3 itself starts wherever the XMB was left, e.g. the Network column). Off: left where the PS3 starts it.");
 	} else
 	if(item_is(STR_FAN35)) {
 		DrawStringWrap(x, y, 780, 20, "On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%.");
@@ -57320,6 +57323,8 @@ static void init_SETTINGS_items()
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_bg_log();
 	add_item_MENU(STR_FAN35, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_fan35();
+	add_item_MENU(STR_BOOT_GAMECOL, ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_boot_gamecol();
 #endif
 
 #ifndef FILEMANAGER
