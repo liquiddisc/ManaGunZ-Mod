@@ -32377,6 +32377,7 @@ static void rom_xdisc_sysdir(char *path, char *out, int olen)
 // own disc (a plain mount, disc auto-start held off as for any last game : mount_autoboot), and ManaGunZ's startup script
 // (first, before webMAN's remount) maps the disc's mgz_rom.txt to the ROM and puts the console's icon on the disc
 static void rom_icon0_sys(const char *sys, char *out, int len);
+static u8 rom_badge_icon(char *path, char *ic, int len);
 // the last ROM's own disc : a copy of its system's ROM disc (MGZ_ROM_LAST/<its title>), only the one game's (the others'
 // deleted : a launch of another, any other game's mount here, and at the XMB's load when webMAN mounted another one or
 // unmounted it : onxmb.bat). The marker (mgz_xdisc.txt) stays the system disc's ; MGZ_ROM_LAST_MARK tells it's the copy
@@ -32457,6 +32458,7 @@ static void mgz_autoexec_rom(char *path)
 	url_encode_path(path, enc, sizeof(enc));
 	rom_system(path, sys, sizeof(sys));
 	rom_icon0_sys(sys, ic, sizeof(ic));
+	if(ic[0] && path_info(ic) == _FILE) rom_badge_icon(path, ic, sizeof(ic));
 	// (user 12-03 : webMAN said "rom_segacd loaded" and the disc spot showed the system's name) : a copy of the system's disc
 	// for this game alone, named after it, its title in it (~60 KB) : webMAN says "<game> loaded", the disc spot shows the game
 	if(rom_last_copy(path, sd, ic, cd, sizeof(cd)) == SUCCESS) snprintf(sd, sizeof(sd), "%s", cd);
@@ -36077,12 +36079,81 @@ static char ra_test_ctl[32] = "test 600\n";
 static void rom_icon0_sys(const char *sys, char *out, int len);
 // the mounted ROM launcher's icon : its console's (the glass RetroArch one shows only while it's mounted from the XMB ;
 // back on the XMB after the game, it shows the console's) ; kept for a restart too (mgz_rom_icon_last.png)
+// (user 12-03) the remounted ROM's icon : its cover (its shape, the icon's height) with its console's icon small in the
+// cover's bottom right corner ; the rest see-through. FAILED : no cover (the console's icon alone, as before)
+#define MGZ_ROM_BADGE	"/dev_hdd0/tmp/mgz_rom_badge.png"
+static u8 make_badge_icon0(char *cover, char *badge, char *dst)
+{
+	imgData c, b;
+	memset(&c, 0, sizeof(c)); memset(&b, 0, sizeof(b));
+	if(imgLoadFromFile(cover, &c, NO) != SUCCESS || c.bmp_out == NULL || c.width == 0 || c.height == 0) { FREE(c.bmp_out); return FAILED; }
+	u32 W = 320, H = 176, h = H, w = (u64) c.width * h / c.height;
+	if(w > W) { w = W; h = (u64) c.height * w / c.width; }
+	imgData cs;
+	if(w == 0 || h == 0 || resize_img(&c, &cs, w, h) == FAILED) { free(c.bmp_out); return FAILED; }
+	free(c.bmp_out);
+	imgData out;
+	out.width = W; out.height = H; out.pitch = W * 4;
+	out.bmp_out = malloc(W * H * 4);
+	if(out.bmp_out == NULL) { free(cs.bmp_out); return FAILED; }
+	memset(out.bmp_out, 0, W * H * 4);
+	u32 ox = (W - w) / 2, oy = (H - h) / 2, x, y;
+	for(y = 0; y < h; y++) {
+		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch + ox * 4, *sp = (u8 *) cs.bmp_out + y * cs.pitch;
+		memcpy(d, sp, w * 4);
+		for(x = 0; x < w; x++) d[x * 4] = 0xFF; // (a JPG : no alpha of its own)
+	}
+	free(cs.bmp_out);
+	// the console's icon (320x176, see-through around it) at 45 % of the icon, its bottom right on the cover's
+	if(badge && imgLoadFromFile(badge, &b, NO) == SUCCESS && b.bmp_out && b.width && b.height) {
+		u32 bw = W * 45 / 100, bh = (u64) b.height * bw / b.width;
+		imgData bs;
+		if(bh > 0 && resize_img(&b, &bs, bw, bh) == SUCCESS) {
+			int bx = (int) (ox + w) - (int) bw + (int) bw / 8, by = (int) (oy + h) - (int) bh + (int) bh / 8;
+			if(bx + (int) bw > (int) W) bx = W - bw;
+			if(by + (int) bh > (int) H) by = H - bh;
+			if(bx < 0) bx = 0;
+			if(by < 0) by = 0;
+			for(y = 0; y < bh; y++) for(x = 0; x < bw; x++) {
+				u8 *sp = (u8 *) bs.bmp_out + y * bs.pitch + x * 4, *d = (u8 *) out.bmp_out + (by + y) * out.pitch + (bx + x) * 4;
+				u32 a = sp[0];
+				if(a == 0) continue;
+				int k;
+				for(k = 1; k < 4; k++) d[k] = (u8) ((sp[k] * a + d[k] * (255 - a)) / 255);
+				d[0] = (u8) (a + d[0] * (255 - a) / 255);
+			}
+			free(bs.bmp_out);
+		}
+	}
+	FREE(b.bmp_out);
+	u8 ret = make_png(dst, out);
+	free(out.bmp_out);
+	return ret;
+}
+// the ROM's badge icon (MGZ_ROM_BADGE, made once per ROM) : YES and its path in ic ; NO : ic left as it is
+static u8 rom_badge_icon(char *path, char *ic, int len)
+{
+	static char made_for[1024] = "";
+	if(!strcmp(made_for, path) && path_info(MGZ_ROM_BADGE) == _FILE) { snprintf(ic, len, "%s", MGZ_ROM_BADGE); return YES; }
+	char id[16], cv[300];
+	rom_id(path, id);
+	int k; const char *ex[4] = {"JPG", "PNG", "jpg", "png"};
+	for(k = 0; k < 4; k++) if(cov_find(cv, sizeof(cv), 0, id, ex[k])) break;
+	if(k == 4) { flow_log("ROM icon : no cover for %s (%s) : the console's icon", path, id); return NO; }
+	Delete(MGZ_ROM_BADGE);
+	if(make_badge_icon0(cv, ic, MGZ_ROM_BADGE) != SUCCESS) { flow_log("ROM icon : cover + console's icon not made (%s)", cv); return NO; }
+	snprintf(made_for, sizeof(made_for), "%s", path);
+	snprintf(ic, len, "%s", MGZ_ROM_BADGE);
+	flow_log("ROM icon : cover + console's icon made (%s)", cv);
+	return YES;
+}
 static void rom_launcher_console_icon(const char *path)
 {
 	char sys[64], ic[200];
 	rom_system((char *) path, sys, sizeof(sys));
 	rom_icon0_sys(sys, ic, sizeof(ic));
 	if(!ic[0] || path_info(ic) != _FILE) return;
+	rom_badge_icon((char *) path, ic, sizeof(ic)); // (its cover with the console's icon, when it has a cover)
 	static const char *dst[3] = {"/dev_hdd0/game/PKGLAUNCH/PS3_GAME/ICON0.PNG", "/dev_hdd0/game/PKGLAUNCH/ICON0.PNG", "/dev_hdd0/tmp/mgz_rom_icon_last.png"};
 	int k;
 	copy_cancel = NO;
@@ -36090,6 +36161,17 @@ static void rom_launcher_console_icon(const char *path)
 	if(rom_disc_started && rom_xdisc_dir[0] && strcmp(rom_xdisc_dir, ROM_XDISC_DIR)) {
 		char xd[300]; snprintf(xd, sizeof(xd), "%s/PS3_GAME/ICON0.PNG", rom_xdisc_dir);
 		unlink(xd); CopyFile(ic, xd);
+		// (user 12-03) and the game's title on it (back on the XMB : the game's name, not the system's) ; the system's own
+		// PARAM.SFO kept once (USRDIR/PARAM_sys.SFO) : the next XMB mount puts it back (its glass script)
+		char sf[300], sk[300], rt[300], t[128] = "";
+		snprintf(sf, sizeof(sf), "%s/PS3_GAME/PARAM.SFO", rom_xdisc_dir);
+		snprintf(sk, sizeof(sk), "%s/PS3_GAME/USRDIR/PARAM_sys.SFO", rom_xdisc_dir);
+		snprintf(rt, sizeof(rt), "%s/PARAM.SFO", rom_xdisc_dir);
+		if(path_info(sk) != _FILE) CopyFile(sf, sk);
+		int g;
+		for(g = 0; g <= game_number && !t[0]; g++) if(list_game_path[g] && !strcmp(list_game_path[g], path) && list_game_title[g]) snprintf(t, sizeof(t), "%s", list_game_title[g]);
+		if(!t[0]) { const char *n = strrchr(path, '/'); snprintf(t, sizeof(t), "%s", n ? n + 1 : path); char *x = strrchr(t, '.'); if(x) *x = 0; }
+		if(path_info(sk) == _FILE && SetParamSFO("TITLE", t, sf) == SUCCESS) { unlink(rt); CopyFile(sf, rt); }
 	}
 	for(k = 0; k < 3; k++) {
 		if(k < 2 && path_info("/dev_hdd0/game/PKGLAUNCH") != _DIRECTORY) continue;
@@ -39831,7 +39913,9 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					if(strcmp(gb_last, gb)) {
 						snprintf(gb_last, sizeof(gb_last), "%s", gb);
 						char gt[600];
-						int gl = snprintf(gt, sizeof(gt), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n", ManaGunZ_id, sd);
+						int gl = snprintf(gt, sizeof(gt), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
+							"if exist %s/PS3_GAME/USRDIR/PARAM_sys.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PS3_GAME/PARAM.SFO\n"
+							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n", ManaGunZ_id, sd, sd, sd, sd, sd, sd); // (the system's title back : a game's start wrote its own)
 						mkdir("/dev_hdd0/tmp/wm_combo", 0777);
 						int ol = 0; char *old = LoadFile(gb, &ol);
 						if(!(old && ol == gl && !memcmp(old, gt, gl))) SaveFile(gb, gt, gl);
