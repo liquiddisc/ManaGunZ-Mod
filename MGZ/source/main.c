@@ -57487,6 +57487,7 @@ static void init_SETTINGS_items()
 	add_item_MENU(STR_CURRENT, ITEM_LOCKED);
 	add_item_value_MENU(Themes[UI_position]);
 	
+	st_step(__LINE__); // (12-03 : this part ~1 s : which piece)
 	FILE *f;
 	char ColorSetPath[128];
 	sprintf(ColorSetPath, "/dev_hdd0/game/%s/USRDIR/GUI/colorset.ini",  ManaGunZ_id);
@@ -57508,11 +57509,13 @@ static void init_SETTINGS_items()
 		fclose(f);
 	}
 	
+	st_step(__LINE__);
 	add_item_MENU(STR_CURRENT, ITEM_LOCKED);
 	char *CurColSet = GetCurrentColorSet();
 	add_item_value_MENU(CurColSet);
 	FREE(CurColSet);
 	
+	st_step(__LINE__);
 	add_item_MENU(STR_FONT, ITEM_TEXTBOX);
 	for(i=0; i<=FontNumber; i++) {
 		add_item_value_MENU(FontName[i]);
@@ -57520,6 +57523,7 @@ static void init_SETTINGS_items()
 	}
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	
+	st_step(__LINE__);
 	add_item_MENU(STR_COLOR_1, ITEM_COLORBOX);
 	FREE(ITEMS_VALUE[ITEMS_NUMBER][0]);
 	ITEMS_VALUE[ITEMS_NUMBER][0] = malloc(4);
@@ -64933,15 +64937,20 @@ int main(int argc, char *argv[])
 		Draw_filter();
 		Draw_filter_input();
 		
+		// (user 12-03 : Settings and the PS button's menu slow ; 300-500 ms frames here : which one)
+		MAIN_STEP("Draw_MENU");
 		Draw_MENU();
+		MAIN_STEP("Draw_MENU_input");
 		Draw_MENU_input();
 		
+		MAIN_STEP("Draw_txt_viewer / ICON0 creator");
 		Draw_txt_viewer();
 		Draw_txt_viewer_input();
 		
 		Draw_ICON0_creator();
 		Draw_ICON0_creator_input();
 		
+		MAIN_STEP("Draw_Notification");
 		Draw_Notification();
 		
 		MAIN_STEP("AutoRefresh_GAMELIST");
