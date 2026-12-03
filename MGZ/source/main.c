@@ -32420,14 +32420,18 @@ static int sfo_set_title_mem(u8 *b, int n, const char *title)
 	return FAILED;
 }
 // the game's mount script : the glass icon and its title's PARAM.SFO on its system's disc (made once, ~400 bytes)
-static u8 rom_title_bat(char *sd, char *id, char *sfo, char *out, int olen)
+// (v2 : and its path on the disc (MGZ_ROM_SFO/<ID>.txt -> USRDIR/mgz_rom_path.txt : started after a restart, the map gone))
+static u8 rom_title_bat(char *sd, char *id, char *sfo, char *rom, char *out, int olen)
 {
-	snprintf(out, olen, MGZ_ROM_SFO "/%s.bat", id);
+	snprintf(out, olen, MGZ_ROM_SFO "/%s_v2.bat", id);
 	int h = dc_has(out);
 	if(h == YES || (h < 0 && path_info(out) == _FILE)) return SUCCESS;
-	char t[1200];
+	char tp[220], t[1400];
+	snprintf(tp, sizeof(tp), MGZ_ROM_SFO "/%s.txt", id);
+	int tl = snprintf(t, sizeof(t), "#MGZROM %s\n", rom);
+	if(tl <= 0 || tl >= (int) sizeof(t) || SaveFile(tp, t, tl) != SUCCESS) return FAILED;
 	int n = snprintf(t, sizeof(t), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
-		"fcopy %s=%s/PS3_GAME/PARAM.SFO\nfcopy %s=%s/PARAM.SFO\n", ManaGunZ_id, sd, sfo, sd, sfo, sd);
+		"fcopy %s=%s/PS3_GAME/PARAM.SFO\nfcopy %s=%s/PARAM.SFO\nfcopy %s=%s/PS3_GAME/USRDIR/mgz_rom_path.txt\n", ManaGunZ_id, sd, sfo, sd, sfo, sd, tp, sd);
 	if(n <= 0 || n >= (int) sizeof(t)) return FAILED;
 	return SaveFile(out, t, n) == SUCCESS ? SUCCESS : FAILED;
 }
@@ -32524,6 +32528,7 @@ static u8 rom_last_copy(char *path, char *sd, char *ic, char *out, int olen)
 	if(!(ic && ic[0] && CopyFile(ic, f) == SUCCESS)) { snprintf(s2, sizeof(s2), "%s/PS3_GAME/ICON0.PNG", sd); CopyFile(s2, f); }
 	snprintf(f, sizeof(f), "%s/PS3_GAME/USRDIR/mgz_rom.txt", out);
 	SaveFile(f, "#MGZROM \n", 9);
+	{ char pt[1100]; int pl = snprintf(pt, sizeof(pt), "#MGZROM %s\n", path); snprintf(f, sizeof(f), "%s/PS3_GAME/USRDIR/mgz_rom_path.txt", out); if(pl > 0 && pl < (int) sizeof(pt)) SaveFile(f, pt, pl); }
 	snprintf(f, sizeof(f), "%s" MGZ_ROM_LAST_MARK, out);
 	SaveFile(f, "1", 1);
 	flow_log("the last ROM's disc copy made : %s (%s)", out, t);
@@ -36082,8 +36087,29 @@ static u8 rom_xdisc_find(char *out, int olen)
 	FILE *f = fopen(xrom, "rb");
 	if(f) { n = fread(b, 1, 4096, f); fclose(f); }
 	if(n <= 0 || (n >= 8 && strncmp((char *) b, "#MGZROM ", 8) == 0)) {
+		// (12-03) the map is gone after a restart (webMAN mounted the disc again) : the game's path, written on the disc by
+		// its mount script (USRDIR/mgz_rom_path.txt, "#MGZROM <path>", never mapped)
+		free(b); free(b2);
+		char pp[320]; int ps = 0;
+		snprintf(pp, sizeof(pp), "%s/PS3_GAME/USRDIR/mgz_rom_path.txt", rom_xdisc_dir);
+		char *m = LoadFile(pp, &ps);
+		if(m && ps > 9 && strncmp(m, "#MGZROM ", 8) == 0) {
+			int l = 0;
+			while(8 + l < ps && m[8 + l] != '\n' && m[8 + l] != '\r' && l < olen - 1) { out[l] = m[8 + l]; l++; }
+			out[l] = 0;
+			free(m);
+			if(path_info(out) == _NOT_EXIST && path_no_usb(out) != out) { // (its drive's number changed)
+				char alt[1024]; int u;
+				for(u = 0; u < 128; u++) { snprintf(alt, sizeof(alt), "/dev_usb%03d%s", u, path_no_usb(out)); if(path_info(alt) != _NOT_EXIST) { snprintf(out, olen, "%s", alt); break; } }
+			}
+			flow_log("ROM disc (XMB) : nothing mapped (a restart since its mount) : its path on the disc : %s", out);
+			if(path_info(out) != _NOT_EXIST) return YES;
+			flow_log("ROM disc (XMB) : that ROM isn't there (drive not connected ?)");
+			return NO;
+		}
+		FREE(m);
 		flow_log("ROM disc (XMB) : nothing mapped (%d bytes) : the game was mounted before a restart, or not from the webMAN folders", n);
-		free(b); free(b2); return NO;
+		return NO;
 	}
 	char want[16];
 	snprintf(want, sizeof(want), "H%08X", (unsigned int) rom_fp(b, n));
@@ -40030,15 +40056,16 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// its title's file named in it : MGZ_ROM_SFO/<ID>.bat, made once with it)
 					char tsfo[200] = "", tbat[200] = "";
 					if(rom_title_sfo(sd, list_game_ID[i], list_game_title[i], tsfo, sizeof(tsfo)) != SUCCESS) tsfo[0] = 0;
-					else if(rom_title_bat(sd, list_game_ID[i], tsfo, tbat, sizeof(tbat)) != SUCCESS) tbat[0] = 0;
+					else if(rom_title_bat(sd, list_game_ID[i], tsfo, list_game_path[i], tbat, sizeof(tbat)) != SUCCESS) tbat[0] = 0;
 					static char gb_last[300] = "";
 					if(strcmp(gb_last, gb)) {
 						snprintf(gb_last, sizeof(gb_last), "%s", gb);
 						char gt[600];
 						// (a game without its own title file : the system's title back (a game's start wrote its own))
 						int gl = snprintf(gt, sizeof(gt), "fcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
+							"del %s/PS3_GAME/USRDIR/mgz_rom_path.txt\n" // (another game's path : not this one's)
 							"if exist %s/PS3_GAME/USRDIR/PARAM_sys.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PS3_GAME/PARAM.SFO\n"
-							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n", ManaGunZ_id, sd, sd, sd, sd, sd, sd);
+							"fcopy %s/PS3_GAME/USRDIR/PARAM_sys.SFO=%s/PARAM.SFO\nend if\n", ManaGunZ_id, sd, sd, sd, sd, sd, sd, sd);
 						mkdir("/dev_hdd0/tmp/wm_combo", 0777);
 						int ol = 0; char *old = LoadFile(gb, &ol);
 						if(!(old && ol == gl && !memcmp(old, gt, gl))) SaveFile(gb, gt, gl);
