@@ -42942,8 +42942,9 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	if(secs >= 60) snprintf(took, sizeof(took), "%d min %02d s", secs / 60, secs % 60); else snprintf(took, sizeof(took), "%d s", secs);
 	if(skip) snprintf(skip_s, sizeof(skip_s), "\n%d game%s left out (split ISOs or folders on NTFS / exFAT : see flow.log).", skip, skip == 1 ? "" : "s");
 	if(absent) snprintf(absent_s, sizeof(absent_s), "\n%d game%s on a drive not connected : added once it's plugged in and the folders are made again.", absent, absent == 1 ? "" : "s");
-	snprintf(report, rlen, "webMAN XMB folders made : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d, ROMS %d) in %s.\n\n"
-		"Restart required to apply the XMB changes.%s%s\n",
+	// (user 12-03 : the restart first, it was under the counts and needed scrolling)
+	snprintf(report, rlen, "Restart required to apply the XMB changes.\n\n"
+		"webMAN XMB folders made : %d games (PS3 %d, PS2 %d, PS1 %d, PSP %d, ROMS %d) in %s.%s%s\n",
 		ok_n, count[0], count[1], count[2], count[3], rom_total, took, skip_s, absent_s);
 	flow_log("webMAN folders : %d games, %d skipped, %d on drives not connected, %d s", ok_n, skip, absent, (int) ((sysGetSystemTime() - t0) / 1000000));
 	// (the files have the list's drive numbers again : a drive whose number changed since, followed at the end, once
