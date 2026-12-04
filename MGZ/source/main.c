@@ -39956,13 +39956,17 @@ static void rom_icon0_sys(const char *sys, char *out, int len)
 	}
 	if(nmade < 64) snprintf(made[nmade++], 80, "%s", nm);
 }
-#define MGZ_APP_HOME_BACK ";/play.ps3/dev_hdd0/tmp/wm_combo/wm_custom_mgz_unhide.bat" // (rom_icon_pre_bat)
+#define MGZ_APP_HOME_BACK ";/play.ps3/dev_hdd0/tmp/wm_combo/wm_custom_mgz_unhide.bat" // (rom_icon_pre_bat : an older entry's hide undone)
 // (before the mount : the glass icon for webMAN to link)
 // (user 12-03 : webMAN copied the whole internal drive to the USB drive during a ROM mount ; while it ran every other
 // copy came out empty) no /copy.ps3 in these entries any more : a fixed webMAN script (its fcopy : the file copy itself,
 // not webMAN's copy command) puts the glass icon on, before the mount
 #define MGZ_PKG_PRE_BAT "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_pkgpre.bat"
 #define MGZ_PKG_UNHIDE_BAT "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_unhide.bat"
+// (12-03) the launcher's disc launch.txt (read first by it) as a real file pointing at ManaGunZ : the map of /dev_bdvd's was gone
+// when the game was started from the PLAYSTATION 3 spot, the launcher read its USRDIR one (the ROM) : RetroArch straight, no
+// ManaGunZ, the console's icon never put back. Tested : ManaGunZ started, the icon came back
+#define MGZ_PKG_OWN_BAT "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_pkgown.bat"
 static void rom_icon_pre_bat()
 {
 	char t[900];
@@ -39978,6 +39982,10 @@ static void rom_icon_pre_bat()
 	static const char *u = "unmap /app_home/PS3_GAME/USRDIR/EBOOT.BIN\nunmap /app_home/USRDIR/EBOOT.BIN\n";
 	old = LoadFile(MGZ_PKG_UNHIDE_BAT, &ol);
 	if(!(old && ol == (int) strlen(u) && !memcmp(old, u, ol))) SaveFile(MGZ_PKG_UNHIDE_BAT, (char *) u, strlen(u));
+	FREE(old);
+	static const char *ow = "del /dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt\nfcopy " PKG_LAUNCH_MGZ "=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt\n";
+	old = LoadFile(MGZ_PKG_OWN_BAT, &ol);
+	if(!(old && ol == (int) strlen(ow) && !memcmp(old, ow, ol))) SaveFile(MGZ_PKG_OWN_BAT, (char *) ow, strlen(ow));
 	FREE(old);
 }
 // (user 12-03) Settings "XMB : go to the game after mounting it" : the webMAN folders' entries (every console) select the
@@ -40020,8 +40028,9 @@ static void rom_icon_pre(char *out, int len)
 	// The entry selects the disc spot itself after the mount)
 	// (user 12-03 : jump straight to the disc spot) webMAN's ROM mount jumps to the PLAYSTATION 3 spot when it finds the
 	// launcher's EBOOT through /app_home, else to the disc spot : hidden during the mount, back after it (MGZ_APP_HOME_BACK)
-	snprintf(out, len, "/play.ps3" MGZ_PKG_PRE_BAT ";"
-		"/remap_ps3/app_home/PS3_GAME/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;/remap_ps3/app_home/USRDIR/EBOOT.BIN&amp;to=/dev_hdd0/tmp/mgz_none.bin;");
+	// (12-03 : hiding it changed nothing : the XMB itself moves to the PLAYSTATION 3 spot at the launcher's mount, tested with
+	// nothing hidden and no move sent. That move is the only one now : the entry sends none (user : "never an extra jump"))
+	snprintf(out, len, "/play.ps3" MGZ_PKG_PRE_BAT ";");
 }
 // the boot script, once, and its line in autoexec.bat
 static void fan35_autoexec();
@@ -40224,7 +40233,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;b=/dev_hdd0/tmp/mgz_zero128.bin;"
 							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;t=%s;", te);
 					}
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3" MGZ_PKG_OWN_BAT ";%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						// (12-03 : webMAN's ROM mount deletes the disc's ICON0 (its copy_rom_media) : the XMB kept the last game's
 						// icon or showed a PS3 disc. The disc's icon path mapped to the glass one (only read : nothing written
@@ -40278,7 +40287,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					rom_media_copies(i, mc, sizeof(mc));
 					rom_icon_pre(pre, sizeof(pre));
 					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/unmap.ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt;/unmap.ps3/app_home/PS3_GAME/USRDIR/launch.txt;"
-						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device" MGZ_APP_HOME_BACK "%s", pre, mount[i], mc);
+						"/delete_ps3/dev_hdd0/game/PKGLAUNCH/PS3_GAME/USRDIR/launch.txt;%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1" MGZ_APP_HOME_BACK "%s", pre, mount[i], mc);
 				}
 			}
 			xmb_strip_jump(ract);
@@ -50077,7 +50086,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.");
 	} else
 	if(item_is(STR_XMB_MOUNT_JUMP)) {
-		DrawStringWrap(x, y, 780, 20, "On: mounting a game from the webMAN folders moves the XMB to it (the disc spot; PSP: the launcher), every console. Off: the XMB stays where it is. Run the webMAN folders again after changing it.");
+		DrawStringWrap(x, y, 780, 20, "On: mounting a game from the webMAN folders moves the XMB to it once (the disc spot; PSP: the launcher). ROMs: the PS3 itself always moves to the PLAYSTATION 3 spot, nothing more is added. Run the webMAN folders again after changing it.");
 	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
 		DrawStringWrap(x, y, 780, 20, "On: when the PS3 starts, the XMB goes to the Game column as soon as it appears (the PS3 itself starts wherever the XMB was left, e.g. the Network column). Off: left where the PS3 starts it.");
