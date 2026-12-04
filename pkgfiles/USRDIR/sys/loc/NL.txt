@@ -34,7 +34,7 @@ STR_GAME_FORMAT				{Formaat}
 STR_GAME_SIZE				{Grootte}
 STR_GAME_PLATFORM			{Platform}
 STR_SYSVERS					{Firmware}
-STR_GAMEID					{Identifier}
+STR_GAMEID					{Identificatie}
 STR_ELFCRC					{ELF CRC}
 STR_ELFCRCO					{ELF CRC (Origineel)}
 STR_BACK					{Terug}
@@ -43,7 +43,7 @@ STR_UPDATE_FOUND			{Update gevonden}
 STR_UPDATE					{Bijwerken}
 STR_SIZE					{Grootte}
 STR_SYSTEM					{Systeem}
-STR_DL						{Download}
+STR_DL						{Downloaden}
 STR_DL_ALL					{Download ALLES}
 STR_UNPLUG					{Ontkoppel dit apparaat(en)}
 STR_PATH					{Pad}
@@ -53,8 +53,8 @@ STR_DIR						{Map}
 STR_MULT					{Meerdere}
 STR_THM_SETTINGS			{Thema Instellingen}
 STR_THM						{Thema}
-STR_THM_DESC				{Load the theme you want. You can install them from /dev_usbXXX/Themes.}
-STR_CREATE					{CreÎren}
+STR_THM_DESC				{Laad het gewenste thema. Je kunt thema's installeren vanaf /dev_usbXXX/Themes.}
+STR_CREATE					{Cre√´ren}
 STR_ZOOM_OUT				{Uitzoomen}
 STR_ZOOM_IN					{Inzoomen}
 STR_MOVE_FRAME				{Beweeg Beeld}
@@ -118,7 +118,7 @@ STR_BDEMU					{BD emulatie}
 STR_BDEMU_DESC				{Kies het type emulatie dat je wilt gebruiken voor je back-ups.}
 STR_PATCH_LIBFS				{Lap libfs op}
 STR_PATCH_LIBFS_DESC		{Kies welke opgelapte/aangepaste libfs je wilt gebruiken.}
-STR_MOUNT_APPHOME			{Mount /app_home}
+STR_MOUNT_APPHOME			{/app_home koppelen}
 STR_MOUNT_APPHOME_DESC		{Gebruik /app_home in plaats van /dev_bdvd.}
 STR_PATCH_EXP				{Lap de explore_plugin op}
 STR_PATCH_EXP_DESC			{/app_home is vervangen door /dev_bdvd in de explore_plugin.}
@@ -138,12 +138,12 @@ STR_FIX_PERMS				{Lap permissies op}
 STR_FIX_PERMS_DESC			{Stel permissies in op 0777 in elke folder van je back-up.}
 STR_CHECK_IRD				{Kijk bestanden na (IRD)}
 STR_CHECK_DESC				{Kijk na of je bestanden niet zijn aangepast.}
-STR_DL_UPDATE				{Download Update}
+STR_DL_UPDATE				{Update downloaden}
 STR_DL_UPDATE_DESC			{Download je back-up's updates naar /dev_hdd0/packages.}
 STR_OPEN_WINDOW				{Open Nieuw Venster}
-STR_DUMP_LV1				{Dump lv1}
-STR_DUMP_LV2				{Dump lv2}
-STR_DUMP_FLASH				{Dump flash}
+STR_DUMP_LV1				{lv1 dumpen}
+STR_DUMP_LV2				{lv2 dumpen}
+STR_DUMP_FLASH				{flash dumpen}
 STR_REFRESH					{Ververs}
 STR_NEWFOLDER				{Nieuwe map}
 STR_NEWFILE					{Nieuw bestand}
@@ -176,7 +176,7 @@ STR_ADD_PRXLOADER2			{Voeg toe aan PRXLoader}
 STR_REMOVE_MAMBA			{Verwijder uit Mamba lijst}
 STR_ADD_MAMBA				{Voeg toe aan Mamba lijst}
 STR_REMOVE_COBRA			{Verwijder uit Cobra lijst}
-STR_ADD_COBRA				{Voeg toe aan ≠Cobra lijst}
+STR_ADD_COBRA				{Voeg toe aan Cobra lijst}
 STR_EXTRACT_RCO				{Verkrijg RCO}
 STR_EXTRACT_PKG				{Verkrijg PKG}
 STR_PKG_INFO				{PKG informatie}
@@ -199,7 +199,7 @@ STR_NOGAME					{Geen spel gevonden}
 STR_GLOB_SETTINGS			{Globale instellingen}
 STR_ADJUST					{Pas scherm aan.}
 STR_ADJUST_DESC				{Kalibreer je scherm.}
-STR_DL_COVER				{Download covers}
+STR_DL_COVER				{Covers downloaden}
 STR_DL_COVER_DESC			{Download elke ontbrekende spelcover naar USRDIR/covers/[gameID].jpg}
 STR_PLUGIN_MANAGER			{Plugins Beheerder}
 STR_PLUGIN_MANAGER_DESC		{Beheer je plugins opgeslagen in  /dev_hdd0/plugins.}
@@ -229,9 +229,9 @@ STR_SHOW_GAMECASE			{Toon game doosje}
 STR_SHOW_GAMECASE_DESC		{Toon game doosje & cover.}
 STR_SHOW_ICON0				{Toon  ICON0}
 STR_SHOW_ICON0_DESC			{Toon de hoofd foto van het spel 'ICON0'.}
-STR_GRID_TYPE				{Grid type}
+STR_GRID_TYPE				{Rastertype}
 STR_GRID_TYPE_DESC			{Kies hoe je de GRID wilt laten bewegen.}
-STR_SCROLL					{Scroll}
+STR_SCROLL					{Scrollen}
 STR_PAGE					{Pagina}
 STR_DIRECTION				{Richting}
 STR_DIRECTION_DESC			{Kies hoe je de GRID wilt laten bewegen.}
@@ -245,7 +245,7 @@ STR_NB_COL					{Nummer van kolommen}
 STR_NB_COL_DESC				{Kies het nummer van kolommen in de grid.}
 STR_NB_LINE					{Nummer van lijnen}
 STR_NB_LINE_DESC			{Kies het nummer van lijnen in de grid}
-STR_INVERSE					{Keer richtings knoppen om≠}
+STR_INVERSE					{Keer richtings knoppen om}
 STR_INVERSE_DESC			{Keer richtings knoppen om.}
 STR_3D						{3D}
 STR_3D_DESC					{Geef het menu weer 3D modellen van de game doosjes.}
@@ -253,10 +253,10 @@ STR_ADD						{Add}
 STR_LOAD					{Laden}
 STR_CHANGE					{Veranderen}
 STR_COLOR					{Kleur}
-STR_RESET					{Reset}
+STR_RESET					{Resetten}
 STR_FAILED					{Gefaald}
 STR_DONE					{Klaar}
-STR_OPEN					{Open}
+STR_OPEN					{Openen}
 STR_CLOSE					{Sluit}
 STR_OPTION					{Opties}
 STR_SELECT					{Selecteer}
@@ -301,81 +301,82 @@ STR_SHOW_WAVES_DESC			{Wyswietlaj fale w tle.}
 STR_WAVES_COLOR				{Kolor fal}
 STR_WAVES_COLOR_DESC		{Zmien kolor fal.}
 STR_USE_CONFIG				{Nie uzywasz pliku konfiguracyjnego PS2 "* .CONFIG".}
-STR_COLORSET				{ColorSet}
-STR_COLORSET_DESC 			{Choose a predefined set of colors to use in ManaGunZ.}
-STR_GRID_SCROLL				{Scroll}
-STR_ADD_LIMG				{Add LIMG}
-STR_REMOVE_LIMG				{Remove LIMG}
-STR_LIMG_DESC				{It may fix few games.}
-STR_FONT					{Font}
-STR_FONT_DESC				{Change the font.}
-STR_MOVE					{Move}
-STR_JOIN					{Join}
-STR_JOIN_DESC				{Merge .666XX files.}
-STR_COLOR_FILTER			{Color Filters}
-STR_COLOR_NOTIF				{Notification}
-STR_COLOR_BOXHEAD			{Box header}
-STR_COLOR_BOXBODY			{Box body}
-STR_COLOR_SIDEBAR			{Sidebar }
-STR_COLOR_BGS				{Setting background}
-STR_COLOR_BG				{Background}
+STR_COLORSET				{Kleurenset}
+STR_COLORSET_DESC 			{Kies een vooraf ingestelde kleurenset voor ManaGunZ.}
+STR_GRID_SCROLL				{Scrollen}
+STR_ADD_LIMG				{LIMG toevoegen}
+STR_REMOVE_LIMG				{LIMG verwijderen}
+STR_LIMG_DESC				{Kan sommige games repareren.}
+STR_FONT					{Lettertype}
+STR_FONT_DESC				{Wijzig het lettertype.}
+STR_MOVE					{Verplaatsen}
+STR_JOIN					{Samenvoegen}
+STR_JOIN_DESC				{.666XX-bestanden samenvoegen.}
+STR_COLOR_FILTER			{Kleurfilters}
+STR_COLOR_NOTIF				{Melding}
+STR_COLOR_BOXHEAD			{Kader-kop}
+STR_COLOR_BOXBODY			{Kader-inhoud}
+STR_COLOR_SIDEBAR			{Zijbalk}
+STR_COLOR_BGS				{Achtergrond instellingen}
+STR_COLOR_BG				{Achtergrond}
 
-STR_ROOT_DISPLAY			{Root display}
-STR_ROOT_DISPLAY_DESC		{Change the display of the root in FileManager.}
-STR_STYLE					{Style}
-STR_STYLE_CUSTOM			{Custom style}
-STR_STYLE1					{Style 1}
-STR_STYLE2					{Style 2}
-STR_STYLE3					{Style 3}
-STR_STYLE4					{Style 4}
-STR_STYLE5					{Style 5}
-STR_STYLE6					{Style 6}
-STR_FREEOF					{free of}
-STR_ROOTLABEL				{Root}
-STR_FM_ICONSIZE				{Icon size}
+STR_ROOT_DISPLAY			{Weergave hoofdmap}
+STR_ROOT_DISPLAY_DESC		{Wijzig de weergave van de hoofdmap in Bestandsbeheer.}
+STR_STYLE					{Stijl}
+STR_STYLE_CUSTOM			{Eigen stijl}
+STR_STYLE1					{Stijl 1}
+STR_STYLE2					{Stijl 2}
+STR_STYLE3					{Stijl 3}
+STR_STYLE4					{Stijl 4}
+STR_STYLE5					{Stijl 5}
+STR_STYLE6					{Stijl 6}
+STR_FREEOF					{vrij van}
+STR_ROOTLABEL				{Hoofdmap}
+STR_FM_ICONSIZE				{Pictogramgrootte}
 STR_FM_BIG					{Big}
-STR_FM_SMALL				{Small}
-STR_FM_ROWNUMBER			{Text row number}
-STR_FM_ROWSIZE				{Row size}
-STR_FM_LEFT_CONTENT			{Row content [LEFT]}
-STR_FM_RIGHT_CONTENT		{Row content [RIGHT]}
-STR_FM_EMPTY				{Empty}
-STR_FM_MOUNTPOINT			{Mount point}
-STR_FM_DEVICE				{Device}
+STR_FM_SMALL				{Klein}
+STR_FM_ROWNUMBER			{Aantal tekstregels}
+STR_FM_ROWSIZE				{Rijgrootte}
+STR_FM_LEFT_CONTENT			{Rij-inhoud [LINKS]}
+STR_FM_RIGHT_CONTENT		{Rij-inhoud [RECHTS]}
+STR_FM_EMPTY				{Leeg}
+STR_FM_MOUNTPOINT			{Koppelpunt}
+STR_FM_DEVICE				{Apparaat}
 STR_FM_LABEL				{Label}
-STR_FM_CAPACITY				{Capacity bar}
-STR_FM_MEMINSIDE			{Inside memory}
-STR_FM_MEMOUTSIDE			{Outside memory}
-STR_FM_FILESYSTEM			{Files system}
-STR_FM_CB_WIDTH				{Capacity bar width}
-STR_FM_MEMORY				{Memory}
-STR_FM_ICON					{Icons}
-STR_FM_FILEFOLDER			{File and Folder}
-STR_FM_CUSTOM				{Custom icons}
-STR_FM_CB_FILL				{Fill}
-STR_EDIT_IDPS				{Edit IDPS}
+STR_FM_CAPACITY				{Capaciteitsbalk}
+STR_FM_MEMINSIDE			{Intern geheugen}
+STR_FM_MEMOUTSIDE			{Extern geheugen}
+STR_FM_FILESYSTEM			{Bestandssysteem}
+STR_FM_CB_WIDTH				{Breedte capaciteitsbalk}
+STR_FM_MEMORY				{Geheugen}
+STR_FM_ICON					{Pictogrammen}
+STR_FM_FILEFOLDER			{Bestand en map}
+STR_FM_CUSTOM				{Eigen pictogrammen}
+STR_FM_CB_FILL				{Vulling}
+STR_EDIT_IDPS				{IDPS bewerken}
 STR_FILTER_NOGAME			{No games found. Adjust your filter.}
-STR_SYMLINK_SRC				{SymLink source}
-STR_SYMLINK_TARGET			{SymLink target}
-STR_LOAD_MAMBA				{Load mamba}
+STR_SYMLINK_SRC				{Bron symbolische koppeling}
+STR_SYMLINK_TARGET			{Doel symbolische koppeling}
+STR_LOAD_MAMBA				{Mamba laden}
 
-STR_CONVERT_TO_PNG			{Convert to PNG}
-STR_MOUNT_DEVBLIND			{Unprotect dev_flash}
-STR_UNMOUNT_DEVBLIND		{Protect dev_flash}
-STR_BT_AUDIO				{Game-pad audio out}
-STR_BT_AUDIO_DESC			{Play sound through the game-pad while playing. Tested with a DS4.}
+STR_CONVERT_TO_PNG			{Converteren naar PNG}
+STR_MOUNT_DEVBLIND			{dev_flash ontgrendelen}
+STR_UNMOUNT_DEVBLIND		{dev_flash beveiligen}
+STR_BT_AUDIO				{Geluid via controller}
+STR_BT_AUDIO_DESC			{Speel geluid af via de controller tijdens het spelen. Getest met een DS4.}
 STR_GAME_UPDATE_TITLE		{PS3 game updates downloader}
-STR_CURRENT_VERS			{Current version}
-STR_CANT_MOUNT_PEEKPOKE		{Unmountable : PEEK and POKE unavailable, mamba can't be installed}
-STR_CANT_MOUNT_UNKFW		{Unmountable : unknown firmware, mamba can't be installed.}
-STR_CANT_MOUNT				{Unmountable}
-STR_ONLY_FAV				{Only favorites}
-STR_ALL_GAMES				{All games}
-STR_DISPLAY					{Display}
-STR_DUMP_DEC				{Dump decrypted Blu-Ray disc}
-STR_DUMP_DEC_DESC			{Get a proper iso of your disc with the IRD. It will upload the IRD to the database once it's finished.}
-STR_DUMP_ENC				{Dump encrypted Blu-Ray disc}
-STR_DUMP_DISC_KEY			{Dump Blu-Ray disc key}
-STR_DUMP_ERK				{Dump eid root key}
-STR_DUMP_3DUMP				{Dump 3Dump.bin}
-STR_SYSTEM_TOOLS			{System tools}
+STR_CURRENT_VERS			{Huidige versie}
+STR_CANT_MOUNT_PEEKPOKE		{Niet te koppelen : PEEK en POKE niet beschikbaar, mamba kan niet worden ge√Ønstalleerd}
+STR_CANT_MOUNT_UNKFW		{Niet te koppelen : onbekende firmware, mamba kan niet worden ge√Ønstalleerd.}
+STR_CANT_MOUNT				{Niet te koppelen}
+STR_ONLY_FAV				{Alleen favorieten}
+STR_ALL_GAMES				{Alle games}
+STR_DISPLAY					{Weergave}
+STR_DUMP_DEC				{Gedecodeerde Blu-ray-schijf dumpen}
+STR_DUMP_DEC_DESC			{Maak een correcte ISO van je schijf met de IRD. Als hij klaar is, wordt de IRD naar de database ge√ºpload.}
+STR_DUMP_ENC				{Versleutelde Blu-ray-schijf dumpen}
+STR_DUMP_DISC_KEY			{Blu-ray-schijfsleutel dumpen}
+STR_DUMP_ERK				{eid root key dumpen}
+STR_DUMP_3DUMP				{3Dump.bin dumpen}
+STR_SYSTEM_TOOLS			{Systeemhulpmiddelen}
+STR_SELECT_ALL				{Alles selecteren}

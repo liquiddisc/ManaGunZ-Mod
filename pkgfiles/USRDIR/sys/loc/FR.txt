@@ -116,15 +116,15 @@ STR_PRIM_USB				{Définir l'USB primaire}
 STR_PRIM_USB_DESC			{Définir le périphérique USB utilisé comme le principal périphérique.}
 STR_BDEMU					{Émulation BD}
 STR_BDEMU_DESC				{Choisir le type d'émulation pour monter votre jeu.}
-STR_PATCH_LIBFS				{Patch libfs}
+STR_PATCH_LIBFS				{Patcher libfs}
 STR_PATCH_LIBFS_DESC		{Choisir le module libfs à utilisé.}
 STR_MOUNT_APPHOME			{Monter /app_home}
 STR_MOUNT_APPHOME_DESC		{Redirige l'emplacement /app_home vers /dev_bdvd.}
-STR_PATCH_EXP				{Patch explore_plugin}
+STR_PATCH_EXP				{Patcher explore_plugin}
 STR_PATCH_EXP_DESC			{L'emplacement /app_home est remplacé par /dev_bdvd dans le module explore_plugin.}
 STR_MAKE_SHTCUT_PKG			{Raccourcis PKG}
 STR_MAKE_SHTCUT_PKG_DESC	{Créer un ficher pkg dans le dossier /dev_hdd0/packages. Une fois installé, ce sera un 'raccourcis' pour monter le jeu depuis le XMB.}
-STR_PATCH_EBOOT				{Patch EBOOT}
+STR_PATCH_EBOOT				{Patcher l'EBOOT}
 STR_PATCH_EBOOT_DESC		{Changer la version du système à 4.21 dans le fichier EBOOT afin de ne pas avoir l'erreur 0x80010009.}
 STR_RESIGN					{Resigner}
 STR_RESIGN_DESC				{Resigner chaque fichier de votre jeux en version 4.21.}
@@ -229,7 +229,7 @@ STR_SHOW_GAMECASE			{Montrer Boite}
 STR_SHOW_GAMECASE_DESC		{Afficher la jaquette sur la boite du jeu.}
 STR_SHOW_ICON0				{Montrer ICON0}
 STR_SHOW_ICON0_DESC			{Afficher la principale image du jeu 'ICON0'.}
-STR_GRID_TYPE				{Grid type}
+STR_GRID_TYPE				{Type de grille}
 STR_GRID_TYPE_DESC			{Choisir comment faire bouger la grille.}
 STR_SCROLL					{Défiler}
 STR_PAGE					{Tourner la page}
@@ -285,7 +285,7 @@ STR_CURRENT					{Actuel}
 STR_NET						{Net}
 STR_SOFT					{Soft}
 STR_GX						{GX}
-STR_CUSTOM					{Custom}
+STR_CUSTOM					{Personnalisé}
 STR_NEW_CMD					{Nouvelle commande}
 STR_PNACH					{Pnach}
 STR_WIDESCREEN				{16/9}
@@ -355,7 +355,7 @@ STR_FM_CUSTOM				{Icônes personnalisées}
 STR_FM_CB_FILL				{Remplir}
 STR_EDIT_IDPS				{Modifier l'IDPS}
 STR_FILTER_NOGAME			{Aucun jeux. Veuillez ajuster les filtres.}
-STR_SYMLINK_SRC				{SymLink source}
+STR_SYMLINK_SRC				{Source du lien symbolique}
 STR_SYMLINK_TARGET			{SymLink cible}
 STR_LOAD_MAMBA				{Installer mamba}
 

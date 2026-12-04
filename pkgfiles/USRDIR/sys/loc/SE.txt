@@ -14,7 +14,7 @@ STR_FILE					{Fil}
 STR_CANCEL					{Avbryt}
 STR_TURNOFF					{Stäng AV}
 STR_CANCELLED				{Avbrutet}
-STR_UNIT					{Bytes}
+STR_UNIT					{Byte}
 STR_TOTALSIZE				{Total storlek}
 STR_HIDELOGS				{Dölj loggar}
 STR_SHOWLOGS				{Visa loggar}
@@ -32,7 +32,7 @@ STR_GAME_TITLE				{Titel}
 STR_GAME_PATH				{Sökväg}
 STR_GAME_FORMAT				{Format}
 STR_GAME_SIZE				{Storlek}
-STR_GAME_PLATFORM			{Platform}
+STR_GAME_PLATFORM			{Plattform}
 STR_SYSVERS					{Firmware}
 STR_GAMEID					{Identifierare}
 STR_ELFCRC					{ELF CRC}
@@ -179,7 +179,7 @@ STR_REMOVE_COBRA			{Ta bort från Cobra-listan}
 STR_ADD_COBRA				{Lägg till i Cobra-listan}
 STR_EXTRACT_RCO				{Extrahera RCO}
 STR_EXTRACT_PKG				{Extrahera PKG}
-STR_PKG_INFO				{PKG info}
+STR_PKG_INFO				{PKG-info}
 STR_EXTRACT_TRP				{Extrahera TRP}
 STR_COMPRESS_ISO			{Komprimera ISO}
 STR_CHECK_CRC32				{Kontrollera CRC32}
@@ -301,81 +301,81 @@ STR_SHOW_WAVES_DESC			{Visa vågor i bakgrunden.}
 STR_WAVES_COLOR				{Vågor färg}
 STR_WAVES_COLOR_DESC		{Ändra vågornas färg.}
 STR_USE_CONFIG				{Du använder inte en PS2-konfigurationsfil "* .CONFIG".}
-STR_COLORSET				{ColorSet}
-STR_COLORSET_DESC 			{Choose a predefined set of colors to use in ManaGunZ.}
-STR_GRID_SCROLL				{Scroll}
-STR_ADD_LIMG				{Add LIMG}
-STR_REMOVE_LIMG				{Remove LIMG}
-STR_LIMG_DESC				{It may fix few games.}
-STR_FONT					{Font}
-STR_FONT_DESC				{Change the font.}
+STR_COLORSET				{Färguppsättning}
+STR_COLORSET_DESC 			{Välj en fördefinierad färguppsättning för ManaGunZ.}
+STR_GRID_SCROLL				{Rullning}
+STR_ADD_LIMG				{Lägg till LIMG}
+STR_REMOVE_LIMG				{Ta bort LIMG}
+STR_LIMG_DESC				{Kan fixa vissa spel.}
+STR_FONT					{Typsnitt}
+STR_FONT_DESC				{Byt typsnitt.}
 STR_MOVE					{Flytta}
-STR_JOIN					{Join}
-STR_JOIN_DESC				{Merge .666XX files.}
-STR_COLOR_FILTER			{Color Filters}
-STR_COLOR_NOTIF				{Notification}
-STR_COLOR_BOXHEAD			{Box header}
-STR_COLOR_BOXBODY			{Box body}
-STR_COLOR_SIDEBAR			{Sidebar }
-STR_COLOR_BGS				{Setting background}
-STR_COLOR_BG				{Background}
+STR_JOIN					{Slå ihop}
+STR_JOIN_DESC				{Slå ihop .666XX-filer.}
+STR_COLOR_FILTER			{Färgfilter}
+STR_COLOR_NOTIF				{Avisering}
+STR_COLOR_BOXHEAD			{Rutans rubrik}
+STR_COLOR_BOXBODY			{Rutans innehåll}
+STR_COLOR_SIDEBAR			{Sidofält}
+STR_COLOR_BGS				{Inställningarnas bakgrund}
+STR_COLOR_BG				{Bakgrund}
 
-STR_ROOT_DISPLAY			{Root display}
-STR_ROOT_DISPLAY_DESC		{Change the display of the root in FileManager.}
-STR_STYLE					{Style}
-STR_STYLE_CUSTOM			{Custom style}
-STR_STYLE1					{Style 1}
-STR_STYLE2					{Style 2}
-STR_STYLE3					{Style 3}
-STR_STYLE4					{Style 4}
-STR_STYLE5					{Style 5}
-STR_STYLE6					{Style 6}
-STR_FREEOF					{free of}
-STR_ROOTLABEL				{Root}
-STR_FM_ICONSIZE				{Icon size}
+STR_ROOT_DISPLAY			{Rotvisning}
+STR_ROOT_DISPLAY_DESC		{Ändra hur roten visas i filhanteraren.}
+STR_STYLE					{Stil}
+STR_STYLE_CUSTOM			{Egen stil}
+STR_STYLE1					{Stil 1}
+STR_STYLE2					{Stil 2}
+STR_STYLE3					{Stil 3}
+STR_STYLE4					{Stil 4}
+STR_STYLE5					{Stil 5}
+STR_STYLE6					{Stil 6}
+STR_FREEOF					{ledigt av}
+STR_ROOTLABEL				{Rot}
+STR_FM_ICONSIZE				{Ikonstorlek}
 STR_FM_BIG					{Big}
-STR_FM_SMALL				{Small}
-STR_FM_ROWNUMBER			{Text row number}
-STR_FM_ROWSIZE				{Row size}
-STR_FM_LEFT_CONTENT			{Row content [LEFT]}
-STR_FM_RIGHT_CONTENT		{Row content [RIGHT]}
-STR_FM_EMPTY				{Empty}
-STR_FM_MOUNTPOINT			{Mount point}
-STR_FM_DEVICE				{Device}
-STR_FM_LABEL				{Label}
-STR_FM_CAPACITY				{Capacity bar}
-STR_FM_MEMINSIDE			{Inside memory}
-STR_FM_MEMOUTSIDE			{Outside memory}
-STR_FM_FILESYSTEM			{Files system}
-STR_FM_CB_WIDTH				{Capacity bar width}
-STR_FM_MEMORY				{Memory}
-STR_FM_ICON					{Icons}
-STR_FM_FILEFOLDER			{File and Folder}
-STR_FM_CUSTOM				{Custom icons}
-STR_FM_CB_FILL				{Fill}
-STR_EDIT_IDPS				{Edit IDPS}
+STR_FM_SMALL				{Liten}
+STR_FM_ROWNUMBER			{Antal textrader}
+STR_FM_ROWSIZE				{Radstorlek}
+STR_FM_LEFT_CONTENT			{Radinnehåll [VÄNSTER]}
+STR_FM_RIGHT_CONTENT		{Radinnehåll [HÖGER]}
+STR_FM_EMPTY				{Tom}
+STR_FM_MOUNTPOINT			{Monteringspunkt}
+STR_FM_DEVICE				{Enhet}
+STR_FM_LABEL				{Etikett}
+STR_FM_CAPACITY				{Kapacitetsstapel}
+STR_FM_MEMINSIDE			{Internt minne}
+STR_FM_MEMOUTSIDE			{Externt minne}
+STR_FM_FILESYSTEM			{Filsystem}
+STR_FM_CB_WIDTH				{Kapacitetsstapelns bredd}
+STR_FM_MEMORY				{Minne}
+STR_FM_ICON					{Ikoner}
+STR_FM_FILEFOLDER			{Fil och mapp}
+STR_FM_CUSTOM				{Egna ikoner}
+STR_FM_CB_FILL				{Fyllning}
+STR_EDIT_IDPS				{Redigera IDPS}
 STR_FILTER_NOGAME			{No games found. Adjust your filter.}
-STR_SYMLINK_SRC				{SymLink source}
-STR_SYMLINK_TARGET			{SymLink target}
-STR_LOAD_MAMBA				{Load mamba}
+STR_SYMLINK_SRC				{Symlänkens källa}
+STR_SYMLINK_TARGET			{Symlänkens mål}
+STR_LOAD_MAMBA				{Ladda mamba}
 
-STR_CONVERT_TO_PNG			{Convert to PNG}
-STR_MOUNT_DEVBLIND			{Unprotect dev_flash}
-STR_UNMOUNT_DEVBLIND		{Protect dev_flash}
-STR_BT_AUDIO				{Game-pad audio out}
-STR_BT_AUDIO_DESC			{Play sound through the game-pad while playing. Tested with a DS4.}
+STR_CONVERT_TO_PNG			{Konvertera till PNG}
+STR_MOUNT_DEVBLIND			{Lås upp dev_flash}
+STR_UNMOUNT_DEVBLIND		{Skydda dev_flash}
+STR_BT_AUDIO				{Ljud via handkontrollen}
+STR_BT_AUDIO_DESC			{Spela upp ljud genom handkontrollen under spel. Testat med en DS4.}
 STR_GAME_UPDATE_TITLE		{PS3 game updates downloader}
-STR_CURRENT_VERS			{Current version}
-STR_CANT_MOUNT_PEEKPOKE		{Unmountable : PEEK and POKE unavailable, mamba can't be installed}
-STR_CANT_MOUNT_UNKFW		{Unmountable : unknown firmware, mamba can't be installed.}
-STR_CANT_MOUNT				{Unmountable}
-STR_ONLY_FAV				{Only favorites}
-STR_ALL_GAMES				{All games}
-STR_DISPLAY					{Display}
-STR_DUMP_DEC				{Dump decrypted Blu-Ray disc}
-STR_DUMP_DEC_DESC			{Get a proper iso of your disc with the IRD. It will upload the IRD to the database once it's finished.}
-STR_DUMP_ENC				{Dump encrypted Blu-Ray disc}
-STR_DUMP_DISC_KEY			{Dump Blu-Ray disc key}
-STR_DUMP_ERK				{Dump eid root key}
-STR_DUMP_3DUMP				{Dump 3Dump.bin}
-STR_SYSTEM_TOOLS			{System tools}
+STR_CURRENT_VERS			{Nuvarande version}
+STR_CANT_MOUNT_PEEKPOKE		{Kan inte monteras : PEEK och POKE saknas, mamba kan inte installeras}
+STR_CANT_MOUNT_UNKFW		{Kan inte monteras : okänd firmware, mamba kan inte installeras.}
+STR_CANT_MOUNT				{Kan inte monteras}
+STR_ONLY_FAV				{Endast favoriter}
+STR_ALL_GAMES				{Alla spel}
+STR_DISPLAY					{Visning}
+STR_DUMP_DEC				{Dumpa dekrypterad Blu-ray-skiva}
+STR_DUMP_DEC_DESC			{Gör en korrekt ISO av skivan med IRD-filen. När den är klar laddas IRD-filen upp till databasen.}
+STR_DUMP_ENC				{Dumpa krypterad Blu-ray-skiva}
+STR_DUMP_DISC_KEY			{Dumpa Blu-ray-skivans nyckel}
+STR_DUMP_ERK				{Dumpa eid root key}
+STR_DUMP_3DUMP				{Dumpa 3Dump.bin}
+STR_SYSTEM_TOOLS			{Systemverktyg}

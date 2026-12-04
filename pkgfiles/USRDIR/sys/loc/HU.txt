@@ -14,7 +14,7 @@ STR_FILE					{Fájl}
 STR_CANCEL					{Elvet}
 STR_TURNOFF					{Kikapcsolni}
 STR_CANCELLED				{Törölve}
-STR_UNIT					{Bytes}
+STR_UNIT					{bájt}
 STR_TOTALSIZE				{Teljes méret}
 STR_HIDELOGS				{Naplók elrejtése}
 STR_SHOWLOGS				{Naplók mutatása}
@@ -92,7 +92,7 @@ STR_DISABLE_NETEMU			{NetEMU Kikapcsolása}
 STR_ENABLE_NETEMU			{NetEMU Bekapcsolása}
 STR_NETEMU_DESC				{A ps2 netemu használatának kényszerítése.}
 STR_SAVE_CONFIG				{Mentés CONFIG}
-STR_CONFIG					{Configuration}
+STR_CONFIG					{Konfiguráció}
 STR_CONFIG_DESC				{[Próba] Hozz létre saját CONFIG fájlt, javítást a játékodhoz.}
 STR_NONE					{Semmi}
 STR_CHECK_MD5				{MD5 Ellenőrzés}
@@ -141,9 +141,9 @@ STR_CHECK_DESC				{Ellenőrizd, hogy a játékok fájljai nem módosultak-e.}
 STR_DL_UPDATE				{Frissítés letöltése}
 STR_DL_UPDATE_DESC			{Töltsd le a játék frissítéseit a /dev_hdd0/ packages mappába.}
 STR_OPEN_WINDOW				{Új Ablak}
-STR_DUMP_LV1				{Dump lv1}
-STR_DUMP_LV2				{Dump lv2}
-STR_DUMP_FLASH				{Dump flash}
+STR_DUMP_LV1				{lv1 mentése}
+STR_DUMP_LV2				{lv2 mentése}
+STR_DUMP_FLASH				{flash mentése}
 STR_REFRESH					{Frissítés}
 STR_NEWFOLDER				{Új Mappa}
 STR_NEWFILE					{Új Fájl}
@@ -253,7 +253,7 @@ STR_ADD						{Hozzáadás}
 STR_LOAD					{Betöltés}
 STR_CHANGE					{Csere}
 STR_COLOR					{Szín}
-STR_RESET					{Reset}
+STR_RESET					{Visszaállítás}
 STR_FAILED					{Sikertelen}
 STR_DONE					{Kész}
 STR_OPEN					{Nyit}
@@ -301,81 +301,81 @@ STR_SHOW_WAVES_DESC			{Hullámok megjelenítése a háttérben.}
 STR_WAVES_COLOR				{Hullám színe}
 STR_WAVES_COLOR_DESC		{Módosítsa a hullámok színét.}
 STR_USE_CONFIG				{Nem használja a "* .CONFIG" PS2 konfigurációs fájlt.}
-STR_COLORSET				{ColorSet}
-STR_COLORSET_DESC 			{Choose a predefined set of colors to use in ManaGunZ.}
-STR_GRID_SCROLL				{Scroll}
-STR_ADD_LIMG				{Add LIMG}
-STR_REMOVE_LIMG				{Remove LIMG}
-STR_LIMG_DESC				{It may fix few games.}
-STR_FONT					{Font}
-STR_FONT_DESC				{Change the font.}
-STR_MOVE					{Move}
-STR_JOIN					{Join}
-STR_JOIN_DESC				{Merge .666XX files.}
-STR_COLOR_FILTER			{Color Filters}
-STR_COLOR_NOTIF				{Notification}
-STR_COLOR_BOXHEAD			{Box header}
-STR_COLOR_BOXBODY			{Box body}
-STR_COLOR_SIDEBAR			{Sidebar }
-STR_COLOR_BGS				{Setting background}
-STR_COLOR_BG				{Background}
+STR_COLORSET				{Színkészlet}
+STR_COLORSET_DESC 			{Válassz egy előre beállított színkészletet a ManaGunZ-hez.}
+STR_GRID_SCROLL				{Görgetés}
+STR_ADD_LIMG				{LIMG hozzáadása}
+STR_REMOVE_LIMG				{LIMG eltávolítása}
+STR_LIMG_DESC				{Néhány játékot javíthat.}
+STR_FONT					{Betűtípus}
+STR_FONT_DESC				{A betűtípus módosítása.}
+STR_MOVE					{Áthelyezés}
+STR_JOIN					{Egyesítés}
+STR_JOIN_DESC				{.666XX fájlok egyesítése.}
+STR_COLOR_FILTER			{Színszűrők}
+STR_COLOR_NOTIF				{Értesítés}
+STR_COLOR_BOXHEAD			{Doboz fejléce}
+STR_COLOR_BOXBODY			{Doboz tartalma}
+STR_COLOR_SIDEBAR			{Oldalsáv}
+STR_COLOR_BGS				{Beállítások háttere}
+STR_COLOR_BG				{Háttér}
 
-STR_ROOT_DISPLAY			{Root display}
-STR_ROOT_DISPLAY_DESC		{Change the display of the root in FileManager.}
-STR_STYLE					{Style}
-STR_STYLE_CUSTOM			{Custom style}
-STR_STYLE1					{Style 1}
-STR_STYLE2					{Style 2}
-STR_STYLE3					{Style 3}
-STR_STYLE4					{Style 4}
-STR_STYLE5					{Style 5}
-STR_STYLE6					{Style 6}
-STR_FREEOF					{free of}
-STR_ROOTLABEL				{Root}
-STR_FM_ICONSIZE				{Icon size}
+STR_ROOT_DISPLAY			{Gyökér megjelenítése}
+STR_ROOT_DISPLAY_DESC		{A gyökér megjelenítésének módosítása a Fájlkezelőben.}
+STR_STYLE					{Stílus}
+STR_STYLE_CUSTOM			{Egyéni stílus}
+STR_STYLE1					{Stílus 1}
+STR_STYLE2					{Stílus 2}
+STR_STYLE3					{Stílus 3}
+STR_STYLE4					{Stílus 4}
+STR_STYLE5					{Stílus 5}
+STR_STYLE6					{Stílus 6}
+STR_FREEOF					{szabad, összesen}
+STR_ROOTLABEL				{Gyökér}
+STR_FM_ICONSIZE				{Ikonméret}
 STR_FM_BIG					{Big}
-STR_FM_SMALL				{Small}
-STR_FM_ROWNUMBER			{Text row number}
-STR_FM_ROWSIZE				{Row size}
-STR_FM_LEFT_CONTENT			{Row content [LEFT]}
-STR_FM_RIGHT_CONTENT		{Row content [RIGHT]}
-STR_FM_EMPTY				{Empty}
-STR_FM_MOUNTPOINT			{Mount point}
-STR_FM_DEVICE				{Device}
-STR_FM_LABEL				{Label}
-STR_FM_CAPACITY				{Capacity bar}
-STR_FM_MEMINSIDE			{Inside memory}
-STR_FM_MEMOUTSIDE			{Outside memory}
-STR_FM_FILESYSTEM			{Files system}
-STR_FM_CB_WIDTH				{Capacity bar width}
-STR_FM_MEMORY				{Memory}
-STR_FM_ICON					{Icons}
-STR_FM_FILEFOLDER			{File and Folder}
-STR_FM_CUSTOM				{Custom icons}
-STR_FM_CB_FILL				{Fill}
-STR_EDIT_IDPS				{Edit IDPS}
+STR_FM_SMALL				{Kicsi}
+STR_FM_ROWNUMBER			{Szövegsorok száma}
+STR_FM_ROWSIZE				{Sorméret}
+STR_FM_LEFT_CONTENT			{Sor tartalma [BAL]}
+STR_FM_RIGHT_CONTENT		{Sor tartalma [JOBB]}
+STR_FM_EMPTY				{Üres}
+STR_FM_MOUNTPOINT			{Csatolási pont}
+STR_FM_DEVICE				{Eszköz}
+STR_FM_LABEL				{Címke}
+STR_FM_CAPACITY				{Kapacitássáv}
+STR_FM_MEMINSIDE			{Belső memória}
+STR_FM_MEMOUTSIDE			{Külső memória}
+STR_FM_FILESYSTEM			{Fájlrendszer}
+STR_FM_CB_WIDTH				{Kapacitássáv szélessége}
+STR_FM_MEMORY				{Memória}
+STR_FM_ICON					{Ikonok}
+STR_FM_FILEFOLDER			{Fájl és mappa}
+STR_FM_CUSTOM				{Egyéni ikonok}
+STR_FM_CB_FILL				{Kitöltés}
+STR_EDIT_IDPS				{IDPS szerkesztése}
 STR_FILTER_NOGAME			{No games found. Adjust your filter.}
-STR_SYMLINK_SRC				{SymLink source}
-STR_SYMLINK_TARGET			{SymLink target}
-STR_LOAD_MAMBA				{Load mamba}
+STR_SYMLINK_SRC				{Szimbolikus link forrása}
+STR_SYMLINK_TARGET			{Szimbolikus link célja}
+STR_LOAD_MAMBA				{Mamba betöltése}
 
-STR_CONVERT_TO_PNG			{Convert to PNG}
-STR_MOUNT_DEVBLIND			{Unprotect dev_flash}
-STR_UNMOUNT_DEVBLIND		{Protect dev_flash}
-STR_BT_AUDIO				{Game-pad audio out}
-STR_BT_AUDIO_DESC			{Play sound through the game-pad while playing. Tested with a DS4.}
+STR_CONVERT_TO_PNG			{Konvertálás PNG-be}
+STR_MOUNT_DEVBLIND			{dev_flash írásvédelmének feloldása}
+STR_UNMOUNT_DEVBLIND		{dev_flash védelme}
+STR_BT_AUDIO				{Hang a kontrolleren}
+STR_BT_AUDIO_DESC			{A hang a kontrolleren szól játék közben. DS4-gyel tesztelve.}
 STR_GAME_UPDATE_TITLE		{PS3 game updates downloader}
-STR_CURRENT_VERS			{Current version}
-STR_CANT_MOUNT_PEEKPOKE		{Unmountable : PEEK and POKE unavailable, mamba can't be installed}
-STR_CANT_MOUNT_UNKFW		{Unmountable : unknown firmware, mamba can't be installed.}
-STR_CANT_MOUNT				{Unmountable}
-STR_ONLY_FAV				{Only favorites}
-STR_ALL_GAMES				{All games}
-STR_DISPLAY					{Display}
-STR_DUMP_DEC				{Dump decrypted Blu-Ray disc}
-STR_DUMP_DEC_DESC			{Get a proper iso of your disc with the IRD. It will upload the IRD to the database once it's finished.}
-STR_DUMP_ENC				{Dump encrypted Blu-Ray disc}
-STR_DUMP_DISC_KEY			{Dump Blu-Ray disc key}
-STR_DUMP_ERK				{Dump eid root key}
-STR_DUMP_3DUMP				{Dump 3Dump.bin}
-STR_SYSTEM_TOOLS			{System tools}
+STR_CURRENT_VERS			{Jelenlegi verzió}
+STR_CANT_MOUNT_PEEKPOKE		{Nem csatolható : PEEK és POKE nem érhető el, a mamba nem telepíthető}
+STR_CANT_MOUNT_UNKFW		{Nem csatolható : ismeretlen firmware, a mamba nem telepíthető.}
+STR_CANT_MOUNT				{Nem csatolható}
+STR_ONLY_FAV				{Csak kedvencek}
+STR_ALL_GAMES				{Minden játék}
+STR_DISPLAY					{Megjelenítés}
+STR_DUMP_DEC				{Visszafejtett Blu-ray lemez mentése}
+STR_DUMP_DEC_DESC			{Pontos ISO a lemezről az IRD-vel. Ha kész, az IRD feltöltődik az adatbázisba.}
+STR_DUMP_ENC				{Titkosított Blu-ray lemez mentése}
+STR_DUMP_DISC_KEY			{Blu-ray lemezkulcs mentése}
+STR_DUMP_ERK				{eid root key mentése}
+STR_DUMP_3DUMP				{3Dump.bin mentése}
+STR_SYSTEM_TOOLS			{Rendszereszközök}

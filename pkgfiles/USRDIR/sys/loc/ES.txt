@@ -261,7 +261,7 @@ STR_CLOSE					{Cerrar}
 STR_OPTION					{Opciones}
 STR_SELECT					{Marcar}
 STR_WINDOW					{Mover ventana}
-STR_CLICK					{Click}
+STR_CLICK					{Clic}
 STR_CURSOR					{Puntero}
 STR_NEXT					{Siguiente}
 STR_PREVIOUS				{Anterior}

@@ -222,7 +222,7 @@ STR_UI_DESC					{Изменить интерфейс.}
 STR_SIDE_MENU				{Боковое меню игры}
 STR_SIDE_MENU_DESC			{Показать игровое меню в правой части экрана.}
 STR_SHOW_PIC1				{Показать PIC1}
-STR_SHOW_PIC1_DESC			{Показать фоновое изображение текущей игры 'PIC1'. Используйте R1 в меню интерфейса 'СПИСОК' и 'СЕТКА' для его отображения.
+STR_SHOW_PIC1_DESC			{Показать фоновое изображение текущей игры 'PIC1'. Используйте R1 в меню интерфейса 'СПИСОК' и 'СЕТКА' для его отображения.}
 STR_SHOW_COVER				{Показать обложку}
 STR_SHOW_COVER_DESC			{Показать обложку игры.}
 STR_SHOW_GAMECASE			{Показать боксы игр}
@@ -312,70 +312,70 @@ STR_FONT_DESC				{Изменить шрифт.}
 STR_MOVE					{Переместить}
 STR_JOIN					{Соединить}
 STR_JOIN_DESC				{Объединить .666XX файлы.}
-STR_COLOR_FILTER			{Color Filters}
-STR_COLOR_NOTIF				{Notification}
-STR_COLOR_BOXHEAD			{Box header}
-STR_COLOR_BOXBODY			{Box body}
-STR_COLOR_SIDEBAR			{Sidebar }
-STR_COLOR_BGS				{Setting background}
-STR_COLOR_BG				{Background}
+STR_COLOR_FILTER			{Цветовые фильтры}
+STR_COLOR_NOTIF				{Уведомление}
+STR_COLOR_BOXHEAD			{Заголовок окна}
+STR_COLOR_BOXBODY			{Тело окна}
+STR_COLOR_SIDEBAR			{Боковая панель}
+STR_COLOR_BGS				{Фон настроек}
+STR_COLOR_BG				{Фон}
 
-STR_ROOT_DISPLAY			{Root display}
-STR_ROOT_DISPLAY_DESC		{Change the display of the root in FileManager.}
-STR_STYLE					{Style}
-STR_STYLE_CUSTOM			{Custom style}
-STR_STYLE1					{Style 1}
-STR_STYLE2					{Style 2}
-STR_STYLE3					{Style 3}
-STR_STYLE4					{Style 4}
-STR_STYLE5					{Style 5}
-STR_STYLE6					{Style 6}
-STR_FREEOF					{free of}
-STR_ROOTLABEL				{Root}
-STR_FM_ICONSIZE				{Icon size}
+STR_ROOT_DISPLAY			{Вид корня}
+STR_ROOT_DISPLAY_DESC		{Изменить вид корня в файловом менеджере.}
+STR_STYLE					{Стиль}
+STR_STYLE_CUSTOM			{Свой стиль}
+STR_STYLE1					{Стиль 1}
+STR_STYLE2					{Стиль 2}
+STR_STYLE3					{Стиль 3}
+STR_STYLE4					{Стиль 4}
+STR_STYLE5					{Стиль 5}
+STR_STYLE6					{Стиль 6}
+STR_FREEOF					{свободно из}
+STR_ROOTLABEL				{Корень}
+STR_FM_ICONSIZE				{Размер значков}
 STR_FM_BIG					{Big}
-STR_FM_SMALL				{Small}
-STR_FM_ROWNUMBER			{Text row number}
-STR_FM_ROWSIZE				{Row size}
-STR_FM_LEFT_CONTENT			{Row content [LEFT]}
-STR_FM_RIGHT_CONTENT		{Row content [RIGHT]}
-STR_FM_EMPTY				{Empty}
-STR_FM_MOUNTPOINT			{Mount point}
-STR_FM_DEVICE				{Device}
-STR_FM_LABEL				{Label}
-STR_FM_CAPACITY				{Capacity bar}
-STR_FM_MEMINSIDE			{Inside memory}
-STR_FM_MEMOUTSIDE			{Outside memory}
-STR_FM_FILESYSTEM			{Files system}
-STR_FM_CB_WIDTH				{Capacity bar width}
-STR_FM_MEMORY				{Memory}
-STR_FM_ICON					{Icons}
-STR_FM_FILEFOLDER			{File and Folder}
-STR_FM_CUSTOM				{Custom icons}
-STR_FM_CB_FILL				{Fill}
-STR_EDIT_IDPS				{Edit IDPS}
+STR_FM_SMALL				{Маленький}
+STR_FM_ROWNUMBER			{Число строк текста}
+STR_FM_ROWSIZE				{Размер строки}
+STR_FM_LEFT_CONTENT			{Содержимое строки [СЛЕВА]}
+STR_FM_RIGHT_CONTENT		{Содержимое строки [СПРАВА]}
+STR_FM_EMPTY				{Пусто}
+STR_FM_MOUNTPOINT			{Точка монтирования}
+STR_FM_DEVICE				{Устройство}
+STR_FM_LABEL				{Метка}
+STR_FM_CAPACITY				{Шкала заполнения}
+STR_FM_MEMINSIDE			{Внутренняя память}
+STR_FM_MEMOUTSIDE			{Внешняя память}
+STR_FM_FILESYSTEM			{Файловая система}
+STR_FM_CB_WIDTH				{Ширина шкалы}
+STR_FM_MEMORY				{Память}
+STR_FM_ICON					{Значки}
+STR_FM_FILEFOLDER			{Файл и папка}
+STR_FM_CUSTOM				{Свои значки}
+STR_FM_CB_FILL				{Заливка}
+STR_EDIT_IDPS				{Изменить IDPS}
 STR_FILTER_NOGAME			{No games found. Adjust your filter.}
-STR_SYMLINK_SRC				{SymLink source}
-STR_SYMLINK_TARGET			{SymLink target}
-STR_LOAD_MAMBA				{Load mamba}
+STR_SYMLINK_SRC				{Источник симв. ссылки}
+STR_SYMLINK_TARGET			{Цель симв. ссылки}
+STR_LOAD_MAMBA				{Загрузить mamba}
 
-STR_CONVERT_TO_PNG			{Convert to PNG}
-STR_MOUNT_DEVBLIND			{Unprotect dev_flash}
-STR_UNMOUNT_DEVBLIND		{Protect dev_flash}
-STR_BT_AUDIO				{Game-pad audio out}
-STR_BT_AUDIO_DESC			{Play sound through the game-pad while playing. Tested with a DS4.}
+STR_CONVERT_TO_PNG			{Преобразовать в PNG}
+STR_MOUNT_DEVBLIND			{Снять защиту dev_flash}
+STR_UNMOUNT_DEVBLIND		{Защитить dev_flash}
+STR_BT_AUDIO				{Звук через геймпад}
+STR_BT_AUDIO_DESC			{Звук через геймпад во время игры. Проверено с DS4.}
 STR_GAME_UPDATE_TITLE		{PS3 game updates downloader}
-STR_CURRENT_VERS			{Current version}
-STR_CANT_MOUNT_PEEKPOKE		{Unmountable : PEEK and POKE unavailable, mamba can't be installed}
-STR_CANT_MOUNT_UNKFW		{Unmountable : unknown firmware, mamba can't be installed.}
-STR_CANT_MOUNT				{Unmountable}
-STR_ONLY_FAV				{Only favorites}
-STR_ALL_GAMES				{All games}
-STR_DISPLAY					{Display}
-STR_DUMP_DEC				{Dump decrypted Blu-Ray disc}
-STR_DUMP_DEC_DESC			{Get a proper iso of your disc with the IRD. It will upload the IRD to the database once it's finished.}
-STR_DUMP_ENC				{Dump encrypted Blu-Ray disc}
-STR_DUMP_DISC_KEY			{Dump Blu-Ray disc key}
-STR_DUMP_ERK				{Dump eid root key}
-STR_DUMP_3DUMP				{Dump 3Dump.bin}
-STR_SYSTEM_TOOLS			{System tools}
+STR_CURRENT_VERS			{Текущая версия}
+STR_CANT_MOUNT_PEEKPOKE		{Невозможно смонтировать : PEEK и POKE недоступны, mamba не установить}
+STR_CANT_MOUNT_UNKFW		{Невозможно смонтировать : неизвестная прошивка, mamba не установить.}
+STR_CANT_MOUNT				{Невозможно смонтировать}
+STR_ONLY_FAV				{Только избранное}
+STR_ALL_GAMES				{Все игры}
+STR_DISPLAY					{Отображение}
+STR_DUMP_DEC				{Дамп расшифрованного диска Blu-ray}
+STR_DUMP_DEC_DESC			{Точный ISO диска по IRD. После завершения IRD будет загружен в базу.}
+STR_DUMP_ENC				{Дамп зашифрованного диска Blu-ray}
+STR_DUMP_DISC_KEY			{Дамп ключа диска Blu-ray}
+STR_DUMP_ERK				{Дамп eid root key}
+STR_DUMP_3DUMP				{Дамп 3Dump.bin}
+STR_SYSTEM_TOOLS			{Системные инструменты}

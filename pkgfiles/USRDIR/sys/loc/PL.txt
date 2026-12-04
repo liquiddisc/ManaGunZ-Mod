@@ -253,7 +253,7 @@ STR_ADD						{Dodaj}
 STR_LOAD					{Załaduj}
 STR_CHANGE					{Zmień}
 STR_COLOR					{Kolor}
-STR_RESET					{Reset}
+STR_RESET					{Resetuj}
 STR_FAILED					{Niepowodzenie}
 STR_DONE					{Gotowe}
 STR_OPEN					{Otwórz}
@@ -322,7 +322,7 @@ STR_COLOR_BG				{Tło}
 
 STR_ROOT_DISPLAY			{Główny wyświetlacz}
 STR_ROOT_DISPLAY_DESC		{Zmień wyświetlanie katalogu głównego w FileManager.}
-STR_STYLE					{Style}
+STR_STYLE					{Styl}
 STR_STYLE_CUSTOM			{Niestandardowy styl}
 STR_STYLE1					{Styl 1}
 STR_STYLE2					{Styl 2}
@@ -379,3 +379,4 @@ STR_DUMP_DISC_KEY			{Zrzuć klucz dysku Blu-Ray}
 STR_DUMP_ERK				{Zrzuć klucz główny eid}
 STR_DUMP_3DUMP				{Zrzuć 3Dump.bin}
 STR_SYSTEM_TOOLS			{Narzędzia systemowe}
+STR_EXIT				{Wyjście}

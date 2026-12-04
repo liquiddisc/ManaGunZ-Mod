@@ -8,13 +8,13 @@ STR_COPYING					{Copia in corso...}
 STR_FROM					{da}
 STR_TO						{a}
 STR_FILES					{Files}
-STR_DIRS					{Directories}
+STR_DIRS					{Cartelle}
 STR_UNKNOWN					{Sconosciuto}
 STR_FILE					{File}
 STR_CANCEL					{Cancella}
 STR_TURNOFF					{Spegni}
 STR_CANCELLED				{Cancellato}
-STR_UNIT					{Bytes}
+STR_UNIT					{Byte}
 STR_TOTALSIZE				{Dimensione totale}
 STR_HIDELOGS				{Nascondi logs}
 STR_SHOWLOGS				{Visualizza logs}
@@ -24,7 +24,7 @@ STR_SETTINGS				{Impostazioni}
 STR_MOUNTGAME				{Monta un Gioco}
 STR_FILTER					{Filtro}
 STR_FAVORITE				{Preferiti}
-STR_FILEMANAGER				{File Manager}
+STR_FILEMANAGER				{Gestione file}
 STR_HOLD					{Tieni premuto}
 STR_EXIT					{per ritornare alla XMB}
 STR_GAME_PROP				{Proprietà del Gioco}
@@ -34,11 +34,11 @@ STR_GAME_FORMAT				{Formato}
 STR_GAME_SIZE				{Dimensione}
 STR_GAME_PLATFORM			{Piattaforma}
 STR_SYSVERS					{Firmware}
-STR_GAMEID					{Identifier}
+STR_GAMEID					{Identificativo}
 STR_ELFCRC					{ELF CRC}
 STR_ELFCRCO					{ELF CRC (Originale)}
 STR_BACK					{Indietro}
-STR_ENTER					{Enter}
+STR_ENTER					{Entra}
 STR_UPDATE_FOUND			{Aggiornamento trovato}
 STR_UPDATE					{Aggiorna}
 STR_SIZE					{Dimensione}
@@ -49,7 +49,7 @@ STR_UNPLUG					{Scollegare i seguenti dispositivi}
 STR_PATH					{Percorso}
 STR_TYPE					{Tipo}
 STR_FOLDER					{Cartella}
-STR_DIR						{Directory}
+STR_DIR						{Cartella}
 STR_MULT					{Multiplo}
 STR_THM_SETTINGS			{Impostazioni dei temi}
 STR_THM						{Tema}
@@ -108,7 +108,7 @@ STR_CLEAN_SYSCALL			{Pulisci syscall}
 STR_CLEAN_SYSCALL_DESC		{Disattiva le syscall peek & poke .}
 STR_CHANGE_IDPS				{Cambia IDPS}
 STR_CHANGE_IDPS_DESC		{Cambia il tuo IDPS nel lv2.}
-STR_EXT_GAME_DATA			{Ext. Game Data}
+STR_EXT_GAME_DATA			{Dati di gioco est.}
 STR_EXT_GAME_DATA_DESC		{Installa i dati di gioco sul tuo dispositivo USB al posto del tuo sistema.}
 STR_PAYLOAD					{Payload}
 STR_PAYLOAD_DESC			{Permette di scegliere il payload per montare il tuo backup.}
@@ -134,7 +134,7 @@ STR_EXTRACT_ISO				{Estrai ISO}
 STR_EXTRACT_ISO_DESC		{Estrae i file dalla tua ISO in una cartella.}
 STR_CONVERT_ISO				{Converti in ISO}
 STR_CONVERT_ISO_DESC		{Converte il backup in ISO.}
-STR_FIX_PERMS				{Fix permissions}
+STR_FIX_PERMS				{Correggi permessi}
 STR_FIX_PERMS_DESC			{Imposta il valore di autorizzazione a 0777 di ciascuna cartella e file del backup.}
 STR_CHECK_IRD				{Controlla files (IRD)}
 STR_CHECK_DESC				{Controlla se i file dei backup non vengono modificati.}
@@ -219,7 +219,7 @@ STR_COLOR_DESC				{Cambia i colori utilizzati da ManaGunZ.}
 STR_UI_SETTINGS				{Impostazioni dell'interfaccia utente}
 STR_UI						{Interfaccia utente}
 STR_UI_DESC					{Cambia l'interfaccia.}
-STR_SIDE_MENU				{Game SideMenu}
+STR_SIDE_MENU				{Menu laterale del gioco}
 STR_SIDE_MENU_DESC			{Visualizza il menu di gioco nel lato destro dello schermo.}
 STR_SHOW_PIC1				{Visualizza PIC1}
 STR_SHOW_PIC1_DESC			{Mostra l'immagine di sfondo dei giochi attualmente selezionati 'PIC1'. Utilizza R1 con l'elenco UI e GRID per visualizzarlo.}
@@ -261,7 +261,7 @@ STR_CLOSE					{Chiudi}
 STR_OPTION					{Opzioni}
 STR_SELECT					{Seleziona}
 STR_WINDOW					{Finestra}
-STR_CLICK					{Click}
+STR_CLICK					{Clic}
 STR_CURSOR					{Cursore}
 STR_NEXT					{Avanti}
 STR_PREVIOUS				{Indietro}
@@ -273,7 +273,7 @@ STR_ASK_PLUGINS				{Per utilizzare il plugin manager, i plugin devono essere in 
 STR_CHANGE_VALUE			{Cambia valore}
 STR_LOAD_IDPS_LV2			{Carica IDPS dal lv2}
 STR_LOAD_IDPS_EID5			{Carica IDPS da EID5}
-STR_NAME					{Name}
+STR_NAME					{Nome}
 STR_DOCK_RIGHT				{Dock a destra}
 STR_DOCK_LEFT				{Dock a sinistra}
 STR_DOCK_FULL				{Dock per pieno}
@@ -303,79 +303,79 @@ STR_WAVES_COLOR_DESC		{Cambia il colore delle onde.}
 STR_USE_CONFIG				{Non stai utilizzando un file di configurazione PS2 '* .CONFIG'.}
 STR_COLORSET				{Set di Colori}
 STR_COLORSET_DESC 			{Scegli un set predefinito di colori da usare in ManaGunZ.}
-STR_GRID_SCROLL				{Scroll}
+STR_GRID_SCROLL				{Scorrimento}
 STR_ADD_LIMG				{Aggiungi LIMG}
 STR_REMOVE_LIMG				{Rimuovi LIMG}
 STR_LIMG_DESC				{Potrebbe fixare alcuni giochi.}
-STR_FONT					{Font}
+STR_FONT					{Carattere}
 STR_FONT_DESC				{Cambia il font.}
 STR_MOVE					{Muovi}
-STR_JOIN					{Join}
-STR_JOIN_DESC				{Merge .666XX files.}
-STR_COLOR_FILTER			{Color Filters}
-STR_COLOR_NOTIF				{Notification}
-STR_COLOR_BOXHEAD			{Box header}
-STR_COLOR_BOXBODY			{Box body}
-STR_COLOR_SIDEBAR			{Sidebar }
-STR_COLOR_BGS				{Setting background}
-STR_COLOR_BG				{Background}
+STR_JOIN					{Unisci}
+STR_JOIN_DESC				{Unisci i file .666XX.}
+STR_COLOR_FILTER			{Filtri colore}
+STR_COLOR_NOTIF				{Notifica}
+STR_COLOR_BOXHEAD			{Intestazione riquadro}
+STR_COLOR_BOXBODY			{Corpo riquadro}
+STR_COLOR_SIDEBAR			{Barra laterale}
+STR_COLOR_BGS				{Sfondo impostazioni}
+STR_COLOR_BG				{Sfondo}
 
-STR_ROOT_DISPLAY			{Root display}
-STR_ROOT_DISPLAY_DESC		{Change the display of the root in FileManager.}
-STR_STYLE					{Style}
-STR_STYLE_CUSTOM			{Custom style}
-STR_STYLE1					{Style 1}
-STR_STYLE2					{Style 2}
-STR_STYLE3					{Style 3}
-STR_STYLE4					{Style 4}
-STR_STYLE5					{Style 5}
-STR_STYLE6					{Style 6}
-STR_FREEOF					{free of}
-STR_ROOTLABEL				{Root}
-STR_FM_ICONSIZE				{Icon size}
+STR_ROOT_DISPLAY			{Visualizzazione radice}
+STR_ROOT_DISPLAY_DESC		{Cambia la visualizzazione della radice nel File Manager.}
+STR_STYLE					{Stile}
+STR_STYLE_CUSTOM			{Stile personalizzato}
+STR_STYLE1					{Stile 1}
+STR_STYLE2					{Stile 2}
+STR_STYLE3					{Stile 3}
+STR_STYLE4					{Stile 4}
+STR_STYLE5					{Stile 5}
+STR_STYLE6					{Stile 6}
+STR_FREEOF					{liberi su}
+STR_ROOTLABEL				{Radice}
+STR_FM_ICONSIZE				{Dimensione icone}
 STR_FM_BIG					{Big}
-STR_FM_SMALL				{Small}
-STR_FM_ROWNUMBER			{Text row number}
-STR_FM_ROWSIZE				{Row size}
-STR_FM_LEFT_CONTENT			{Row content [LEFT]}
-STR_FM_RIGHT_CONTENT		{Row content [RIGHT]}
-STR_FM_EMPTY				{Empty}
-STR_FM_MOUNTPOINT			{Mount point}
-STR_FM_DEVICE				{Device}
-STR_FM_LABEL				{Label}
-STR_FM_CAPACITY				{Capacity bar}
-STR_FM_MEMINSIDE			{Inside memory}
-STR_FM_MEMOUTSIDE			{Outside memory}
+STR_FM_SMALL				{Piccolo}
+STR_FM_ROWNUMBER			{Numero di righe di testo}
+STR_FM_ROWSIZE				{Dimensione riga}
+STR_FM_LEFT_CONTENT			{Contenuto riga [SINISTRA]}
+STR_FM_RIGHT_CONTENT		{Contenuto riga [DESTRA]}
+STR_FM_EMPTY				{Vuoto}
+STR_FM_MOUNTPOINT			{Punto di montaggio}
+STR_FM_DEVICE				{Dispositivo}
+STR_FM_LABEL				{Etichetta}
+STR_FM_CAPACITY				{Barra capacità}
+STR_FM_MEMINSIDE			{Memoria interna}
+STR_FM_MEMOUTSIDE			{Memoria esterna}
 STR_FM_FILESYSTEM			{Files system}
-STR_FM_CB_WIDTH				{Capacity bar width}
-STR_FM_MEMORY				{Memory}
-STR_FM_ICON					{Icons}
-STR_FM_FILEFOLDER			{File and Folder}
-STR_FM_CUSTOM				{Custom icons}
-STR_FM_CB_FILL				{Fill}
-STR_EDIT_IDPS				{Edit IDPS}
+STR_FM_CB_WIDTH				{Larghezza barra capacità}
+STR_FM_MEMORY				{Memoria}
+STR_FM_ICON					{Icone}
+STR_FM_FILEFOLDER			{File e cartella}
+STR_FM_CUSTOM				{Icone personalizzate}
+STR_FM_CB_FILL				{Riempimento}
+STR_EDIT_IDPS				{Modifica IDPS}
 STR_FILTER_NOGAME			{No games found. Adjust your filter.}
-STR_SYMLINK_SRC				{SymLink source}
-STR_SYMLINK_TARGET			{SymLink target}
-STR_LOAD_MAMBA				{Load mamba}
+STR_SYMLINK_SRC				{Origine collegamento simbolico}
+STR_SYMLINK_TARGET			{Destinazione collegamento simbolico}
+STR_LOAD_MAMBA				{Carica mamba}
 
-STR_CONVERT_TO_PNG			{Convert to PNG}
-STR_MOUNT_DEVBLIND			{Unprotect dev_flash}
-STR_UNMOUNT_DEVBLIND		{Protect dev_flash}
-STR_BT_AUDIO				{Game-pad audio out}
-STR_BT_AUDIO_DESC			{Play sound through the game-pad while playing. Tested with a DS4.}
+STR_CONVERT_TO_PNG			{Converti in PNG}
+STR_MOUNT_DEVBLIND			{Sblocca dev_flash}
+STR_UNMOUNT_DEVBLIND		{Proteggi dev_flash}
+STR_BT_AUDIO				{Audio dal controller}
+STR_BT_AUDIO_DESC			{Riproduce l'audio dal controller durante il gioco. Testato con un DS4.}
 STR_GAME_UPDATE_TITLE		{PS3 game updates downloader}
-STR_CURRENT_VERS			{Current version}
-STR_CANT_MOUNT_PEEKPOKE		{Unmountable : PEEK and POKE unavailable, mamba can't be installed}
-STR_CANT_MOUNT_UNKFW		{Unmountable : unknown firmware, mamba can't be installed.}
-STR_CANT_MOUNT				{Unmountable}
-STR_ONLY_FAV				{Only favorites}
-STR_ALL_GAMES				{All games}
-STR_DISPLAY					{Display}
-STR_DUMP_DEC				{Dump decrypted Blu-Ray disc}
-STR_DUMP_DEC_DESC			{Get a proper iso of your disc with the IRD. It will upload the IRD to the database once it's finished.}
-STR_DUMP_ENC				{Dump encrypted Blu-Ray disc}
-STR_DUMP_DISC_KEY			{Dump Blu-Ray disc key}
+STR_CURRENT_VERS			{Versione attuale}
+STR_CANT_MOUNT_PEEKPOKE		{Non montabile : PEEK e POKE non disponibili, mamba non può essere installato}
+STR_CANT_MOUNT_UNKFW		{Non montabile : firmware sconosciuto, mamba non può essere installato.}
+STR_CANT_MOUNT				{Non montabile}
+STR_ONLY_FAV				{Solo preferiti}
+STR_ALL_GAMES				{Tutti i giochi}
+STR_DISPLAY					{Visualizzazione}
+STR_DUMP_DEC				{Dump disco Blu-ray decriptato}
+STR_DUMP_DEC_DESC			{Ottieni un'ISO corretta del disco con l'IRD. Al termine l'IRD verrà caricato nel database.}
+STR_DUMP_ENC				{Dump disco Blu-ray criptato}
+STR_DUMP_DISC_KEY			{Dump chiave disco Blu-ray}
 STR_DUMP_ERK				{Dump eid root key}
 STR_DUMP_3DUMP				{Dump 3Dump.bin}
-STR_SYSTEM_TOOLS			{System tools}
+STR_SYSTEM_TOOLS			{Strumenti di sistema}
