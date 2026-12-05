@@ -15,6 +15,51 @@ Get the latest `.pkg` from the [Releases](../../releases) page and install it wi
 
 The full list is in [CHANGELOG-ManaGunZ-mod.md](CHANGELOG-ManaGunZ-mod.md).
 
+## Screenshots
+
+The webMAN MOD XMB folders made by ManaGunZ Mod (captured from a PS3):
+
+| | |
+|---|---|
+| ![Games MGZmod in the XMB](docs/screenshots/01_games_mgzmod.png) | ![Inside Games MGZmod](docs/screenshots/02_inside_games_mgzmod.png) |
+| **Games MGZmod** in the Game column | Inside it: all games, recently mounted, saved shortcuts |
+| ![ROM systems](docs/screenshots/03_roms_systems.png) | ![PSP folder](docs/screenshots/04_psp.png) |
+| ROMs: a folder per system, with RetroArch's icons | PSP: grouped by how they run on the PS3's PSP emulator |
+
+## Built-in RetroArch cores
+
+29 libretro cores built for the PS3 (PSL1GHT) come inside the pkg (`USRDIR/cores`). ManaGunZ starts them itself, so no RetroArch install is needed for these systems.
+
+| System | Core |
+|---|---|
+| NES / Famicom, Famicom Disk System | FCEUmm |
+| SNES / Super Famicom | Snes9x 2010 |
+| Mega Drive / Genesis, Master System, Game Gear, SG-1000, Mega-CD / Sega CD | Genesis Plus GX |
+| 32X | PicoDrive (current version, with its PS3 dynarec) |
+| Game Boy / Game Boy Color | Gambatte |
+| Game Boy Advance | gpSP, VBA Next |
+| PC Engine / TurboGrafx-16 | Beetle PCE Fast |
+| Arcade | FinalBurn Neo, MAME 2003-Plus, MAME 2003, MAME 2000 |
+| Atari 2600 | Stella 2014 |
+| Atari 5200 / 8-bit computers | Atari800 |
+| Atari 7800 | ProSystem |
+| Atari Lynx | Handy |
+| ColecoVision | GearColeco |
+| Intellivision | FreeIntv |
+| Odyssey² / Videopac | O2EM |
+| MSX | blueMSX |
+| Neo Geo Pocket / Color | Beetle NeoPop |
+| Virtual Boy | Beetle VB |
+| WonderSwan / Color | Beetle WonderSwan |
+| Pokémon Mini | PokeMini |
+| Amstrad CPC | Caprice32 |
+| ZX Spectrum | Fuse |
+| Amiga | PUAE |
+| Thomson MO/TO | Theodore |
+| Doom | PrBoom |
+
+Some systems need BIOS files (your own); ManaGunZ reports which ones are missing.
+
 ## Needs
 
 - A PS3 with a Cobra CFW (tested on Evilnat 4.93 and Rebug). HEN isn't tested.
