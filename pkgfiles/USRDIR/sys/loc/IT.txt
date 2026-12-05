@@ -617,3 +617,355 @@ MGZ_8E49161F				{\n\n(%d non controllato: nessuna mappa ancora, fare prima le ca
 MGZ_27650E7B				{\n%s : Giochi %d (pezzi %d)}
 MGZ_4935A929				{I giochi %d di %d NTFS / exFAT sono suddivisi in più di pezzi %d (uno schermo nero, carichi lenti). \n}
 MGZ_0E7C7332				{Scrivere l'elenco (i giochi e le loro cartelle) e gli script PC che li fissano a ogni unità? \n\n}
+MGZ_D610A993				{Coperte aggiunte dalla PC}
+MGZ_CA52732C				{ManaGunZ non ha finito di iniziare l'ultima volta: si è fermato a "%s".\n\n(A USB o hub che non risponde è la causa abituale.)}
+MGZ_C1C74622				{Ultimo gioco / PSP launcher controlli}
+MGZ_9C4D1F06				{cartelle webMAN XMB: gli script dei nuovi giochi}
+MGZ_2A0194ED				{A partire da una lista vuota}
+MGZ_59DDA19B				{La lista di gioco salvata non può essere letta}
+MGZ_164DC32C				{Perché: %.120s}
+MGZ_BB5321B4				{Lista dei giochi caricata dalla cache}
+MGZ_3C9CB060				{L'elenco di gioco salvato viene utilizzato (Impostazioni: Utilizzare sempre l'elenco di gioco salvato)}
+MGZ_F2A47471				{Elenco giochi%s dal PC tool: %d drive%s}
+MGZ_A8F2D354				{Tema del carico}
+MGZ_D9773496				{Il gioco non potrebbe essere iniziato.}
+MGZ_3B84E6ED				{Continuare senza sbirciare / poke}
+MGZ_3E07CCA5				{Le unità exFAT sono saltate questa volta (un dispositivo USB non ha risposto)}
+MGZ_EFF2BA38				{%s: NO ANSWER dopo %.0f s: andare avanti senza di esso}
+MGZ_36C75C97				{Errore sconosciuto.}
+MGZ_3C6A770E				{Il gioco non era montato. \n\n%s}
+MGZ_2ECA8839				{Montaggio annullato}
+MGZ_06C4E573				{PSP gioco montato.\n\nManaGunZ torna al XMB: avviarlo da Game > PSP Remasters. Se rimane su uno schermo nero, avviare il gioco da webMAN My Games > XML > Giochi > PSP invece (Impostazioni > XMB abbreviazioni > webMAN XMB cartelle).}
+MGZ_A671E71B				{Gioco PSP montato, ma nessun launcher PSP è stato trovato in /dev_hdd0/game (PSPC66820 o PSPM66820). \n\nStart the game from your PSP launcher on the XMB.}
+MGZ_D31C435D				{Il gioco sarà lì in pochi secondi (lo schermo può rimanere nero per un momento).}
+MGZ_7305DF0B				{Gioco montato: torna alla XMB.}
+MGZ_8CDA4474				{Cambiare la vista...}
+MGZ_3981B744				{Controlla tutto}
+MGZ_4DB2E6ED				{deselezionare tutti}
+MGZ_A082C740				{No ROMS nell'elenco (ROMS / <system>/ sul drive HDD o FAT32)}
+MGZ_8433BD90				{Tema di caricamento...}
+MGZ_03A8F63C				{Provaci.}
+MGZ_C17C7A3D				{Troppe cartelle (10 max)}
+MGZ_0F8C4533				{Già nella lista}
+MGZ_8E1FECA4				{Controllo delle coperture: si corre sullo sfondo (angolo in alto a destra).}
+MGZ_B00179D4				{Ripristino della lista di gioco precedente}
+MGZ_52AC7FE5				{File BIOS}
+MGZ_84F920DB				{%.300s\n\n Sul PC: fare doppio clic su mgz_windows.exe sull'unità (Linux : mgz linux), la scheda 'Fare una copertura .pkg'. Quindi installare lo MGZModCovers.pkg che fa.}
+MGZ_EBB2B8F4				{Elenco coperti per la PC}
+MGZ_AB0C6838				{Rescan completo}
+MGZ_EBDF74B8				{Scansione solo percorsi di gioco cambiati}
+MGZ_04818134				{%d nuovo gioco%s aggiunto dalle cartelle e unità scelte, %d non più là fuori.}
+MGZ_4126FC30				{Done.\n\nNote: l'autoboot di webMAN è impostato su\n%s\n e vince sull'ultima partita. Spegnere l'avvio automatico nella configurazione di webMAN per ottenere l'ultima partita.}
+MGZ_F245FDCB				{Non poteva cambiare l'impostazione di webMAN}
+MGZ_8076EAA8				{Impostazioni webMAN MOD}
+MGZ_EF624EF3				{Lingua di caricamento: %s}
+MGZ_51C7A2D5				{Ricaricare il tema...}
+MGZ_0479E871				{Non poteva essere cancellato (il suo disco di sola lettura, o non collegato).}
+MGZ_49EE52E4				{ROM cancellata}
+MGZ_00577147				{Eliminare questa ROM dal suo drive ?\n\n%.300s\n\n Non puo' essere annullato.}
+MGZ_B9541A85				{%s\n\nSystem: %s\nSize: %.1f MB\nCore: %s (%s)\n\n%.300s}
+MGZ_6A0A53E4				{Core: %s}
+MGZ_1D0796AF				{Nucleo : automatico}
+MGZ_1EB67DF5				{Core per questa ROM}
+MGZ_B455B57D				{Nessun altro nucleo per questo sistema è installato.}
+MGZ_36880693				{Aggiunto ai preferiti}
+MGZ_EEA0E270				{Rimuovi dai preferiti}
+MGZ_6B3DEFA6				{Titolo ID}
+MGZ_144D47C5				{Scarica l'aggiornamento v%f}
+MGZ_29C60AFC				{Parsing xml...}
+MGZ_F52A5E24				{Caricamento xml...}
+MGZ_D618CC54				{Scarica xml...}
+MGZ_41EC7D39				{%X: ISO: %02X%02X%02X%02X}
+MGZ_BE4059A5				{Prossimo ID}
+MGZ_494229B6				{Mecha HACK per mostrare GODZCD come GODZCDDA. Quindi, fa finta di essere cdda}
+MGZ_0B8A4E93				{Digitare i nomi delle cartelle di gioco (ad esempio PS2ISO, PSAGAMES): solo quelle cartelle vengono scansionate di nuovo.}
+MGZ_0B5DEA8D				{Su: mentre ManaGunZ è aperto, le grandi immagini ROMs (next to the game on the XMB) sono fatte sullo sfondo, uno ogni pochi secondi. Off: solo le copertine Download o la PC tool li fanno.}
+MGZ_6F2DE350				{On: il 3D coverflow mostra il gioco selezionato ingrandito, dall'avvio anche. L3 nel flusso di copertura lo regola e ricorda la scelta.}
+MGZ_0C4E4554				{Su: ROMs sulle unità USB caricare direttamente dall'unità. Off: sono copiati al HDD prima dalle unità RetroArch non possono leggere i settori (4K). NTFS: sempre copiato. Archivi: non imballato.}
+MGZ_9E983B75				{Su: dopo aver installato un gioco PS3, PS2 o PS1 da ManaGunZ, la XMB seleziona la sua icona del disco nella colonna del gioco (non è aperto o avviato nulla).}
+MGZ_F5170E80				{Su: arcade ROMs il controllo MAME trovato non verrà eseguito in MAME 2003-Plus, FBNeo, MAME 2003 o MAME 2000 sono nascosti dalla lista di gioco. Off: sono mostrati.}
+MGZ_61ECF94B				{ROMs che non ha funzionato in alcun core (ManaGunZ scopre o chiede dopo che una ROM è iniziata). Controllali, spostarli a ROMS not working sul loro disco, o eliminarli.}
+MGZ_5AEF4FC5				{Controlla le cerniere arcade contro i set MAME 2003-Plus, FBNeo, MAME 2003 e MAME 2000, quindi offre di eliminare quelli che non vengono eseguiti in nessuno di loro.}
+MGZ_AB815DFE				{Mostra ciò che webMAN MOD ha bisogno di montare l'ultimo gioco all'avvio, e ciò che manca.}
+MGZ_3E097CC5				{Cerca di nuovo i file di copertura di ogni gioco (utilizzalo dopo l'aggiunta o l'eliminazione copre te stesso).}
+MGZ_B7429957				{Scrive un elenco dei tuoi giochi con link alle loro copertine, per aprire su un PC.}
+MGZ_634DC71A				{Estrarre l'archivio...}
+MGZ_5E98C4F3				{Impostare i permessi...}
+MGZ_B8E93CDC				{Convertire in PNG...}
+MGZ_BF1A8A36				{Convertire in JS...}
+MGZ_DC05A097				{Convertire in wav...}
+MGZ_A167ADAE				{Convertire in DDS...}
+MGZ_4C4FCE10				{Estrarre QRC...}
+MGZ_FE4B002F				{Estrarre RAF...}
+MGZ_219F3D19				{Estrarre P3T...}
+MGZ_B0D02C91				{Estrazione di THM: %s}
+MGZ_96279381				{Decompressione CSO: %s}
+MGZ_74109588				{Compressore ISO: %s}
+MGZ_4623B77A				{Convertire in ISO: %s}
+MGZ_D7050ACE				{Estrazione %s}
+MGZ_777598B6				{Una cartella non può essere incollata in sé}
+MGZ_2B3E681D				{Non trovato!}
+MGZ_0EEA3884				{Trovato!}
+MGZ_F975B572				{, alcuni tenuti (il loro originale è andato)}
+MGZ_795336BE				{, un po' di sinistra (qualcosa è al loro vecchio posto, o se ne sono andati)}
+MGZ_392A3344				{%s: %d done%s}
+MGZ_A3C64A13				{Cancellazione della copia: %s}
+MGZ_01A8F578				{Indietro: %s}
+MGZ_48B7EAF0				{Nessun titolo nel PARAM.SFO del gioco (non valido) : %s}
+MGZ_2D105BB5				{Non aprire %s}
+MGZ_304F5054				{Non è valido PARAM.SFO: %s}
+MGZ_9371364F				{Troppi file...}
+MGZ_B44F257F				{Ultima versione: %.2f}
+MGZ_8E80AF03				{Versione attuale: %.2f}
+MGZ_F601E442				{Nessun gioco legato.}
+MGZ_51BC9328				{%d file%s cancellato. webMAN's My Games mostra di nuovo la sua lista (dopo che webMAN lo aggiorna, o un riavvio).}
+MGZ_FF3227DA				{Nessun gioco nella lista.}
+MGZ_C3DCB949				{Più tardi: Impostazioni > XMB abbreviazioni > webMAN XMB cartelle > Fai tutti i nuovi script. \n\nLe mappe dei giochi sono fatte di nuovo allora.}
+MGZ_9AF89411				{Cancellare le mappe dei giochi: %d giochi, %d mappe}
+MGZ_95AF79D9				{Cancellare le mappe dei giochi...}
+MGZ_13AE6929				{No NTFS / exFAT giochi nella lista.}
+MGZ_290E8397				{Tick all}
+MGZ_271E89FC				{Slegare tutti}
+MGZ_A64F1126				{Nessun gioco per questa console.}
+MGZ_FFC68012				{%d giochi, %d ticked}
+MGZ_8F774765				{Giochi per XMB - %d ticked}
+MGZ_0AF9853D				{Niente da eliminare: quelle ISO non sono più sulla HDD interna. \n\nLa cartella XMB è fatta di nuovo senza di loro.}
+MGZ_9EB909DF				{Cancellazione %s}
+MGZ_2230BF10				{Niente da eliminare.}
+MGZ_12271F1A				{No PS2 ISOs sulla HDD interna.}
+MGZ_E0CDEEB2				{Leggere PS2ISO sulla HDD interna...}
+MGZ_9C8A915E				{Cartelle di recente montaggio: lettura della lista di giochi XMB (%d MB)}
+MGZ_AE147E1C				{Cartelle recentemente montate: %d / 69 file%s}
+MGZ_56FBD81D				{Non un numero: nulla è cambiato}
+MGZ_D1CDB500				{Giochi %s per console: rifare le cartelle XMB}
+MGZ_1A351011				{Recentemente montato}
+MGZ_F9DF22F5				{Giochi tenuti per console nella XMB Recentemente montato (0: illimitato)}
+MGZ_CA227155				{il XMB}
+MGZ_4220821C				{%d game%s prelevato da %s Recentemente montato.}
+MGZ_4A7BB625				{ManaGunZ di recente montato è vuoto.}
+MGZ_9EE87B46				{La XMB di recente montata è vuota.}
+MGZ_8D5DEF38				{Elenchi delle cartelle e icone: ROMS / %s: %d / %d giochi (questa parte non può essere fermata)}
+MGZ_1320EA2F				{Notare che ROMs ha ancora bisogno di una grande immagine XMB (il PC tool li fa) - %d / %d giochi (O: stop)}
+MGZ_1BB998BB				{Immagini XMB (il grande quadro accanto a una ROM sulla XMB) : Giochi %d / %d, %d fatto - O : stop (il ManaGunZ PC tool è molto più veloce)}
+MGZ_EB92932F				{Il numero di un'unità USB è cambiato: le voci di gioco di XMB fissano}
+MGZ_F88508F1				{Elimina directory launcher...}
+MGZ_EDE2075F				{Fai il pacchetto...}
+MGZ_508AC652				{Impostare il nome pkg...}
+MGZ_5641E62C				{Fare nuovo EBOOT...}
+MGZ_E2B840D1				{Estrarre EBOOT...}
+MGZ_6D442C25				{Crea AutoMount...}
+MGZ_E5508249				{Set titolo...}
+MGZ_66D412B0				{Set ID titolo...}
+MGZ_950F5441				{Ricevuto.}
+MGZ_1449FBF3				{Copia icon0...}
+MGZ_2334456C				{Ricevuto.}
+MGZ_A8886DD1				{Copia i dati dello scettro...}
+MGZ_6074D10E				{Copia plugin iso...}
+MGZ_78B31788				{Ricevuto.}
+MGZ_9AD468A4				{Gioco trovato!}
+MGZ_8CD85FEF				{Ricerca in altri dispositivi...}
+MGZ_0E7CBA28				{Fare PKG...}
+MGZ_A4262A66				{Imballaggio dei dati...}
+MGZ_6D9F6FC7				{File di costruzione...}
+MGZ_DABC1A59				{Doom: %s copiato per le mods (once)}
+MGZ_78FC360B				{Questa ROM non poteva essere trovata nelle liste di giochi della PC tool.\n\nFare la lista di giochi di nuovo con la PC tool (Crea la lista di giochi per ManaGunZ), quindi scegliere il gioco di nuovo in Giochi MGZmod.}
+MGZ_03583375				{Lo %d MAME ROMs che non verrà eseguito sono su un'unità che non è collegata: collegarlo e controllare di nuovo per eliminarli. \n\n Fino ad allora sono nascosti dalla lista (Impostazioni > Toggles: nascondi MAME ROMs che non verrà eseguito).}
+MGZ_1C9909BA				{%d zips cancellato.\n\nScan la cartella ROMS di nuovo per toglierli dall'elenco (fino a quando sono nascosti).}
+MGZ_E9812E88				{(alcuni per nome)}
+MGZ_6D7E3BC4				{per nome (guida non collegata)}
+MGZ_7582F6C8				{%d MAME ROMs controllato%s.\n\nWill run: %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d)\nWon't run: %d\n- %d sconosciuto a questi cores\n- %d hanno bisogno della loro zip madre nella stessa cartella\n- %d altri file rispetto ai set di core \n- %d non funziona, %d ha bisogno di un CHD, %d BIOS}
+MGZ_50DFED7C				{Controllo MAME cancellato (%d di %d controllato) : non salvato, niente cancellato. \n\nI risultati dell'ultimo controllo sono mantenuti.}
+MGZ_9787CB95				{Controllo MAME ROMs: %d / %d%s}
+MGZ_40465F02				{Leggendo i risultati dell'ultimo assegno...}
+MGZ_2EF0081E				{Nessun arcade ROMs nella lista (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA).}
+MGZ_341E35E5				{Le liste MAME (USRDIR/sys/mame/*.idx) non sono presenti: installare di nuovo il pkg di ManaGunZ.}
+MGZ_085B074D				{(no unità USB)}
+MGZ_7B2F6F59				{%d games these cores run aren't in your list (%d originals, %d clones).\n\nManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt}
+MGZ_E6F96D79				{Non si può fare: la sua unità è collegata?}
+MGZ_543F5600				{Andato a ROMS not working.}
+MGZ_DA314EC5				{\n\nI drive degli altri non sono collegati: riprovare con loro collegato.}
+MGZ_4266C40E				{spostato a ROMS not working}
+MGZ_3BAC52EF				{%d di %d ROMs %s.%s}
+MGZ_389A3499				{No ROMs nella lista. \n\nDopo l'avvio di una ROM, ManaGunZ scopre (o chiede) se ha funzionato; quelli che non hanno eseguito in alcun core sono elencati qui.}
+MGZ_672F317C				{RetroArch non poteva caricare %.120s in uno dei suoi core.}
+MGZ_3C1EFE77				{%.120s non è stato eseguito in alcun core ed è stato registrato. Per spostarlo o eliminarlo: SELECT > Impostazioni globali > Review/Move/Delete ROMS che non è stato eseguito.}
+MGZ_6D3BC4D7				{La prossima volta %.120s inizia con %s.}
+MGZ_F751EBE9				{Aggiunto a Review/Move/Delete ROMS che non ha eseguito (impostazioni). È nascosto dall'elenco dei giochi e dalle cartelle XMB.}
+MGZ_42EDD72D				{%d %% - %.0f / %.0f MB - %.1f MB/s - %d:%02d sinistra (O: cancel)}
+MGZ_D01ED483				{Copiazione al HDD%s%s}
+MGZ_0626AE27				{Disimballaggio %s}
+MGZ_EBA991EC				{BIOS: %s}
+MGZ_223729AC				{Nessuno dei vostri sistemi ROMS utilizza uno BIOS che può essere scelto qui.}
+MGZ_B0EF527D				{Non c'è nessuno standard conservato: niente è cambiato (non c'era prima BIOS).}
+MGZ_14B64095				{BIOS: guardando le unità per i file %s (%d byte)}
+MGZ_CCD14165				{BIOS : %s (blueMSX: l'intera cartella)}
+MGZ_8A2E3EDD				{%.0f / %.0f MB - in attesa del drive USB... %d s (O: cancel)}
+MGZ_04A9360B				{0 / %.0f MB - inizio (O: cancellazione)}
+MGZ_669AC622				{%s - il gioco: %.0f MB (%.2f GB)}
+MGZ_DC33BBC3				{Copia al HDD interno}
+MGZ_F1F6C6BC				{Cancellare una vecchia copia per fare spazio: %s}
+MGZ_5CCCBA0E				{La copia sulla HDD è danneggiata: copiarla di nuovo}
+MGZ_1088CF8D				{Stessa dimensione: utilizzando la copia sulla HDD interna}
+MGZ_5DBD9995				{BIGGER: non lo stesso file}
+MGZ_4B46B594				{SMALLER: copia incompleta}
+MGZ_AADE9659				{Sulla HDD interna: %.0f MB (%llu byte) - %s}
+MGZ_3C2E246A				{Per montare (USB drive) : %.0f MB (%llu byte)}
+MGZ_B082CBA1				{Il gioco è già sul HDD interno}
+MGZ_4F71AF10				{(more in USRDIR/setting/lastgame_check.txt)}
+MGZ_1C11DF67				{Patching explore pluging...}
+MGZ_09DAB046				{Applicare la patch reag...}
+MGZ_0B9026B5				{Applicare IRIS patch a libfs...}
+MGZ_02C47FF6				{Scollegare tutti i dispositivi USB}
+MGZ_938BCEDA				{Dimissioni %s}
+MGZ_858C15D2				{Dimissioni EBOOT.BIN}
+MGZ_37AEE85E				{Copre pkg: marcatura dei giochi che hanno copertine (una volta installato)}
+MGZ_645E08E8				{\nCon ManaGunZ PC tool, per le coperture: mgz_windows.exe (Windows), mgz linux (Linux).}
+MGZ_CCDF2828				{%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and .txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html}
+MGZ_1BCFDB16				{Elenco delle coperture: i checksum ROMs per PC tool : %d / %d%s (O: stop, quelli fatti sono tenuti)}
+MGZ_D6760999				{, circa %llu min sinistra}
+MGZ_C54FC46F				{Coperte di controllo: %d / %d - %s}
+MGZ_E0038774				{%d controllato, %d manca una copertura}
+MGZ_33D58100				{(gli altri : il controllo salvato)}
+MGZ_1E6EEF01				{Giochi %d per controllare%s (O: annullare, quelli controllati sono ricordati)}
+MGZ_4BA6C40A				{\n\nSome sono su drive che non sono collegati: collegarli e cancellare di nuovo.}
+MGZ_EA7CB209				{%d file di esportazione%s cancellato. %sX}
+MGZ_B7D83704				{E' una buona unità PS3.}
+MGZ_5F31A262				{Più lento di un sano PS3: un cavo di azionamento sciolto / connessione è la causa più probabile (riportarlo).}
+MGZ_466D448D				{Internal drive speed :\nBig file : write %.1f MB/s, read %.1f MB/s  (a healthy PS3 : about 20-30 MB/s)\nSmall files : create %.1f ms, look up %.2f ms, delete %.1f ms each  (healthy : under 10 ms)\n%s}
+MGZ_B1D354BC				{Testare l'unità interna: 50 piccoli file}
+MGZ_6F8C01AB				{Testare l'unità interna: lettura %d MB}
+MGZ_64B65527				{Testare l'unità interna: scrittura %d MB}
+MGZ_E279F743				{\n\nSome non poteva essere cancellato.}
+MGZ_CD5FCDFE				{%d pacchetto file%s cancellato (%s liberato). %s}
+MGZ_C45E7276				{(alcune unità fallite)}
+MGZ_C1120489				{La ManaGunZ PC tool è attiva: %s%s\n\n1. Smettere ManaGunZ Mod, spegnere lo PS3 e collegare l'unità al vostro PC.\n2. Windows: aprire l'unità e fare doppio clic su mgz_windows.exe: la finestra si apre nel browser web. \n Linux: doppio clic mgz linux, o eseguire ./mgz_linux in un terminale nella cartella dell'unità. \n3. Tab 'Crea l'elenco dei giochi per ManaGunZ': selezionare le unità, premere il pulsante, attendere 'Done'.\n Legge ogni immagine del disco e cartella di gioco e lascia un piccolo file di lista su ogni unità. \n4. Collegare le unità alla PS3 e avviare ManaGunZ Mod: applica l'elenco al lancio\n (nessuna scansione lenta di quei giochi), lo mantiene nella propria cartella e cancella il file dall'unità. \n\nLa scheda 'Fare una copertura .pkg' rende un pkg delle copertine mancanti. Eseguire nuovamente la lista dopo aver aggiunto giochi. \n Impostazioni > Le esportazioni chiare eliminano lo strumento dalle unità.}
+MGZ_564EDF41				{Lo ManaGunZ PC tool non poteva essere copiato (nessun disco USB scelto, o le copie non sono riuscite).}
+MGZ_03B28983				{Copia %s a %s}
+MGZ_5DB86887				{La ManaGunZ PC tool non è in ManaGunZ (USRDIR/sys/pc/mgz_linux) : installare di nuovo il pkg di ManaGunZ.}
+MGZ_866DFCFC				{Non su un drive}
+MGZ_62B818ED				{Mettilo lì.}
+MGZ_4BFD7C17				{Nessuna unità FAT32 USB: collegare uno.}
+MGZ_DEDF8106				{Ha bisogno di un drive FAT32: lo PS3 non può scrivere a unità NTFS o exFAT. È possibile collegare un drive ora: si presenta qui dopo un secondo o due.}
+MGZ_A64E698E				{Quale unità per %s ?}
+MGZ_B78CD7BB				{Coperte: %d / %d passato attraverso - %s}
+MGZ_B540B94E				{%u nuovo, %u già lì, %u non trovato%s}
+MGZ_6EFD6AE9				{Coperte di download}
+MGZ_E40D3C23				{Scaricando le copertine dei nuovi giochi}
+MGZ_45833451				{Nulla da fare: l'elenco scansionato viene utilizzato come è.}
+MGZ_69EF7ADA				{Cancellare le coperture di ManaGunZ}
+MGZ_FB9EC38E				{FAILED: %s}
+MGZ_6E62A012				{Scarica le coperture 3D}
+MGZ_1DC4E2CF				{Il file(i) trovato %d IRD}
+MGZ_DF59ACE1				{Controllo MD5...}
+MGZ_164B9FB4				{Scarica IRD ...}
+MGZ_FB9E35D0				{Ricerca IRD...}
+MGZ_C8BFFE09				{Salvare i file originali...}
+MGZ_2D8AE444				{Come ottenere CRC32}
+MGZ_12B6D6B2				{CRC dal rinascene: %X}
+MGZ_5257806D				{%s collegato}
+MGZ_860FDF5C				{%s non montata}
+MGZ_0577590D				{Attendere ancora di più...}
+MGZ_BB013E0A				{Ti prego, aspetta...}
+MGZ_FB869C98				{Il disco è inserito. \nX}
+MGZ_B7BF055C				{Il disco viene espulso. \nX}
+MGZ_3ACD10DE				{Il dispositivo della scheda SD è collegato. \nX}
+MGZ_8C3597A8				{Il dispositivo della chiavetta di memoria è collegato. \nX}
+MGZ_35E864AA				{Dispositivo flash compatto è collegato. \nX}
+MGZ_2FB7FD67				{USB dispositivo %03d è collegato. \n}
+MGZ_7D8468FE				{USB dispositivo %03d è unplugged. \n}
+MGZ_448D68D0				{Ottieni dispositivi}
+MGZ_BD802F5B				{Un drive USB è stato collegato o rimosso: guardando di nuovo le unità}
+MGZ_0C25D6B5				{GAMEPIC : %d/%d slots}
+MGZ_DE10ADE9				{RAM %.1f%% - %s/%s}
+MGZ_BCC66DAA				{Scansione %s}
+MGZ_38D862F0				{Avvertenza: nSent!= toSend | %d!= %d}
+MGZ_DA8F74F1				{* 3Dump.bin trovato}
+MGZ_CB7EB67C				{PlayStation portatile}
+MGZ_CCA3C40B				{PlayStation 2}
+MGZ_CBA3C278				{PlayStation 3}
+MGZ_D7FAC91F				{Elenco dei giochi cache: %s}
+MGZ_14E05B96				{Caricamento dell'elenco dei giochi salvati: %d / %d}
+MGZ_5BBF2167				{Elenco dei giochi cache: nessuno ancora}
+MGZ_B903E301				{La lista di gioco salvata non poteva essere letta: %s usato}
+MGZ_6EBB09CA				{%d nuovi giochi, %d non più lì (%d già nella lista)}
+MGZ_73D5C394				{Eliminare i giochi %d non più lì...}
+MGZ_D502C309				{Non ci sono più giochi: controlla %d di %d nelle cartelle scansionate (%d non c'è più)}
+MGZ_0C0EDC34				{Scansione: %s}
+MGZ_44238FDE				{Alla ricerca di nuovi giochi: %s}
+MGZ_569E13CD				{Nuovo: %s}
+MGZ_342FD031				{%d nuovo - %d ha guardato nelle cartelle %d - lettura %s}
+MGZ_9B18520D				{%d nuovo - %d ha guardato nelle cartelle %d - %s}
+MGZ_6955F491				{(START: aggiungere più cartelle alla scansione)}
+MGZ_334DE370				{%.80s : I file %d hanno guardato (%d nuovo)}
+MGZ_A7F21747				{Sifting %s}
+MGZ_CF65853E				{Ordinare la lista dei giochi}
+MGZ_C8E197B0				{Aggiornamento Favorite}
+MGZ_9F904C08				{Rimozione del gioco dalla lista}
+MGZ_619A1C62				{Percorso: %s\n}
+MGZ_97EAEA3E				{Calcolare hash...}
+MGZ_A9BC970A				{\nPath: %s\n}
+MGZ_B36D3172				{Calcolo MD5...}
+MGZ_EBE09391				{Calcolo SHA1...}
+MGZ_C3B004A4				{Digitare l'altra cartella quando la scansione termina}
+MGZ_237950A4				{Queued : %s (cantato dopo questa scansione)}
+MGZ_D1E8E046				{Unità: %s}
+MGZ_041154C2				{Cartelle alla radice delle unità, ad esempio PS2ISO, ROMS}
+MGZ_2DBBB615				{%s è letto e scritto dallo PS3 stesso: è scritto subito. \n\n È possibile scollegarlo quando non viene copiato nulla.}
+MGZ_5D9E1669				{Cancellato: nessuna lista fatta, niente scritto alle unità.}
+MGZ_A593608B				{Leggere le mappe dei giochi: %d / %d giochi}
+MGZ_78942A87				{Leggere le mappe dei giochi...}
+MGZ_1EA0CC10				{e quelli exFAT}
+MGZ_8B1A92CC				{%d NTFS drive%s%s smontato: è possibile staccare %s ora.\n\nThey torna quando si collega di nuovo (o all'inizio successivo). Il drive FAT32: sicuro da scollegare quando nulla viene copiato.}
+MGZ_0A5088D8				{[%d/%d] File: %s Size: %ld\n}
+MGZ_7CDB3210				{Estrazione '%s' (%ld) ...}
+MGZ_4437EEF9				{OpenArchive '%s' Non riuscito!}
+MGZ_27859FD1				{UnRAR [%s]}
+MGZ_23D465E8				{L'ird esiste già in DB}
+MGZ_A426994C				{Controlla se esiste Ird}
+MGZ_A0FEF3DC				{Ottenere la firma ird}
+MGZ_93D4BE31				{Caricamento IRD}
+MGZ_8B8DFB26				{Salvare IRD}
+MGZ_ED3A6FEC				{Piedi di compressione...}
+MGZ_0821A0D2				{Intestazione di compressione...}
+MGZ_895ABC7A				{Calcolo dei file MD5...}
+MGZ_A09C8740				{Raccogliere dati...}
+MGZ_0EE68562				{Edificio IRD...}
+MGZ_806294FA				{Decrypting offset 0x%llX a 0x%llX\n}
+MGZ_C9A7B346				{Copia offset 0x%llX a 0x%llX}
+MGZ_9469D457				{Regione #%02d}
+MGZ_285C80EA				{Data corrente}
+MGZ_CBEC9200				{Non ha caricato...}
+MGZ_9C13D24A				{Non ha caricato, riprova...}
+MGZ_BCDF4D1C				{IRD sig %s}
+MGZ_94880613				{Non è possibile ottenere PUP VERSION, alla ricerca di PS3 SYSTEM VERS}
+MGZ_3F5C06E6				{O : fermare la scansione (i giochi trovati finora sono tenuti)}
+MGZ_47F1E052				{Vai avanti}
+MGZ_984F0D38				{Annullamento: ciò che è fatto finora è mantenuto}
+MGZ_F3AF22C9				{O di nuovo per annullare: quello che è stato fatto finora non sarà salvato (X : continua)}
+MGZ_4C13C944				{Disattivare DEBUG temporaneamente}
+MGZ_2B30EC21				{Aggiungi cartelle}
+MGZ_B10B865C				{Stop (Tende i giochi trovati)}
+MGZ_6FF33CCC				{Annullare (ciò che è fatto è tenuto)}
+MGZ_076E862A				{Continua a leggere}
+MGZ_DCDE656F				{Annulla: ciò che è fatto finora non sarà salvato}
+MGZ_627A5DA1				{Installazione del tema...}
+MGZ_BB623CE6				{Fare GRID ANIMATED Sfondo...}
+MGZ_6BB8475C				{Estratto di sfondo...}
+MGZ_576678EB				{FILE: %s}
+MGZ_BBE68F0C				{Fare APNG...}
+MGZ_01845B19				{Caricamento %s}
+MGZ_F81517F8				{Coperte: %d si è mosso nelle loro sottocartelle (sguarda le cerniere)}
+MGZ_3B9EEE87				{MGZ IO}
+MGZ_11E2C14C				{Ottieni dimensioni in scala...}
+MGZ_FF1C5878				{Scrivere dati bitmap...}
+MGZ_329789C0				{Ottieni dati bitmap...}
+MGZ_F6D72A26				{Scrivi intestazioni}
+MGZ_CFC3160C				{Definire le intestazioni}
+MGZ_18210E27				{Aprire il file %s}
+MGZ_7A05D68D				{TIFFGetField altezza}
+MGZ_8E8EFD32				{TIFFGetField larghezza}
+MGZ_90E756B4				{Formato non supportato %X}
+MGZ_FF75DD69				{GIM BLOCK IMAGE non trovato}
+MGZ_8CD8C725				{* blocco offset 0x%X, block.id 0x%X}
+MGZ_EDAA7A1E				{Ricerca GIM BLOCK IMAGE}
+MGZ_2662BCE7				{Leggendo i nomi in %s: %d finora (una volta, ogni ricerca è istantanea)}

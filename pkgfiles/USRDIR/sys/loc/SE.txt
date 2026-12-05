@@ -617,3 +617,355 @@ MGZ_8E49161F				{\n\n (%d inte kontrolleras: ingen karta ännu, gör webMAN XMB 
 MGZ_27650E7B				{\n%s: %d spel (sämst: %d bitar)}
 MGZ_4935A929				{%d av %d NTFS / exFAT spel är uppdelade i mer än %d bitar (en svart skärm, långsamma massor). \n}
 MGZ_0E7C7332				{Skriv listan (spelen och deras mappar) och PC-skripten som fixar dem till varje enhet? \n\n}
+MGZ_D610A993				{Covers läggs till från PC}
+MGZ_CA52732C				{ManaGunZ slutade inte förra gången: det stannade vid "%s".\n\n (En USB-enhet eller nav som inte svarar är den vanliga orsaken.)}
+MGZ_C1C74622				{Sista spelet / PSP launcher checks}
+MGZ_9C4D1F06				{webMAN XMB-mappar: de nya spelens skript}
+MGZ_2A0194ED				{Börja med en tom lista}
+MGZ_59DDA19B				{Den sparade spellistan kan inte läsas}
+MGZ_164DC32C				{Varför: %.120s}
+MGZ_BB5321B4				{Spellista laddad från Cache}
+MGZ_3C9CB060				{Den sparade spellistan används (Inställningar: Använd alltid den sparade spellistan)}
+MGZ_F2A47471				{Spel list%s från PC tool: %d drive%s}
+MGZ_A8F2D354				{Load Theme}
+MGZ_D9773496				{Spelet kunde inte startas.}
+MGZ_3B84E6ED				{Fortsätt utan peek / poke}
+MGZ_3E07CCA5				{exFAT-enheter hoppas denna gång (en USB-enhet svarade inte)}
+MGZ_EFF2BA38				{%s: Inget svar efter %.0f: fortsätter utan det}
+MGZ_36C75C97				{Okänd fel.}
+MGZ_3C6A770E				{Spelet var inte monterat. \n\n%s}
+MGZ_2ECA8839				{Mount inställd}
+MGZ_06C4E573				{PSP spel monterade.\n\nManaGunZ går tillbaka till XMB: starta det från Game > PSP Remasters. Om det stannar på en svart skärm, starta spelet från webMAN Mina Spel > XML > Spel > PSP istället (Inställningar > XMB genvägar > webMAN XMB mappar).}
+MGZ_A671E71B				{PSP spel monterade, men ingen PSP launcher hittades i /dev_hdd0/game (PSPC66820 eller PSPM66820). \n\nStart spelet från din PSP launcher på XMB.}
+MGZ_D31C435D				{Spelet kommer att finnas där om några sekunder (skärmen kan vara svart för ett ögonblick).}
+MGZ_7305DF0B				{Spel monterad: gå tillbaka till XMB.}
+MGZ_8CDA4474				{Ändra utsikten...}
+MGZ_3981B744				{Kolla alla}
+MGZ_4DB2E6ED				{Uncheck all}
+MGZ_A082C740				{Ingen ROMS i listan (ROMS/<system>/ på HDD eller en FAT32-enhet)}
+MGZ_8433BD90				{Ledande tema...}
+MGZ_03A8F63C				{Försök senare}
+MGZ_C17C7A3D				{För många mappar (10 max)}
+MGZ_0F8C4533				{Redan i listan}
+MGZ_8E1FECA4				{Kontrollera omslaget: det går i bakgrunden (överst till höger).}
+MGZ_B00179D4				{Återställ den tidigare spellistan}
+MGZ_52AC7FE5				{BIOS filer}
+MGZ_84F920DB				{%.300s\n\nOn PC: dubbelklicka mgz_windows.exe på enheten (Linux : mgz linux), fliken "Gör en covers .pkg". Sedan installera MGZModCovers.pkg det gör.}
+MGZ_EBB2B8F4				{Täcker lista för PC}
+MGZ_AB0C6838				{Full rescan}
+MGZ_EBDF74B8				{Scan ändrade bara spelvägar}
+MGZ_04818134				{%d nya spel%s läggs till från de valda mappar och enheter, %d inte längre tas ut.}
+MGZ_4126FC30				{Done.\n\nNote: webMAN autoboot är inställd på \n%s\n och det vinner över det sista spelet. Stäng av autoboot i webMANs inställning för att få det sista spelet.}
+MGZ_F245FDCB				{Kunde inte ändra webMAN inställning}
+MGZ_8076EAA8				{webMAN MOD inställningar}
+MGZ_EF624EF3				{Ledande språk: %s}
+MGZ_51C7A2D5				{Reloading Theme...}
+MGZ_0479E871				{Det kan inte tas bort (det är bara enheten, eller inte ansluten).}
+MGZ_49EE52E4				{ROM raderade}
+MGZ_00577147				{Ta bort denna ROM från sin enhet ?\n\n%.300s\n\n Detta kan inte vara ogjort.}
+MGZ_B9541A85				{%s\n\nSystem: %s\nSize: %.1f MB\nCore: %s (%s) \n\n%.300s}
+MGZ_6A0A53E4				{Kärna: %s}
+MGZ_1D0796AF				{Kärna: automatisk}
+MGZ_1EB67DF5				{Kärna för denna ROM}
+MGZ_B455B57D				{Ingen annan kärna för detta system är installerad.}
+MGZ_36880693				{Läggs till favoriter}
+MGZ_EEA0E270				{Ta bort från favoriter}
+MGZ_6B3DEFA6				{Titel ID}
+MGZ_144D47C5				{Ladda ner uppdatering v%f}
+MGZ_29C60AFC				{Parsing xml...}
+MGZ_F52A5E24				{Ladda xml...}
+MGZ_D618CC54				{Ladda ner xml...}
+MGZ_41EC7D39				{%X: ISO: %02X%02X%02X%02X}
+MGZ_BE4059A5				{Nästa ID}
+MGZ_494229B6				{Ställa in mecha HACK för att visa GODZCD som GODZCDDA. Så det falska cd att vara cdda}
+MGZ_0B8A4E93				{Typ spelmappnamn (t.ex. PS2ISO, PSAGAMES): endast de mappar skannas igen.}
+MGZ_0B5DEA8D				{På: medan ManaGunZ är öppen, är ROMs stora XMB-bilder (nästa till spelet på XMB) gjorda i bakgrunden, en varje sekund. Av: endast Ladda ner omslag eller PC tool gör dem.}
+MGZ_6F2DE350				{På: 3D-täckningsflödet visar det valda spelet zoomat in, från start också. L3 i täckflödet växlar det och minns valet.}
+MGZ_0C4E4554				{På: ROMs på USB-enheter laddas direkt från enheten. Av: de kopieras till HDD först från enheter RetroArch kan inte läsa (4K-sektorer). NTFS: Kopierade alltid. Arkiv: unpacked.}
+MGZ_9E983B75				{På: Efter att ha monterat ett PS3, PS2 eller PS1-spel från ManaGunZ väljer XMB sin skivikon i spelkolumnen (ingenting öppnas eller startas).}
+MGZ_F5170E80				{På: arkad ROMs MAME-kontrollen som finns kommer inte att köras i MAME 2003-Plus, FBNeo, MAME 2003 eller MAME 2000 är dolda från spellistan. Av: De visas.}
+MGZ_61ECF94B				{ROMs som inte kördes i någon kärna (ManaGunZ får reda på eller frågar efter att en ROM startas). Granska dem, flytta dem till ROMS not working på deras enhet eller ta bort dem.}
+MGZ_5AEF4FC5				{Kontrollerar dina arkadzips mot MAME 2003-Plus, FBNeo, MAME 2003 och MAME 2000-uppsättningar, erbjuder sedan att ta bort de som inte körs i någon av dem.}
+MGZ_AB815DFE				{Visar vad webMAN MOD behöver för att montera det sista spelet vid start och vad som saknas.}
+MGZ_3E097CC5				{Letar efter varje spels omslagsfiler igen (använd det efter att ha lagt till eller ta bort täcker dig själv).}
+MGZ_B7429957				{Skriver en lista över dina spel med länkar till deras omslag, för att öppna på en PC.}
+MGZ_634DC71A				{Utvinna arkiv...}
+MGZ_5E98C4F3				{Ange behörigheter...}
+MGZ_B8E93CDC				{Konvertera till PNG...}
+MGZ_BF1A8A36				{Konvertera till JS...}
+MGZ_DC05A097				{Konvertera till wav...}
+MGZ_A167ADAE				{Konvertera till DDS...}
+MGZ_4C4FCE10				{Utvinning av QRC...}
+MGZ_FE4B002F				{Utvinning av RAF...}
+MGZ_219F3D19				{Extrahera P3T...}
+MGZ_B0D02C91				{Extrahera THM: %s}
+MGZ_96279381				{Dekomprimera CSO: %s}
+MGZ_74109588				{Komprimera ISO: %s}
+MGZ_4623B77A				{Konvertera till ISO: %s}
+MGZ_D7050ACE				{Extrahera %s}
+MGZ_777598B6				{En mapp kan inte klistras in i sig själv}
+MGZ_2B3E681D				{Inte hittat!}
+MGZ_0EEA3884				{Hittade!}
+MGZ_F975B572				{Några hållna (deras original är borta)}
+MGZ_795336BE				{Några kvar (något är på sin gamla plats, eller de är borta)}
+MGZ_392A3344				{%s: %d gjort%s}
+MGZ_A3C64A13				{Ta bort kopian: %s}
+MGZ_01A8F578				{Flytta tillbaka: %s}
+MGZ_48B7EAF0				{Ingen titel i spelets PARAM.SFO (inte en giltig): %s}
+MGZ_2D105BB5				{Misslyckades med att öppna %s}
+MGZ_304F5054				{Inte en giltig PARAM.SFO: %s}
+MGZ_9371364F				{För många filer...}
+MGZ_B44F257F				{Senaste versionen: %.2f}
+MGZ_8E80AF03				{Nuvarande version: %.2f}
+MGZ_F601E442				{Inget spel tickade.}
+MGZ_51BC9328				{%d fil%s raderas. webMAN Mina spel visar sin egen lista igen (efter webMAN uppdaterar den eller en omstart).}
+MGZ_FF3227DA				{Inget spel i listan.}
+MGZ_C3DCB949				{Senare: Inställningar > XMB-genvägar > webMAN XMB-mappar > Gör alla nya skript. \n\n Spelens kartor görs igen då.}
+MGZ_9AF89411				{Ta bort spelens kartor: %d-spel, %d-kartor}
+MGZ_95AF79D9				{Ta bort spelens kartor...}
+MGZ_13AE6929				{Inga NTFS / exFAT spel i listan.}
+MGZ_290E8397				{Tick all}
+MGZ_271E89FC				{Untick all}
+MGZ_A64F1126				{Inget spel för denna konsol.}
+MGZ_FFC68012				{%d spel, %d ticked}
+MGZ_8F774765				{Spel för XMB - %d ticked}
+MGZ_0AF9853D				{Ingenting att ta bort: dessa ISOs är inte på den interna HDD längre. \n\nD XMB-mappen är gjord igen utan dem.}
+MGZ_9EB909DF				{Ta bort %s}
+MGZ_2230BF10				{Inget att ta bort.}
+MGZ_12271F1A				{Inga PS2 ISOs på den interna HDD.}
+MGZ_E0CDEEB2				{Läs PS2ISO på den interna HDD}
+MGZ_9C8A915E				{Nyligen monterade mappar: läs XMBs spellista (%d MB)}
+MGZ_AE147E1C				{Nyligen monterade mappar: %d / 69 filer%s}
+MGZ_56FBD81D				{Inte ett nummer: ingenting förändrats}
+MGZ_D1CDB500				{%s spel per konsol: gör XMBs mappar igen}
+MGZ_1A351011				{Nyligen monterad}
+MGZ_F9DF22F5				{Spel hålls per konsol i XMB: s nyligen monterade (0: obegränsad)}
+MGZ_CA227155				{XMB:s}
+MGZ_4220821C				{%d spel%s tas ur %s Nyligen monterad.}
+MGZ_4A7BB625				{ManaGunZ:s nyligen monterade är tom.}
+MGZ_9EE87B46				{XMB:s nyligen monterade är tom.}
+MGZ_8D5DEF38				{Mapparlistor och ikoner: ROMS / %s: %d / %d spel (detta kan inte stoppas)}
+MGZ_1320EA2F				{Observera att ROMs fortfarande behöver en stor XMB-bild (PC tool gör dem) - %d / %d-spel (O: stop)}
+MGZ_1BB998BB				{XMB bilder (den stora bilden bredvid en ROM på XMB): %d / %d spel, %d gjort - O : stop (ManaGunZ PC tool är mycket snabbare)}
+MGZ_EB92932F				{En USB-enhetsnummer ändrades: XMB: s spelposter fixerade}
+MGZ_F88508F1				{Delete launcher katalog...}
+MGZ_EDE2075F				{Gör paket...}
+MGZ_508AC652				{Ställ in pkg namn...}
+MGZ_5641E62C				{Gör nya EBOOT...}
+MGZ_E2B840D1				{Extrahera EBOOT...}
+MGZ_6D442C25				{Skapa AutoMount...}
+MGZ_E5508249				{Ställ titel...}
+MGZ_66D412B0				{Ställ in titel ID...}
+MGZ_950F5441				{Kopiera param...}
+MGZ_1449FBF3				{Kopiera icon0...}
+MGZ_2334456C				{Kopiera själv...}
+MGZ_A8886DD1				{Kopiera scetool data...}
+MGZ_6074D10E				{Copy iso plugin...}
+MGZ_78B31788				{Kopiera loc...}
+MGZ_9AD468A4				{Spel hittades!}
+MGZ_8CD85FEF				{Söker i andra enheter...}
+MGZ_0E7CBA28				{Gör PKG...}
+MGZ_A4262A66				{Förpackningsdata...}
+MGZ_6D9F6FC7				{Bygga filtable...}
+MGZ_DABC1A59				{Doom: %s kopierade för mods (en gång)}
+MGZ_78FC360B				{Denna ROM kunde inte hittas i spellistorna från PC tool.\n\nMake spellistan igen med PC tool (Skapa spellista för ManaGunZ), välj sedan spelet igen i Games MGZmod.}
+MGZ_03583375				{%d MAME ROMs som inte körs är på en enhet som inte är ansluten: anslut den och kontrollera igen för att ta bort dem. \n\nUntil är de dolda från listan (Inställningar > Toggles: dölja MAME ROMs som inte körs).}
+MGZ_1C9909BA				{%d zips raderade.\n\nScan ROMS-mappen igen för att ta dem ur listan (tills de är dolda).}
+MGZ_E9812E88				{(Några efter namn)}
+MGZ_6D7E3BC4				{vid namn (inte ansluten)}
+MGZ_7582F6C8				{%d MAME ROMs kontrollerade %s.\n\nWill kör: %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d) \nWon't run: %d\n-%d okänt för dessa cores\n-%d behöver sin förälder zip i samma mapp\n-%d andra filer än kärnornas sets\n-%d som inte fungerar, %d behöver en CHD, %d BIOS}
+MGZ_50DFED7C				{MAME check inställd (%d av %d kontrollerad): inte sparad, inget raderat. \n\nDen sista kontrollens resultat hålls.}
+MGZ_9787CB95				{Kontrollera MAME ROMs: %d / %d%s}
+MGZ_40465F02				{Läsa den sista kontrollens resultat...}
+MGZ_2EF0081E				{Ingen arkad ROMs i listan (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA).}
+MGZ_341E35E5				{MAME listor (USRDIR/sys/mame/*.idx) finns inte där: installera ManaGunZ pkg igen.}
+MGZ_085B074D				{(ingen USB-enhet)}
+MGZ_7B2F6F59				{%d games these cores run aren't in your list (%d originals, %d clones).\n\nManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt}
+MGZ_E6F96D79				{Det kunde inte göras: är dess enhet ansluten?}
+MGZ_543F5600				{Flyttas till ROMS not working.}
+MGZ_DA314EC5				{\n\nDe andras enheter är inte anslutna: försök igen med dem anslutna.}
+MGZ_4266C40E				{flyttas till ROMS not working}
+MGZ_3BAC52EF				{%d av %d ROMs %s.%s}
+MGZ_389A3499				{Ingen ROMs på listan. \n\nAfter en ROM startas, ManaGunZ får reda på (eller frågar) om det sprang, de som inte körs i någon kärna listas här.}
+MGZ_672F317C				{RetroArch kunde inte ladda %.120s i någon av dess kärnor.}
+MGZ_3C1EFE77				{%.120s körde inte i någon kärna och spelades in. För att flytta eller ta bort det: SELECT > Globala inställningar > Review/Move/Delete ROMS som inte kördes.}
+MGZ_6D3BC4D7				{Nästa gång %.120s börjar med %s.}
+MGZ_F751EBE9				{Läggs till i Review/Move/Delete ROMS som inte kördes (inställningar). Den är dold från spellistan och XMB-mapparna.}
+MGZ_42EDD72D				{%d %% - %.0f / %.0f MB - %.1f MB/s - %d: %02d kvar (O: cancel)}
+MGZ_D01ED483				{Kopiera till den interna HDD%s%s}
+MGZ_0626AE27				{Uppackning av %s}
+MGZ_EBA991EC				{BIOS: %s}
+MGZ_223729AC				{Ingen av dina ROMS-system använder en BIOS som kan väljas här.}
+MGZ_B0EF527D				{Det finns ingen standard en hålls: ingenting ändras (ingen BIOS var där innan).}
+MGZ_14B64095				{BIOS: tittar på enheterna för %s-filer (%d byte)}
+MGZ_CCD14165				{BIOS: %s (blueMSX: hela mappen)}
+MGZ_8A2E3EDD				{%.0f / %.0f MB - väntar på USB-enheten... %d s (O: cancel)}
+MGZ_04A9360B				{0 / %.0f MB - start (O: cancel)}
+MGZ_669AC622				{%s - spelet: %.0f MB (%.2f GB)}
+MGZ_DC33BBC3				{Kopiera till den interna HDD}
+MGZ_F1F6C6BC				{Ta bort en gammal kopia för att göra plats: %s}
+MGZ_5CCCBA0E				{Kopieringen på HDD är skadad: kopiera den igen}
+MGZ_1088CF8D				{Samma storlek: Använd kopian på den interna HDD}
+MGZ_5DBD9995				{Bigger: inte samma fil}
+MGZ_4B46B594				{SMALLER: Ofullständig kopia}
+MGZ_AADE9659				{På den interna HDD: %.0f MB (%llu byte) - %s}
+MGZ_3C2E246A				{För montering (USB-enhet): %.0f MB (%llu byte)}
+MGZ_B082CBA1				{Spelet är redan på den interna HDD}
+MGZ_4F71AF10				{(mer i USRDIR/setting/lastgame_check.txt)}
+MGZ_1C11DF67				{Patching Explore pluging...}
+MGZ_09DAB046				{Applicera reactPSN patch till libfs...}
+MGZ_0B9026B5				{Applicera IRIS patch till libfs...}
+MGZ_02C47FF6				{Koppla alla USB-enheter}
+MGZ_938BCEDA				{Re-signing %s}
+MGZ_858C15D2				{Re-signing EBOOOT.BIN}
+MGZ_37AEE85E				{Covers pkg: markera de spel som har omslag (en gång efter det är installerat)}
+MGZ_645E08E8				{\n Med ManaGunZ PC tool, för omslaget: mgz_windows.exe (Windows), mgz linux (Linux).}
+MGZ_CCDF2828				{%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and .txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html}
+MGZ_1BCFDB16				{Täcker lista: ROMs kontrollsummor för PC tool: %d / %d%s (O: stop, de som gjorts hålls)}
+MGZ_D6760999				{Om %llu min vänster}
+MGZ_C54FC46F				{Kontroller: %d / %d - %s}
+MGZ_E0038774				{%d kontrollerade, %d saknade ett omslag}
+MGZ_33D58100				{(De andra: den sparade kontrollen)}
+MGZ_1E6EEF01				{%d-spel för att kontrollera %s (O: avbryta, de som kontrolleras kommer ihåg)}
+MGZ_4BA6C40A				{\n\nSome är på enheter som inte är anslutna: ansluta dem och rensa igen.}
+MGZ_EA7CB209				{%d export fil%s raderas. %s}
+MGZ_B7D83704				{Det är en hälsosam PS3-enhet.}
+MGZ_5F31A262				{Långsammare än en hälsosam PS3: en lös drivkabel / anslutning är den mest sannolika orsaken (återställ den).}
+MGZ_466D448D				{Intern körhastighet: \nBig-fil: skriv %.1f MB/s, läs %.1f MB/s (en hälsosam PS3: ca 20-30 MB/s)\nSmall filer: skapa %.1f ms, titta upp %.2f ms, ta bort %.1f ms vardera (hälsosamt: under 10 ms) \n%s}
+MGZ_B1D354BC				{Testa den interna enheten: 50 små filer}
+MGZ_6F8C01AB				{Testa den interna enheten: läs %d MB}
+MGZ_64B65527				{Testa den interna enheten: skriv %d MB}
+MGZ_E279F743				{\n\nSome kunde inte raderas.}
+MGZ_CD5FCDFE				{%d-paketfilen %s raderad (%s frigjord). %s}
+MGZ_C45E7276				{(vissa körningar misslyckades)}
+MGZ_C1120489				{The ManaGunZ PC tool is on : %s%s\n\n1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n2. Windows : open the drive and double-click mgz_windows.exe : its window opens in the web browser.\n   Linux : double-click mgz_linux, or run ./mgz_linux in a terminal in the drive's folder.\n3. Tab 'Create games list for ManaGunZ' : tick the drives, press the button, wait for 'Done'.\n   It reads every disc image and game folder and leaves one small list file on each drive.\n4. Plug the drives back into the PS3 and start ManaGunZ Mod : it applies the list at launch\n   (no slow scan of those games), keeps it in its own folder and deletes the file from the drive.\n\nThe tab 'Make a covers .pkg' makes a pkg of the missing covers. Run the list again after adding games.\nSettings > Clear exports deletes the tool from the drives.}
+MGZ_564EDF41				{ManaGunZ PC tool kunde inte kopieras (ingen USB-enhet plockade, eller kopiorna misslyckades).}
+MGZ_03B28983				{Kopiera %s till %s}
+MGZ_5DB86887				{ManaGunZ PC tool är inte i ManaGunZ (USRDIR/sys/pc/mgz_linux): installera ManaGunZ pkg igen.}
+MGZ_866DFCFC				{Inte på en enhet}
+MGZ_62B818ED				{Sätt den där}
+MGZ_4BFD7C17				{Ingen FAT32 USB-enhet: koppla in en.}
+MGZ_DEDF8106				{Den behöver en FAT32-enhet: PS3 kan inte skriva till NTFS eller exFAT-enheter. Du kan ansluta en enhet i nu: det dyker upp här efter en sekund eller två.}
+MGZ_A64E698E				{Vilken körning för %s?}
+MGZ_B78CD7BB				{Covers: %d / %d gått igenom - %s}
+MGZ_B540B94E				{%u ny, %u redan där, %u inte hittade%s}
+MGZ_6EFD6AE9				{Ladda ner covers}
+MGZ_E40D3C23				{Ladda ner omslagen av de nya spelen}
+MGZ_45833451				{Ingenting att göra: den skannade listan används som den är.}
+MGZ_69EF7ADA				{Radera ManaGunZ: s omslag}
+MGZ_FB9EC38E				{FAILED: %s}
+MGZ_6E62A012				{Ladda ner 3D-omslag}
+MGZ_1DC4E2CF				{%d IRD fil(s) hittades}
+MGZ_DF59ACE1				{Kontrollera MD5...}
+MGZ_164B9FB4				{Ladda ner IRD ...}
+MGZ_FB9E35D0				{Söker IRD...}
+MGZ_C8BFFE09				{Spara originalfiler...}
+MGZ_2D8AE444				{Få CRC32}
+MGZ_12B6D6B2				{CRC från renascene: %X}
+MGZ_5257806D				{%s ansluten}
+MGZ_860FDF5C				{%s ansluten}
+MGZ_0577590D				{Vänta ännu mer...}
+MGZ_BB013E0A				{Vänligen vänta...}
+MGZ_FB869C98				{Disc sätts in. \n}
+MGZ_B7BF055C				{Disc utkastas. \n}
+MGZ_3ACD10DE				{SD-kortenhet är ansluten. \n}
+MGZ_8C3597A8				{Memory stick enhet är ansluten. \n}
+MGZ_35E864AA				{Compact flash-enhet är ansluten. \n}
+MGZ_2FB7FD67				{USB-enhet %03d är ansluten. \n}
+MGZ_7D8468FE				{USB-enhet %03d är inkopplad. \n}
+MGZ_448D68D0				{Få enheter}
+MGZ_BD802F5B				{En USB-enhet var ansluten eller borttagen: titta på enheterna igen}
+MGZ_0C25D6B5				{GAMEPIC : %d/%d slots}
+MGZ_DE10ADE9				{RAM %.1f%% - %s/%s}
+MGZ_BCC66DAA				{Scanning %s}
+MGZ_38D862F0				{Varning: nSent != toSend | %d != %d}
+MGZ_DA8F74F1				{3Dump.bin hittades}
+MGZ_CB7EB67C				{PlayStation Portable}
+MGZ_CCA3C40B				{PlayStation 2}
+MGZ_CBA3C278				{PlayStation 3}
+MGZ_D7FAC91F				{Spellista cache: %s}
+MGZ_14E05B96				{Ladda den sparade spellistan: %d / %d}
+MGZ_5BBF2167				{Spellista cache : ingen än}
+MGZ_B903E301				{Den sparade spellistan kunde inte läsas: %s används}
+MGZ_6EBB09CA				{%d nya spel, %d inte längre där (%d redan i listan)}
+MGZ_73D5C394				{Ta ut %d-spelen inte längre där...}
+MGZ_D502C309				{Spel inte längre där: kontrollerade %d av %d i skannade mappar (%d inte längre där)}
+MGZ_0C0EDC34				{Scanning: %s}
+MGZ_44238FDE				{Söker nya spel: %s}
+MGZ_569E13CD				{Ny: %s}
+MGZ_342FD031				{%d ny - %d tittade på i %d mappar - läser %s}
+MGZ_9B18520D				{%d ny - %d tittade på i %d-mappar - %s}
+MGZ_6955F491				{(START: Lägg till fler mappar för att skanna)}
+MGZ_334DE370				{%.80s: %d-filer tittade på (%d ny)}
+MGZ_A7F21747				{Sifting %s}
+MGZ_CF65853E				{Sortering spellistan}
+MGZ_C8E197B0				{Uppdatera favorit}
+MGZ_9F904C08				{Ta bort spel från listan}
+MGZ_619A1C62				{Vägen: %s\n}
+MGZ_97EAEA3E				{Beräkning av hash...}
+MGZ_A9BC970A				{\nPath: %s\n}
+MGZ_B36D3172				{Beräkning av MD5...}
+MGZ_EBE09391				{Beräkning av SHA1...}
+MGZ_C3B004A4				{Du skriver den andra mappen när skanningen slutar}
+MGZ_237950A4				{Queued: %s (skannad efter denna skanning)}
+MGZ_D1E8E046				{Kör: %s}
+MGZ_041154C2				{Mappar vid roten av enheterna, t.ex. PS2ISO, ROMS}
+MGZ_2DBBB615				{%s är läst och skriven av PS3 själv: det är skrivet samtidigt. \n\nDu kan koppla bort det när ingenting kopieras till det.}
+MGZ_5D9E1669				{Annullerad: ingen lista gjord, inget skrivet till enheterna.}
+MGZ_A593608B				{Läsa spelens kartor: %d / %d spel}
+MGZ_78942A87				{Läsa spelens kartor...}
+MGZ_1EA0CC10				{och exFAT}
+MGZ_8B1A92CC				{%d NTFS-enhet%s%s: Du kan koppla bort %s nu.\n\nDe kommer tillbaka när de ansluts igen (eller vid nästa start). FAT32-enheter: säker att ansluta när ingenting kopieras.}
+MGZ_0A5088D8				{[%d/%d] File: %s Size: %ld\n}
+MGZ_7CDB3210				{Extrahera %s (%ld)}
+MGZ_4437EEF9				{OpenArchive '%s' misslyckades!}
+MGZ_27859FD1				{UnRAR [%s]}
+MGZ_23D465E8				{Ird finns redan i DB}
+MGZ_A426994C				{Kontrollera om ird existerar}
+MGZ_A0FEF3DC				{Få ird signatur}
+MGZ_93D4BE31				{Ladda upp IRD}
+MGZ_8B8DFB26				{Spara IRD}
+MGZ_ED3A6FEC				{Komprimera sidfot...}
+MGZ_0821A0D2				{Komprimera header...}
+MGZ_895ABC7A				{Beräkna filer MD5...}
+MGZ_A09C8740				{Samla data...}
+MGZ_0EE68562				{Bygga IRD...}
+MGZ_806294FA				{Dekryptera kompensation 0x%llX till 0x%llX\n}
+MGZ_C9A7B346				{Kopiera kompensation 0x%llX till 0x%llX}
+MGZ_9469D457				{Region #%02d}
+MGZ_285C80EA				{Få aktuellt datum}
+MGZ_CBEC9200				{Misslyckades med att ladda upp...}
+MGZ_9C13D24A				{Misslyckades med att ladda upp, retry...}
+MGZ_BCDF4D1C				{IRD sig %s}
+MGZ_94880613				{Kan inte få PUP VERSION, letar efter PS3 SYSTEM VERS}
+MGZ_3F5C06E6				{O : stoppa skanningen (spelen som hittills finns)}
+MGZ_47F1E052				{Att fortsätta}
+MGZ_984F0D38				{Avbokning: Vad som är gjort hittills hålls}
+MGZ_F3AF22C9				{O igen för att avbryta: vad som har gjorts hittills kommer inte att sparas (X: Keep going)}
+MGZ_4C13C944				{Inaktivera DEBUG tillfälligt}
+MGZ_2B30EC21				{Lägg till mappar}
+MGZ_B10B865C				{Sluta (håller spelen som finns)}
+MGZ_6FF33CCC				{Annullera (vad är gjort)}
+MGZ_076E862A				{Fortsätt gå}
+MGZ_DCDE656F				{Annullera: Vad som är gjort hittills kommer inte att sparas}
+MGZ_627A5DA1				{Installera tema...}
+MGZ_BB623CE6				{Gör GRID ANIMATED Bakgrund...}
+MGZ_6BB8475C				{Extrahera bakgrund...}
+MGZ_576678EB				{Fil: %s}
+MGZ_BBE68F0C				{Göra APNG...}
+MGZ_01845B19				{Ladda %s}
+MGZ_F81517F8				{Covers: %d flyttade in i sina undermappar (quicker look-ups)}
+MGZ_3B9EEE87				{MGZ IO}
+MGZ_11E2C14C				{Få storlek skalas...}
+MGZ_FF1C5878				{Skriva bitmap data...}
+MGZ_329789C0				{Få bitmap data...}
+MGZ_F6D72A26				{Skriv headers}
+MGZ_CFC3160C				{Definiera headers}
+MGZ_18210E27				{Öppna filen %s}
+MGZ_7A05D68D				{TIFFGetField höjd}
+MGZ_8E8EFD32				{TIFFGetField bredd}
+MGZ_90E756B4				{Ogrundat format %X}
+MGZ_FF75DD69				{GIM BLOCK IMAGE hittades inte}
+MGZ_8CD8C725				{* Blockkompensation 0x%X, block.id 0x%X}
+MGZ_EDAA7A1E				{Sök GIM BLOCK IMAGE}
+MGZ_2662BCE7				{Läsa namnen i %s: %d hittills (en gång är varje uppslag omedelbar)}

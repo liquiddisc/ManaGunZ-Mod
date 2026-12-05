@@ -617,3 +617,355 @@ MGZ_8E49161F				{\n\n( %d 未选中 : 没有地图, 先让 webMAN XMB 文件夹)
 MGZ_27650E7B				{\n%s:%d游戏(最坏的:%d作品).}
 MGZ_4935A929				{%d的%d NTFS / exFAT游戏被分拆成超过%d块(一个黑色屏幕,慢载). \n 请检查url=值 (帮助).}
 MGZ_0E7C7332				{写列表(游戏及其文件夹)和PC脚本,将其固定到每个驱动器上 ? \n\n 请检查url=值 (帮助).}
+MGZ_D610A993				{PC 添加的封面}
+MGZ_CA52732C				{ManaGunZ didn't finish starting last time : it stopped at "%s".\n\n(A USB drive or hub that doesn't answer is the usual cause.)}
+MGZ_C1C74622				{上次游戏 / PSP 启动器检查}
+MGZ_9C4D1F06				{webMAN XMB文件夹:新游戏脚本}
+MGZ_2A0194ED				{从空列表开始}
+MGZ_59DDA19B				{无法读取已保存的游戏列表}
+MGZ_164DC32C				{为什么: %.120s}
+MGZ_BB5321B4				{从缓存中装入的游戏列表}
+MGZ_3C9CB060				{使用已保存的游戏列表( 设置 : 总是使用已保存的游戏列表)}
+MGZ_F2A47471				{游戏列表 %s 来自 PC tool: %d 驱动器 %s}
+MGZ_A8F2D354				{装入主题}
+MGZ_D9773496				{游戏无法启动.}
+MGZ_3B84E6ED				{不偷看就继续}
+MGZ_3E07CCA5				{本次跳过 exFAT 驱动器( 一个 USB 设备没有回答)}
+MGZ_EFF2BA38				{%s: %.0f s之后没有回答:没有它就继续}
+MGZ_36C75C97				{未知错误 。}
+MGZ_3C6A770E				{The game wasn't mounted.\n\n%s}
+MGZ_2ECA8839				{挂载已取消}
+MGZ_06C4E573				{PSP game mounted.\n\nManaGunZ goes back to the XMB : start it from Game > PSP Remasters. If it stays on a black screen, start the game from webMAN's My Games > XML > Games > PSP instead (Settings > XMB shortcuts > webMAN XMB folders).}
+MGZ_A671E71B				{PSP游戏已挂载,但在/dev_hdd0/game(PSPC66820或PSPM66820)中没有发现PSP发射器. \n\n 从您在XMB上的PSP发射器开始游戏.}
+MGZ_D31C435D				{游戏将在几秒钟后到场(屏幕可能保持一瞬间为黑色).}
+MGZ_7305DF0B				{游戏已挂载:返回到XMB.}
+MGZ_8CDA4474				{更改视图...}
+MGZ_3981B744				{检查所有}
+MGZ_4DB2E6ED				{全部取消检查}
+MGZ_A082C740				{列表中没有 ROMS (ROMS/<system>/在HDD或一个FAT32驱动器上)}
+MGZ_8433BD90				{正在装入主题...}
+MGZ_03A8F63C				{以后再试}
+MGZ_C17C7A3D				{文件夹过多( 最多 10个)}
+MGZ_0F8C4533				{已经在列表中}
+MGZ_8E1FECA4				{正在检查封面 : 它运行在背景( 在右上角) 。}
+MGZ_B00179D4				{恢复上一个游戏列表}
+MGZ_52AC7FE5				{BIOS 文件}
+MGZ_84F920DB				{%.300s\n\n 在PC上:在驱动器上双击mgz_windows.exe(Linux: mgz linux),标签"Make a cover.pkg". 然后安装它制造的MGZModCovers.pkg.}
+MGZ_EBB2B8F4				{PC 封面列表}
+MGZ_AB0C6838				{完全重新扫描}
+MGZ_EBDF74B8				{只扫描已更改的游戏路径}
+MGZ_04818134				{%d从所选文件夹和驱动器中添加出新的游戏%s,%d不再被取出.}
+MGZ_4126FC30				{Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. Turn autoboot off in webMAN's setup to get the last game.}
+MGZ_F245FDCB				{无法改变 webMAN 的设置}
+MGZ_8076EAA8				{webMAN MOD 设置}
+MGZ_EF624EF3				{正在装入语言 : %s}
+MGZ_51C7A2D5				{正在重新装入主题...}
+MGZ_0479E871				{它无法被删除( 它的驱动器只读, 或者没有连接) 。}
+MGZ_49EE52E4				{ROM 删除}
+MGZ_00577147				{Delete this ROM from its drive ?\n\n%.300s\n\nThis can't be undone.}
+MGZ_B9541A85				{%s\n\nSystem : %s\nSize : %.1f MB\nCore : %s (%s)\n\n%.300s}
+MGZ_6A0A53E4				{核心单位:%s}
+MGZ_1D0796AF				{核心:自动}
+MGZ_1EB67DF5				{此ROM 的核心}
+MGZ_B455B57D				{没有安装此系统的其他核心 。}
+MGZ_36880693				{添加到最爱}
+MGZ_EEA0E270				{从最爱中删除}
+MGZ_6B3DEFA6				{标题编号}
+MGZ_144D47C5				{正在下载更新 v%f}
+MGZ_29C60AFC				{解析 xml...}
+MGZ_F52A5E24				{正在装入 xml...}
+MGZ_D618CC54				{正在下载 xml...}
+MGZ_41EC7D39				{%X : ISO    : %02X%02X%02X%02X}
+MGZ_BE4059A5				{下一个身份}
+MGZ_494229B6				{设置mecha Hack 显示上帝 以上帝的DDA。 所以,这是假的CD是CDD}
+MGZ_0B8A4E93				{类型游戏文件夹名称(如PS2ISO,PSAGAMES):只有这些文件夹再次被扫描.}
+MGZ_0B5DEA8D				{上:在ManaGunZ开放的同时,ROMs的大XMB相片(紧接XMB游戏上)在后台制作,每几秒出一幅. 关闭:只有下载封面或PC tool制作.}
+MGZ_6F2DE350				{上: 三维封面流显示所选游戏缩放, 从启动时开始 。 封面流中的L3切换并记住选择.}
+MGZ_0C4E4554				{上:USB上的ROMs驱动器从驱动器上直接负载. off:它们先从驱动器RetroArch无法读取(4K扇区)复制到HDD. NTFS:总是复制. 档案:已归档。}
+MGZ_9E983B75				{于:从ManaGunZ上架一款PS3,PS2或PS1游戏后,XMB在游戏栏中选择其光碟图标(没有打开或启动).}
+MGZ_F5170E80				{在: 街机ROMs 所发现的MAME检查不会在MAME 2003-Plus,FBNeo,MAME 2003或MAME 2000中被隐藏在游戏列表中. 关闭:它们被显示。}
+MGZ_61ECF94B				{没有在任何核心运行的ROMs(ManaGunZ在ROM启动后发现或询问). 检查它们, 移动到 ROMS  not  工作在它们的驱动器上, 或删除它们 。}
+MGZ_5AEF4FC5				{对照MAME 2003-Plus,FBNeo,MAME 2003和MAME 2000等套装,检查您的拱廊拉链,然后提议删除其中任何一组不会运行的套装.}
+MGZ_AB815DFE				{显示 webMAN MOD 启动时需要挂载上一个游戏的内容, 以及缺少的内容 。}
+MGZ_3E097CC5				{再次查找每款游戏的封面文件(在添加或删除封面后使用).}
+MGZ_B7429957				{写一个您的游戏列表, 并链接到他们的封面, 在 PC 上打开 。}
+MGZ_634DC71A				{正在提取归档...}
+MGZ_5E98C4F3				{设置权限...}
+MGZ_B8E93CDC				{正在转换为 PNG...}
+MGZ_BF1A8A36				{转换为JS...}
+MGZ_DC05A097				{正在转换为 wav...}
+MGZ_A167ADAE				{正在转换为 DDS...}
+MGZ_4C4FCE10				{正在提取 QRC...}
+MGZ_FE4B002F				{正在提取 RAF...}
+MGZ_219F3D19				{正在提取 P3T...}
+MGZ_B0D02C91				{提取 THM : %s}
+MGZ_96279381				{降压民间社会组织:%s}
+MGZ_74109588				{压缩 ISO : %s}
+MGZ_4623B77A				{转换为 ISO : %s}
+MGZ_D7050ACE				{提取 %s}
+MGZ_777598B6				{无法粘贴到文件夹本身}
+MGZ_2B3E681D				{没找到!}
+MGZ_0EEA3884				{发现了!}
+MGZ_F975B572				{有些被保存(原件已消失)}
+MGZ_795336BE				{左边的 有东西在他们老地方 或者他们走了}
+MGZ_392A3344				{%s : %d 完成 %s}
+MGZ_A3C64A13				{删除副本 : %s}
+MGZ_01A8F578				{向后移动 : %s}
+MGZ_48B7EAF0				{游戏的PARAM.SFO(无效)中没有标题: %s}
+MGZ_2D105BB5				{打开 %s 失败}
+MGZ_304F5054				{无效的 PARAM.SFO : %s}
+MGZ_9371364F				{太多的文件...}
+MGZ_B44F257F				{最新版本:%.2f}
+MGZ_8E80AF03				{当前版本: %.2f}
+MGZ_F601E442				{游戏未选中 。}
+MGZ_51BC9328				{%d文件%s已删除. webMAN的"My Games"再次显示自己的列表(在webMAN刷新后,或重启后).}
+MGZ_FF3227DA				{列表中没有游戏 。}
+MGZ_C3DCB949				{后:设置 > XMB快捷键 > webMAN XMB文件夹 > 制作出所有的新剧本. \n\n 游戏的地图届时会再出.}
+MGZ_9AF89411				{删除游戏地图 : %d 游戏, %d 地图}
+MGZ_95AF79D9				{删除游戏的地图...}
+MGZ_13AE6929				{列表中没有 NTFS / exFAT 游戏.}
+MGZ_290E8397				{选中全部}
+MGZ_271E89FC				{解开全部}
+MGZ_A64F1126				{此控制台没有游戏 。}
+MGZ_FFC68012				{%d 游戏, %d 已选中}
+MGZ_8F774765				{XMB - %d 游戏已选中}
+MGZ_0AF9853D				{不再删除 : 这些ISO 不再在内部的 HDD 上. \n\n XMB文件夹再次被制作而无它们.}
+MGZ_9EB909DF				{删除 %s}
+MGZ_2230BF10				{无有可删.}
+MGZ_12271F1A				{在内部的HDD上没有PS2 ISO.}
+MGZ_E0CDEEB2				{在内部的HDD上读取PS2ISO...}
+MGZ_9C8A915E				{最近挂载的文件夹 : 读取 XMB 的游戏列表 (%d MB)}
+MGZ_AE147E1C				{最近挂载的文件夹 : %d / 69 文件 %s}
+MGZ_56FBD81D				{无数字:没有变化}
+MGZ_D1CDB500				{每个控制台的 %s 游戏: 再次使 XMB 文件夹}
+MGZ_1A351011				{最近挂载}
+MGZ_F9DF22F5				{XMB最近挂载的每个控制台保存的游戏( 0: 无限)}
+MGZ_CA227155				{XMB号}
+MGZ_4220821C				{%d游戏%s取出%s最近上架.}
+MGZ_4A7BB625				{ManaGunZ的最近挂载为空.}
+MGZ_9EE87B46				{XMB的最近挂载为空.}
+MGZ_8D5DEF38				{文件夹列表和图标 : ROMS / %s : %d / %d 游戏(此部分无法停止)}
+MGZ_1320EA2F				{注意到 ROMs 仍然需要一幅大的 XMB 相片(PC tool使出它们) - %d / %d 游戏(O: stop)}
+MGZ_1BB998BB				{XMB相片(XMB上一个ROM旁边的大相片):%d / %d游戏,%d制作 - O:停止(ManaGunZ PC tool速度快得多)}
+MGZ_EB92932F				{USB 驱动器的编号已更改 : XMB 游戏条目已固定}
+MGZ_F88508F1				{删除发射器目录...}
+MGZ_EDE2075F				{制作软件包...}
+MGZ_508AC652				{设置 pkg 名称...}
+MGZ_5641E62C				{制作新的 EBOOT...}
+MGZ_E2B840D1				{提取 EBOOT...}
+MGZ_6D442C25				{创建自动月球...}
+MGZ_E5508249				{设定标题...}
+MGZ_66D412B0				{设定标题ID...}
+MGZ_950F5441				{复制参数...}
+MGZ_1449FBF3				{复制图标0...}
+MGZ_2334456C				{复制自己...}
+MGZ_A8886DD1				{复制 scetool 数据...}
+MGZ_6074D10E				{复制等效插件...}
+MGZ_78B31788				{复制 loc...}
+MGZ_9AD468A4				{游戏找到了!}
+MGZ_8CD85FEF				{正在搜索其它设备...}
+MGZ_0E7CBA28				{让PKG...}
+MGZ_A4262A66				{正在打包数据...}
+MGZ_6D9F6FC7				{正在构建文件表...}
+MGZ_DABC1A59				{末日 : %s 复制用于模式(一次)}
+MGZ_78FC360B				{This ROM couldn't be found in the games lists from the PC tool.\n\nMake the games list again with the PC tool (Create games list for ManaGunZ), then pick the game again in Games MGZmod.}
+MGZ_03583375				{未运行的%d MAME ROMs在未连接的驱动器上:连接后再检查以删除. \n\nUn直到后来它们被从列表中隐藏(Settings > Toggers:隐藏不会运行的MAME ROMs).}
+MGZ_1C9909BA				{%d zips deleted.\n\nScan the ROMS folder again to take them out of the list (until then they're hidden).}
+MGZ_E9812E88				{(有的用名) (中文(简体) ).}
+MGZ_6D7E3BC4				{名称( 驱动器未连接)}
+MGZ_7582F6C8				{%d MAME ROMs checked%s.\n\nWill run : %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d)\nWon't run : %d\n- %d unknown to these cores\n- %d need their parent zip in the same folder\n- %d other files than the cores' sets\n- %d not working, %d need a CHD, %d BIOS}
+MGZ_50DFED7C				{MAME检查已取消(%d的%d已检查) :没有保存,没有删除. \n\n 上回检查结果保留.}
+MGZ_9787CB95				{Checking MAME ROMs : %d / %d%s}
+MGZ_40465F02				{阅读最后的检查结果...}
+MGZ_2EF0081E				{列表中没有街机ROMs(ROMS/MAME, ACADE, NEOGEO, FBNEO, FBA).}
+MGZ_341E35E5				{MAME列表(USRDIR/sys/mame/*.idx)没有: 再次安装ManaGunZ的pkg.}
+MGZ_085B074D				{(无 USB 驱动器)}
+MGZ_7B2F6F59				{%d games these cores run aren't in your list (%d originals, %d clones).\n\nManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt}
+MGZ_E6F96D79				{无法完成:它的驱动器连接了吗?}
+MGZ_543F5600				{已移至 ROMS  not  working 。}
+MGZ_DA314EC5				{\n\n 其他人的驱动器没有连接 : 再用它们插上一次.}
+MGZ_4266C40E				{已移至 ROMS  not  工作}
+MGZ_3BAC52EF				{%d of %d ROMs %s.%s}
+MGZ_389A3499				{名单上没有ROMs \n\n在ROM启动后,ManaGunZ发现(或问出)它是否运行;没有运行在任何核心的则在此列出.}
+MGZ_672F317C				{RetroArch无法将%.120s装入其任何核心.}
+MGZ_3C1EFE77				{%.120s没有在任何核心运行被收录. 要移动或删除它: SELECT > 全局设置 > Review/Move/Delete ROMS 未运行.}
+MGZ_6D3BC4D7				{下次%.120s以%s开头.}
+MGZ_F751EBE9				{被添加到未运行的Review/Move/Delete ROMS (Settings). 它隐藏在游戏列表和XMB文件夹中.}
+MGZ_42EDD72D				{%d %% - %.0f / %.0f MB - %.1f MB/s - %d:%02d 左 (O:取消)}
+MGZ_D01ED483				{复制到内部的 HDD%s%s}
+MGZ_0626AE27				{解包装 %s}
+MGZ_EBA991EC				{BIOS : %s}
+MGZ_223729AC				{您的ROMS系统没有一个使用在这里可以选择的BIOS.}
+MGZ_B0EF527D				{没有标准一保留:没有改变(以前没有BIOS).}
+MGZ_14B64095				{BIOS: 查看 %s 文件的驱动器( %d 字节)}
+MGZ_CCD14165				{BIOS: %s(蓝色MSX:整个文件夹)}
+MGZ_8A2E3EDD				{%.0f / %.0f MB - 等待 USB 驱动器... %d s (O: 取消)}
+MGZ_04A9360B				{0 / %.0f MB - 开始( O: 取消)}
+MGZ_669AC622				{%s - 游戏:%.0f MB (%.2f GB)}
+MGZ_DC33BBC3				{复制到内部的 HDD}
+MGZ_F1F6C6BC				{删除旧副本让房间: %s}
+MGZ_5CCCBA0E				{HDD上的副本已损坏 : 再次复制}
+MGZ_1088CF8D				{大小相同 : 在内部 HDD 上使用副本}
+MGZ_5DBD9995				{BigGER: 文件不一样}
+MGZ_4B46B594				{小型: 不完整的副本}
+MGZ_AADE9659				{内部 HDD: %.0f MB (%llu字节) - %s}
+MGZ_3C2E246A				{要挂载 (USB 驱动器): %.0f MB (%llu 字节)}
+MGZ_B082CBA1				{游戏已经在内部的 HDD 上}
+MGZ_4F71AF10				{(more in USRDIR/setting/lastgame_check.txt)}
+MGZ_1C11DF67				{补丁探索  插件中...}
+MGZ_09DAB046				{将反应PSN 补丁应用到 libfs...}
+MGZ_0B9026B5				{对 libfs 应用 IRIS 补丁...}
+MGZ_02C47FF6				{断开所有 USB 设备}
+MGZ_938BCEDA				{重新签署 %s}
+MGZ_858C15D2				{辞职的 EBOOT.BIN}
+MGZ_37AEE85E				{封面 pkg : 标记有封面的游戏(安装后)}
+MGZ_645E08E8				{\n With the ManaGunZ PC tool,用于封面: mgz_windows.exe (Windows), mgz linux (Linux).}
+MGZ_CCDF2828				{%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and .txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html}
+MGZ_1BCFDB16				{Covers list : the ROMs' checksums for the PC tool : %d / %d%s  (O : stop, the ones done are kept)}
+MGZ_D6760999				{,左侧约 %llu 分}
+MGZ_C54FC46F				{检查封面 : %d / %d - %s}
+MGZ_E0038774				{%d 检查, %d 缺少封面}
+MGZ_33D58100				{(其他人:保存的支票)}
+MGZ_1E6EEF01				{检查%s的 %d 游戏( O: 取消, 检查的被记住)}
+MGZ_4BA6C40A				{\n\nSome在未连接的驱动器上:连接它们并再次清除.}
+MGZ_EA7CB209				{%d 导出文件%s已删除. %s 请检查url=值 (帮助).}
+MGZ_B7D83704				{这是健康PS3驱动器.}
+MGZ_5F31A262				{慢于健康的PS3:松散驱动电缆 /接通是最可能的原因(重置).}
+MGZ_466D448D				{内部驱动速度:\nBig文件:写作%.1f MB/s,读作%.1f MB/s(健康PS3:约20-30 MB/s)\nSmall文件 : 创建 %.1f ms, 向上查找 %.2f ms, 将 %.1f ms 各删除 (健康: 低于 10 ms) \n%s}
+MGZ_B1D354BC				{测试内部驱动器: 50个小文件}
+MGZ_6F8C01AB				{测试内部驱动器 : 读取 %d MB}
+MGZ_64B65527				{测试内部驱动器 : 写入 %d MB}
+MGZ_E279F743				{\n\nSome无法被删除.}
+MGZ_CD5FCDFE				{%d包文件%s已删除(%s已放出). %s 请检查url=值 (帮助).}
+MGZ_C45E7276				{(有些驱动器失败)}
+MGZ_C1120489				{The ManaGunZ PC tool is on : %s%s\n\n1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n2. Windows : open the drive and double-click mgz_windows.exe : its window opens in the web browser.\n   Linux : double-click mgz_linux, or run ./mgz_linux in a terminal in the drive's folder.\n3. Tab 'Create games list for ManaGunZ' : tick the drives, press the button, wait for 'Done'.\n   It reads every disc image and game folder and leaves one small list file on each drive.\n4. Plug the drives back into the PS3 and start ManaGunZ Mod : it applies the list at launch\n   (no slow scan of those games), keeps it in its own folder and deletes the file from the drive.\n\nThe tab 'Make a covers .pkg' makes a pkg of the missing covers. Run the list again after adding games.\nSettings > Clear exports deletes the tool from the drives.}
+MGZ_564EDF41				{ManaGunZ PC tool无法被复制(没有选择USB驱动器,或者复制失败).}
+MGZ_03B28983				{复制 %s 到 %s}
+MGZ_5DB86887				{ManaGunZ PC tool不在ManaGunZ(USRDIR/sys/pc/mgz_linux):再次安装ManaGunZ的pkg.}
+MGZ_866DFCFC				{不是开车}
+MGZ_62B818ED				{放在那边}
+MGZ_4BFD7C17				{无FAT32 USB驱动器:插入一号.}
+MGZ_DEDF8106				{它需要FAT32驱动器 : PS3不能写入NTFS或exFAT驱动器. 你可以插入一个驱动器: 它一两秒钟后就出现在这里。}
+MGZ_A64E698E				{%s的哪个驱动器?}
+MGZ_B78CD7BB				{封面: %d / %d通过 - %s}
+MGZ_B540B94E				{%u 新建, %u 已经存在, %u 找不到 %s}
+MGZ_6EFD6AE9				{下载封面}
+MGZ_E40D3C23				{下载新游戏的封面}
+MGZ_45833451				{无所事事:扫描清单如实使用。}
+MGZ_69EF7ADA				{删除 ManaGunZ 封面}
+MGZ_FB9EC38E				{失败: %s}
+MGZ_6E62A012				{下载3D 封面}
+MGZ_1DC4E2CF				{找到 %d IRD 文件}
+MGZ_DF59ACE1				{正在检查 MD5...}
+MGZ_164B9FB4				{正在下载 IRD...}
+MGZ_FB9E35D0				{正在搜索 IRD...}
+MGZ_C8BFFE09				{保存原始文件...}
+MGZ_2D8AE444				{获得CRC32}
+MGZ_12B6D6B2				{来自王室的CRC : %X}
+MGZ_5257806D				{%s 已插入}
+MGZ_860FDF5C				{%s 无插件}
+MGZ_0577590D				{请再等等...}
+MGZ_BB013E0A				{请等一下...}
+MGZ_FB869C98				{Disc is inserted.\n}
+MGZ_B7BF055C				{Disc is ejected.\n}
+MGZ_3ACD10DE				{SD卡装置被接通了 \n 请检查url=值 (帮助).}
+MGZ_8C3597A8				{记忆棒设备被插上. \n 请检查url=值 (帮助).}
+MGZ_35E864AA				{压缩闪存设备已插入 。 \n 请检查url=值 (帮助).}
+MGZ_2FB7FD67				{USB device %03d is plugged.\n}
+MGZ_7D8468FE				{USB device %03d is unplugged.\n}
+MGZ_448D68D0				{获取设备}
+MGZ_BD802F5B				{USB 驱动器被插入或移除 : 再次查看驱动器}
+MGZ_0C25D6B5				{GAMEPIC : %d/%d slots}
+MGZ_DE10ADE9				{RAM %.1f%% - %s/%s}
+MGZ_BCC66DAA				{扫描 %s}
+MGZ_38D862F0				{ Warning : nSent != toSend | %d != %d}
+MGZ_DA8F74F1				{* 发现 3Dump.bin}
+MGZ_CB7EB67C				{PlayStation 可移植}
+MGZ_CCA3C40B				{游戏Station 2}
+MGZ_CBA3C278				{游戏Station 3}
+MGZ_D7FAC91F				{游戏列表缓存 : %s}
+MGZ_14E05B96				{正在装入已保存的游戏列表 : %d / %d}
+MGZ_5BBF2167				{游戏列表缓存 : 没有}
+MGZ_B903E301				{保存的游戏列表无法读取 : %s 使用}
+MGZ_6EBB09CA				{%d新游戏,%d不再存在(%d已经在列表中)}
+MGZ_73D5C394				{取消%d游戏 不再在那里...}
+MGZ_D502C309				{游戏不再存在 : 在扫描文件夹中检查 %d 的 %d (%d 不再存在)}
+MGZ_0C0EDC34				{扫描: %s}
+MGZ_44238FDE				{寻找新游戏 : %s}
+MGZ_569E13CD				{新建 : %s}
+MGZ_342FD031				{%d 新 - %d 在 %d 文件夹中查看 - 读取 %s}
+MGZ_9B18520D				{%d 新建 - %d 在 %d 文件夹中查看 - %s}
+MGZ_6955F491				{(START:在扫描中添加更多文件夹)}
+MGZ_334DE370				{%.80s:查看的%d文件(%d新)}
+MGZ_A7F21747				{筛选 %s}
+MGZ_CF65853E				{排序游戏列表}
+MGZ_C8E197B0				{更新最爱}
+MGZ_9F904C08				{从列表中删除游戏}
+MGZ_619A1C62				{路径 : %s\n}
+MGZ_97EAEA3E				{计算散列...}
+MGZ_A9BC970A				{\nPath : %s\n}
+MGZ_B36D3172				{正在计算 MD5...}
+MGZ_EBE09391				{正在计算 SHA1...}
+MGZ_C3B004A4				{当扫描结束时,你会输入另一个文件夹}
+MGZ_237950A4				{队列 : %s( 此扫描后扫描)}
+MGZ_D1E8E046				{驱动器 : %s}
+MGZ_041154C2				{驱动器根部的文件夹, 例如 PS2ISO, ROMS}
+MGZ_2DBBB615				{%s由PS3本身来读写:即刻写出. \n\n 当没有被复制到时,你可以解开它.}
+MGZ_5D9E1669				{已取消 : 没有列表, 没有写入驱动器 。}
+MGZ_A593608B				{阅读游戏地图 : %d / %d 游戏}
+MGZ_78942A87				{阅读游戏地图...}
+MGZ_1EA0CC10				{和 exFAT 两个}
+MGZ_8B1A92CC				{%d NTFS drive%s%s unmounted : you can unplug %s now.\n\nThey come back when plugged in again (or at the next start). The FAT32 drives : safe to unplug when nothing's being copied.}
+MGZ_0A5088D8				{[%d/%d] File: %s Size: %ld\n}
+MGZ_7CDB3210				{正在提取“ %s”( %ld)...}
+MGZ_4437EEF9				{打开Archive '%s' 失败 !}
+MGZ_27859FD1				{UnRAR [%s]}
+MGZ_23D465E8				{ird 已经存在于 DB 中}
+MGZ_A426994C				{检查ird是否存在}
+MGZ_A0FEF3DC				{获取 ird 签名}
+MGZ_93D4BE31				{正在上传IRD}
+MGZ_8B8DFB26				{保存IRD 软件}
+MGZ_ED3A6FEC				{压缩页脚...}
+MGZ_0821A0D2				{压缩信头...}
+MGZ_895ABC7A				{正在计算文件的 MD5...}
+MGZ_A09C8740				{正在收集数据...}
+MGZ_0EE68562				{建设IRD...}
+MGZ_806294FA				{解密从 0x%llX到 0x%llX\n}
+MGZ_C9A7B346				{0x%llX 复制到 0x%llX}
+MGZ_9469D457				{地区#%02d}
+MGZ_285C80EA				{获取当前日期}
+MGZ_CBEC9200				{上传失败...}
+MGZ_9C13D24A				{上传失败, 重试...}
+MGZ_BCDF4D1C				{IRD_sig %s}
+MGZ_94880613				{找不到 PUP VERSION, 寻找 PS3  SYSTEM VERS}
+MGZ_3F5C06E6				{O: 停止扫描( 目前发现的游戏保存)}
+MGZ_47F1E052				{继续}
+MGZ_984F0D38				{取消:至今为止所做的都保留下来了}
+MGZ_F3AF22C9				{O 再一次取消 : 至今为止所做的不会被保存 (X: 继续)}
+MGZ_4C13C944				{暂时禁用 DEBUG}
+MGZ_2B30EC21				{添加文件夹}
+MGZ_B10B865C				{停止( 保留找到的游戏)}
+MGZ_6FF33CCC				{取消( 已完成的保存)}
+MGZ_076E862A				{继续}
+MGZ_DCDE656F				{取消:至今为止所做的都无法保存}
+MGZ_627A5DA1				{正在安装主题...}
+MGZ_BB623CE6				{获得全球资源信息数据库 背景情况...}
+MGZ_6BB8475C				{正在提取背景...}
+MGZ_576678EB				{单位: %s}
+MGZ_BBE68F0C				{让APNG...}
+MGZ_01845B19				{正在装入 %s}
+MGZ_F81517F8				{封面 : %d 移动到他们的子文件夹( quicker look- up)}
+MGZ_3B9EEE87				{MGZ IO}
+MGZ_11E2C14C				{缩小大小...}
+MGZ_FF1C5878				{写入位图数据...}
+MGZ_329789C0				{获取位图数据...}
+MGZ_F6D72A26				{写入信头}
+MGZ_CFC3160C				{定义信头}
+MGZ_18210E27				{打开文件 %s}
+MGZ_7A05D68D				{TIFFGet 场高}
+MGZ_8E8EFD32				{TIFFGet 字段宽度}
+MGZ_90E756B4				{不支持的格式 %X}
+MGZ_FF75DD69				{找不到 GIM  BLOCK  IMAGE}
+MGZ_8CD8C725				{*块冲去0x%X,block.id 0x%X}
+MGZ_EDAA7A1E				{搜索 GIM  BLOCK  图像}
+MGZ_2662BCE7				{读取 %s 中的名称 : %d 至今( 一次, 然后每次查询都是即时的)}

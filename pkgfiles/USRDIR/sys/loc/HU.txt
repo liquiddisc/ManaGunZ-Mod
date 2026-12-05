@@ -617,3 +617,355 @@ MGZ_8E49161F				{\n\n (%d nem ellenőrizve: még nincs térkép, a webMAN XMB ma
 MGZ_27650E7B				{\n%s: %d játékok (legrosszabb: %d darabok)}
 MGZ_4935A929				{%d %d NTFS / exFAT játékok osztva több, mint %d darab (fekete képernyő, lassú terhelés). \n}
 MGZ_0E7C7332				{Írja le a listát (a játékok és mappák) és a PC szkripteket, amelyek rögzítik őket minden meghajtóra? \n\n}
+MGZ_D610A993				{A PC-ből hozzáadott borítások}
+MGZ_CA52732C				{ManaGunZ nem fejezte be legutóbb: megállt "%s". \n\n (A USB meghajtó vagy hub, amely nem válaszol a szokásos ok.)}
+MGZ_C1C74622				{Utolsó játék / PSP indító ellenőrzés}
+MGZ_9C4D1F06				{webMAN XMB mappák: az új játékok szkriptjei}
+MGZ_2A0194ED				{Kezdve egy üres listával}
+MGZ_59DDA19B				{A mentett játéklista nem olvasható}
+MGZ_164DC32C				{Miért: %.120s}
+MGZ_BB5321B4				{Játéklista betöltve a gyorsítótárból}
+MGZ_3C9CB060				{A mentett játéklista (Beállítások: Mindig használja a mentett játéklistát)}
+MGZ_F2A47471				{Játékok list%s a PC tool: %d REY%s}
+MGZ_A8F2D354				{Téma betöltése}
+MGZ_D9773496				{A játékot nem lehetett elkezdeni.}
+MGZ_3B84E6ED				{Folytatás kukkolás / bökés nélkül}
+MGZ_3E07CCA5				{A exFAT meghajtók ezúttal kimaradnak (egy USB eszköz nem válaszolt)}
+MGZ_EFF2BA38				{%s: NO ANSWER after %.0f s: going on without it}
+MGZ_36C75C97				{Ismeretlen hiba.}
+MGZ_3C6A770E				{A játék nem állt be. \n\n%s}
+MGZ_2ECA8839				{Mount törölve}
+MGZ_06C4E573				{PSP játék felerősített.\n\nManaGunZ megy vissza a XMB: indítsa el a játék > PSP törlők. Ha fekete képernyőn marad, a játékot a webMAN My Games > XML > Games > PSP helyett (Beállítások > XMB rövidítések > webMAN XMB mappák) indítsa el.}
+MGZ_A671E71B				{PSP játék szerelt, de nem található PSP indító /dev_hdd0/game (PSPC66820 vagy PSM66820). \n\nStart a PSP indító a XMB.}
+MGZ_D31C435D				{A játék lesz ott néhány másodperc (a képernyő maradhat fekete egy pillanatra).}
+MGZ_7305DF0B				{Game boarded: megy vissza a XMB.}
+MGZ_8CDA4474				{A nézet megváltoztatása...}
+MGZ_3981B744				{Check all}
+MGZ_4DB2E6ED				{Uncheck all}
+MGZ_A082C740				{Nincs ROMS a listában (ROMS / < rendszer > / a HDD vagy FAT32 meghajtón)}
+MGZ_8433BD90				{Betöltési téma...}
+MGZ_03A8F63C				{Próbálja később.}
+MGZ_C17C7A3D				{Túl sok mappa (max. 10)}
+MGZ_0F8C4533				{Már a listán}
+MGZ_8E1FECA4				{A borítók ellenőrzése: a háttérben fut (jobb felső sarokban).}
+MGZ_B00179D4				{Az előző játéklista visszaállítása}
+MGZ_52AC7FE5				{BIOS fájlok}
+MGZ_84F920DB				{%.300s\n\nOn a PC: dupla- klikk mgz_windows.exe a meghajtón (Linux: mgz _ linux), a lap "Make a cover .pkg". Ezután telepítse a MGZModCovers.pkg-et.}
+MGZ_EBB2B8F4				{A PC borító listája}
+MGZ_AB0C6838				{Teljes rescan}
+MGZ_EBDF74B8				{A keresés csak a játék útvonalait változtatta meg}
+MGZ_04818134				{%d új game%s hozzáadott a kiválasztott mappák és meghajtók, %d már nem ott kivette.}
+MGZ_4126FC30				{Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. Turn autoboot off in webMAN's setup to get the last game.}
+MGZ_F245FDCB				{Nem tudtam megváltoztatni a webMAN beállítását.}
+MGZ_8076EAA8				{webMAN MOD beállítások}
+MGZ_EF624EF3				{Betöltési nyelv: %s}
+MGZ_51C7A2D5				{A téma újratöltése...}
+MGZ_0479E871				{Nem lehetett törölni (a meghajtó csak olvasható, vagy nem kapcsolódik).}
+MGZ_49EE52E4				{ROM törölve}
+MGZ_00577147				{Delete this ROM from its drive ?\n\n%.300s\n\nThis can't be undone.}
+MGZ_B9541A85				{%s\n\nSystem : %s\nSize : %.1f MB\nCore : %s (%s)\n\n%.300s}
+MGZ_6A0A53E4				{Törzshálózat: %s}
+MGZ_1D0796AF				{Törzshálózat: automatikus}
+MGZ_1EB67DF5				{A ROM törzse}
+MGZ_B455B57D				{Ehhez a rendszerhez nincs más mag telepítve.}
+MGZ_36880693				{Hozzáadva a kedvencekhez}
+MGZ_EEA0E270				{Eltávolítva a kedvencektől}
+MGZ_6B3DEFA6				{Cím}
+MGZ_144D47C5				{Frissítés letöltése v%f}
+MGZ_29C60AFC				{Xml felezése...}
+MGZ_F52A5E24				{Xml betöltése...}
+MGZ_D618CC54				{Xml letöltése...}
+MGZ_41EC7D39				{%X : ISO    : %02X%02X%02X%02X}
+MGZ_BE4059A5				{Next ID}
+MGZ_494229B6				{Mecha HACK beállítva, hogy a GODZCD-t GODZCDDA-ként mutassa. Szóval hamis CD-nek lenni CDDA}
+MGZ_0B8A4E93				{A játék mappájának neve (pl. PS2ISO, PSAGAMES): csak azokat a mappákat szkennelik újra.}
+MGZ_0B5DEA8D				{On: Míg a ManaGunZ nyitva van, a ROMs 'nagy XMB képek (a játék mellett a XMB) készülnek a háttérben, egy néhány másodpercenként. Ki: csak Download borítók vagy a PC tool teszi őket.}
+MGZ_6F2DE350				{On: A 3D cover flow mutatja a kiválasztott játék zoomed be, a startup is. A L3 a borítóban kihasználja, és emlékszik a választásra.}
+MGZ_0C4E4554				{On: ROMs a USB meghajtók terhelés egyenesen a meghajtó. Kikapcsolás: először a HDD-re másolják a RetroArch meghajtókból (4K szektor). NTFS: mindig másolt. Archives: kicsomagolva.}
+MGZ_9E983B75				{On: Miután a PS3, PS2 vagy PS1 játék a ManaGunZ, a XMB kiválasztja a lemez ikon a játék oszlopban (semmit nem nyit vagy indul).}
+MGZ_F5170E80				{On: arcade ROMs A MAME ellenőrzés talált nem fut a MAME 2003-Plus, FBNeo, MAME 2003 vagy MAME 2000 a játék listájáról. Ki van kapcsolva.}
+MGZ_61ECF94B				{ROMs, amely nem fut a mag (ManaGunZ megtudja, vagy megkérdezi, miután a ROM elindult). Felülvizsgálják, áthelyezik őket a ROMS _ not _ working on their drive, vagy törlik őket.}
+MGZ_5AEF4FC5				{Ellenőrzi az arcade zips ellen a MAME 2003-Plus, FBNeo, MAME 2003 és MAME 2000 szettek, majd felajánlja, hogy törölje azokat, amelyek nem fut egyikben sem.}
+MGZ_AB815DFE				{Megmutatja, hogy mire van szüksége a webMAN MOD-nek, hogy feltegye az utolsó játékot a startupra, és mi hiányzik.}
+MGZ_3E097CC5				{Keresés minden játék borító fájlokat újra (használja, miután hozzáadta vagy törlése fedi magát).}
+MGZ_B7429957				{Írni egy listát a játékok linkek a borítók, hogy nyissa meg a PC.}
+MGZ_634DC71A				{Archívum kivonása...}
+MGZ_5E98C4F3				{Engedélyek beállítása...}
+MGZ_B8E93CDC				{Átalakítás PNG-re...}
+MGZ_BF1A8A36				{Átalakítás JS-re...}
+MGZ_DC05A097				{Átalakítás wav...}
+MGZ_A167ADAE				{Átalakítás DDS-re...}
+MGZ_4C4FCE10				{A QRC kivonása...}
+MGZ_FE4B002F				{RAF kivonása...}
+MGZ_219F3D19				{P3T kivonása...}
+MGZ_B0D02C91				{THM kivonása: %s}
+MGZ_96279381				{CSO dekompresszió: %s}
+MGZ_74109588				{ISO tömörítése: %s}
+MGZ_4623B77A				{Átalakítás ISO-re: %s}
+MGZ_D7050ACE				{%s kivonása}
+MGZ_777598B6				{Egy mappát nem lehet önmagába tömni.}
+MGZ_2B3E681D				{Nem találták meg!}
+MGZ_0EEA3884				{Megvan!}
+MGZ_F975B572				{, néhány megtartott (az eredeti eltűnt)}
+MGZ_795336BE				{, néhány balra (valami a régi helyen, vagy elmentek)}
+MGZ_392A3344				{%s: %d done%s}
+MGZ_A3C64A13				{A másolat törlése: %s}
+MGZ_01A8F578				{Vissza: %s}
+MGZ_48B7EAF0				{Nincs cím a játék PARAM.SFO (nem érvényes): %s}
+MGZ_2D105BB5				{A %s megnyitása nem sikerült}
+MGZ_304F5054				{Nem érvényes PAAM.SFO: %s}
+MGZ_9371364F				{Túl sok akta...}
+MGZ_B44F257F				{Legutóbbi változat: %.2f}
+MGZ_8E80AF03				{Jelenlegi verzió: %.2f}
+MGZ_F601E442				{Semmi játék.}
+MGZ_51BC9328				{%d file%s törölve. A webMAN My Games ismét saját listát mutat (miután a webMAN frissíti, vagy újraindul).}
+MGZ_FF3227DA				{Nincs játék a listán.}
+MGZ_C3DCB949				{Később: Beállítások > XMB rövidítések > webMAN XMB mappák > Készíts új forgatókönyveket. \n\nA játékok térképei akkor ismét készülnek.}
+MGZ_9AF89411				{A játékok térképeinek törlése: %d játékok, %d térképek}
+MGZ_95AF79D9				{Törli a játékok térképeit...}
+MGZ_13AE6929				{Nincs NTFS / exFAT játék a listán.}
+MGZ_290E8397				{Tick all}
+MGZ_271E89FC				{Untick all}
+MGZ_A64F1126				{Nincs játék erre a konzolra.}
+MGZ_FFC68012				{%d játékok, %d ketyeg}
+MGZ_8F774765				{Játékok a XMB - %d tikkelt}
+MGZ_0AF9853D				{Semmi törlendő: azok az ISO-k már nincsenek a belső HDD-en. \n\n A XMB mappa újra nélkülük készül.}
+MGZ_9EB909DF				{%s törlése}
+MGZ_2230BF10				{Nincs mit törölni.}
+MGZ_12271F1A				{Nincs PS2 ISO a belső HDD-en.}
+MGZ_E0CDEEB2				{PS2ISO olvasása a belső HDD-en...}
+MGZ_9C8A915E				{Nemrég szerelt mappák: a XMB játéklistájának elolvasása (%d MB)}
+MGZ_AE147E1C				{Nemrég szerelt mappák: %d / 69 fájl%s}
+MGZ_56FBD81D				{Nem egy szám: semmi sem változott.}
+MGZ_D1CDB500				{%s játékok konzolonként: hogy a XMB mappák újra}
+MGZ_1A351011				{Nemrég szerelt}
+MGZ_F9DF22F5				{Játékok tartott egy konzol a XMB nemrég szerelt (0: korlátlan)}
+MGZ_CA227155				{XMB}
+MGZ_4220821C				{%d Game%s kivette a %s Nemrégiben szerelt.}
+MGZ_4A7BB625				{A ManaGunZ nemrégen szerelve üres.}
+MGZ_9EE87B46				{A XMB 's Nemrégiben felszerelt üres.}
+MGZ_8D5DEF38				{Mappa listák és ikonok: ROMS / %s: %d / %d játékok (ezt a részt nem lehet megállítani)}
+MGZ_1320EA2F				{Megjegyzés, amely ROMs még mindig szüksége van egy nagy XMB kép (a PC tool teszi őket) - %d / %d játékok (O: stop)}
+MGZ_1BB998BB				{XMB képek (a nagy kép mellett egy ROM a XMB): %d / %d játékok, %d készült - O: stop (a ManaGunZ PC tool sokkal gyorsabb)}
+MGZ_EB92932F				{A USB meghajtó száma megváltozott: a XMB játék bejegyzései rögzítve}
+MGZ_F88508F1				{A kilövőkönyvtár törlése...}
+MGZ_EDE2075F				{A csomag...}
+MGZ_508AC652				{Pkg név beállítása...}
+MGZ_5641E62C				{Új EBOOT...}
+MGZ_E2B840D1				{Extract EBOOT...}
+MGZ_6D442C25				{AutoMount létrehozása...}
+MGZ_E5508249				{A cím beállítása...}
+MGZ_66D412B0				{Címazonosító beállítása...}
+MGZ_950F5441				{Param másolása...}
+MGZ_1449FBF3				{Vettem.}
+MGZ_2334456C				{Másold magad...}
+MGZ_A8886DD1				{Scetool adatok másolása...}
+MGZ_6074D10E				{Másolás iso plugin...}
+MGZ_78B31788				{Vettem.}
+MGZ_9AD468A4				{Megvan a játék!}
+MGZ_8CD85FEF				{Keresés más eszközökben...}
+MGZ_0E7CBA28				{PKG-t csinálni...}
+MGZ_A4262A66				{Adatcsomagolás...}
+MGZ_6D9F6FC7				{Szűrhető épület...}
+MGZ_DABC1A59				{Végzet: %s másolat a modokhoz (egyszer)}
+MGZ_78FC360B				{Ez a ROM nem található a PC tool.\n\nMake a játékok listáját újra a PC tool (Létrehozása játékok listája ManaGunZ), majd válassza ki a játékot újra a Games MGZmod.}
+MGZ_03583375				{A %d MAME ROMs nem fut egy meghajtón, amely nincs csatlakoztatva: csatlakoztassa, és ellenőrizze újra törölni őket. \n\nAddig el vannak rejtve a listáról (Beállítások > Toggles: Rejtse el a MAME ROMs-et, ami nem fut).}
+MGZ_1C9909BA				{%d zips törölve. \n\nScan a ROMS mappa újra, hogy vegye ki őket a listáról (amíg el nem rejtik).}
+MGZ_E9812E88				{(némelyik név szerint)}
+MGZ_6D7E3BC4				{név (nincs csatlakoztatva)}
+MGZ_7582F6C8				{%d MAME ROMs checked%s.\n\nWill fut: %d (mame2003- plusz %d, FBNeo %d, mame2003 %d, mame2000 %d) \nWon nem fut: %d\n- %d nem ismert, hogy ezek a cores\n- %d kell a szülő zip ugyanabban a folder\n- %d más fájlokat, mint a magok sets\n- %d nem működik, %d kell egy CHD, %d BIOS}
+MGZ_50DFED7C				{MAME check törölve (a %d %d ellenőrizve): nincs elmentve, nincs törölve. \n\n Az utolsó ellenőrzés eredményei megmaradtak.}
+MGZ_9787CB95				{MAME ROMs: %d / %d%s}
+MGZ_40465F02				{Elolvastam az utolsó ellenőrzés eredményét...}
+MGZ_2EF0081E				{Nincs arcade ROMs a listán (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA).}
+MGZ_341E35E5				{A MAME listák (USRDIR/sys/mame/ * .idx) nincsenek itt: telepítse újra a ManaGunZ pkg-ját.}
+MGZ_085B074D				{(nincs USB meghajtó)}
+MGZ_7B2F6F59				{%d games these cores run aren't in your list (%d originals, %d clones).\n\nManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt}
+MGZ_E6F96D79				{Nem sikerült: a meghajtó csatlakoztatva van?}
+MGZ_543F5600				{ROMS _ not _ working címre áthelyezve.}
+MGZ_DA314EC5				{\n\nA többiek meghajtói nincsenek csatlakoztatva: próbáld meg újra, ha be vannak dugva.}
+MGZ_4266C40E				{ROMS _ not _ working}
+MGZ_3BAC52EF				{%d %d ROMs %s.%s}
+MGZ_389A3499				{Nincs ROMs a listán. \n\nA ROM indítása után a ManaGunZ megtudja (vagy megkérdezi), hogy futott-e; azok, amelyek nem futottak a magban, itt vannak felsorolva.}
+MGZ_672F317C				{A RetroArch nem tudta betölteni a %.120s-et egyik magjába sem.}
+MGZ_3C1EFE77				{A %.120s nem futott magban és rögzítették. Mozgatni vagy törölni: SELECT > Globális beállítások > Review/Move/Delete ROMS, amely nem futott.}
+MGZ_6D3BC4D7				{Legközelebb a %.120s %s-szel kezdődik.}
+MGZ_F751EBE9				{Hozzáadva a Review/Move/Delete ROMS-hez, ami nem futott (Beállítások). El van rejtve a játéklistáról és a XMB mappákról.}
+MGZ_42EDD72D				{%d %% - %.0f / %.0f MB - %.1f MB/s - %d: %02d balra (O: törölje)}
+MGZ_D01ED483				{Másolás a belső HDD%s%s}
+MGZ_0626AE27				{%s kicsomagolás}
+MGZ_EBA991EC				{BIOS: %s}
+MGZ_223729AC				{Egyik ROMS rendszered sem használ BIOS-et, amit itt lehet kiválasztani.}
+MGZ_B0EF527D				{Nincs standard egy tartotta: semmi sem változott (nem volt BIOS előtt).}
+MGZ_14B64095				{BIOS: a %s fájlok meghajtóinak keresése (%d bájtok)}
+MGZ_CCD14165				{BIOS: %s (blueMSX: az egész mappa)}
+MGZ_8A2E3EDD				{%.0f / %.0f MB - várja a USB meghajtót... %d s (O: törölje)}
+MGZ_04A9360B				{0 / %.0f MB - kezdve (O: törölve)}
+MGZ_669AC622				{%s - Játék: %.0f MB (%.2f GB)}
+MGZ_DC33BBC3				{Másolás a belső HDD-re}
+MGZ_F1F6C6BC				{Egy régi másolat törlése a szobához: %s}
+MGZ_5CCCBA0E				{A HDD másolata sérült: másolása újra}
+MGZ_1088CF8D				{Ugyanaz a méret: a belső HDD másolatának használata}
+MGZ_5DBD9995				{BIGGER: nem ugyanaz a fájl}
+MGZ_4B46B594				{Nem teljes másolat}
+MGZ_AADE9659				{A belső HDD: %.0f MB (%llu bájt) - %s}
+MGZ_3C2E246A				{Mount (USB meghajtó): %.0f MB (%llu bájt)}
+MGZ_B082CBA1				{A játék már a belső HDD}
+MGZ_4F71AF10				{(több USRDIR/setting/lastgame_check.txt)}
+MGZ_1C11DF67				{Patching explace _ plugging...}
+MGZ_09DAB046				{A reactPSN tapasz alkalmazása libfs-ra...}
+MGZ_0B9026B5				{Alkalmazza az IRIS tapaszt libfs...}
+MGZ_02C47FF6				{Az összes USB eszköz kikapcsolása}
+MGZ_938BCEDA				{A %s aláírása}
+MGZ_858C15D2				{Az EBOOT.BIN aláírása}
+MGZ_37AEE85E				{borítók pkg: megjelöli a játékok, amelyek fedél (egyszer telepítése után)}
+MGZ_645E08E8				{\nWith the ManaGunZ PC tool, for the cover: mgz_windows.exe (Windows), mgz _ linux (Linux).}
+MGZ_CCDF2828				{%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and .txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html}
+MGZ_1BCFDB16				{Címzettek listája: a ROMs ellenőrző összegei a PC tool-hez: %d / %d%s (O: stop, the done are tared)}
+MGZ_D6760999				{, körülbelül %llu perc maradt}
+MGZ_C54FC46F				{Borítók ellenőrzése: %d / %d - %s}
+MGZ_E0038774				{%d ellenőrizve, %d hiányzik egy fedél}
+MGZ_33D58100				{(a többi: a mentett ellenőrzés)}
+MGZ_1E6EEF01				{%d játékok, hogy ellenőrizze %s (O: törölje, az ellenőriztek emlékeznek)}
+MGZ_4BA6C40A				{\n\nSome van a meghajtók, amelyek nincsenek csatlakoztatva: csatlakoztassa őket, és tiszta újra.}
+MGZ_EA7CB209				{%d export file%s deleted.%s}
+MGZ_B7D83704				{Ez egy egészséges PS3 meghajtó.}
+MGZ_5F31A262				{Lassabban, mint egy egészséges PS3: egy laza meghajtó kábel / csatlakozás a legvalószínűbb oka (újra enni azt).}
+MGZ_466D448D				{Belső meghajtási sebesség: \nBig fájl: írja %.1f MB/s, olvassa %.1f MB/s (egy egészséges PS3: körülbelül 20- 30 MB/s) \nSmall fájlok: létrehozása %.1f ms, keresse fel %.2f ms, törölje %.1f ms minden (egészséges: alatt 10 ms) \n%s}
+MGZ_B1D354BC				{Belső meghajtó tesztelése: 50 kis fájl}
+MGZ_6F8C01AB				{Belső meghajtó tesztelése: %d MB olvasás}
+MGZ_64B65527				{Belső meghajtó tesztelése: %d MB írás}
+MGZ_E279F743				{\n\nSome nem törölhető.}
+MGZ_CD5FCDFE				{%d package file%s deleted (%s freed).%s}
+MGZ_C45E7276				{(Néhány meghajtó sikertelen)}
+MGZ_C1120489				{A ManaGunZ PC tool a %s%s\n\n1. Kilépés ManaGunZ Mod, kapcsolja ki a PS3 és csatlakoztassa a meghajtót a PC.\n2. Windows: nyissa meg a meghajtót és kattintson a mgz_windows.exe gombra: az ablak a böngészőben nyílik meg. \n Linux: kattintson az mgz _ linux gombra, vagy futtassa a ./mgz_linux-et egy terminálban a meghajtó mappájában. \n3. Tab "Létrehozása játékok listája ManaGunZ": jelölje meg a meghajtók, nyomja meg a gombot, várjon a "Kész" .\n Elolvas minden lemezképet és játékmappát, és egy kis listát hagy minden meghajtón. \n4. Dugja vissza a meghajtókat a PS3-be, és indítsa el a ManaGunZ Mod-et: alkalmazza a listát a sunch\n-nél (a játékok lassú letapogatása nélkül), a saját mappájában tartja, és törli a fájlt a meghajtóból. \n\nThe tab 'Make a cover .pkg' makes a pkg of the missing cover. Futtasd le újra a listát játék hozzáadása után. \nSettings > A tiszta export törli az eszközt a meghajtókról.}
+MGZ_564EDF41				{A ManaGunZ PC tool-et nem sikerült lemásolni (nincs USB meghajtó, vagy a másolatok nem sikerült).}
+MGZ_03B28983				{%s másolása %s-re}
+MGZ_5DB86887				{A ManaGunZ PC tool nincs a ManaGunZ-ben (USRDIR/sys/pc/mgz_linux): telepítse újra a ManaGunZ pkg-ját.}
+MGZ_866DFCFC				{Nem egy meghajtón.}
+MGZ_62B818ED				{Tedd oda.}
+MGZ_4BFD7C17				{Nincs FAT32 USB meghajtó: dugj be egyet.}
+MGZ_DEDF8106				{FAT32 meghajtóra van szüksége: a PS3 nem tud NTFS vagy exFAT meghajtókra írni. Most már csatlakoztathatsz egy meghajtót: egy-két másodperc után megjelenik itt.}
+MGZ_A64E698E				{Melyik út vezet a %s-hez?}
+MGZ_B78CD7BB				{Címkék: %d / %d keresztül ment - %s}
+MGZ_B540B94E				{%u új, %u már ott, %u nem fund%s}
+MGZ_6EFD6AE9				{A borítók letöltése}
+MGZ_E40D3C23				{Az új játékok borítóinak letöltése}
+MGZ_45833451				{Semmi tennivaló: a szkennelt listát így is használják.}
+MGZ_69EF7ADA				{A ManaGunZ borítóinak törlése}
+MGZ_FB9EC38E				{HIÁNYOS: %s}
+MGZ_6E62A012				{3D borítók letöltése}
+MGZ_1DC4E2CF				{%d IRY fájl (ek)}
+MGZ_DF59ACE1				{Az MD5 ellenőrzése...}
+MGZ_164B9FB4				{Letöltés...}
+MGZ_FB9E35D0				{Keresés...}
+MGZ_C8BFFE09				{Eredeti fájlok mentése...}
+MGZ_2D8AE444				{CRC32 elérése}
+MGZ_12B6D6B2				{CRC renascene-ből: %X}
+MGZ_5257806D				{%s csatlakoztatva}
+MGZ_860FDF5C				{%s kihúzva}
+MGZ_0577590D				{Kérem, várjon még...}
+MGZ_BB013E0A				{Kérem, várjon...}
+MGZ_FB869C98				{A lemez be van illesztve. \n}
+MGZ_B7BF055C				{A lemez kiesett. \n}
+MGZ_3ACD10DE				{SD kártyaeszköz bedugva. \n}
+MGZ_8C3597A8				{A memóriakártya be van dugva. \n}
+MGZ_35E864AA				{Kompakt flash eszköz bedugva. \n}
+MGZ_2FB7FD67				{USB készülék %03d be van dugva. \n}
+MGZ_7D8468FE				{USB készülék %03d ki van húzva. \n}
+MGZ_448D68D0				{Eszközök beszerzése}
+MGZ_BD802F5B				{A USB meghajtót bedugták vagy eltávolították: újra megnézték a meghajtókat}
+MGZ_0C25D6B5				{GAMEPIC : %d/%d slots}
+MGZ_DE10ADE9				{RAM %.1f%% - %s/%s}
+MGZ_BCC66DAA				{%s szkennelése}
+MGZ_38D862F0				{Figyelmeztetés: nSent! = toSend 124; %d! = %d}
+MGZ_DA8F74F1				{* 3Dump.bin talált}
+MGZ_CB7EB67C				{PlayStation hordozható}
+MGZ_CCA3C40B				{PlayStation 2}
+MGZ_CBA3C278				{PlayStation 3}
+MGZ_D7FAC91F				{Játéklista gyorsítótár: %s}
+MGZ_14E05B96				{A mentett játéklista betöltése: %d / %d}
+MGZ_5BBF2167				{Játéklista gyorsítótár: még nincs}
+MGZ_B903E301				{A mentett játéklista nem olvasható: %s}
+MGZ_6EBB09CA				{%d új játékok, %d már nem ott (%d már a listán)}
+MGZ_73D5C394				{Kiiktatni a %d játékokat...}
+MGZ_D502C309				{Játékok már nem ott: ellenőrizze %d %d a szkennelt mappák (%d már nem ott)}
+MGZ_0C0EDC34				{Szkennelés: %s}
+MGZ_44238FDE				{Új játékok keresése: %s}
+MGZ_569E13CD				{Új: %s}
+MGZ_342FD031				{%d új - %d megnézte a %d mappák - olvasó %s}
+MGZ_9B18520D				{%d new - %d a %d mappákban - %s}
+MGZ_6955F491				{(START: több mappa hozzáadása a szkenneléshez)}
+MGZ_334DE370				{%.80s: %d fájlok megnézése (%d new)}
+MGZ_A7F21747				{%s szitálás}
+MGZ_CF65853E				{A játéklista szerkesztése}
+MGZ_C8E197B0				{Favorite frissítése}
+MGZ_9F904C08				{A játék törlése a listáról}
+MGZ_619A1C62				{Útvonal: %s\n}
+MGZ_97EAEA3E				{A hasis kiszámítása...}
+MGZ_A9BC970A				{\nPath: %s\n}
+MGZ_B36D3172				{MD5 kiszámítása...}
+MGZ_EBE09391				{A SHA1 kiszámítása...}
+MGZ_C3B004A4				{A másik mappát akkor írja be, amikor a letapogatás véget ér.}
+MGZ_237950A4				{Sorozat: %s (szkennelés után)}
+MGZ_D1E8E046				{Drives: %s}
+MGZ_041154C2				{A meghajtók gyökerénél lévő mappák, pl. PS2ISO, ROMS}
+MGZ_2DBBB615				{A %s-et maga a PS3 olvassa és írja: egyszerre íródott. \n\n- Kihúzhatod, ha nem másolod le.}
+MGZ_5D9E1669				{Lemondva: nincs lista, semmi nincs a meghajtókra írva.}
+MGZ_A593608B				{A játékok térképeinek olvasása: %d / %d játékok}
+MGZ_78942A87				{A játékok térképeinek olvasása...}
+MGZ_1EA0CC10				{és a exFAT is.}
+MGZ_8B1A92CC				{%d NTFS drive%s%s unmounted : you can unplug %s now.\n\nThey come back when plugged in again (or at the next start). The FAT32 drives : safe to unplug when nothing's being copied.}
+MGZ_0A5088D8				{[%d/%d] File: %s Size: %ld\n}
+MGZ_7CDB3210				{A '%s' (%ld) kivonása...}
+MGZ_4437EEF9				{OpenArchive '%s' sikertelen!}
+MGZ_27859FD1				{UNRAR [%s]}
+MGZ_23D465E8				{A madár már létezik DB}
+MGZ_A426994C				{Ellenőrizze, hogy létezik-e}
+MGZ_A0FEF3DC				{A madár aláírása}
+MGZ_93D4BE31				{Feltöltés}
+MGZ_8B8DFB26				{Kockázat mentése}
+MGZ_ED3A6FEC				{Kompressziós lábfej...}
+MGZ_0821A0D2				{Hangtompító...}
+MGZ_895ABC7A				{Az MD5-ös fájlok kiszámítása...}
+MGZ_A09C8740				{Adatgyűjtés...}
+MGZ_0EE68562				{Az épület...}
+MGZ_806294FA				{Defrypting offset 0x%llX to 0x%llX\n}
+MGZ_C9A7B346				{Ofszet másolása 0x%llX-től 0x%llX-ig}
+MGZ_9469D457				{Régió # %02d}
+MGZ_285C80EA				{Az aktuális dátum}
+MGZ_CBEC9200				{Nem sikerült feltölteni...}
+MGZ_9C13D24A				{Nem sikerült feltölteni, újra...}
+MGZ_BCDF4D1C				{IRY _ sig %s}
+MGZ_94880613				{Nem lehet PUP _ VERSION, keresi PS3 _ SYSTEM _ VERS}
+MGZ_3F5C06E6				{O: a letapogatás leállítása (az eddig talált játékok megmaradnak)}
+MGZ_47F1E052				{Tovább}
+MGZ_984F0D38				{Lemondás: ami eddig történt, azt megtartjuk.}
+MGZ_F3AF22C9				{O ismét lemondani: mi történt eddig nem lesz mentve (X: folytasd)}
+MGZ_4C13C944				{A DEBUG ideiglenes kikapcsolása}
+MGZ_2B30EC21				{Add folders}
+MGZ_B10B865C				{Stop (tartja a játékok talált)}
+MGZ_6FF33CCC				{Törlés (ami történt, megtartva)}
+MGZ_076E862A				{Folytasd.}
+MGZ_DCDE656F				{Törlés: ami eddig történt, azt nem lehet megmenteni.}
+MGZ_627A5DA1				{A téma telepítése...}
+MGZ_BB623CE6				{GRID _ ÁLLATOK készítése Háttér...}
+MGZ_6BB8475C				{A háttér eltávolítása...}
+MGZ_576678EB				{FILE: %s}
+MGZ_BBE68F0C				{Az APNG...}
+MGZ_01845B19				{%s betöltése}
+MGZ_F81517F8				{Címkék: A %d beköltözött az almappáikba (gyorsabb keresés)}
+MGZ_3B9EEE87				{MGZ IO}
+MGZ_11E2C14C				{Méret méretarányos...}
+MGZ_FF1C5878				{Bitmap adatok írása...}
+MGZ_329789C0				{Bitmap adatok...}
+MGZ_F6D72A26				{Fejlécek írása}
+MGZ_CFC3160C				{Fejlécek meghatározása}
+MGZ_18210E27				{%s fájl megnyitása}
+MGZ_7A05D68D				{TIFFGetField magasság}
+MGZ_8E8EFD32				{TIFFGetField szélesség}
+MGZ_90E756B4				{Nem támogatott formátum %X}
+MGZ_FF75DD69				{GIM _ BLOCK _ IMAGE nem található}
+MGZ_8CD8C725				{* block offset 0x%X, block.id 0x%X}
+MGZ_EDAA7A1E				{Keresés GIM _ BLOCK _ Image}
+MGZ_2662BCE7				{A nevek beolvasása a %s: %d-ben eddig (egyszer, aztán minden pillantás azonnali)}

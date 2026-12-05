@@ -2365,6 +2365,8 @@ u8 Copy(char *src, char *dst);
 void Delete(char* path);
 void print_head(char *format2, ...);
 void print_load(char *format, ...);
+static char *mgz_tr(const char *en); // (menu / message texts looked up by their English text : see update_lang)
+#define MTR(x) mgz_tr(x)
 u8 Show_it(int pos);
 char *LoadFile(char *path, int *file_size);
 char *LoadFileProg(char *path, int *file_size);
@@ -3354,7 +3356,7 @@ static int dc_has(const char *path)
 				// (a big folder : its progress on the loading screen, from the main thread only)
 				if(n % 2000 == 0 && loading) {
 					sys_ppu_thread_t me = 0; sysThreadGetId(&me);
-					if(me == main_tid) print_load("Reading the names in %s : %d so far  (once, then every look-up is instant)", c->dir, n);
+					if(me == main_tid) print_load(MTR("Reading the names in %s : %d so far  (once, then every look-up is instant)"), c->dir, n);
 				}
 				if(n > 400000) { bad = YES; break; }
 			}
@@ -3608,12 +3610,12 @@ s8 gimLoadFromBuffer(const void *buffer, int file_size, imgData *data)
 	
 	u32 pos = sizeof(gim_file_header);
 	
-	//print_load("Search GIM_BLOCK_IMAGE");
+	//print_load(MTR("Search GIM_BLOCK_IMAGE"));
 		
 	while(1) {	
 		memcpy(&block, buff + pos, sizeof(gim_block_header));
 		
-		//print_load("* block offset 0x%X, block.id 0x%X", pos, block.id);
+		//print_load(MTR("* block offset 0x%X, block.id 0x%X"), pos, block.id);
 		if( block.id == GIM_BLOCK_IMAGE ) {
 			pos += block.data_offset;
 			break;
@@ -3621,7 +3623,7 @@ s8 gimLoadFromBuffer(const void *buffer, int file_size, imgData *data)
 		pos += block.header_next;
 		
 		if( pos > file_size) {
-			//print_load("GIM_BLOCK_IMAGE not found");
+			//print_load(MTR("GIM_BLOCK_IMAGE not found"));
 			return -1;
 		}
 	}
@@ -3630,7 +3632,7 @@ s8 gimLoadFromBuffer(const void *buffer, int file_size, imgData *data)
 	memcpy(&image_data, buff + pos, sizeof(gim_block_image_data));
 	
 	if( image_data.image_format != GIM_IMAGE_FORMAT_RGBA8888) {
-		//print_load("Unsupported format %X", image_data.image_format);
+		//print_load(MTR("Unsupported format %X"), image_data.image_format);
 		return -1;
 	}
 	/*
@@ -3734,9 +3736,9 @@ s8 tiffLoadFromFile(char *file, imgData *data)
 	
 	u8 *abgr=NULL;
 	
-	print_load("TIFFGetField width");
+	print_load(MTR("TIFFGetField width"));
 	if( TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &(*data).width) != 1) goto error;
-    print_load("TIFFGetField height");
+    print_load(MTR("TIFFGetField height"));
 	if( TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &(*data).height) != 1) goto error;
 	
 	(*data).pitch = (*data).width*4;
@@ -4052,14 +4054,14 @@ s8 bmpLoadFromBuffer(const void *buffer, int file_size, imgData *data)
 u8 SaveBMP(char *bmp_path, u8 *pixels, u32 x, u32 y, u32 w, u32 h)
 {
 
-	print_load("Open file %s", bmp_path);
+	print_load(MTR("Open file %s"), bmp_path);
 	FILE *f = fopen(bmp_path, "wb");
 	if (!f) {
 		print_load("Error : failed to open %s", bmp_path);
 		return FAILED;
 	}
 	
-	print_load("Define headers");
+	print_load(MTR("Define headers"));
 	bmp_file_header bfh;
 	bmp_info_header bih;
 
@@ -4087,12 +4089,12 @@ u8 SaveBMP(char *bmp_path, u8 *pixels, u32 x, u32 y, u32 w, u32 h)
 	es_bmp_file_header(&bfh);
 	es_bmp_info_header(&bih);
 
-print_load("Write headers");
+print_load(MTR("Write headers"));
 	fwrite(&bfType,1,sizeof(bfType),f);
 	fwrite(&bfh, 1, sizeof(bfh), f);
 	fwrite(&bih, 1, sizeof(bih), f);
 	
-print_head("Get bitmap data...");
+print_head(MTR("Get bitmap data..."));
 	s64 i;
 	s64 j;
 	s64 k;
@@ -4117,7 +4119,7 @@ print_head("Get bitmap data...");
 		}
 	}
 
-print_head("Writing bitmap data...");
+print_head(MTR("Writing bitmap data..."));
 	prog_bar1_value = 0;
 	int write = 0;
 	while(write < l) {
@@ -4149,7 +4151,7 @@ void ScreenShot()
 	
 	if( DEBUG ) start_loading();
 	
-	print_load("Get size scaled...");
+	print_load(MTR("Get size scaled..."));
 	double sx = (double) Video_Resolution.width;
 	double sy = (double) Video_Resolution.height;
 	double psx = (double) (1000 + videoscale_x)/1000.0;
@@ -4281,7 +4283,7 @@ void exFAT_test()
 	if(stat(test, &st) != 0) print_load("Error !");
 	else print_load("stat st.st_size %d", st.st_size);
 
-	print_load("MGZ IO");
+	print_load(MTR("MGZ IO"));
 	sleep(1);
 	// stdio
 	
@@ -4903,7 +4905,7 @@ static void cov_thread(void *arg)
 		cov_set("cov_moving.txt", NULL);
 		cov_from = -1;
 		char m[120];
-		snprintf(m, sizeof(m), "Covers : %d moved into their sub-folders (quicker look-ups)", cov_moved);
+		snprintf(m, sizeof(m), MTR("Covers : %d moved into their sub-folders (quicker look-ups)"), cov_moved);
 		if(cov_moved) show_msg(m);
 	}
 	flow_log("covers sub-folders : %d moved, %d digits, in %llu s", cov_moved, cov_level, (unsigned long long) ((sysGetSystemTime() - t0) / 1000000));
@@ -6818,7 +6820,7 @@ u8 Load_APNG(char* filename)
 	memset(APNG_offset, 0, sizeof(APNG_offset));
 	APNG_num_frames = 0;
 	
-	print_load("Loading %s", filename);
+	print_load(MTR("Loading %s"), filename);
 	
 	int size;
 	u8 *data = (u8*) LoadFile(filename, &size);
@@ -7491,7 +7493,7 @@ void float_to_fract(float f, uint16_t *num, uint16_t *den)
 
 int Build_APNG(char **pngs, uint32_t nb, char *apng, float time)
 {
-	print_head("Making APNG...");
+	print_head(MTR("Making APNG..."));
 	
 	FILE* in;
 	FILE* out;
@@ -7512,7 +7514,7 @@ int Build_APNG(char **pngs, uint32_t nb, char *apng, float time)
 	
 	for(i=0; i<nb; i++) {
 		prog_bar1_value = i*100/nb;
-		print_load("FILE : %s", &strrchr(pngs[i], '/')[1]);
+		print_load(MTR("FILE : %s"), &strrchr(pngs[i], '/')[1]);
 		in = NULL;
 		in = fopen(pngs[i], "rb");
 		if(in == NULL) {
@@ -7948,7 +7950,8 @@ static char *mgz_tr(const char *en)
 	else { free(r); return (char *) en; }
 	return r;
 }
-#define MTR(x) mgz_tr(x)
+// the English text a translated format came from (the logs stay in English)
+static const char *mgz_en_of(const char *tr) { int i; for(i = 0; i < mgz_tr_n; i++) if(mgz_tr_res[i] == tr) return mgz_tr_en[i]; return NULL; }
 
 void update_lang()
 {
@@ -8797,7 +8800,7 @@ u8 GetFromP3T(char *src, char *file, char *dst)
 				
 				free(RAF_data);
 				
-				print_head("Extracting Background...");
+				print_head(MTR("Extracting Background..."));
 				cxml_extract(raf_tmp);
 				
 				sprintf(raf_tmp, "%s/bg_anim", tmp_dir);
@@ -8806,7 +8809,7 @@ u8 GetFromP3T(char *src, char *file, char *dst)
 				dst[strlen(dst)-2] = 'N';
 				dst[strlen(dst)-1] = 'G';
 				
-				print_head("Making GRID_ANIMATED Background...");
+				print_head(MTR("Making GRID_ANIMATED Background..."));
 				if(make_ABG((char *) raf_tmp, (char *) dst)  == FAILED) {
 					Delete(tmp_dir);
 					print_load("Error : Failed to build Animated Background");
@@ -9145,7 +9148,7 @@ u8 InstallTheme()
 	
 	sprintf(folder, "/dev_hdd0/game/%s/USRDIR/GUI/%s/%s", ManaGunZ_id, UI[UI_position], Themes_Names_list[UI_position][Themes_position[UI_position]]);
 	
-	print_head("Installing Theme...");
+	print_head(MTR("Installing Theme..."));
 			
 	mkdir(folder, 0777);
 	
@@ -11844,22 +11847,22 @@ void Draw_Loading(void *unused)
 			x=DrawFormatString(x, y, "Cancelling... ");
 		} else
 		if(loading_cancel_ok && cancel_ask) { // (CANCEL_LOSES : O asked first)
-			x=DrawButton(x, y, "Cancel : what's done so far won't be saved", BUTTON_CIRCLE);
-			x=DrawButton(x, y, "Keep going", BUTTON_CROSS);
+			x=DrawButton(x, y, MTR("Cancel : what's done so far won't be saved"), BUTTON_CIRCLE);
+			x=DrawButton(x, y, MTR("Keep going"), BUTTON_CROSS);
 		} else
 		if(loading_cancel_ok) {
-			x=DrawButton(x, y, loading_cancel_ok == CANCEL_KEEPS ? "Cancel (what's done is kept)" : STR_CANCEL, BUTTON_CIRCLE);
+			x=DrawButton(x, y, loading_cancel_ok == CANCEL_KEEPS ? MTR("Cancel (what's done is kept)") : STR_CANCEL, BUTTON_CIRCLE);
 		} else
 		if(prog_bar1_value >= 0 || task_ProgressBar1_max) {
 			x=DrawButton(x, y, STR_CANCEL, BUTTON_CIRCLE);
 		} else
 		if(scan_running) { // (O always stopped a scan : it wasn't shown)
-			x=DrawButton(x, y, "Stop (keeps the games found)", BUTTON_CIRCLE);
-			x=DrawButton(x, y, "Add folders", BUTTON_START);
+			x=DrawButton(x, y, MTR("Stop (keeps the games found)"), BUTTON_CIRCLE);
+			x=DrawButton(x, y, MTR("Add folders"), BUTTON_START);
 		}
 
 		if( old_DEBUG ) {
-			x=DrawButton(x, y, "Disable DEBUG temporarily", BUTTON_R1);
+			x=DrawButton(x, y, MTR("Disable DEBUG temporarily"), BUTTON_R1);
 			x=Draw_checkbox(x-3, y, 0, "", DEBUG, YES);
 		}
 		
@@ -11898,20 +11901,20 @@ void Draw_Loading(void *unused)
 			if(NewPad(BUTTON_CIRCLE) && !cancel) {
 				if(loading_cancel_ok == CANCEL_LOSES && !cancel_ask) {
 					cancel_ask = YES; ask_t = sysGetSystemTime();
-					print_load("O again to cancel : what's been done so far won't be saved (X : keep going)");
+					print_load(MTR("O again to cancel : what's been done so far won't be saved (X : keep going)"));
 				} else {
 					cancel = YES; cancel_ask = NO;
-					print_load(loading_cancel_ok == CANCEL_KEEPS ? "Cancelling : what's done so far is kept" : "Cancelling...");
+					print_load(loading_cancel_ok == CANCEL_KEEPS ? MTR("Cancelling : what's done so far is kept") : "Cancelling...");
 				}
 			} else
 			if(cancel_ask && (NewPad(BUTTON_CROSS) || sysGetSystemTime() - ask_t > 8000000)) { // (X, or 8 s : it goes on)
 				cancel_ask = NO;
-				print_load("Going on");
+				print_load(MTR("Going on"));
 			}
 		} else
 		if(NewPad(BUTTON_CIRCLE) && (prog_bar1_value >= 0 || task_ProgressBar1_max || scan_running)) {
 			cancel=YES;
-			if(scan_running) print_load("O : stopping the scan (the games found so far are kept)");
+			if(scan_running) print_load(MTR("O : stopping the scan (the games found so far are kept)"));
 		}
 		if((NewPad(BUTTON_TRIANGLE) || OldPad(BUTTON_TRIANGLE)) && AutoM) {
 			gui_called=YES;
@@ -11977,9 +11980,15 @@ void print_load(char *format, ...)
 	char *str = (char *) buff;
 	va_list	opt;
 	
+	va_list opt_en;
 	va_start(opt, format);
+	va_copy(opt_en, opt);
 	vsnprintf( (void *) buff, sizeof(buff), format, opt);
 	va_end(opt);
+	char loge[255]; loge[0] = 0;
+	{ const char *en = mgz_en_of(format); if(en) vsnprintf(loge, sizeof(loge), en, opt_en); }
+	va_end(opt_en);
+	const char *log_pfx = (ERR == TRUE) ? "Error : " : (WAR == TRUE) ? "Warning : " : "";
 
 	// Each line holds 254 characters : a long game name (paths, "Not found : <title>"...) used
 	// to run past it, into the next lines and past the last one into the variables after
@@ -12015,7 +12024,7 @@ void print_load(char *format, ...)
 			mgz_log = fopen("/dev_hdd0/tmp/mgz.log", "w");
 		}
 		if( mgz_log != NULL) {
-			fputs(loading_log[0], mgz_log);
+			if(loge[0]) { fputs(log_pfx, mgz_log); fputs(loge, mgz_log); } else fputs(loading_log[0], mgz_log);
 			fputs("\n", mgz_log);
 			fflush(mgz_log);
 		}
@@ -12034,9 +12043,14 @@ void print_head(char *format2, ...)
 	char *str2 = (char *) buff2;
 	va_list	opt2;
 	
+	va_list opt2_en;
 	va_start(opt2, format2);
+	va_copy(opt2_en, opt2);
 	vsnprintf( (void *) buff2, sizeof(buff2), format2, opt2);
 	va_end(opt2);
+	char heade[128]; heade[0] = 0;
+	{ const char *en = mgz_en_of(format2); if(en) vsnprintf(heade, sizeof(heade), en, opt2_en); }
+	va_end(opt2_en);
 
 	// head_title holds 127 characters : a long name ("[123] <file name>"...) ran past it
 	snprintf(head_title, sizeof(head_title), "%s", str2);
@@ -12050,7 +12064,7 @@ void print_head(char *format2, ...)
 			if( mgz_log == NULL ) return;
 		}
 		if( mgz_log != NULL ) {
-			fputs(head_title, mgz_log);
+			fputs(heade[0] ? heade : head_title, mgz_log);
 			fputs("\n", mgz_log);
 			fflush(mgz_log);
 		}
@@ -13804,7 +13818,7 @@ ird_t *IRD_new(char *source)
 	memset(ird->UpdateVersion, 0, 5);
 	ret = Get_PUPVersion(source, ird->UpdateVersion);
 	if(ret==FAILED) {
-		print_load("Can't get PUP_VERSION, looking for PS3_SYSTEM_VERS");
+		print_load(MTR("Can't get PUP_VERSION, looking for PS3_SYSTEM_VERS"));
 		memset(value, 0, 255);
 		ret = GetParamSFO("PS3_SYSTEM_VER", value, source);
 		if(ret==FAILED) {
@@ -14006,7 +14020,7 @@ char *IRD_sig(char *ird_path)
 	print_debug("IRD_sig2");
 	char *sig = IRD_sig2(ird);
 	
-	print_load("IRD_sig %s", sig);
+	print_load(MTR("IRD_sig %s"), sig);
 	
 	print_debug("FREE_IRD");
 	FREE_IRD(ird);
@@ -14032,11 +14046,11 @@ retry:
 	}
 	
 	if(ret == 409 && try <= MAX_UPLOAD_TRY) {
-		print_load("Failed to upload, retry...");
+		print_load(MTR("Failed to upload, retry..."));
 		goto retry;
 	}
 	
-	print_load("Failed to upload...");
+	print_load(MTR("Failed to upload..."));
 	
 	return FAILED; 
 }
@@ -14089,7 +14103,7 @@ u8 IRD_upload(char *IRD_PATH)
 		goto error;
 	} else
 	if( ret == YES ) {
-		print_load("The ird already exists in DB");
+		print_load(MTR("The ird already exists in DB"));
 		goto error;
 	}
 	
@@ -14163,7 +14177,7 @@ u8 dump_dec_bdvd(char *outdir)
 		goto error;
 	}
 	
-	print_load("Get current date");
+	print_load(MTR("Get current date"));
 	DATE = get_date();
 	if( DATE == NULL) {
 		print_load("Error : dump_bdvd, failed to get_date");
@@ -14250,14 +14264,14 @@ u8 dump_dec_bdvd(char *outdir)
 	{	
 		u32 region_last_sector=u8_to_u32(sec0sec1+12+(i*4)) + 1;
 		
-		print_load("Region #%02d", i);
+		print_load(MTR("Region #%02d"), i);
 		
 		if( plain == YES ) {
-			print_load("Copying offset 0x%llX to 0x%llX", 
+			print_load(MTR("Copying offset 0x%llX to 0x%llX"), 
 						(unsigned long long int) current_sector*0x800, (unsigned long long int)  region_last_sector*0x800);
 		} else {
 			region_last_sector -= 1;
-			print_load("Decrypting offset 0x%llX to 0x%llX\n", 
+			print_load(MTR("Decrypting offset 0x%llX to 0x%llX\n"), 
 						(unsigned long long int) current_sector*0x800, (unsigned long long int)  region_last_sector*0x800);
 		}
 		
@@ -14341,13 +14355,13 @@ u8 dump_dec_bdvd(char *outdir)
 	
 	iso_done = YES;
 	
-	print_head("Building IRD...");
+	print_head(MTR("Building IRD..."));
 	u64 footer_offset = 0;
 	u64 header_lenght = 0;
 	
 	strcpy( copy_src, ISO_PATH);
 	strcpy( copy_dst, IRD_PATH);
-	print_load("Gathering data...");
+	print_load(MTR("Gathering data..."));
 	if( IRD_FilesInfo(ISO_PATH, &gathering_nb_file, &gathering_total_size) == FAILED) {
 		print_load("Error : failed to IRD_FilesInfo");
 		goto error;
@@ -14357,7 +14371,7 @@ u8 dump_dec_bdvd(char *outdir)
 	
 	copy_current_size=0;
 	task_Init(gathering_total_size);
-	print_load("Calculating files' MD5...");
+	print_load(MTR("Calculating files' MD5..."));
 	if( IRD_FilesHashes(ISO_PATH, ird, &header_lenght, &footer_offset) == FAILED) {
 		print_load("Error : failed to get filehashes");
 		goto error;
@@ -14370,7 +14384,7 @@ u8 dump_dec_bdvd(char *outdir)
 	
 	u64 footer_lenght = (u64) total_sectors * 0x800ULL - footer_offset;
 	
-	print_load("Compressing header...");
+	print_load(MTR("Compressing header..."));
 	gathering_nb_file = -1;
 	f = fopen(ISO_PATH, "rb");
 	if(f==NULL) {
@@ -14390,7 +14404,7 @@ u8 dump_dec_bdvd(char *outdir)
 		goto error;
 	}
 	
-	print_load("Compressing footer...");
+	print_load(MTR("Compressing footer..."));
 	fseek(f, footer_offset, SEEK_SET);
 	copy_current_size =0;
 	gathering_total_size = footer_lenght;
@@ -14409,7 +14423,7 @@ u8 dump_dec_bdvd(char *outdir)
 	
 	copy_current_size = 0;
 	gathering_total_size = SIZEOF_IRD(ird);
-	print_load("Saving IRD");
+	print_load(MTR("Saving IRD"));
 	if(IRD_save(IRD_PATH, ird)==FAILED) {
 		print_load("Error : failed to save IRD");
 		goto error;
@@ -14418,8 +14432,8 @@ u8 dump_dec_bdvd(char *outdir)
 	
 	if(copy_cancel) goto error;
 		
-	print_head("Uploading IRD");
-	print_load("Getting ird signature");
+	print_head(MTR("Uploading IRD"));
+	print_load(MTR("Getting ird signature"));
 	IRD_NAME = IRD_sig2(ird);
 	if(IRD_NAME == NULL) {
 		print_load("Error : failed  to get IRD_sig");
@@ -14428,14 +14442,14 @@ u8 dump_dec_bdvd(char *outdir)
 	
 	if(copy_cancel) goto error;
 	
-	print_load("Check if ird exist");
+	print_load(MTR("Check if ird exist"));
 	ret = IRD_DB_exist(IRD_NAME); 
 	if( ret == NET_ERROR) {
 		ret = FAILED;
 		goto error;
 	} else
 	if( ret == YES ) {
-		print_load("The ird already exists in DB");
+		print_load(MTR("The ird already exists in DB"));
 	} else 
 	if( ret == NO ) {	
 		print_load("uploading the ird");
@@ -14490,15 +14504,15 @@ u8 ExtractRar(const char* RarFile, char *dstPath)
     rarOpenArchiveData.OpenMode = RAR_OM_EXTRACT;
     hArcData = RAROpenArchiveEx(&rarOpenArchiveData);
     
-    print_load("UnRAR [%s]", RarFile);
+    print_load(MTR("UnRAR [%s]"), RarFile);
      
     if(rarOpenArchiveData.OpenResult != ERAR_SUCCESS) {   
-        print_load("OpenArchive '%s' Failed!", rarOpenArchiveData.ArcName);
+        print_load(MTR("OpenArchive '%s' Failed!"), rarOpenArchiveData.ArcName);
         return FAILED;   
     }   
       
     while (RARReadHeaderEx(hArcData, &rarHeaderData) == ERAR_SUCCESS) {   
-        print_load("Extracting '%s' (%ld) ...", rarHeaderData.FileName, rarHeaderData.UnpSize + (((uint64_t)rarHeaderData.UnpSizeHigh) << 32));
+        print_load(MTR("Extracting '%s' (%ld) ..."), rarHeaderData.FileName, rarHeaderData.UnpSize + (((uint64_t)rarHeaderData.UnpSizeHigh) << 32));
 		
         if (RARProcessFile(hArcData, RAR_EXTRACT, dstPath, NULL) != ERAR_SUCCESS) {   
             print_load("ERROR: UnRAR Extract Failed!");
@@ -14751,7 +14765,7 @@ u8 ExtractZipFile(char* ZipFile, char* File, char* out)
 
 void Callback_7z(const char* fileName, unsigned long fileSize, unsigned fileNum, unsigned numFiles)
 {
-    print_load("[%d/%d] File: %s Size: %ld\n", fileNum, numFiles, fileName, fileSize);
+    print_load(MTR("[%d/%d] File: %s Size: %ld\n"), fileNum, numFiles, fileName, fileSize);
 }
 
 u8 Extract7z(char *src, char *dst)
@@ -14899,9 +14913,9 @@ void safely_remove_drives()
 	resume_Load_GAMEPIC();
 	flow_log("drives : %d NTFS and %d exFAT unmounted (Settings : Safely remove drives)", n, e);
 	char m[300];
-	snprintf(m, sizeof(m), "%d NTFS drive%s%s unmounted : you can unplug %s now.\n\n"
-		"They come back when plugged in again (or at the next start). The FAT32 drives : safe to unplug when nothing's being copied.",
-		n, n == 1 ? "" : "s", e ? " and the exFAT ones" : "", (n + e) == 1 ? "it" : "them");
+	snprintf(m, sizeof(m), MTR("%d NTFS drive%s%s unmounted : you can unplug %s now.\n\n"
+		"They come back when plugged in again (or at the next start). The FAT32 drives : safe to unplug when nothing's being copied."),
+		n, n == 1 ? "" : "s", e ? MTR(" and the exFAT ones") : "", (n + e) == 1 ? "it" : "them");
 	DrawDialogOK(m);
 }
 
@@ -14916,18 +14930,18 @@ typedef struct { int pieces; s64 game; } frag_t;
 static int frag_cmp(const void *a, const void *b) { return ((const frag_t *) b)->pieces - ((const frag_t *) a)->pieces; }
 void make_fragmented_list()
 {
-	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	if(game_number < 0) { DrawDialogOK(MTR("No game in the list.")); return; }
 	frag_t *fr = (frag_t *) malloc((game_number + 1) * sizeof(frag_t));
 	if(fr == NULL) return;
 	int nf = 0, nomap = 0, mapped = 0;
 	s64 i;
 	start_loading();
 	loading_cancel_ok = CANCEL_LOSES; // (cancelled : no list made)
-	print_load("Reading the games' maps...");
+	print_load(MTR("Reading the games' maps..."));
 	u8 stopped = NO;
 	for(i = 0; i <= game_number; i++) {
 		if(cancel) { stopped = YES; break; }
-		if(i % 1000 == 0) print_load("Reading the games' maps : %d / %d games", (int) i, (int) game_number + 1);
+		if(i % 1000 == 0) print_load(MTR("Reading the games' maps : %d / %d games"), (int) i, (int) game_number + 1);
 		char *gp = list_game_path[i];
 		u8 pl = list_game_platform[i];
 		if(!(is_ntfs(gp) || is_exFAT(gp))) continue;
@@ -14953,7 +14967,7 @@ void make_fragmented_list()
 	}
 	loading_cancel_ok = 0;
 	end_loading();
-	if(stopped) { free(fr); flow_log("fragmented : cancelled"); DrawDialogOK("Cancelled : no list made, nothing written to the drives."); return; }
+	if(stopped) { free(fr); flow_log("fragmented : cancelled"); DrawDialogOK(MTR("Cancelled : no list made, nothing written to the drives.")); return; }
 	qsort(fr, nf, sizeof(frag_t), frag_cmp);
 	// the drives they're on (8 at most), each : how many, its worst
 	char droot[8][32]; int dcnt[8], dworst[8], nd = 0, d, k;
@@ -15043,8 +15057,8 @@ void safely_remove_one(char *name)
 	char m[300];
 	if(name[0] == '/') name++;
 	if(strncmp(name, "dev_usb", 7) == 0) {
-		snprintf(m, sizeof(m), "%s is read and written by the PS3 itself : it's written at once.\n\n"
-			"You can unplug it when nothing's being copied to it.", name);
+		snprintf(m, sizeof(m), MTR("%s is read and written by the PS3 itself : it's written at once.\n\n"
+			"You can unplug it when nothing's being copied to it."), name);
 		DrawDialogOK(m);
 		return;
 	}
@@ -15309,7 +15323,7 @@ int ChooseManyCore(char *title, char *subtitle, char **items, int n, u8 *checked
 		float bx = x + 20, by = y + h - 30;
 		u8 on_open = (t <= sel && sel < t + n && opens && opens[sel - t]);
 		bx = DrawButton(bx, by, on_open ? "Open" : "Tick", BUTTON_CROSS);
-		bx = DrawButton(bx + 10, by, all ? "Untick all" : "Tick all", BUTTON_SQUARE);
+		bx = DrawButton(bx + 10, by, all ? MTR("Untick all") : MTR("Tick all"), BUTTON_SQUARE);
 		bx = DrawButton(bx + 10, by, go_label, BUTTON_START);
 		DrawButton(bx + 10, by, "Cancel", BUTTON_CIRCLE);
 		tiny3d_Flip();
@@ -15356,7 +15370,7 @@ int ChooseFoldersFromList(char *title, char *subtitle, char **names, int *nn, in
 		memset(in, 0, sizeof(in));
 		u8 old_scene = scene;
 		scene = 0xFF;
-		int r = Get_OSK_String("Folders at the root of the drives, e.g. PS2ISO, ROMS", in, 255);
+		int r = Get_OSK_String(MTR("Folders at the root of the drives, e.g. PS2ISO, ROMS"), in, 255);
 		scene = old_scene;
 		if(r != SUCCESS) continue;
 		char *tok = in;
@@ -15441,7 +15455,7 @@ static int pick_scan_drives(char *title, char *go_label)
 		char mp[64], tot[24], fr[24], port[24] = "";
 		DeviceInfo_t di;
 		snprintf(mp, sizeof(mp), "/%s/", list_device[i]);
-		print_load("Drives : %s", list_device[i]);
+		print_load(MTR("Drives : %s"), list_device[i]);
 		GetDeviceInfo(mp, &di);
 		char *fs = di.FileSystem;
 		if(strncmp(fs, "CELL_FS_", 8) == 0) fs += 8;
@@ -15451,7 +15465,7 @@ static int pick_scan_drives(char *title, char *go_label)
 			if(u >= 0) snprintf(port, sizeof(port), " (dev_usb%03d)", u);
 		}
 		if(di.TotalSpace == NTFS_FREE_UNKNOWN) strcpy(tot, "..."); else
-		if(di.TotalSpace == 0) strcpy(tot, MTR("size ?")); else size_text(di.TotalSpace, tot, sizeof(tot));
+		if(di.TotalSpace == 0) strcpy(tot, "size ?"); else size_text(di.TotalSpace, tot, sizeof(tot));
 		if(di.FreeSpace == NTFS_FREE_UNKNOWN) strcpy(fr, get_ntfs_space() ? "..." : "?"); else size_text(di.FreeSpace, fr, sizeof(fr));
 		snprintf(txt[n], sizeof(txt[n]), "%s%s%s%s : %s, %s (%s free)", list_device[i], port,
 			di.Label[0] ? " " : "", di.Label, fs[0] ? fs : "?", tot, fr);
@@ -15560,8 +15574,8 @@ void scan_pick_more_now()
 			strcat(added, names[k]);
 		}
 	}
-	if(added[0]) print_load("Queued : %s (scanned after this scan)", added);
-	if(scan_add_request) print_load("You'll type the other folder when the scan ends");
+	if(added[0]) print_load(MTR("Queued : %s (scanned after this scan)"), added);
+	if(scan_add_request) print_load(MTR("You'll type the other folder when the scan ends"));
 }
 
 // The system's dialog : a text it refuses (too long : the MAME check's summary) opened nothing and wait_dialog
@@ -15636,7 +15650,7 @@ u8 sha1_file(char *path, unsigned char output[20] )
 
     sha1_starts( &ctx );
 	
-	print_head("Calculating SHA1...");
+	print_head(MTR("Calculating SHA1..."));
 	prog_bar1_value=0;
 	
 	fseek (f , 0 , SEEK_END);
@@ -15685,7 +15699,7 @@ u8 md5_file(char *path, unsigned char output[16])
 		return FAILED;
 	}
 	
-	print_head("Calculating MD5...");
+	print_head(MTR("Calculating MD5..."));
 	
 	print_load("%s : %s", STR_FILE, &strrchr(path, '/')[1]);
 	
@@ -15858,7 +15872,7 @@ void HashFolder(int hash_type, char *dir)
 		return;
 	}
 	
-	print_head("Calculating hash...");
+	print_head(MTR("Calculating hash..."));
 	sprintf(str, "Path : %s\n", dir);
 	print_load(str);
 	
@@ -15963,7 +15977,7 @@ int Delete_Game(char *path, int position)
 		strcpy(game_path, path);
 	} else strcpy(game_path, list_game_path[position]);
 	
-	print_load("Deleting %s", game_path);
+	print_load(MTR("Deleting %s"), game_path);
 
 	u8 split666 = is_66600(game_path);
 	if( is_splitted_iso(game_path) || split666) {
@@ -15989,7 +16003,7 @@ int Delete_Game(char *path, int position)
 	if(path_info(list_game_path[position]) != _NOT_EXIST ) return FAILED;
 
 	
-	print_load("Removing game from list");
+	print_load(MTR("Removing game from list"));
 	char setPath[640];
 	if(iso) snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[ISO]%s.bin", ManaGunZ_id, list_game_title[position]);
 	else	snprintf(setPath, sizeof(setPath), "/dev_hdd0/game/%s/USRDIR/setting/game_setting/[JB]%s.bin" , ManaGunZ_id, list_game_title[position]);
@@ -15997,7 +16011,7 @@ int Delete_Game(char *path, int position)
 	
 	remove_GAMELIST(position);
 		
-	print_load("Update Favorite");
+	print_load(MTR("Update Favorite"));
 	read_fav();
 	
 	if(position>game_number) position=game_number;
@@ -17357,7 +17371,7 @@ u8 GAMELIST_in_order()
 
 void sort_GAMELIST()
 {
-	print_load("Sorting the game list");
+	print_load(MTR("Sorting the game list"));
 
 	pause_Load_GAMEPIC();
 	if(game_number >= 0) {
@@ -17955,7 +17969,7 @@ static void scan_sift_tick()
 	u64 now = sysGetSystemTime();
 	if(now - last < 250000) return;
 	last = now;
-	print_head("Sifting %s", dots[ph++ & 3]);
+	print_head(MTR("Sifting %s"), dots[ph++ & 3]);
 }
 static void get_ROMS(char *dir, int depth)
 {
@@ -17992,7 +18006,7 @@ static void get_ROMS(char *dir, int depth)
 	for(fi = 0; fi < fn && cancel == NO; fi++) {
 		char *ename = fname[fi];
 		if(game_number + 2 >= MAX_GAME) { print_load("Warning : too many games !"); break; }
-		if(++seen % 100 == 0) print_load("%.80s : %d files looked at (%d new)", rel, seen, rom_new - new0);
+		if(++seen % 100 == 0) print_load(MTR("%.80s : %d files looked at (%d new)"), rel, seen, rom_new - new0);
 		scan_sift_tick();
 		char p[512];
 		snprintf(p, sizeof(p), "%s/%s", dir, ename);
@@ -18045,7 +18059,7 @@ static void get_ROMS_all_in()
 			char p[128];
 			snprintf(p, sizeof(p), "/%s/%s", list_device[i], roots[k]);
 			if(path_info(p) != _DIRECTORY) continue;
-			print_load("Scanning : %s", p);
+			print_load(MTR("Scanning : %s"), p);
 			scan_root_add(p);
 			int before = rom_new;
 			get_ROMS(p, 0);
@@ -18343,7 +18357,7 @@ void scan_guard_begin()
 {
 	if(scan_guard_depth++ > 0) return;
 	scan_running = YES;
-	print_load("(START : add more folders to scan)");
+	print_load(MTR("(START : add more folders to scan)"));
 	scan_added_since_save = 0;
 	scan_skipped_now[0] = 0;
 	scan_stopped_last[0] = 0;
@@ -18480,7 +18494,7 @@ static u8 dirent_is_dir(struct dirent *e, char *full)
 
 void get_GAMELIST(char *scan_path)
 {
-	print_load("Scanning : %s", scan_path);
+	print_load(MTR("Scanning : %s"), scan_path);
 	
 	DIR *d;
 	struct dirent *dir;
@@ -18610,7 +18624,7 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 		snprintf(temp, sizeof(temp), "%s/%s", scan_path, dir->d_name);
 		scan_files_seen++;
 		n_ent++;
-		print_head("%d new  -  %d looked at in %d folders  -  %s", *added, scan_files_seen, scan_dirs_seen, dir->d_name);
+		print_head(MTR("%d new  -  %d looked at in %d folders  -  %s"), *added, scan_files_seen, scan_dirs_seen, dir->d_name);
 
 		// a known game : no need to open it
 		char *k = temp;
@@ -18632,7 +18646,7 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 		}
 
 		// the name first : if the drive stalls on this file, that's the one on screen
-		print_head("%d new  -  %d looked at in %d folders  -  reading %s", *added, scan_files_seen, scan_dirs_seen, dir->d_name);
+		print_head(MTR("%d new  -  %d looked at in %d folders  -  reading %s"), *added, scan_files_seen, scan_dirs_seen, dir->d_name);
 		if(is_iso(dir->d_name)) {
 			if(scan_is_skipped(temp)) continue;
 			scan_guard_file(temp);
@@ -18651,7 +18665,7 @@ static void get_GAMELIST_new(char *scan_path, char **known, int nk, int *added, 
 			if(game_number > before) {
 				(*added)++;
 				n_added++;
-				print_load("New : %s", list_game_title[game_number]);
+				print_load(MTR("New : %s"), list_game_title[game_number]);
 				scan_guard_added();
 			} else {
 				n_not++;
@@ -18716,7 +18730,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			if(strncasecmp(dirs ? dirs[j] : scan_dir[j], "ROMS", 4) == 0) continue; // get_ROMS_all
 			snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs ? dirs[j] : scan_dir[j]);
 			if(path_info(temp) != _DIRECTORY) { flow_log("scan : %s : not there", temp); continue; }
-			print_load("Looking for new games : %s", temp);
+			print_load(MTR("Looking for new games : %s"), temp);
 			if(!skip_known) scan_root_add(temp); // (skip_known : its files weren't all looked at)
 			int a0 = added, s0 = seen;
 			get_GAMELIST_new(temp, known, nk, &added, &seen);
@@ -18737,7 +18751,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				char temp[256];
 				snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs[j]);
 				if(path_info(temp) != _DIRECTORY) continue;
-				print_load("Scanning : %s", temp);
+				print_load(MTR("Scanning : %s"), temp);
 				scan_root_add(temp);
 				get_ROMS(temp, strchr(dirs[j], '/') ? 1 : 0); // ROMS/<system> : a system's folder
 			}
@@ -18773,7 +18787,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				if(list_game_platform[a] == BDVD) continue;
 				for(r = 0; r < scan_roots_n; r++) if(strncmp(gp, scan_roots[r], strlen(scan_roots[r])) == 0) break;
 				if(r == scan_roots_n) continue;           // not in a folder this scan went through
-				if(++looked % 100 == 0) print_load("Games no longer there : checked %d of %d in the scanned folders (%d no longer there)", looked, todo, gone_logged);
+				if(++looked % 100 == 0) print_load(MTR("Games no longer there : checked %d of %d in the scanned folders (%d no longer there)"), looked, todo, gone_logged);
 				char *k = gp;
 				char **hit = (char **) bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr);
 				if(hit == NULL || scan_seen[hit - known]) continue;
@@ -18787,7 +18801,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 			FREE(ord);
 			if(gone_logged > 20) flow_log("scan : gone, out of the list : %d more", gone_logged - 20);
 			flow_log("scan : %d games no longer there found in %d s", gone_logged, (int) ((sysGetSystemTime() - tg) / 1000000));
-			print_load("Taking out the %d games no longer there...", gone_logged);
+			print_load(MTR("Taking out the %d games no longer there..."), gone_logged);
 			if(cancel == NO) gone = remove_GAMELIST_many(del);
 			free(del);
 		}
@@ -18805,7 +18819,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 	if(iso_folder_fallbacks) flow_log("scan : %d ISOs not read, their folder's console used", iso_folder_fallbacks);
 	known_dirs_free();
 
-	print_load("%d new games, %d no longer there (%d already in the list)", added, gone, seen);
+	print_load(MTR("%d new games, %d no longer there (%d already in the list)"), added, gone, seen);
 	scan_gone_last = gone;
 	char *guard_msg = scan_guard_end();
 	// sorted and saved (today's drives / folder dates : no startup question next time).
@@ -19221,7 +19235,7 @@ int load_saved_list(u8 force, char *reason)
 		if(path_info(path) != _FILE) continue;
 		r = Load_GAMELIST_CACHE_file(path, force, why);
 		if(r != FAILED) {
-			print_load("The saved game list couldn't be read : %s used", copies[k]);
+			print_load(MTR("The saved game list couldn't be read : %s used"), copies[k]);
 			bg_event("Game list : %s used (the saved one couldn't be read)", copies[k]);
 			strcpy(reason, why);
 			gamelist_none = NO;
@@ -19248,7 +19262,7 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 
 	FILE *fp = fopen(path, "rb");
 	if(fp == NULL) {
-		print_load("Game list cache : none yet");
+		print_load(MTR("Game list cache : none yet"));
 		gamelist_none = YES;
 		cache_log(0, "no cache file yet (normal on the first launch)");
 		strcpy(reason, "no saved game list yet");
@@ -19343,7 +19357,7 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 			if(arcade_title(gpath, full, sizeof(full)) && strcmp(full, gtitle) != 0) { FREE(gtitle); gtitle = strcpy_malloc(full); }
 		}
 
-		if((i % 500) == 0) print_head("Loading the saved game list : %d / %d", i, (int) count);
+		if((i % 500) == 0) print_head(MTR("Loading the saved game list : %d / %d"), i, (int) count);
 
 		// No check that each game's file is still there : one file lookup per game on the USB
 		// drives (9000+ games through a hub) took many minutes. A game deleted since stays in the
@@ -19385,7 +19399,7 @@ stale:
 	free_GAMELIST();
 	game_number = -1;
 	strcpy(reason, msg);
-	print_load("Game list cache : %s", msg);
+	print_load(MTR("Game list cache : %s"), msg);
 	cache_log(0, msg);
 	return GAMELIST_STALE;
 
@@ -19395,7 +19409,7 @@ fail:
 	free_GAMELIST();
 	game_number = -1;
 	strcpy(reason, msg);
-	print_load("Game list cache : %s", msg);
+	print_load(MTR("Game list cache : %s"), msg);
 	cache_log(0, msg);
 	return FAILED;
 }
@@ -19545,16 +19559,16 @@ void Draw_GameProperties()
 		xt=DrawFormatString(x1 , y, "%s :", STR_GAME_PLATFORM);
 		FontColor(COLOR_1);
 		if(list_game_platform[position] == BDVD || list_game_platform[position] == JB_PS3 || list_game_platform[position] == ISO_PS3) {
-			DrawString(xt+10 , y,  "PlayStation 3");
+			DrawString(xt+10 , y,  MTR("PlayStation 3"));
 		} else
 		if(list_game_platform[position] == JB_PS2 || list_game_platform[position] == ISO_PS2) {
-			DrawString(xt+10 , y,  "PlayStation 2");
+			DrawString(xt+10 , y,  MTR("PlayStation 2"));
 		} else
 		if(list_game_platform[position] == JB_PS1 || list_game_platform[position] == ISO_PS1) {
 			DrawString(xt+10 , y,  "PlayStation");
 		} else
 		if(list_game_platform[position] == JB_PSP || list_game_platform[position] == ISO_PSP) {
-			DrawString(xt+10 , y,  "PlayStation Portable");
+			DrawString(xt+10 , y,  MTR("PlayStation Portable"));
 		} else DrawString(xt+10 , y,  STR_UNKNOWN);
 		
 		y+=new_line(1);
@@ -19977,7 +19991,7 @@ u8 *get_eid4()
 u8 dump_3Dump()
 {
 	if( path_info( "/dev_hdd0/tmp/3Dump.bin" ) == _FILE ) {
-		print_load( "* 3Dump.bin found" );
+		print_load( MTR("* 3Dump.bin found") );
 		return SUCCESS;
 	}
 	
@@ -21133,7 +21147,7 @@ int upload(char *url, char *src)
 		if(length <= ul ) break;
 		if(cancel==YES) break;
 		if(nSent == 0)	break;
-		if(nSent != toSend) print_load(" Warning : nSent != toSend | %d != %d", toSend, nSent);
+		if(nSent != toSend) print_load(MTR(" Warning : nSent != toSend | %d != %d"), toSend, nSent);
 		
 		if(length != 0) {
 			if(prog_bar2_value!=-1) prog_bar2_value=(ul*100)/length;
@@ -21329,7 +21343,7 @@ int rescan_folder_names(char *names)
 					strcpy(scan_dir[scan_dir_number], tok);
 					write_scan_dir();
 				}
-				print_head("Scanning %s", tok);
+				print_head(MTR("Scanning %s"), tok);
 				remove_SCANDIR(tok);
 				s64 before = game_number;
 				add_SCANDIR(tok); // scans it on every drive, sorts, saves the cache
@@ -21398,7 +21412,7 @@ void Draw_MemMonitor()
 	FontColor(WHITE);
 	FontSize(15);
 	float val = (float) ((MemUsed * 100) / MemInfo.total);
-	DrawFormatString(x, y, "RAM %.1f%% - %s/%s", val, MemUsed_u,  MemTot_u);
+	DrawFormatString(x, y, MTR("RAM %.1f%% - %s/%s"), val, MemUsed_u,  MemTot_u);
 	
 	free(MemUsed_u);
 	free(MemTot_u);
@@ -21447,7 +21461,7 @@ void Draw_MemMonitor()
 	}
 	if(x > x1) x1=x;
 	FontColor(PURPLE);
-	x1 = DrawFormatString(x1, y+h+2*e, "GAMEPIC : %d/%d slots", VRAM_GetSlotUsed(),  GAMEPIC_MAX) + 10;
+	x1 = DrawFormatString(x1, y+h+2*e, MTR("GAMEPIC : %d/%d slots"), VRAM_GetSlotUsed(),  GAMEPIC_MAX) + 10;
 	
 // COVER
 	x+= w_gamepic_max;
@@ -21539,7 +21553,7 @@ void refresh_devices_if_changed()
 	u8 now[16];
 	usb_ports_mask(now);
 	if(devices_mask_set && memcmp(now, devices_mask, 16) == 0) return;
-	print_load("A USB drive was plugged in or removed : looking at the drives again");
+	print_load(MTR("A USB drive was plugged in or removed : looking at the drives again"));
 	getDevices();
 }
 
@@ -21550,7 +21564,7 @@ void getDevices()
 	print_debug("mount_USB_all");
 	mount_USB_all();
 	
-	print_load("Get devices");
+	print_load(MTR("Get devices"));
 
 	char temp[128];
 	
@@ -21859,7 +21873,7 @@ static void AutoRefresh_GAMELIST_run()
 	if(!get_auto_scan()) {
 		// (a drive just plugged : its first sectors weren't readable yet at the first try, its NTFS mounted at the
 		// second, seconds later : once more)
-		if(device_number == device_number_OLD) { print_load("Please wait..."); usleep(2000000); getDevices(); } // (not there yet : once more)
+		if(device_number == device_number_OLD) { print_load(MTR("Please wait...")); usleep(2000000); getDevices(); } // (not there yet : once more)
 		flow_log("drives changed (%d -> %d) : mounted, not scanned (Settings : Scan drives when plugged in)", (int) device_number_OLD + 1, (int) device_number + 1);
 		bg_event(device_number > device_number_OLD ? "Drive connected" : device_number < device_number_OLD ? "Drive removed" : "Drives changed");
 		end_loading();
@@ -21871,11 +21885,11 @@ static void AutoRefresh_GAMELIST_run()
 	RefreshRetry = NO; // It retry from here...
 	
 	if( device_number == device_number_OLD) {
-		print_load("Please wait...");
+		print_load(MTR("Please wait..."));
 		sleep(2);
 		getDevices();
 		if( device_number == device_number_OLD) {
-			print_load("Please wait even more...");
+			print_load(MTR("Please wait even more..."));
 			sleep(4);
 			getDevices();
 		}
@@ -21901,7 +21915,7 @@ static void AutoRefresh_GAMELIST_run()
 		
 		k=0;
 		for(k=0; k < unplugged_devices ; k++) {
-			print_load("%s unplugged", path_unplug[k]);
+			print_load(MTR("%s unplugged"), path_unplug[k]);
 			
 			if(strncmp(path_unplug[k], "dev_", 4)==0) {
 				char mount_point[20];
@@ -21938,7 +21952,7 @@ static void AutoRefresh_GAMELIST_run()
 		
 		for(k=0; k < plugged_devices; k++) {
 			
-			print_load("%s plugged", path_plug[k]);
+			print_load(MTR("%s plugged"), path_plug[k]);
 			
 			if(strncmp(path_plug[k], "dev_", 4)==0) {
 				char mount_point[20];
@@ -22051,7 +22065,7 @@ u8 CheckMD5(char *path)
 	char MD5_DB[128];
 	char MD5_FILE[25];
 	
-	print_head("Checking MD5...");
+	print_head(MTR("Checking MD5..."));
 	
 	u8 platform = get_platform(path);
 	
@@ -22206,9 +22220,9 @@ u8 CheckCRC32(char *path)
 	
 	if(renaCRC == 0) return FAILED;
 	
-	print_load("CRC from renascene : %X", renaCRC);
+	print_load(MTR("CRC from renascene : %X"), renaCRC);
 	
-	print_head("Getting CRC32");
+	print_head(MTR("Getting CRC32"));
 	
 	u32 crc = crc_file(path);
 	
@@ -22348,7 +22362,7 @@ uint8_t patch_PS2()
 	}
 	
 	/*
-	print_load("Saving Original files...")
+	print_load(MTR("Saving Original files..."))
 	char bak[128];
 	sprintf(bak, "/dev_hdd0/game/%s/USRDIR/PS2BAK", ManaGunZ_id);
 	Delete(bak);
@@ -22582,7 +22596,7 @@ void IRD_addfile(char *filepath, u32 meta_sig, u32 **files_sigs, char ***IRD_Pat
 
 void IRD_search(ird_t *ird, u32 meta_sig, char *g_path, char ***IRD_Path, u32 *IRD_nPath)
 {
-	print_head("Searching IRD...");
+	print_head(MTR("Searching IRD..."));
 	char IRD_dir[512]={0};
 	char meta_sig_str[8];
 	char filepath[512]={0};
@@ -22646,7 +22660,7 @@ void IRD_search(ird_t *ird, u32 meta_sig, char *g_path, char ***IRD_Path, u32 *I
 void IRD_download2(ird_t *ird, u32 meta_sig, char ***IRD_Path, u32 *IRD_nPath)
 {
 	
-	print_head("Downloading IRD ...");
+	print_head(MTR("Downloading IRD ..."));
 	FILE* f;
 	char url[512]= "http://jonnysp.bplaced.net/data.php?";
 	
@@ -22734,7 +22748,7 @@ void IRD_download2(ird_t *ird, u32 meta_sig, char ***IRD_Path, u32 *IRD_nPath)
 
 void IRD_download(ird_t *ird, u32 meta_sig, char ***IRD_Path, u32 *IRD_nPath)
 {
-	print_head("Downloading IRD ...");
+	print_head(MTR("Downloading IRD ..."));
 	char line[255]={0};
 	char filepath[512]={0};
 	char URL[512]={0};
@@ -22808,8 +22822,8 @@ u8 IRD_check(char *G_PATH)
 	return FAILED;
 	
 check:
-	print_head("Checking MD5...");
-	print_load("%d IRD file(s) found", IRD_nPath);
+	print_head(MTR("Checking MD5..."));
+	print_load(MTR("%d IRD file(s) found"), IRD_nPath);
 	
 	IRD_check_md5(G_PATH, IRD_Path, IRD_nPath);
 	
@@ -23329,7 +23343,7 @@ u32 Download_covers_2D()
 	
 	u32 nb_dl = 0;
 	
-	print_head("Downloading covers");
+	print_head(MTR("Downloading covers"));
 	
 	for(i=0; i<=game_number; i++) {
 		prog_bar1_value = (i*100)/game_number;
@@ -23505,7 +23519,7 @@ u32 Download_covers_2D()
 			}
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
 						
-			print_load("FAILED : %s", list_game_title[i]); 
+			print_load(MTR("FAILED : %s"), list_game_title[i]); 
 		} else
 		if(list_game_platform[i] == JB_PS1 || list_game_platform[i] == ISO_PS1) {
 			
@@ -23544,7 +23558,7 @@ u32 Download_covers_2D()
 			}
 			
 			if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++; continue;}
-			else print_load("FAILED : %s", list_game_title[i]); 
+			else print_load(MTR("FAILED : %s"), list_game_title[i]); 
 		}
 #if 0
 		if(list_game_platform[i] == JB_PSP || list_game_platform[i] == ISO_PSP) {
@@ -23686,7 +23700,7 @@ u32 Download_covers_3D()
 
 	u32 nb_dl = 0;
 
-	print_head("Downloading 3D covers");
+	print_head(MTR("Downloading 3D covers"));
 
 	sprintf(out, "/dev_hdd0/game/%s/USRDIR/covers/3D", ManaGunZ_id);
 	mkdir(out, 0777);
@@ -23732,7 +23746,7 @@ u32 Download_covers_3D()
 		}
 
 		if(found==YES) {print_load("OK : %s", list_game_title[i]); nb_dl++;}
-		else print_load("FAILED : %s", list_game_title[i]);
+		else print_load(MTR("FAILED : %s"), list_game_title[i]);
 	}
 
 	prog_bar1_value = -1;
@@ -24837,7 +24851,7 @@ u32 Download_covers_v2(u8 auto_new)
 		// 1. which games, and how their covers are checked
 		char upd_help[256];
 		if(misses) snprintf(upd_help, sizeof(upd_help), MTR("Covers for games never checked before only ; the %d cover%s not found last time are skipped. Use it after adding games. Fast."), misses, misses > 1 ? "s" : "");
-		else strcpy(upd_help, MTR("Covers for games never checked before only ; covers not found before are skipped. Use it after adding games. Fast."));
+		else strcpy(upd_help, "Covers for games never checked before only ; covers not found before are skipped. Use it after adding games. Fast.");
 		char *items[4] = {MTR("Update : new games only"), MTR("Scan all : check the drives again, then download"),
 			MTR("Use the saved check : no look at the drives"), MTR("WARNING Refresh : erases all old covers, downloads new ones")};
 		char *helps[4] = {
@@ -24897,7 +24911,7 @@ u32 Download_covers_v2(u8 auto_new)
 		start_loading();
 
 		if(refresh) {
-			print_head("Deleting ManaGunZ's covers");
+			print_head(MTR("Deleting ManaGunZ's covers"));
 			int del = delete_mgz_covers();
 			cover_log("%d covers deleted", del);
 			FREE(CS); CS_n = CS_max = 0; // the saved results went with them
@@ -24912,13 +24926,13 @@ u32 Download_covers_v2(u8 auto_new)
 			FREE(CS); CS_n = CS_max = 0;
 			if(scan_all) recheck_all_covers(); else
 			if(!use_list) init_Load_GAMEPIC();
-			show_msg(use_list ? "Nothing to do : the scanned list is used as it is."
-				: "Checking the covers : it runs in the background (top right corner).");
+			show_msg(use_list ? MTR("Nothing to do : the scanned list is used as it is.")
+				: MTR("Checking the covers : it runs in the background (top right corner)."));
 			return 0;
 		}
 	}
 
-	print_head(auto_new ? "Downloading the covers of the new games" : "Downloading covers");
+	print_head(auto_new ? MTR("Downloading the covers of the new games") : MTR("Downloading covers"));
 	loading_cancel_ok = CANCEL_KEEPS; // (O : the covers downloaded so far are kept)
 	cover_log("Connecting...  (O : cancel)");
 	host_n = 0;
@@ -24952,9 +24966,9 @@ u32 Download_covers_v2(u8 auto_new)
 		{
 			char cnt[160], left[64];
 			eta_text(&eta, i, (int) game_number + 1, YES, left, sizeof(left));
-			snprintf(cnt, sizeof(cnt), "%u new, %u already there, %u not found%s", nb_dl, nb_have, nb_fail, left);
+			snprintf(cnt, sizeof(cnt), MTR("%u new, %u already there, %u not found%s"), nb_dl, nb_have, nb_fail, left);
 			cover_sift("Covers", i+1, (int) game_number+1, cnt);
-			if(i % 500 == 0) print_load("Covers : %d / %d gone through  -  %s", i+1, (int) game_number+1, cnt);
+			if(i % 500 == 0) print_load(MTR("Covers : %d / %d gone through  -  %s"), i+1, (int) game_number+1, cnt);
 		}
 		cv_i = i + 1; cv_n = (int) game_number + 1; cv_title = list_game_title[i];
 
@@ -25350,13 +25364,13 @@ static u8 pick_export_drive(const char *what)
 		SetFontZ(0);
 		float yy = y + 15;
 		FontSize(20); FontColor(0xFFFFFFFF);
-		DrawFormatString(x + 20, yy, "Which drive for %s ?", what);
+		DrawFormatString(x + 20, yy, MTR("Which drive for %s ?"), what);
 		yy += 32;
 		FontSize(15); FontColor(0xB0B0B0FF);
-		DrawStringWrap(x + 20, yy, w - 40, 20, "It needs a FAT32 drive : the PS3 can't write to NTFS or exFAT drives. You can plug a drive in now : it shows up here after a second or two.");
+		DrawStringWrap(x + 20, yy, w - 40, 20, MTR("It needs a FAT32 drive : the PS3 can't write to NTFS or exFAT drives. You can plug a drive in now : it shows up here after a second or two."));
 		yy += 66;
 		FontSize(17);
-		if(n <= 0) { FontColor(0xFFFFFFFF); DrawString(x + 30, yy, "No FAT32 USB drive : plug one in."); }
+		if(n <= 0) { FontColor(0xFFFFFFFF); DrawString(x + 30, yy, MTR("No FAT32 USB drive : plug one in.")); }
 		for(i = 0; i < n; i++) {
 			float yi = yy + i * lh;
 			if(i == sel) Draw_Box(x + 12, yi - 4, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
@@ -25365,8 +25379,8 @@ static u8 pick_export_drive(const char *what)
 		}
 		FontSize(17); FontColor(0xFFFFFFFF);
 		float bx = x + 20, by = y + h - 32;
-		if(n > 0) bx = DrawButton(bx, by, "Put it there", BUTTON_CROSS);
-		DrawButton(bx + 10, by, "Not on a drive", BUTTON_CIRCLE);
+		if(n > 0) bx = DrawButton(bx, by, MTR("Put it there"), BUTTON_CROSS);
+		DrawButton(bx + 10, by, MTR("Not on a drive"), BUTTON_CIRCLE);
 		tiny3d_Flip();
 		ps3pad_read();
 		if(n > 0 && NewPad(BUTTON_UP))   sel = (sel + n - 1) % n;
@@ -25424,7 +25438,7 @@ static int export_pc_tools()
 			u64 ss = get_size(src);
 			if(ss == 0) { ok = NO; continue; }
 			if(get_size(dst) == ss) continue;
-			print_load("Copying %s to %s", names[k], list_device[d]);
+			print_load(MTR("Copying %s to %s"), names[k], list_device[d]);
 			if(CopyFile(src, dst) != SUCCESS) { ok = NO; continue; }
 			export_note(dst);
 		}
@@ -25442,7 +25456,7 @@ void put_pc_scanner()
 	for(k = 0; k < 3; k++) {
 		char src[160];
 		snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
-		if(get_size(src) == 0) { DrawDialogOK("The ManaGunZ PC tool isn't in ManaGunZ (USRDIR/sys/pc/mgz_linux) : install ManaGunZ's pkg again."); return; }
+		if(get_size(src) == 0) { DrawDialogOK(MTR("The ManaGunZ PC tool isn't in ManaGunZ (USRDIR/sys/pc/mgz_linux) : install ManaGunZ's pkg again.")); return; }
 	}
 	if(pick_scan_drives("Put the ManaGunZ PC tool on drives", "Put it there") <= 0) { scan_drive_filter = NO; return; }
 	start_loading();
@@ -25457,7 +25471,7 @@ void put_pc_scanner()
 			snprintf(src, sizeof(src), "/dev_hdd0/game/%s/USRDIR/sys/pc/%s", ManaGunZ_id, names[k]);
 			snprintf(dst, sizeof(dst), "/%s/%s", list_device[d], names[k]);
 			if(get_size(dst) == get_size(src)) continue; // (already there)
-			print_load("Copying %s to %s", names[k], list_device[d]);
+			print_load(MTR("Copying %s to %s"), names[k], list_device[d]);
 			if(CopyFile(src, dst) != SUCCESS) { ok = NO; continue; }
 			export_note(dst);
 		}
@@ -25475,10 +25489,10 @@ void put_pc_scanner()
 	scan_drive_filter = NO; // (the drives' choice was for this only)
 	memset(scan_drive_off, 0, sizeof(scan_drive_off));
 	flow_log("PC scanner : put on %d drives (%s), %d failed", on, where, failed);
-	if(on == 0) { DrawDialogOK("The ManaGunZ PC tool couldn't be copied (no USB drive picked, or the copies failed)."); return; }
+	if(on == 0) { DrawDialogOK(MTR("The ManaGunZ PC tool couldn't be copied (no USB drive picked, or the copies failed).")); return; }
 	char msg[1600];
 	snprintf(msg, sizeof(msg),
-		"The ManaGunZ PC tool is on : %s%s\n\n"
+		MTR("The ManaGunZ PC tool is on : %s%s\n\n"
 		"1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n"
 		"2. Windows : open the drive and double-click mgz_windows.exe : its window opens in the web browser.\n"
 		"   Linux : double-click mgz_linux, or run ./mgz_linux in a terminal in the drive's folder.\n"
@@ -25487,8 +25501,8 @@ void put_pc_scanner()
 		"4. Plug the drives back into the PS3 and start ManaGunZ Mod : it applies the list at launch\n"
 		"   (no slow scan of those games), keeps it in its own folder and deletes the file from the drive.\n\n"
 		"The tab 'Make a covers .pkg' makes a pkg of the missing covers. Run the list again after adding games.\n"
-		"Settings > Clear exports deletes the tool from the drives.",
-		where, failed ? " (some drives failed)" : "");
+		"Settings > Clear exports deletes the tool from the drives."),
+		where, failed ? MTR(" (some drives failed)") : "");
 	DrawDialogOK(msg);
 }
 
@@ -25542,8 +25556,8 @@ static void delete_package_files()
 	flow_log("package files : %d deleted, %d failed", gone, failed);
 	char msg[200], fr[24];
 	size_text(freed, fr, sizeof(fr));
-	snprintf(msg, sizeof(msg), "%d package file%s deleted (%s freed).%s", gone, gone == 1 ? "" : "s", fr,
-		failed ? "\n\nSome couldn't be deleted." : "");
+	snprintf(msg, sizeof(msg), MTR("%d package file%s deleted (%s freed).%s"), gone, gone == 1 ? "" : "s", fr,
+		failed ? MTR("\n\nSome couldn't be deleted.") : "");
 	DrawDialogOK(msg);
 }
 
@@ -25564,7 +25578,7 @@ void hdd_speed_test(u8 quiet)
 	if(buf == NULL) return;
 	int i;
 	for(i = 0; i < 1024 * 1024; i++) buf[i] = (u8) (i * 31 + 7);
-	if(!quiet) { start_loading(); print_load("Testing the internal drive : writing %d MB", MB); }
+	if(!quiet) { start_loading(); print_load(MTR("Testing the internal drive : writing %d MB"), MB); }
 	// write
 	s32 fd = -1;
 	u64 n = 0, t0 = sysGetSystemTime();
@@ -25574,7 +25588,7 @@ void hdd_speed_test(u8 quiet)
 	if(fd >= 0) { sysLv2FsFsync(fd); sysLv2FsClose(fd); }
 	u64 tw = sysGetSystemTime() - t0;
 	// read
-	if(!quiet) print_load("Testing the internal drive : reading %d MB", MB);
+	if(!quiet) print_load(MTR("Testing the internal drive : reading %d MB"), MB);
 	fd = -1;
 	t0 = sysGetSystemTime();
 	int okr = ok;
@@ -25584,7 +25598,7 @@ void hdd_speed_test(u8 quiet)
 	u64 tr = sysGetSystemTime() - t0;
 	sysLv2FsUnlink(big);
 	// small files
-	if(!quiet) print_load("Testing the internal drive : 50 small files");
+	if(!quiet) print_load(MTR("Testing the internal drive : 50 small files"));
 	char sf[128];
 	u64 tc = 0, tl = 0, td = 0;
 	sysFSStat st;
@@ -25601,12 +25615,12 @@ void hdd_speed_test(u8 quiet)
 	free(buf);
 	if(!quiet) end_loading();
 	double w = (ok && tw) ? MB * 1000000.0 / tw : 0, r = (okr && tr) ? MB * 1000000.0 / tr : 0;
-	snprintf(m, sizeof(m), "Internal drive speed :\n"
+	snprintf(m, sizeof(m), MTR("Internal drive speed :\n"
 		"Big file : write %.1f MB/s, read %.1f MB/s  (a healthy PS3 : about 20-30 MB/s)\n"
 		"Small files : create %.1f ms, look up %.2f ms, delete %.1f ms each  (healthy : under 10 ms)\n"
-		"%s", w, r, tc / 50000.0, tl / 50000.0, td / 50000.0,
+		"%s"), w, r, tc / 50000.0, tl / 50000.0, td / 50000.0,
 		(!ok || !okr) ? "The test file couldn't be written or read : the drive may be full or failing." :
-		(w < 8 || r < 8 || tl / 50000.0 > 20) ? "Slower than a healthy PS3 : a loose drive cable / connection is the most likely cause (reseat it)." : "That's a healthy PS3 drive.");
+		(w < 8 || r < 8 || tl / 50000.0 > 20) ? MTR("Slower than a healthy PS3 : a loose drive cable / connection is the most likely cause (reseat it).") : MTR("That's a healthy PS3 drive."));
 	char *nl = m; for(; *nl; nl++) {} // (one line in flow.log)
 	{ char lm[900]; snprintf(lm, sizeof(lm), "%s", m); char *q; for(q = lm; *q; q++) if(*q == '\n') *q = ' '; flow_log("%s", lm); }
 	if(!quiet) DrawDialogOK(m);
@@ -25660,8 +25674,8 @@ void clear_exports()
 	}
 	if(ko) SaveFile(p, keep, ko); else Delete(p);
 	flow_log("exports : %d deleted, %d on drives not connected", gone, kept);
-	snprintf(line, sizeof(line), "%d export file%s deleted.%s", gone, gone == 1 ? "" : "s",
-		kept ? "\n\nSome are on drives that aren't connected : connect them and clear again." : "");
+	snprintf(line, sizeof(line), MTR("%d export file%s deleted.%s"), gone, gone == 1 ? "" : "s",
+		kept ? MTR("\n\nSome are on drives that aren't connected : connect them and clear again.") : "");
 	if(kept) snprintf(line + strlen(line), sizeof(line) - strlen(line), " (%d)", kept);
 	DrawDialogOK(line);
 }
@@ -25803,8 +25817,8 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 			todo++;
 		}
 		flow_log("covers list : %d games to check (%s)", todo, cl_fresh == CL_NEW_ONLY ? "not checked before" : "all");
-		print_load("%d games to check%s  (O : cancel, the ones checked are remembered)", todo,
-			cl_fresh == CL_NEW_ONLY ? " (the others : the saved check)" : "");
+		print_load(MTR("%d games to check%s  (O : cancel, the ones checked are remembered)"), todo,
+			cl_fresh == CL_NEW_ONLY ? MTR(" (the others : the saved check)") : "");
 		loading_cancel_ok = CANCEL_KEEPS;
 		// (in folder order, each folder read once (dc_has, as the cover thread's pass) : game by game in title order each
 		// look-up went through a folder of thousands of files on the FAT32 drive : under 1 game a second)
@@ -25818,9 +25832,9 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 			if(cl_fresh == CL_NEW_ONLY && !(list_game_havepic[i] & GAMEPIC_UNCHECKED)) continue;
 			done++;
 			char cnt[80];
-			snprintf(cnt, sizeof(cnt), "%d checked, %d missing a cover", checked, missing);
+			snprintf(cnt, sizeof(cnt), MTR("%d checked, %d missing a cover"), checked, missing);
 			cover_sift("Checking covers", done, todo, cnt);
-			if(done % 200 == 0) print_load("Checking covers : %d / %d  -  %s", done, todo, cnt);
+			if(done % 200 == 0) print_load(MTR("Checking covers : %d / %d  -  %s"), done, todo, cnt);
 			if(done % 2000 == 0) flow_log("covers list : %d / %d checked", done, todo);
 			prog_bar1_value = todo ? (done * 100) / todo : 0;
 			u8 hp = Have_GAMEPIC(i);
@@ -25911,8 +25925,8 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 			if(oi % 10 == 0 || oi == nn - 1) {
 				u64 el = (sysGetSystemTime() - rc_t0) / 1000000;
 				char eta[40] = "";
-				if(rc_read > 20 && oi > 0) { u64 left = el * (nn - oi) / oi; snprintf(eta, sizeof(eta), ", about %llu min left", (unsigned long long) (left / 60 + 1)); }
-				print_load("Covers list : the ROMs' checksums for the PC tool : %d / %d%s  (O : stop, the ones done are kept)", oi + 1, nn, eta);
+				if(rc_read > 20 && oi > 0) { u64 left = el * (nn - oi) / oi; snprintf(eta, sizeof(eta), MTR(", about %llu min left"), (unsigned long long) (left / 60 + 1)); }
+				print_load(MTR("Covers list : the ROMs' checksums for the PC tool : %d / %d%s  (O : stop, the ones done are kept)"), oi + 1, nn, eta);
 			}
 			rc_tok[i] = strdup(tok);
 			if(rc_ol + 80 > rc_cap) { int nc = rc_cap ? rc_cap * 2 : 65536; char *t2 = realloc(rc_out, nc); if(t2) { rc_out = t2; rc_cap = nc; } }
@@ -25995,9 +26009,9 @@ int make_covers_list_to(u8 only_missing, u8 usb_copies, char *report, int report
 		if(copies) tools = export_pc_tools();
 		export_only[0] = 0;
 	}
-	snprintf(report, report_size, "%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
-		".txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html", listed, copies ? where : "(no USB drive)",
-		tools ? "\nWith the ManaGunZ PC tool, for the covers : mgz_windows.exe (Windows), mgz_linux (Linux)." : "");
+	snprintf(report, report_size, MTR("%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and "
+		".txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html"), listed, copies ? where : MTR("(no USB drive)"),
+		tools ? MTR("\nWith the ManaGunZ PC tool, for the covers : mgz_windows.exe (Windows), mgz_linux (Linux).") : "");
 	return listed;
 }
 
@@ -26024,7 +26038,7 @@ void covers_list_from_pkg()
 	// (a loading screen : read once after each new covers pkg, ~20 s on a busy HDD with 80000+ games : the screen was
 	// black meanwhile)
 	start_loading();
-	print_load("Covers pkg : marking the games that have covers (once after it's installed)");
+	print_load(MTR("Covers pkg : marking the games that have covers (once after it's installed)"));
 	u64 cl_t0 = sysGetSystemTime();
 	char *m = LoadFile(path, &sz);
 	if(m == NULL) { end_loading(); return; }
@@ -26112,7 +26126,7 @@ static void covers_list_menu()
 	cl_fresh = (choice == 0) ? CL_NEW_ONLY : YES;
 	char report[480];
 	start_loading();
-	print_head("Covers download list");
+	print_head(MTR("Covers download list"));
 	make_covers_list_to(choice == 0 ? YES : NO, YES, report, sizeof(report));
 	end_loading();
 	cl_fresh = NO; cl_dirs = NULL; cl_ndirs = 0; scan_drive_filter = NO;
@@ -26647,7 +26661,7 @@ int Extract_SELF(char *in, char *out)
 
 u8 re_sign_EBOOT(char *path)
 {
-	print_load("Re-signing EBOOT.BIN");
+	print_load(MTR("Re-signing EBOOT.BIN"));
 	
 	char elf[128];
 	char bak[128];
@@ -26704,7 +26718,7 @@ u8 re_sign_SELF(char *path)
 	filename=strrchr(path, '/');
 	filename=&filename[1];
 	
-	print_load("Re-signing %s", filename);
+	print_load(MTR("Re-signing %s"), filename);
 	
 	sprintf(local_path, "/dev_hdd0/game/%s/USRDIR/sys/%s", ManaGunZ_id, filename);
 
@@ -26756,7 +26770,7 @@ u8 re_sign_SPRX(char *path)
 	filename=strrchr(path, '/');
 	filename=&filename[1];
 	
-	print_load("Re-signing %s", filename);
+	print_load(MTR("Re-signing %s"), filename);
 	
 	sprintf(local_path, "/dev_hdd0/game/%s/USRDIR/sys/%s", ManaGunZ_id, filename);
 	
@@ -27004,7 +27018,7 @@ void SetPrimaryUSB()
 		u8 f0;
 		int indx=0;
 		
-		print_load("Disconnecting all USB device");
+		print_load(MTR("Disconnecting all USB device"));
 		for(f0=0; f0<8; f0++) sys_storage_ext_fake_storage_event(4, 0, ((f0<6)?USB_MASS_STORAGE_1(f0):USB_MASS_STORAGE_2(f0)));
 		for(f0=0; f0<8; f0++) sys_storage_ext_fake_storage_event(8, 0, ((f0<6)?USB_MASS_STORAGE_1(f0):USB_MASS_STORAGE_2(f0)));
 
@@ -27715,7 +27729,7 @@ int patch_libfs(int8_t device)
 	}
 	
 	if(path_info(patched_libfs_from_iris) == _NOT_EXIST) {
-		print_load("Apply IRIS patch to libfs...");
+		print_load(MTR("Apply IRIS patch to libfs..."));
 		char ori_sprx[128];
 		char ori_prx[128];
 		char patched_prx[128];
@@ -27778,7 +27792,7 @@ int patch_libfs(int8_t device)
 	}
 	
 	if(path_info(patched_libfs_from_reactPSN) == _NOT_EXIST) {
-		print_load("Apply reactPSN patch to libfs...");
+		print_load(MTR("Apply reactPSN patch to libfs..."));
 		char ori_sprx[128];
 		char ori_prx[128];
 		char patched_prx[128];
@@ -27891,7 +27905,7 @@ int patch_exp_plug()
 	sprintf(patched_sprx, "/dev_hdd0/game/%s/USRDIR/sys/patched_explore_plugin_%X.sprx", ManaGunZ_id, firmware);
 	
 	if(path_info(patched_sprx) == _NOT_EXIST) {
-		print_load("Patching explore_pluging...");
+		print_load(MTR("Patching explore_pluging..."));
 		char ori_sprx[128];
 		char ori_prx[128];
 		char patched_prx[128];
@@ -31705,20 +31719,20 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 		u64 lsize = get_size(local);
 		char space[128];
 		hdd_space_line(space, sizeof(space));
-		print_head("The game is already on the internal HDD");
+		print_head(MTR("The game is already on the internal HDD"));
 		print_load("%s", name);
-		print_load("To mount (USB drive) : %.0f MB  (%llu bytes)", (double) size / 1048576.0, (unsigned long long) size);
-		print_load("On the internal HDD  : %.0f MB  (%llu bytes)  -  %s", (double) lsize / 1048576.0, (unsigned long long) lsize,
-			lsize == size ? "same size" : lsize < size ? "SMALLER : incomplete copy" : "BIGGER : not the same file");
+		print_load(MTR("To mount (USB drive) : %.0f MB  (%llu bytes)"), (double) size / 1048576.0, (unsigned long long) size);
+		print_load(MTR("On the internal HDD  : %.0f MB  (%llu bytes)  -  %s"), (double) lsize / 1048576.0, (unsigned long long) lsize,
+			lsize == size ? "same size" : lsize < size ? MTR("SMALLER : incomplete copy") : MTR("BIGGER : not the same file"));
 		print_load("%s", space);
 		flow_log("HDD copy %s : USB %llu bytes, HDD %llu bytes", name, (unsigned long long) size, (unsigned long long) lsize);
 		if(lsize == size) {
 			if(platform != ISO_PSP || psp_copy_icon(src, local)) {
-				print_load("Same size : using the copy on the internal HDD");
+				print_load(MTR("Same size : using the copy on the internal HDD"));
 				sleep(3);
 				return SUCCESS;
 			}
-			print_load("The copy on the HDD is damaged : copying it again");
+			print_load(MTR("The copy on the HDD is damaged : copying it again"));
 			bg_event("The copy on the HDD is damaged : copying it again");
 		} else {
 			print_load("Not the same size : copying it again");
@@ -31738,7 +31752,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	int k = 0;
 	while(freespace < need && k < nb) {
 		if(strcmp(copies[k], local) != 0) {
-			print_load("Deleting an old copy to make room : %s", copies[k]);
+			print_load(MTR("Deleting an old copy to make room : %s"), copies[k]);
 			if(path_info(copies[k]) == _FILE) unlink(copies[k]); // (a file only : never a folder)
 		}
 		k++;
@@ -31782,13 +31796,13 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 	pause_Load_GAMEPIC(); // the USB drive is all for the copy
 	bg_activity("Copying %s to the internal HDD", name);
 
-	print_head("Copying to the internal HDD");
+	print_head(MTR("Copying to the internal HDD"));
 	print_load("%s", name);
 	char space[128];
 	hdd_space_line(space, sizeof(space));
-	print_load("%s  -  the game : %.0f MB (%.2f GB)", space, (double) size / 1048576.0, (double) size / 1073741824.0);
+	print_load(MTR("%s  -  the game : %.0f MB (%.2f GB)"), space, (double) size / 1048576.0, (double) size / 1073741824.0);
 	print_load(" ");
-	hdd_copy_status("0 / %.0f MB  -  starting  (O : cancel)", (double) size / 1048576.0);
+	hdd_copy_status(MTR("0 / %.0f MB  -  starting  (O : cancel)"), (double) size / 1048576.0);
 	cancel = NO;
 	prog_bar1_value = 0;
 
@@ -31814,7 +31828,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 			if(now - last_data > 60000000ULL) { stalled = YES; break; }
 			if(now - last > 1000000 && now - last_data > 2000000) {
 				last = now;
-				hdd_copy_status("%.0f / %.0f MB  -  waiting for the USB drive... %d s  (O : cancel)",
+				hdd_copy_status(MTR("%.0f / %.0f MB  -  waiting for the USB drive... %d s  (O : cancel)"),
 					(double) done / 1048576.0, (double) size / 1048576.0, (int) ((now - last_data) / 1000000));
 			}
 		}
@@ -31833,7 +31847,7 @@ static u8 copy_to_hdd0_run(char *src, u8 platform, char *local)
 			double speed = sec > 0 ? (double) done / sec : 0;
 			int left = speed > 0 ? (int) ((double) (size - done) / speed) : 0;
 			prog_bar1_value = (int) ((done * 100) / size);
-			hdd_copy_status("%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)", (int) prog_bar1_value,
+			hdd_copy_status(MTR("%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)"), (int) prog_bar1_value,
 				(double) done / 1048576.0, (double) size / 1048576.0, speed / 1048576.0, left / 60, left % 60);
 			if(now - last_space > 2000000 || done == size) { // the HDD line, under it
 				last_space = now;
@@ -33177,7 +33191,7 @@ static void bios_check_file(char *path)
 	struct stat st;
 	if(stat(path, &st) != 0 || !bios_size_known(st.st_size)) return;
 	char hex[40];
-	print_head("BIOS : %s", path);
+	print_head(MTR("BIOS : %s"), path);
 	if(bios_md5(path, hex) == FAILED) return;
 	bios_seen++;
 	int i, d;
@@ -33232,7 +33246,7 @@ static void bios_scan(char *dir, int depth)
 			// (blueMSX's folders : copied whole to each system folder)
 			if(!bios_only_named && (!strcasecmp(e->d_name, "Machines") || !strcasecmp(e->d_name, "Databases"))) {
 				int k;
-				print_load("BIOS : %s (blueMSX : the whole folder)", p);
+				print_load(MTR("BIOS : %s (blueMSX : the whole folder)"), p);
 				for(k = 0; k < bios_ndst; k++) { char t[200]; snprintf(t, sizeof(t), "%s/%s", bios_dst[k], !strcasecmp(e->d_name, "Machines") ? "Machines" : "Databases"); bios_copy_tree(p, t); }
 				continue;
 			}
@@ -33336,7 +33350,7 @@ static void bios_choose_slot(const bios_slot_t *sl)
 	// folder one folder down), files of the BIOS's size, any name
 	bios_cand_n = 0;
 	start_loading();
-	print_head("BIOS : looking on the drives for %s files (%d bytes)", sl->label, (int) sl->size);
+	print_head(MTR("BIOS : looking on the drives for %s files (%d bytes)"), sl->label, (int) sl->size);
 	char *folders[] = {"BIOS", "bios", "Bios", "system", "System", "RetroArch/system", "ROMS/BIOS", "ROMS/bios", "ROMS/system"};
 	for(i = 0; i <= device_number && bios_cand_n < BIOS_CAND_MAX; i++) {
 		if(strncmp(list_device[i], "dev_hdd0", 8) == 0) continue;
@@ -33396,10 +33410,10 @@ static void bios_choose_slot(const bios_slot_t *sl)
 	// the first time : the one there kept as the Standard one
 	if(path_info(std) != _FILE && path_info(cur) == _FILE) { bios_mkdirs(std); copy_cancel = NO; CopyFile(cur, std); }
 	const char *src = (c == 0) ? std : bios_cand[c - 1];
-	if(path_info((char *) src) != _FILE) { DrawDialogOK("There's no Standard one kept : nothing changed (no BIOS was there before)."); return; }
+	if(path_info((char *) src) != _FILE) { DrawDialogOK(MTR("There's no Standard one kept : nothing changed (no BIOS was there before).")); return; }
 	int ok = 0;
 	start_loading();
-	print_head("BIOS : %s", sl->target);
+	print_head(MTR("BIOS : %s"), sl->target);
 	for(k = 0; k < nd; k++) {
 		char dst[300];
 		snprintf(dst, sizeof(dst), "%s/%s", dirs[k], sl->target);
@@ -33428,7 +33442,7 @@ static void bios_choose_menu()
 		if(!have) continue;
 		sl[n] = &BIOS_SLOTS[i]; items[n] = (char *) BIOS_SLOTS[i].label; n++;
 	}
-	if(n == 0) { DrawDialogOK("None of your ROMS systems uses a BIOS that can be chosen here."); return; }
+	if(n == 0) { DrawDialogOK(MTR("None of your ROMS systems uses a BIOS that can be chosen here.")); return; }
 	int c = 0;
 	while((c = ChooseFromList(MTR("BIOS for each system"), MTR("Pick a system, then its BIOS (from the BIOS folders on your drives)"), items, NULL, n, c)) >= 0)
 		bios_choose_slot(sl[c]);
@@ -33460,7 +33474,7 @@ int bios_place(char *report, int rlen)
 			char p[200];
 			snprintf(p, sizeof(p), "/%s/%s", list_device[i], folders[k]);
 			if(path_info(p) != _DIRECTORY) continue;
-			print_load("BIOS : %s", p);
+			print_load(MTR("BIOS : %s"), p);
 			bios_scan(p, 2);
 		}
 		// a BIOS folder one folder down too (e.g. "RetroArch CE pkg & ROMS & BIOS/BIOS" : its Sega CD BIOS were
@@ -33486,7 +33500,7 @@ int bios_place(char *report, int rlen)
 						char p[400];
 						snprintf(p, sizeof(p), "%s/%s/%s", root, tops[t], sub[k]);
 						if(path_info(p) != _DIRECTORY) continue;
-						print_load("BIOS : %s", p);
+						print_load(MTR("BIOS : %s"), p);
 						bios_scan(p, 2);
 						break;
 					}
@@ -33500,7 +33514,7 @@ int bios_place(char *report, int rlen)
 			snprintf(p, sizeof(p), "/%s/%s", list_device[i], roots[k]);
 			DIR *dd = opendir(p);
 			if(dd == NULL) continue;
-			print_load("BIOS : %s", p);
+			print_load(MTR("BIOS : %s"), p);
 			struct dirent *e;
 			while((e = readdir(dd)) && cancel == NO) {
 				if(e->d_name[0] == '.') continue;
@@ -34315,7 +34329,7 @@ static u8 rom_archive_member(char *path, char *out, int len, const char *slot)
 	rom_cache_mkdir(base, slot);
 	char *nm = strrchr(path, '/');
 	start_loading();
-	print_head("Unpacking %s", nm ? nm + 1 : path);
+	print_head(MTR("Unpacking %s"), nm ? nm + 1 : path);
 	u8 ok = (kind == 1) ? Extract7z(path, (char *) slot) : (kind == 2) ? ExtractZip(path, (char *) slot) : ExtractRar(path, (char *) slot);
 	end_loading();
 	if(ok == FAILED || !rom_pick_in((char *) slot, out, len, 0)) { flow_log("ROM : couldn't unpack %s", path); return NO; }
@@ -34399,7 +34413,7 @@ static u8 rom_copy_prog(const char *src, const char *dst, const char *what)
 	loading_cancel_ok = CANCEL_PLAIN;
 	cancel = NO;
 	const char *nm = strrchr(src, '/');
-	print_head("Copying to the internal HDD%s%s", what ? " : " : "", what ? what : "");
+	print_head(MTR("Copying to the internal HDD%s%s"), what ? " : " : "", what ? what : "");
 	print_load("%s", nm ? nm + 1 : src);
 	FILE *in = fopen((char *) src, "rb"), *out = in ? fopen((char *) dst, "wb") : NULL;
 	u8 *buf = (u8 *) malloc(1024 * 1024);
@@ -34417,7 +34431,7 @@ static u8 rom_copy_prog(const char *src, const char *dst, const char *what)
 			double secs = (now - t0) / 1000000.0, mbs = secs > 0 ? done / 1048576.0 / secs : 0;
 			int left = (mbs > 0) ? (int) ((size - done) / 1048576.0 / mbs) : 0;
 			prog_bar1_value = size ? (int) (done * 100 / size) : 100;
-			hdd_copy_status("%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)", (int) prog_bar1_value,
+			hdd_copy_status(MTR("%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)"), (int) prog_bar1_value,
 				done / 1048576.0, size / 1048576.0, mbs, left / 60, left % 60);
 		}
 	}
@@ -35438,13 +35452,13 @@ static u8 __attribute__((unused)) rv_ask(const char *path, const char *core)
 		rom_core_set(path, next);
 		rv_put(path, '?', tried);
 		char m[300];
-		snprintf(m, sizeof(m), "Next time %.120s starts with %s.", title, next);
+		snprintf(m, sizeof(m), MTR("Next time %.120s starts with %s."), title, next);
 		DrawDialogOK(m);
 		flow_log("ROM verdict : didn't run in %s, next : %s : %s", cn, next, path);
 		return YES;
 	}
 	rv_put(path, 'N', tried);
-	DrawDialogOK("Added to Review/Move/Delete ROMS that didn't run (Settings). It's hidden from the game list and the XMB folders.");
+	DrawDialogOK(MTR("Added to Review/Move/Delete ROMS that didn't run (Settings). It's hidden from the game list and the XMB folders."));
 	flow_log("ROM verdict : didn't run (%s) : %s", tried, path);
 	return YES;
 }
@@ -35471,10 +35485,10 @@ static u8 rv_failed(const char *path, const char *core)
 	if(is_arcade_sys(sys) && rv_next_core(path, tried, next, sizeof(next))) {
 		rom_core_set(path, next);
 		rv_put(path, '?', tried);
-		snprintf(m, sizeof(m), "Next time %.120s starts with %s.", title, next);
+		snprintf(m, sizeof(m), MTR("Next time %.120s starts with %s."), title, next);
 	} else {
 		rv_put(path, 'N', tried);
-		snprintf(m, sizeof(m), "%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run.", title);
+		snprintf(m, sizeof(m), MTR("%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run."), title);
 	}
 	flow_log("ROM verdict : %s", m);
 	if(!rv_quiet || rv_get(path, NULL, 0) == 'N') DrawDialogOK(m); // (a ROM disc start : the next core silently, it starts with it now)
@@ -35630,13 +35644,13 @@ void ra_return_request()
 		rom_core_set(path, next);
 		rv_put(path, '?', tried);
 		flow_log("ROM verdict : didn't load in %s (RetroArch said so) : now %s : %s", cn, next, path);
-		if(rom_launch(path) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); exit(0); }
+		if(rom_launch(path) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : MTR("The game couldn't be started.")); exit(0); }
 		return;
 	}
 	// (RetroArch said it didn't load and no core is left : said, not recorded : the "didn't run" list is gone)
 	char title[200], m[400];
 	rv_title(path, title, sizeof(title));
-	snprintf(m, sizeof(m), "RetroArch couldn't load %.120s in any of its cores.", title);
+	snprintf(m, sizeof(m), MTR("RetroArch couldn't load %.120s in any of its cores."), title);
 	flow_log("ROM verdict : %s", m);
 	end_loading();
 	DrawDialogOK(m);
@@ -35674,7 +35688,7 @@ void roms_bad_menu()
 {
 	rv_load_bad();
 	int n = rv_bad_n > 0 ? rv_bad_n : 0, i;
-	if(n == 0) { DrawDialogOK("No ROMs on the list.\n\nAfter a ROM is started, ManaGunZ finds out (or asks) whether it ran ; the ones that didn't run in any core are listed here."); return; }
+	if(n == 0) { DrawDialogOK(MTR("No ROMs on the list.\n\nAfter a ROM is started, ManaGunZ finds out (or asks) whether it ran ; the ones that didn't run in any core are listed here.")); return; }
 	char **paths = (char **) malloc(n * sizeof(char *));
 	if(paths == NULL) return;
 	for(i = 0; i < n; i++) paths[i] = strcpy_malloc(rv_bad[i]);
@@ -35695,8 +35709,8 @@ void roms_bad_menu()
 		if(gone) rv_drop_games(gone, done);
 		FREE(gone);
 		char m[200];
-		snprintf(m, sizeof(m), "%d of %d ROMs %s.%s", done, n, c == 2 ? "deleted" : "moved to ROMS_not_working",
-			done < n ? "\n\nThe others' drives aren't connected : try again with them plugged in." : "");
+		snprintf(m, sizeof(m), MTR("%d of %d ROMs %s.%s"), done, n, c == 2 ? "deleted" : MTR("moved to ROMS_not_working"),
+			done < n ? MTR("\n\nThe others' drives aren't connected : try again with them plugged in.") : "");
 		DrawDialogOK(m);
 	} else if(c == 0) {
 		char **titles = (char **) malloc(n * sizeof(char *));
@@ -35717,8 +35731,8 @@ void roms_bad_menu()
 				int a = ChooseFromList(titles[g], MTR("O : back"), it2, he2, 3, 0);
 				if(a == 0) rv_put(paths[g], 'Y', NULL);
 				else if(a == 1 || (a == 2 && DrawDialogYesNo(MTR("Delete this ROM from its drive ? This can't be undone.")) == YES)) {
-					if(rv_move_one(paths[g], a == 2)) { rv_put(paths[g], 0, NULL); rv_drop_games(&paths[g], 1); DrawDialogOK(a == 2 ? "Deleted." : "Moved to ROMS_not_working."); }
-					else DrawDialogOK("It couldn't be done : is its drive connected ?");
+					if(rv_move_one(paths[g], a == 2)) { rv_put(paths[g], 0, NULL); rv_drop_games(&paths[g], 1); DrawDialogOK(a == 2 ? "Deleted." : MTR("Moved to ROMS_not_working.")); }
+					else DrawDialogOK(MTR("It couldn't be done : is its drive connected ?"));
 				}
 			}
 			for(i = 0; i < n; i++) { FREE(titles[i]); FREE(hl[i]); }
@@ -35753,7 +35767,7 @@ void mame_export_missing()
 	int c, i, k, total = 0;
 	u8 any = NO;
 	for(c = 0; c < MAME_NCORES; c++) { if(midx_load(&idx[c], MAME_IDX[c])) any = YES; total += idx[c].n; }
-	if(!any) { DrawDialogOK("The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again."); return; }
+	if(!any) { DrawDialogOK(MTR("The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again.")); return; }
 	// the zips there are (any arcade folder, any drive) : their short names
 	char **own = (char **) malloc((game_number + 2) * sizeof(char *));
 	int nown = 0;
@@ -35904,9 +35918,9 @@ void mame_export_missing()
 	export_only[0] = 0;
 	flow_log("MAME : %d games not in the list exported (%d clones) : %s, %d drives", nu, clones, p, copies);
 	char msg[400];
-	snprintf(msg, sizeof(msg), "%d games these cores run aren't in your list (%d originals, %d clones).\n\n"
-		"ManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt",
-		nu, nu - clones, clones, copies ? where : "(no USB drive)");
+	snprintf(msg, sizeof(msg), MTR("%d games these cores run aren't in your list (%d originals, %d clones).\n\n"
+		"ManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt"),
+		nu, nu - clones, clones, copies ? where : MTR("(no USB drive)"));
 	DrawDialogOK(msg);
 	for(i = 0; own && i < nown; i++) free(own[i]);
 	FREE(own);
@@ -35989,7 +36003,7 @@ void mame_check_all()
 	int c, i, n = 0;
 	u8 any = NO;
 	for(c = 0; c < MAME_NCORES; c++) if(midx_load(&idx[c], MAME_IDX[c])) any = YES;
-	if(!any) { DrawDialogOK("The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again."); return; }
+	if(!any) { DrawDialogOK(MTR("The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again.")); return; }
 	int *rom = (int *) malloc((game_number + 2) * sizeof(int));
 	if(rom == NULL) { for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); return; }
 	for(i = 0; i <= game_number; i++) {
@@ -35998,7 +36012,7 @@ void mame_check_all()
 		rom_system(list_game_path[i], sys, sizeof(sys));
 		if(is_arcade_sys(sys)) rom[n++] = i;
 	}
-	if(n == 0) { free(rom); for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); DrawDialogOK("No arcade ROMs in the list (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA)."); return; }
+	if(n == 0) { free(rom); for(c = 0; c < MAME_NCORES; c++) midx_free(&idx[c]); DrawDialogOK(MTR("No arcade ROMs in the list (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA).")); return; }
 	// (by name : the parents' zips looked for in the list)
 	mame_known = (char **) malloc(n * sizeof(char *));
 	mame_known_n = 0;
@@ -36014,7 +36028,7 @@ void mame_check_all()
 	u8 *isbad = (u8 *) calloc(n + 1, 1);
 	u64 t0 = sysGetSystemTime();
 	start_loading();
-	print_load("Reading the last check's results...");
+	print_load(MTR("Reading the last check's results..."));
 	char *mc_txt = NULL;
 	int mc_n = 0, mc_hits = 0;
 	mcache_t *mc = mame_cache_load(&mc_txt, &mc_n);
@@ -36033,7 +36047,7 @@ void mame_check_all()
 		if(cancel) { stopped = YES; break; }
 		char *pth = list_game_path[rom[i]];
 		// (rough : the zips unchanged since the last check go fast)
-		if(i % 25 == 0) { eta_text(&eta, i, n, YES, left, sizeof(left)); print_load("Checking MAME ROMs : %d / %d%s", i, n, left); }
+		if(i % 25 == 0) { eta_text(&eta, i, n, YES, left, sizeof(left)); print_load(MTR("Checking MAME ROMs : %d / %d%s"), i, n, left); }
 		char why[200];
 		int cr;
 		// its drive not connected : by name, from the saved list
@@ -36089,7 +36103,7 @@ void mame_check_all()
 	if(stopped) {
 		flow_log("MAME check : cancelled at %d / %d", checked, n);
 		char cm[200];
-		snprintf(cm, sizeof(cm), "MAME check cancelled (%d of %d checked) : not saved, nothing deleted.\n\nThe last check's results are kept.", checked, n);
+		snprintf(cm, sizeof(cm), MTR("MAME check cancelled (%d of %d checked) : not saved, nothing deleted.\n\nThe last check's results are kept."), checked, n);
 		DrawDialogOK(cm);
 		FREE(isbad);
 		free(rom);
@@ -36099,14 +36113,14 @@ void mame_check_all()
 	flow_log("MAME check : %d ROMs in %d s : %d run (%d mame2003_plus, %d fbneo, %d mame2003, %d mame2000), %d won't, %d not connected",
 		n, sec, ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad, gone);
 	char msg[1400];
-	snprintf(msg, sizeof(msg), "%d MAME ROMs checked%s.\n\n"
+	snprintf(msg, sizeof(msg), MTR("%d MAME ROMs checked%s.\n\n"
 		"Will run : %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d)\n"
 		"Won't run : %d\n"
 		"- %d unknown to these cores\n"
 		"- %d need their parent zip in the same folder\n"
 		"- %d other files than the cores' sets\n"
-		"- %d not working, %d need a CHD, %d BIOS",
-		n, gone == n ? " by name (drive not connected)" : gone ? " (some by name)" : "",
+		"- %d not working, %d need a CHD, %d BIOS"),
+		n, gone == n ? MTR(" by name (drive not connected)") : gone ? MTR(" (some by name)") : "",
 		ok[0] + ok[1] + ok[2] + ok[3], ok[0], ok[1], ok[2], ok[3], bad,
 		r_unknown, r_parent, r_missing, r_notwork, r_chd, r_bios + unread);
 	(void) sec;
@@ -36132,12 +36146,12 @@ void mame_check_all()
 				int deleted = 0;
 				for(i = 0; i < n; i++) if(isbad[i] && unlink(list_game_path[rom[i]]) == 0) deleted++;
 				flow_log("MAME check : %d zips deleted", deleted);
-				snprintf(q, sizeof(q), "%d zips deleted.\n\nScan the ROMS folder again to take them out of the list (until then they're hidden).", deleted);
+				snprintf(q, sizeof(q), MTR("%d zips deleted.\n\nScan the ROMS folder again to take them out of the list (until then they're hidden)."), deleted);
 				DrawDialogOK(q);
 			}
 		} else if(away > 0) {
-			snprintf(q, sizeof(q), "The %d MAME ROMs that won't run are on a drive that isn't connected : connect it and check again to delete them.\n\n"
-				"Until then they're hidden from the list (Settings > Toggles : hide MAME ROMs that won't run).", away);
+			snprintf(q, sizeof(q), MTR("The %d MAME ROMs that won't run are on a drive that isn't connected : connect it and check again to delete them.\n\n"
+				"Until then they're hidden from the list (Settings > Toggles : hide MAME ROMs that won't run)."), away);
 			DrawDialogOK(q);
 		}
 	}
@@ -36432,8 +36446,8 @@ static void rom_disc_request()
 		static char xp[1024];
 		if(rom_xdisc_find(xp, sizeof(xp)) == NO) {
 			end_loading();
-			DrawDialogOK("This ROM couldn't be found in the games lists from the PC tool.\n\n"
-				"Make the games list again with the PC tool (Create games list for ManaGunZ), then pick the game again in Games MGZmod.");
+			DrawDialogOK(MTR("This ROM couldn't be found in the games lists from the PC tool.\n\n"
+				"Make the games list again with the PC tool (Create games list for ManaGunZ), then pick the game again in Games MGZmod."));
 			return;
 		}
 		// the last try judged first (this game again after it didn't run : its next core now, no note)
@@ -36443,7 +36457,7 @@ static void rom_disc_request()
 		recent_xml_later = YES;
 		recent_add(xp);
 		recent_xml_later = NO;
-		if(rom_launch(xp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
+		if(rom_launch(xp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : MTR("The game couldn't be started.")); }
 		return;
 	}
 	char c[128];
@@ -36472,7 +36486,7 @@ static void rom_disc_request()
 	}
 	flow_log("ROM disc : started from it : %s", rp);
 	recent_add(rp);
-	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); }
+	if(rom_launch(rp) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : MTR("The game couldn't be started.")); }
 }
 
 static u8 ra_test_mode = NO;        // (the arcade test run : "test <frames>" instead of "play")
@@ -36958,7 +36972,7 @@ u8 rom_launch(char *path)
 					if(iw[k]) {
 						snprintf(dst, sizeof(dst), "%s/%s", pd, iw[k]);
 						if(get_size(dst) == get_size(src)) continue;
-						print_load("Doom : %s copied for the mods (once)", iw[k]);
+						print_load(MTR("Doom : %s copied for the mods (once)"), iw[k]);
 						copy_cancel = NO;
 						flow_log("Doom : %s -> %s : %s", src, dst, Copy(src, dst) == SUCCESS ? "ok" : "FAILED");
 						SetFilePerms(dst);
@@ -37814,7 +37828,7 @@ static void *pkg_pack_create_filetable(file_table_tr *tr, int item_count, char *
 	tmp = sizeof(pkg_file_entry)*item_count;
 	table = malloc(tmp);
 	
-	print_load("Building filetable...");
+	print_load(MTR("Building filetable..."));
 	
 	for (i = 0; i < item_count; i++)
 	{
@@ -37854,7 +37868,7 @@ static int pkg_pack_data(file_table_tr *ftr, pkg_file_entry *table,  int item_co
 	
 	sha1_starts(ctx);
 	
-	print_head("Packing data...");
+	print_head(MTR("Packing data..."));
 	
 	prog_bar1_value=0;
 	
@@ -37967,7 +37981,7 @@ int pkg_pack(char *fname, const char *content_id, const char *path, const char *
 	
 	prog_bar2_value=-1;
 	prog_bar1_value=0;
-	print_head("Making PKG...");
+	print_head(MTR("Making PKG..."));
 	
 	header.magic = htonl(PKG_HEADER__MAGIC);
 	header.pkg_rev_type = htonl((PKG_HEADER__PKG_REVISION_DEBUG << 16) | PKG_HEADER__PKG_TYPE_PS3);
@@ -38415,7 +38429,7 @@ void pkg_unpack (const char *filename, const char *destination)
 		return;
 	}
 	
-	print_head("Extracting %s", &strrchr(filename, '/')[1]);
+	print_head(MTR("Extracting %s"), &strrchr(filename, '/')[1]);
 	
 	if (destination == NULL) {
 		//char temp[255];
@@ -38548,7 +38562,7 @@ u8 read_AutoMount_setting()
 	u8 Path_exist = YES;
 	if(path_info(temp_buffer) == _NOT_EXIST) {
 		print_load("Warning : Game path not exist.");
-		print_load("Searching in other devices...");
+		print_load(MTR("Searching in other devices..."));
 		
 		Path_exist = NO;
 		
@@ -38563,7 +38577,7 @@ u8 read_AutoMount_setting()
 		for(i=0; i<=device_number; i++) {
 			sprintf(temp_buffer, "/%s%s", list_device[i], temp);
 			if(path_info(temp_buffer) != _NOT_EXIST) {
-				print_load("Game found !");
+				print_load(MTR("Game found !"));
 				write_AutoMount_setting(temp_buffer, NO);
 				Path_exist = YES;
 				break;
@@ -38611,7 +38625,7 @@ print_load("Init...");
 	u8 _iso_ = is_iso(path);
 	
 //	loc
-print_load("Copy loc...");
+print_load(MTR("Copy loc..."));
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/sys/loc", ManaGunZ_id);
 	sprintf(src, "/dev_hdd0/game/%s/USRDIR/sys/loc", ManaGunZ_id);
 	if( Copy(src, dst) == FAILED ) {
@@ -38622,7 +38636,7 @@ print_load("Copy loc...");
 
 // rawsceiso
 	if( _iso_ ) {
-print_load("Copy iso plugin...");
+print_load(MTR("Copy iso plugin..."));
 		sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/sys/sprx_iso", ManaGunZ_id);
 		sprintf(src, "/dev_hdd0/game/%s/USRDIR/sys/sprx_iso", ManaGunZ_id);
 		if( Copy(src, dst) == FAILED ) {
@@ -38633,7 +38647,7 @@ print_load("Copy iso plugin...");
 	}
 	
 // data
-print_load("Copy scetool data...");
+print_load(MTR("Copy scetool data..."));
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/sys/data", ManaGunZ_id);
 	sprintf(src, "/dev_hdd0/game/%s/USRDIR/sys/data", ManaGunZ_id);
 	if( Copy(src, dst) == FAILED ) {
@@ -38644,7 +38658,7 @@ print_load("Copy scetool data...");
 	
 	
 //  self
-print_load("Copy self...");
+print_load(MTR("Copy self..."));
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/ManaGunZ.self", ManaGunZ_id);
 	sprintf(src, "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", ManaGunZ_id);
 	if( CopyFile(src, dst) == FAILED ) {
@@ -38654,7 +38668,7 @@ print_load("Copy self...");
 	}
 	
 //	ICON0
-print_load("Copy icon0...");
+print_load(MTR("Copy icon0..."));
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/ICON0.PNG", ManaGunZ_id);
 	if(_iso_) {
 		if( ExtractFromISO(path, "/PS3_GAME/ICON0.PNG", dst) == FAILED) {
@@ -38672,7 +38686,7 @@ print_load("Copy icon0...");
 	}
 	
 //	PARAM.SFO
-print_load("Copy param...");
+print_load(MTR("Copy param..."));
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/PARAM.SFO", ManaGunZ_id);
 	sprintf(src, "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
 	if( CopyFile(src, dst) == FAILED ) {
@@ -38682,7 +38696,7 @@ print_load("Copy param...");
 	}
 	
 // TITLE ID
-print_load("Set title ID...");
+print_load(MTR("Set title ID..."));
 	if( SetParamSFO("TITLE_ID", title_id, dst) == FAILED ) {
 		print_load("Error : failed to change TITLE_ID");
 		Delete(lch);
@@ -38690,7 +38704,7 @@ print_load("Set title ID...");
 	}
 	
 // TITLE
-print_load("Set title...");
+print_load(MTR("Set title..."));
 	if( GetParamSFO("TITLE", title, path) == FAILED) {
 		strcpy(title, &strrchr(path, '/')[1]);
 		RemoveExtension(title);
@@ -38702,7 +38716,7 @@ print_load("Set title...");
 	}
 	
 // AUTOMOUNT
-print_load("Create AutoMount...");
+print_load(MTR("Create AutoMount..."));
 	if( write_AutoMount_setting(path, YES) == FAILED ) {
 		print_load("Error : failed to write AutoMount file");
 		Delete(lch);
@@ -38710,7 +38724,7 @@ print_load("Create AutoMount...");
 	}
 	
 // EBOOT.BIN
-print_load("Extract EBOOT...");
+print_load(MTR("Extract EBOOT..."));
 	sprintf(src, "/dev_hdd0/game/%s/USRDIR/EBOOT.BIN", ManaGunZ_id);
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/EBOOT.elf", ManaGunZ_id);
 	if( Extract_SELF(src, dst) == FAILED ) {
@@ -38720,7 +38734,7 @@ print_load("Extract EBOOT...");
 	}
 	
 // NEW EBOOT
-print_load("Make new EBOOT...");
+print_load(MTR("Make new EBOOT..."));
 	sprintf(src, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/EBOOT.elf", ManaGunZ_id);
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/launcher/USRDIR/EBOOT.BIN", ManaGunZ_id);
 	sprintf(content_id, "EP0001-%s_00-0000000000000000", title_id);
@@ -38732,7 +38746,7 @@ print_load("Make new EBOOT...");
 	Delete(src);
 	
 // Name of PKG
-print_load("Set pkg name...");
+print_load(MTR("Set pkg name..."));
 	char ascii_name[60]={0};
 	int i;
 	int k=0;
@@ -38755,7 +38769,7 @@ print_load("Set pkg name...");
 	strcat(ascii_name, "]");
 	
 // Make package	
-print_load("Make Package...");
+print_load(MTR("Make Package..."));
 	strcpy(dst, "/dev_hdd0/packages");
 	mkdir(dst, 0777);
 	sprintf(dst, "/dev_hdd0/packages/%s.pkg", ascii_name);
@@ -38768,7 +38782,7 @@ print_load("Make Package...");
 	}
 	
 // Delete launcher directory
-print_load("Delete launcher directory...");
+print_load(MTR("Delete launcher directory..."));
 	Delete(lch);
 	
 	return SUCCESS;
@@ -39859,8 +39873,8 @@ void xmb_drives_check()
 		if(sysThreadCreate(&id, xd_thread, (void *) 1, 3000, 0x8000, 0, "xmb_drives") == 0) { flow_log("XMB drives : fixed in the background"); return; }
 		xd_busy = NO;
 	}
-	if(!xmb_drives_quiet) { start_loading(); print_load("A USB drive's number changed : the XMB's game entries fixed"); }
-	else hdd_copy_status("A USB drive's number changed : the XMB's game entries fixed");
+	if(!xmb_drives_quiet) { start_loading(); print_load(MTR("A USB drive's number changed : the XMB's game entries fixed")); }
+	else hdd_copy_status(MTR("A USB drive's number changed : the XMB's game entries fixed"));
 	xd_busy = YES;
 	xd_thread(NULL);
 	if(!xmb_drives_quiet) end_loading();
@@ -40100,7 +40114,7 @@ static int rom_pic0_make_missing()
 		rom_pic0_game(i, g, sizeof(g));
 		char *nm = strrchr(g, '/') + 1;
 		if(pic0_have(nm)) continue;
-		if(n % 10 == 0) print_load("XMB pictures (the big picture next to a ROM on the XMB) : %d / %d games, %d made  -  O : stop (the ManaGunZ PC tool is much faster)", n, todo, made);
+		if(n % 10 == 0) print_load(MTR("XMB pictures (the big picture next to a ROM on the XMB) : %d / %d games, %d made  -  O : stop (the ManaGunZ PC tool is much faster)"), n, todo, made);
 		if(!rom_pic0_src(i, src, sizeof(src), YES)) continue;
 		if(pic0_from_file(src, g)) { pic0_add(nm); made++; }
 	}
@@ -40122,7 +40136,7 @@ static void rom_pic0_wanted_write()
 	for(i = 0; i <= game_number && cancel == NO; i++) {
 		if((i & 255) == 0) {
 			prog_bar1_value = game_number > 0 ? i * 100 / (game_number + 1) : -1;
-			hdd_copy_status("Noting which ROMs still need a big XMB picture (the PC tool makes them)  -  %d / %d games  (O : stop)", i, game_number + 1);
+			hdd_copy_status(MTR("Noting which ROMs still need a big XMB picture (the PC tool makes them)  -  %d / %d games  (O : stop)"), i, game_number + 1);
 		}
 		if(list_game_platform[i] != ROM_GAME || !rom_pic0_has_cover(i)) continue;
 		rom_pic0_game(i, g, sizeof(g));
@@ -40318,7 +40332,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		if(xmb_prog_sys) {
 			xmb_prog_done++;
 			if(xmb_prog_done % 10 == 0 || xmb_prog_done == xmb_prog_total)
-				hdd_copy_status("Folder lists and icons : ROMS / %s : %d / %d games  (this part can't be stopped)", xmb_prog_sys, xmb_prog_done, xmb_prog_total);
+				hdd_copy_status(MTR("Folder lists and icons : ROMS / %s : %d / %d games  (this part can't be stopped)"), xmb_prog_sys, xmb_prog_done, xmb_prog_total);
 			if(xmb_prog_done % 1000 == 0)
 				flow_log("webMAN folders : ROMS / %s : %d / %d games, %d pictures made", xmb_prog_sys, xmb_prog_done, xmb_prog_total, pic0_made - pic0_made_at);
 		}
@@ -40791,7 +40805,7 @@ void recent_clear_menu(u8 xmb)
 {
 	recent_use(xmb);
 	recent_load();
-	if(recent_n <= 0) { recent_use(NO); show_msg(xmb ? "The XMB's Recently mounted is empty." : "ManaGunZ's Recently mounted is empty."); return; }
+	if(recent_n <= 0) { recent_use(NO); show_msg(xmb ? MTR("The XMB's Recently mounted is empty.") : MTR("ManaGunZ's Recently mounted is empty.")); return; }
 	// each game's category : 0-3 the consoles, 4 + k a ROMS system, -1 another
 	static int cat[RECENT_KEEP];
 	static char rsys[64][32];
@@ -40880,7 +40894,7 @@ void recent_clear_menu(u8 xmb)
 	recent_use(NO);
 	if(xmb) make_recent_xml();
 	char msg[96];
-	snprintf(msg, sizeof(msg), "%d game%s taken out of %s Recently mounted.", gone, gone == 1 ? "" : "s", xmb ? "the XMB's" : "ManaGunZ's");
+	snprintf(msg, sizeof(msg), MTR("%d game%s taken out of %s Recently mounted."), gone, gone == 1 ? "" : "s", xmb ? MTR("the XMB's") : "ManaGunZ's");
 	show_msg(msg);
 }
 // the XMB's clear item : ManaGunZ started with MGZ_CLEAR_REQ mapped : the tick list, then back to the XMB
@@ -40955,18 +40969,18 @@ void recent_keep_request()
 	char in[16];
 	if(cur > 0) snprintf(in, sizeof(in), "%d", cur); else strcpy(in, "");
 	flow_log("XMB's Recently launched : custom number asked");
-	if(Get_OSK_String("Games kept per console in the XMB's Recently mounted (0 : unlimited)", in, 8) == SUCCESS) {
+	if(Get_OSK_String(MTR("Games kept per console in the XMB's Recently mounted (0 : unlimited)"), in, 8) == SUCCESS) {
 		int v = atoi(in);
 		u8 ok = (in[0] >= '0' && in[0] <= '9' && v >= 0);
 		if(ok) {
 			if(v > RECENT_KEEP) v = 0;
 			set_recent_per(v);
 			start_loading();
-			print_head("Recently mounted");
-			print_load("%s games per console : making the XMB's folders again", v ? in : "Unlimited");
+			print_head(MTR("Recently mounted"));
+			print_load(MTR("%s games per console : making the XMB's folders again"), v ? in : "Unlimited");
 			recent_keep_apply();
 			end_loading();
-		} else show_msg("Not a number : nothing changed");
+		} else show_msg(MTR("Not a number : nothing changed"));
 	}
 	end_Load_GAMEPIC();
 	end_load_CURPIC();
@@ -41047,7 +41061,7 @@ static void rx_status(int done)
 	char left[64];
 	prog_bar1_value = done * 100 / 69;
 	eta_text(&rx_eta, done, 69, NO, left, sizeof(left));
-	hdd_copy_status("Recently mounted folders : %d / 69 files%s", done, left);
+	hdd_copy_status(MTR("Recently mounted folders : %d / 69 files%s"), done, left);
 }
 static void make_recent_xml_list()
 {
@@ -41057,7 +41071,7 @@ static void make_recent_xml_list()
 	{
 		struct stat si;
 		int mb = (stat(MGZ_XML_DIR "/mgz_items.txt", &si) == 0) ? (int) (si.st_size >> 20) : 0;
-		hdd_copy_status("Recently mounted folders : reading the XMB's games list (%d MB)", mb);
+		hdd_copy_status(MTR("Recently mounted folders : reading the XMB's games list (%d MB)"), mb);
 	}
 	char *m = NULL;
 	int i, k, c;
@@ -41955,11 +41969,11 @@ void hdd_copies_menu()
 {
 	hdd_copies_register_xmb();
 	start_loading();
-	print_load("Reading PS2ISO on the internal HDD...");
+	print_load(MTR("Reading PS2ISO on the internal HDD..."));
 	hddc_t *c = NULL;
 	int n = hdd_ps2_copies_scan(&c), k, nm = 0;
 	end_loading();
-	if(n == 0) { FREE(c); DrawDialogOK("No PS2 ISOs on the internal HDD."); return; }
+	if(n == 0) { FREE(c); DrawDialogOK(MTR("No PS2 ISOs on the internal HDD.")); return; }
 	(void) nm;
 	// the choices : pick (tick boxes), all of them, all of one console
 	u64 tot = 0, ctot[5] = {0, 0, 0, 0, 0};
@@ -41995,7 +42009,7 @@ void hdd_copies_menu()
 	}
 	int nd = 0, gone = 0; u64 sz = 0;
 	for(k = 0; k < n; k++) if(del[k]) { nd++; sz += c[k].size; if(!c[k].orig) gone++; }
-	if(nd == 0) { FREE(del); FREE(c); DrawDialogOK("Nothing to delete."); return; }
+	if(nd == 0) { FREE(del); FREE(c); DrawDialogOK(MTR("Nothing to delete.")); return; }
 	char q[400];
 	snprintf(q, sizeof(q), MTR("Delete %d ISO%s from the internal HDD (%.1f GB) ?%s"), nd, nd == 1 ? "" : "s", sz / 1073741824.0,
 		gone ? MTR("\n\nSome of them aren't on a USB drive too : they'd be gone for good.") : MTR("\n\n(they're on the USB drives too : copied again when played)"));
@@ -42007,7 +42021,7 @@ void hdd_copies_menu()
 	u64 fz = 0;
 	for(k = 0; k < n; k++) if(del[k]) {
 		if(cancel) { stopped = YES; break; }
-		print_load("Deleting %s", c[k].path);
+		print_load(MTR("Deleting %s"), c[k].path);
 		if(hdd_iso_deletable(c[k].path)) hddc_delete(c[k].path); // (a file, or a ROM's own copy folder)
 		if(path_info(c[k].path) == _NOT_EXIST) { done++; fz += c[k].size; flow_log("HDD copies : deleted %s", c[k].path); }
 	}
@@ -42091,7 +42105,7 @@ static void hdd_isos_delete_request(char *req)
 		int n = hdd_ps2_copies_scan(&c), k, gone = 0;
 		u64 sz = 0;
 		for(k = 0; k < n; k++) if((x == 9 || hddc_cons_i(c[k].path) == x) && hdd_iso_deletable(c[k].path)) { asked++; sz += c[k].size; if(!c[k].orig) gone++; }
-		if(asked == 0) { FREE(c); xmb_copies_folder(NULL, 0); DrawDialogOK("Nothing to delete : those ISOs aren't on the internal HDD any more.\n\nThe XMB folder is made again without them."); }
+		if(asked == 0) { FREE(c); xmb_copies_folder(NULL, 0); DrawDialogOK(MTR("Nothing to delete : those ISOs aren't on the internal HDD any more.\n\nThe XMB folder is made again without them.")); }
 		else {
 			snprintf(msg, sizeof(msg), MTR("Delete all %d %s copies from the internal HDD (%.1f GB) ?%s"), asked, x == 9 ? MTR("PS2 ISO") : cname[x], sz / 1073741824.0,
 				gone ? MTR("\n\nSome of them aren't on a USB drive too : they'd be gone for good.") : MTR("\n\n(they're on the USB drives too : copied again when played)"));
@@ -43459,7 +43473,7 @@ static int game_picker(u8 *sel)
 		Draw_Box(x, y + h - 2, 3, 0, w, 2, 0xFFFFFFFF, NO);
 		SetFontZ(0);
 		FontSize(20); FontColor(0xFFFFFFFF);
-		DrawFormatString(x + 20, y + 12, "Games for the XMB  -  %d ticked", ticked);
+		DrawFormatString(x + 20, y + 12, MTR("Games for the XMB  -  %d ticked"), ticked);
 		// tabs
 		float tx = x + 20;
 		FontSize(17);
@@ -43473,7 +43487,7 @@ static int game_picker(u8 *sel)
 			tx += tw + 12;
 		}
 		FontSize(15); FontColor(0xB0B0B0FF);
-		DrawFormatString(tx + 10, y + 46, "%d games, %d ticked", m, ticked_tab);
+		DrawFormatString(tx + 10, y + 46, MTR("%d games, %d ticked"), m, ticked_tab);
 		// list
 		if(cur < top) top = cur;
 		if(cur >= top + rows) top = cur - rows + 1;
@@ -43488,11 +43502,11 @@ static int game_picker(u8 *sel)
 			DrawString(x + 24, ly, line);
 			ly += 25;
 		}
-		if(m == 0) { FontColor(0xB0B0B0FF); DrawString(x + 24, ly, "No game for this console."); }
+		if(m == 0) { FontColor(0xB0B0B0FF); DrawString(x + 24, ly, MTR("No game for this console.")); }
 		FontSize(15); FontColor(0xFFFFFFFF);
 		float bx = x + 20, by = y + h - 30;
 		bx = DrawButton(bx, by, "Tick", BUTTON_CROSS);
-		bx = DrawButton(bx + 8, by, ticked_tab == m && m ? "Untick all" : "Tick all", BUTTON_SQUARE);
+		bx = DrawButton(bx + 8, by, ticked_tab == m && m ? MTR("Untick all") : MTR("Tick all"), BUTTON_SQUARE);
 		bx = DrawButton(bx + 8, by, "Console", BUTTON_L1);
 		bx = DrawButton(bx + 8, by, "Go on", BUTTON_START);
 		DrawButton(bx + 8, by, "Cancel", BUTTON_CIRCLE);
@@ -43564,7 +43578,7 @@ static u8 have_webman_xml()
 // NTFS and exFAT (the PS3 reads FAT32 itself : no maps).
 void remake_ntfs_maps()
 {
-	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	if(game_number < 0) { DrawDialogOK(MTR("No game in the list.")); return; }
 	char droot[8][32];
 	int dn[8], nd = 0, d;
 	s64 i;
@@ -43578,7 +43592,7 @@ void remake_ntfs_maps()
 		if(d == nd) { if(nd >= 8) continue; strcpy(droot[nd], r); dn[nd] = 0; nd++; }
 		dn[d]++;
 	}
-	if(nd == 0) { DrawDialogOK("No NTFS / exFAT games in the list."); return; }
+	if(nd == 0) { DrawDialogOK(MTR("No NTFS / exFAT games in the list.")); return; }
 	char lb[9][120], *items[9], *helps[9];
 	int tot = 0, k;
 	for(d = 0; d < nd; d++) tot += dn[d];
@@ -43596,7 +43610,7 @@ void remake_ntfs_maps()
 	start_loading();
 	loading_cancel_ok = CANCEL_KEEPS; // (the ones deleted are made again by the XMB folders)
 	wmi_reset(); // (the maps index : its maps deleted here, the folders job must make them again, not take them as there)
-	print_load("Deleting the games' maps...");
+	print_load(MTR("Deleting the games' maps..."));
 	int games = 0, maps = 0;
 	u8 stopped = NO;
 	for(i = 0; i <= game_number; i++) {
@@ -43605,7 +43619,7 @@ void remake_ntfs_maps()
 		if(p == NULL || !(is_ntfs(p) || is_exFAT(p)) || !is_iso(p)) continue;
 		if(c > 0) { int rl = strlen(droot[c - 1]); if(strncmp(p, droot[c - 1], rl) != 0 || p[rl] != '/') continue; }
 		games++;
-		if(games % 200 == 0) print_load("Deleting the games' maps : %d games, %d maps", games, maps);
+		if(games % 200 == 0) print_load(MTR("Deleting the games' maps : %d games, %d maps"), games, maps);
 		char *q = strstr(p, ":/");
 		if(q == NULL) continue;
 		q += 2;
@@ -43647,7 +43661,7 @@ void remake_ntfs_maps()
 	snprintf(q2, sizeof(q2), MTR("%s%d maps deleted (%d games).\n\nMake them again now ? (webMAN XMB folders, every script made again : about %d min)\n\n"
 		"Until then, don't play those games from webMAN's XMB folders."), stopped ? MTR("Cancelled : ") : "", maps, games, games / 300 + 1);
 	if(DrawDialogYesNo(q2) != YES) {
-		DrawDialogOK("Later : Settings > XMB shortcuts > webMAN XMB folders > Make all new scripts.\n\nThe games' maps are made again then.");
+		DrawDialogOK(MTR("Later : Settings > XMB shortcuts > webMAN XMB folders > Make all new scripts.\n\nThe games' maps are made again then."));
 		return;
 	}
 	char r[600] = {0};
@@ -43659,7 +43673,7 @@ void remake_ntfs_maps()
 
 void XMB_shortcuts()
 {
-	if(game_number < 0) { DrawDialogOK("No game in the list."); return; }
+	if(game_number < 0) { DrawDialogOK(MTR("No game in the list.")); return; }
 	// the webMAN folders first (the one used most) ; c is still 0 pkgs, 1 folders, 2 remove below
 	char *items[3] = {MTR("webMAN XMB folders (all games)"), MTR("Make shortcut pkg files"), MTR("WARNING Remove the webMAN XMB folders")};
 	char *helps[3] = {
@@ -43687,8 +43701,8 @@ void XMB_shortcuts()
 	if(c == 2) {
 		int n = remove_webman_xml();
 		char m[200];
-		snprintf(m, sizeof(m), "%d file%s deleted. webMAN's My Games shows its own list again "
-			"(after webMAN refreshes it, or a restart).", n, n == 1 ? "" : "s");
+		snprintf(m, sizeof(m), MTR("%d file%s deleted. webMAN's My Games shows its own list again "
+			"(after webMAN refreshes it, or a restart)."), n, n == 1 ? "" : "s");
 		DrawDialogOK(m);
 		return;
 	}
@@ -43696,7 +43710,7 @@ void XMB_shortcuts()
 	u8 *sel = (u8 *) calloc(game_number + 1, 1);
 	if(sel == NULL) return;
 	int n = game_picker(sel);
-	if(n <= 0) { FREE(sel); if(n == 0) DrawDialogOK("No game ticked."); return; }
+	if(n <= 0) { FREE(sel); if(n == 0) DrawDialogOK(MTR("No game ticked.")); return; }
 	if((how == 1 || how == 2) && n > 300) {
 		char q[256];
 		snprintf(q, sizeof(q), MTR("%d shortcut pkgs (about 100 KB each) : that's a lot of XMB icons, and each pkg is installed "
@@ -43824,7 +43838,7 @@ void update_MGZ()
 	
 	sscanf(&strrchr(mgz_title, 'v')[1], "%f", &current_version);
 		
-	print_load("Current version : %.2f", current_version);
+	print_load(MTR("Current version : %.2f"), current_version);
 	
 	Delete("/dev_hdd0/game/MANAGUNZ0/USRDIR/temp");
 	mkdir("/dev_hdd0/game/MANAGUNZ0/USRDIR/temp", 0777);
@@ -43860,7 +43874,7 @@ void update_MGZ()
 	
 	sscanf(&strrchr(link, 'v')[1], "%f", &latest_version);
 
-	print_load("Latest version : %.2f", latest_version);
+	print_load(MTR("Latest version : %.2f"), latest_version);
 	
 	if(current_version >= latest_version) {
 		show_msg(STR_UP2DATE);
@@ -46855,7 +46869,7 @@ void RefreshWindow(window_id)
 		if(!strncmp(dir->d_name, "$", 1)) continue; // NTFS : ignore system files
 
 		if(window_content_N[window_id] == WINDOW_MAX_ITEMS-1) {
-			show_msg("Too many files...");
+			show_msg(MTR("Too many files..."));
 			closedir(d);
 			sort(window_id);
 			return;
@@ -47562,7 +47576,7 @@ void open_SFO_viewer(char *path)
 	es_header(&header);
 
 	if(header.magic != SFO_MAGIC) {
-		print_load("Not a valid PARAM.SFO : %s", path);
+		print_load(MTR("Not a valid PARAM.SFO : %s"), path);
 		fclose(sfo);
 		return;
 	}
@@ -47628,7 +47642,7 @@ u8 GetParamSFO(const char *name, char *value, char *path)
 	
 	sfo = openSFO(path, &sfo_start, &sfo_size, "rb");
 	if(sfo==NULL) {
-		print_load("Failed to open %s", path);
+		print_load(MTR("Failed to open %s"), path);
 		return FAILED;
 	}
 	
@@ -47642,7 +47656,7 @@ u8 GetParamSFO(const char *name, char *value, char *path)
 
 	if(header.magic != SFO_MAGIC) {
 		// (the game stays listed, by its file name : its PARAM.SFO is damaged or not one)
-		print_load("No title in the game's PARAM.SFO (not a valid one) : %s", path);
+		print_load(MTR("No title in the game's PARAM.SFO (not a valid one) : %s"), path);
 		flow_log("PARAM.SFO not valid (wrong magic) : %s", path);
 		fclose(sfo);
 		return FAILED;
@@ -47993,19 +48007,19 @@ static void undo_last_paste()
 	for(i = 0; i < undo_n; i++) {
 		if(undo_cut) {
 			if(path_info(undo_src[i]) != _NOT_EXIST || path_info(undo_dst[i]) == _NOT_EXIST) { left++; continue; }
-			print_load("Moving back : %s", undo_dst[i]);
+			print_load(MTR("Moving back : %s"), undo_dst[i]);
 			if(Move(undo_dst[i], undo_src[i]) == SUCCESS) done++; else left++;
 		} else {
 			if(path_info(undo_src[i]) == _NOT_EXIST) { left++; continue; } // (its original gone : the copy is kept)
-			print_load("Deleting the copy : %s", undo_dst[i]);
+			print_load(MTR("Deleting the copy : %s"), undo_dst[i]);
 			Delete(undo_dst[i]);
 			if(path_info(undo_dst[i]) == _NOT_EXIST) done++; else left++;
 		}
 	}
 	end_loading();
 	flow_log("file manager : undo %s : %d done, %d left", undo_cut ? "move" : "copy", done, left);
-	snprintf(q, sizeof(q), "%s : %d done%s", undo_cut ? STR_UNDO_MOVE : STR_UNDO_COPY, done,
-		left ? (undo_cut ? ", some left (something's at their old place, or they're gone)" : ", some kept (their original is gone)") : "");
+	snprintf(q, sizeof(q), MTR("%s : %d done%s"), undo_cut ? STR_UNDO_MOVE : STR_UNDO_COPY, done,
+		left ? (undo_cut ? MTR(", some left (something's at their old place, or they're gone)") : MTR(", some kept (their original is gone)")) : "");
 	show_msg(q);
 	undo_clear();
 }
@@ -48068,14 +48082,14 @@ void Option(char *item)
 		
 		print_load("Search dev_klicensee inside local db");
 		if( npdata_bruteforce(edat, dev_klics_txt, NPDATA_BF_MODE_LINES_STREAM, dev_klicensee) == SUCCESS) {
-			print_load("Found !");
+			print_load(MTR("Found !"));
 			hex_print_load((char *)dev_klicensee, 0x10);
 		} else 
 		if( npdata_bruteforce(edat, eboot_elf, NPDATA_BF_MODE_BINARY, dev_klicensee) == SUCCESS) {
-			print_load("Found !");
+			print_load(MTR("Found !"));
 			hex_print_load((char *)dev_klicensee, 0x10);
 		} else {
-			print_load("Not found !");
+			print_load(MTR("Not found !"));
 		}
 		
 		if( npdata_decrypt(edat, dat, dev_klicensee, rap, NULL) == SUCCESS) {
@@ -48118,7 +48132,7 @@ void Option(char *item)
 			if(strcmp(pdst, option_copy[i]) == 0 || (strncmp(pdst, option_copy[i], l) == 0 && pdst[l] == '/')) into_itself = YES;
 		}
 		if(into_itself) {
-			show_msg("A folder can't be pasted into itself");
+			show_msg(MTR("A folder can't be pasted into itself"));
 		} else
 		if(option_copy_N==0 && is_66600(option_copy[0])) {
 			start_gathering();
@@ -48559,7 +48573,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_RCO) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting %s", option_sel[i]);
+			print_head(MTR("Extracting %s"), option_sel[i]);
 			rco_dump(option_sel[i]);
 		}		
 		end_loading();
@@ -48568,7 +48582,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_ISO) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting %s", option_sel[i]);
+			print_head(MTR("Extracting %s"), option_sel[i]);
 		
 			char dst[255];
 			strcpy(dst, option_sel[0]);
@@ -48587,7 +48601,7 @@ void Option(char *item)
 	if(strcmp(item, STR_CONVERT_ISO) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Converting to ISO : %s", option_sel[i]);
+			print_head(MTR("Converting to ISO : %s"), option_sel[i]);
 			
 			char dst[255];
 			if( strcmp(option_sel[i], "/dev_bdvd") == 0) {
@@ -48608,7 +48622,7 @@ void Option(char *item)
 	if(strcmp(item, STR_COMPRESS_ISO) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Compressing ISO : %s", option_sel[i]);
+			print_head(MTR("Compressing ISO : %s"), option_sel[i]);
 			char dst[255];
 			strcpy(dst, option_sel[i]);
 			dst[strlen(dst)-3]='C';
@@ -48622,7 +48636,7 @@ void Option(char *item)
 	if(strcmp(item, STR_DECOMPRESS_CSO) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Decompressing CSO : %s", option_sel[i]);
+			print_head(MTR("Decompressing CSO : %s"), option_sel[i]);
 			char dst[255];
 			strcpy(dst, option_sel[i]);
 			dst[strlen(dst)-3]='I';
@@ -48637,7 +48651,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_THM) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting THM : %s", option_sel[i]);
+			print_head(MTR("Extracting THM : %s"), option_sel[i]);
 			ExtractTHM(option_sel[i]);
 		}
 		end_loading();
@@ -48647,7 +48661,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_P3T) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting P3T...");
+			print_head(MTR("Extracting P3T..."));
 			cxml_extract(option_sel[i]);
 		}
 		end_loading();
@@ -48657,7 +48671,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_RAF) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting RAF...");
+			print_head(MTR("Extracting RAF..."));
 			cxml_extract(option_sel[i]);
 		}
 		end_loading();
@@ -48667,7 +48681,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_QRC) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting QRC...");
+			print_head(MTR("Extracting QRC..."));
 			ExtractQRC(option_sel[i]);
 		}
 		end_loading();
@@ -48677,7 +48691,7 @@ void Option(char *item)
 	if(strcmp(item, STR_CONVERT_GTF_DDS) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Converting to DDS...");
+			print_head(MTR("Converting to DDS..."));
 			char dst[255];
 			strcpy(dst, option_sel[i]);
 			dst[strlen(dst)-3]='d';
@@ -48697,7 +48711,7 @@ void Option(char *item)
 			dst[strlen(dst)-3]='w';
 			dst[strlen(dst)-2]='a';
 			dst[strlen(dst)-1]='v';
-			print_head("Converting to wav...");
+			print_head(MTR("Converting to wav..."));
 			VAG2WAV(option_sel[i], dst);
 		}
 		end_loading();
@@ -48707,7 +48721,7 @@ void Option(char *item)
 	if(strcmp(item, STR_CONVERT_JSX_JS) == 0) {
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Converting to JS...");
+			print_head(MTR("Converting to JS..."));
 			char dst[255];
 			strcpy(dst, option_sel[0]);
 			dst[strlen(dst)-1]=0;
@@ -48720,7 +48734,7 @@ void Option(char *item)
 	if(strcmp(item, STR_CONVERT_DDS_PNG) == 0) { 
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Converting to PNG...");
+			print_head(MTR("Converting to PNG..."));
 			char dst[255];
 			strcpy(dst, option_sel[i]);
 			dst[strlen(dst)-3]='p';
@@ -48735,7 +48749,7 @@ void Option(char *item)
 	if(strcmp(item, STR_CONVERT_TO_PNG) == 0) { 
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Converting to PNG...");
+			print_head(MTR("Converting to PNG..."));
 			char dst[255];
 			strcpy(dst, option_sel[i]);
 			RemoveExtension(dst);
@@ -48766,7 +48780,7 @@ void Option(char *item)
 	else
 	if(strcmp(item, STR_SET_PERMS) == 0) {
 		start_loading();
-		print_head("Setting permissions...");
+		print_head(MTR("Setting permissions..."));
 		for(i=0; i<=option_sel_N; i++) {
 			SetPerms(option_sel[i]);
 		}
@@ -48776,7 +48790,7 @@ void Option(char *item)
 	if(strcmp(item, STR_EXTRACT_HERE) == 0) { 
 		start_loading();
 		for(i=0; i<=option_sel_N; i++) {
-			print_head("Extracting archive...");
+			print_head(MTR("Extracting archive..."));
 			ExtractArchive(option_sel[i]);
 		}
 		end_loading();
@@ -50209,7 +50223,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_FLOW3D_WIDTH_HELP);
 	} else
 	if(item_is(STR_COVERS_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
+		DrawStringWrap(x, y, 780, 20, MTR("Writes a list of your games with links to their covers, to open on a PC."));
 	} else
 	if(item_is(STR_BIOS_CHOOSE)) {
 		DrawStringWrap(x, y, 780, 20, STR_BIOS_CHOOSE_HELP);
@@ -50224,10 +50238,10 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_RESTORE_GAMELIST_HELP);
 	} else
 	if(item_is(STR_RECHECK_COVERS)) {
-		DrawStringWrap(x, y, 780, 20, "Looks for every game's cover files again (use it after adding or deleting covers yourself).");
+		DrawStringWrap(x, y, 780, 20, MTR("Looks for every game's cover files again (use it after adding or deleting covers yourself)."));
 	} else
 	if(item_is(STR_WM_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
+		DrawStringWrap(x, y, 780, 20, MTR("Shows what webMAN MOD needs to mount the last game at startup, and what's missing."));
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
 		DrawStringWrap(x, y, 780, 20, STR_SCAN_NEW_GAMES_HELP);
@@ -50242,7 +50256,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_RECENT_CLEAR_HELP);
 	} else
 	if(item_is(STR_MAME_CHECK)) {
-		DrawStringWrap(x, y, 780, 20, "Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.");
+		DrawStringWrap(x, y, 780, 20, MTR("Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them."));
 	} else
 	if(item_is(STR_HDD_SPEED)) {
 		DrawStringWrap(x, y, 780, 20, STR_HDD_SPEED_HELP);
@@ -50266,7 +50280,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_FRAG_LIST_HELP);
 	} else
 	if(item_is(STR_ROMS_BAD)) {
-		DrawStringWrap(x, y, 780, 20, "ROMs that didn't run in any core (ManaGunZ finds out or asks after a ROM is started). Review them, move them to ROMS_not_working on their drive, or delete them.");
+		DrawStringWrap(x, y, 780, 20, MTR("ROMs that didn't run in any core (ManaGunZ finds out or asks after a ROM is started). Review them, move them to ROMS_not_working on their drive, or delete them."));
 	} else
 	if(item_is(STR_DEL_PKGS)) {
 		DrawStringWrap(x, y, 780, 20, "Lists the package files on the PS3 (" PKG_DIR ", the ones Install Package Files shows) and deletes the ones you tick.");
@@ -50275,7 +50289,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_CLEAR_EXPORTS_HELP);
 	} else
 	if(item_is(STR_MAME_HIDE)) {
-		DrawStringWrap(x, y, 780, 20, "On: arcade ROMs the MAME check found won't run in MAME 2003-Plus, FBNeo, MAME 2003 or MAME 2000 are hidden from the game list. Off: they're shown.");
+		DrawStringWrap(x, y, 780, 20, MTR("On: arcade ROMs the MAME check found won't run in MAME 2003-Plus, FBNeo, MAME 2003 or MAME 2000 are hidden from the game list. Off: they're shown."));
 	} else
 	if(item_is(STR_NTFS_SPACE)) {
 		DrawStringWrap(x, y, 780, 20, STR_NTFS_SPACE_HELP);
@@ -50287,7 +50301,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_DIRECT_ALL_HELP);
 	} else
 	if(item_is(STR_XMB_JUMP)) {
-		DrawStringWrap(x, y, 780, 20, "On: after mounting a PS3, PS2 or PS1 game from ManaGunZ, the XMB selects its disc icon in the Game column (nothing is opened or started).");
+		DrawStringWrap(x, y, 780, 20, MTR("On: after mounting a PS3, PS2 or PS1 game from ManaGunZ, the XMB selects its disc icon in the Game column (nothing is opened or started)."));
 	} else
 	if(item_is(STR_QUIET_START)) {
 		DrawStringWrap(x, y, 780, 20, STR_QUIET_START_HELP);
@@ -50302,7 +50316,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_RA_43_HELP);
 	} else
 	if(item_is(STR_ROM_NOCOPY)) {
-		DrawStringWrap(x, y, 780, 20, "On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.");
+		DrawStringWrap(x, y, 780, 20, MTR("On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked."));
 	} else
 	if(item_is(STR_XMB_MOUNT_JUMP)) {
 		DrawStringWrap(x, y, 780, 20, STR_XMB_MOUNT_JUMP_HELP);
@@ -50314,7 +50328,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_FAN35_HELP);
 	} else
 	if(item_is(STR_FLOW_ZOOM)) {
-		DrawStringWrap(x, y, 780, 20, "On: the 3D coverflow shows the selected game zoomed in, from startup too. L3 in the coverflow toggles it and remembers the choice.");
+		DrawStringWrap(x, y, 780, 20, MTR("On: the 3D coverflow shows the selected game zoomed in, from startup too. L3 in the coverflow toggles it and remembers the choice."));
 	} else
 	if(item_is(STR_BG_LOG)) {
 		DrawStringWrap(x, y, 780, 20, STR_BG_LOG_HELP);
@@ -50323,7 +50337,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_RA_COMBO_HELP);
 	} else
 	if(item_is(STR_PIC0_BG)) {
-		DrawStringWrap(x, y, 780, 20, "On: while ManaGunZ is open, the ROMs' big XMB pictures (next to the game on the XMB) are made in the background, one every few seconds. Off: only Download covers or the PC tool make them.");
+		DrawStringWrap(x, y, 780, 20, MTR("On: while ManaGunZ is open, the ROMs' big XMB pictures (next to the game on the XMB) are made in the background, one every few seconds. Off: only Download covers or the PC tool make them."));
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
 		DrawStringWrap(x, y, 780, 20, STR_RA_QUIT_MGZ_HELP);
@@ -50335,7 +50349,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_ALWAYS_SAVED_LIST_HELP);
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
-		DrawStringWrap(x, y, 780, 20, "Type game folder names (e.g. PS2ISO, PSAGAMES): only those folders are scanned again.");
+		DrawStringWrap(x, y, 780, 20, MTR("Type game folder names (e.g. PS2ISO, PSAGAMES): only those folders are scanned again."));
 	} else
 	if(item_is(STR_WM_LASTGAME)) {
 		DrawStringWrap(x, y, 780, 20, STR_WM_LASTGAME_HELP);
@@ -50487,7 +50501,7 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "COP2 Improved calculations result. ADD?/SUB?/MUL?/DIV?");
 	} else
 	if(item_is("0x2B")) {
-		DrawStringWrap(x, y, 780, 20, "Setting mecha HACK to show GODZCD as GODZCDDA. So, it fake cd to be cdda");
+		DrawStringWrap(x, y, 780, 20, MTR("Setting mecha HACK to show GODZCD as GODZCDDA. So, it fake cd to be cdda"));
 	} else
 	if(item_is("0x2F")) {
 		DrawStringWrap(x, y, 780, 20, "Set new SPU2 param");
@@ -52281,8 +52295,8 @@ void load_PS2_CONFIG(char *CONFIG_path)
 			{
 				add_item_MENU(str, ITEM_COMMAND);
 				ITEMS_VALUE_POSITION[ITEMS_NUMBER]=YES;
-				print_load("Next ID");
-				add_item_value_MENU("Next ID");
+				print_load(MTR("Next ID"));
+				add_item_value_MENU(MTR("Next ID"));
 				break;
 			}
 			case 0x00 :
@@ -52578,7 +52592,7 @@ void load_PS2_CONFIG(char *CONFIG_path)
 								ITEMS_VALUE_SHOW[ITEMS_NUMBER]=YES;
 								sprintf(str, "*%s %08X", temp, val32);
 								
-								//print_load("%X : ISO    : %02X%02X%02X%02X", k*4, ISO_data[k*4], ISO_data[k*4+1], ISO_data[k*4+2], ISO_data[k*4+3]);
+								//print_load(MTR("%X : ISO    : %02X%02X%02X%02X"), k*4, ISO_data[k*4], ISO_data[k*4+1], ISO_data[k*4+2], ISO_data[k*4+3]);
 								//print_load("%X : CONFIG : %08X",k*4, val32);
 							}
 						}
@@ -54510,20 +54524,20 @@ update_data *download_upd_xml(char *gameID, int *nPKG)
 	mkdir(dst, 0777);
 	sprintf(dst, "/dev_hdd0/game/%s/USRDIR/sys/temp/%s.xml", ManaGunZ_id, list_game_ID[position]);
 	
-	print_load("Downloading xml...");
+	print_load(MTR("Downloading xml..."));
 	if(download(url, dst) == FAILED) {
 		print_load("Error: Failed to download xml");
 		return NULL;
 	}
 	
-	print_load("Loading xml...");
+	print_load(MTR("Loading xml..."));
 	char *xml = LoadFile(dst, &size);
 	if(!xml) {
 		print_load("Error: Failed to load xml");
 		return NULL;
 	}
 	
-	print_load("Parsing xml...");
+	print_load(MTR("Parsing xml..."));
 	for(n=0 ; n<size; n++) {
 		if(strncmp(&xml[n], "package version", 15)==0) {
 			*nPKG = *nPKG + 1;
@@ -54663,7 +54677,7 @@ u8 PS3_UPDATE_MENU_START()
 	int n;
 	for(n=0; n<=ps3_game_updates_number; n++) {
 		if( ps3_game_updates[n].to_dl && !ps3_game_updates[n].pkg_exist ) {
-			print_head("Downloading update v%f", ps3_game_updates[n].pkgVers);
+			print_head(MTR("Downloading update v%f"), ps3_game_updates[n].pkgVers);
 			if( download(ps3_game_updates[n].url, ps3_game_updates[n].pkg_path) ) {
 				ps3_game_updates[n].pkg_exist = YES;
 			}
@@ -55604,7 +55618,7 @@ u8 PS3_GAME_MENU_CROSS()
 		if( list_game_ID[position] != NULL ) strcpy(mk_pkg_ID, list_game_ID[position]);
 		else strcpy(mk_pkg_ID, "NPEB40000");
 		
-		if(Get_OSK_String("Title ID", mk_pkg_ID, 10) == SUCCESS) {
+		if(Get_OSK_String(MTR("Title ID"), mk_pkg_ID, 10) == SUCCESS) {
 			if(mk_pkg_ID[0]!=0) {
 				u8 ret;
 				start_loading();
@@ -56397,7 +56411,7 @@ void open_ROM_GAME_MENU()
 	int ch = ChooseFromList(list_game_title[position], sys, items, helps, 4, 0);
 	if(ch == 0) {
 		if(fav) remove_favorite(); else add_favorite();
-		show_msg(fav ? "Removed from favorites" : "Added to favorites");
+		show_msg(fav ? MTR("Removed from favorites") : MTR("Added to favorites"));
 	} else
 	if(ch == 1) {
 		// the system's cores that are installed (or the ones for its extension)
@@ -56422,12 +56436,12 @@ void open_ROM_GAME_MENU()
 				ci[nc] = names[nc - 1]; chl[nc] = NULL; nc++;
 			}
 		}
-		if(nc == 1) { DrawDialogOK("No other core for this system is installed."); return; }
+		if(nc == 1) { DrawDialogOK(MTR("No other core for this system is installed.")); return; }
 		int sel = 0, k;
 		for(k = 1; k < nc && has; k++) if(strcmp(ci[k], cur) == 0) sel = k;
-		int c = ChooseFromList("Core for this ROM", list_game_title[position], ci, chl, nc, sel);
-		if(c == 0) { rom_core_set(path, NULL); show_msg("Core : automatic"); }
-		else if(c > 0) { rom_core_set(path, ci[c]); char m[80]; snprintf(m, sizeof(m), "Core : %s", ci[c]); show_msg(m); }
+		int c = ChooseFromList(MTR("Core for this ROM"), list_game_title[position], ci, chl, nc, sel);
+		if(c == 0) { rom_core_set(path, NULL); show_msg(MTR("Core : automatic")); }
+		else if(c > 0) { rom_core_set(path, ci[c]); char m[80]; snprintf(m, sizeof(m), MTR("Core : %s"), ci[c]); show_msg(m); }
 	} else
 	if(ch == 2) {
 		char core[256] = "", m[700];
@@ -56438,21 +56452,21 @@ void open_ROM_GAME_MENU()
 		else rom_sys_core(sys, core, sizeof(core));
 		char *cs = strrchr(core, '/');
 		u64 sz = get_size(path);
-		snprintf(m, sizeof(m), "%s\n\nSystem : %s\nSize : %.1f MB\nCore : %s (%s)\n\n%.300s", list_game_title[position], sys,
+		snprintf(m, sizeof(m), MTR("%s\n\nSystem : %s\nSize : %.1f MB\nCore : %s (%s)\n\n%.300s"), list_game_title[position], sys,
 			(double) sz / 1048576.0, core[0] ? (cs ? cs + 1 : core) : "none installed", how, path);
 		DrawDialogOK(m);
 	} else
 	if(ch == 3) {
 		char q[400];
-		snprintf(q, sizeof(q), "Delete this ROM from its drive ?\n\n%.300s\n\nThis can't be undone.", path);
+		snprintf(q, sizeof(q), MTR("Delete this ROM from its drive ?\n\n%.300s\n\nThis can't be undone."), path);
 		if(DrawDialogYesNo(q) == YES) {
 			if(unlink(path) == 0) {
 				flow_log("ROM deleted (its menu) : %s", path);
 				if(fav) remove_favorite();
 				rom_core_set(path, NULL);
 				remove_GAMELIST(position);
-				show_msg("ROM deleted");
-			} else DrawDialogOK("It couldn't be deleted (its drive read-only, or not connected).");
+				show_msg(MTR("ROM deleted"));
+			} else DrawDialogOK(MTR("It couldn't be deleted (its drive read-only, or not connected)."));
 		}
 	}
 }
@@ -57255,7 +57269,7 @@ void close_SETTINGS()
 {
 	if(REC_UI_position!=UI_position) {
 		start_loading();
-		print_load("Reloading Theme...");
+		print_load(MTR("Reloading Theme..."));
 		if(REC_UI_position == XMB ) {
 			if(Show_it(position) == NO) {
 				int i;
@@ -58212,7 +58226,7 @@ void update_SETTINGS()
 	} else
 	if(item_is(STR_FONT)) {
 		if(strcmp(Font, FontPath[ITEMS_VALUE_POSITION[ITEMS_POSITION]]) != 0) {
-			if(Load_GAMEPIC_busy) show_msg("Try Later");
+			if(Load_GAMEPIC_busy) show_msg(MTR("Try Later"));
 			else {
 				//start_loading();
 				strcpy(Font, FontPath[ITEMS_VALUE_POSITION[ITEMS_POSITION]]);				
@@ -58290,7 +58304,7 @@ void update_SETTINGS()
 		lang_code = LANGCODE[lang];
 		if(lang_code != lang_code_loaded) {
 			start_loading();
-			print_load("Loading language : %s", STR_LANGUAGE[lang]);
+			print_load(MTR("Loading language : %s"), STR_LANGUAGE[lang]);
 			update_lang();
 			update_RootDisplay();
 			init_SETTINGS();
@@ -58379,7 +58393,7 @@ void update_SETTINGS()
 	if(item_is(STR_WM_LASTGAME) && (ITEMS_VALUE_POSITION[ITEMS_POSITION] ? 1 : 0) != wm_lastgame_shown) {
 		u8 on = ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO;
 		start_loading();
-		print_head("webMAN MOD settings");
+		print_head(MTR("webMAN MOD settings"));
 		u8 ok = webman_set_lastgame(on);
 		end_loading();
 		if(ok == SUCCESS) {
@@ -58392,13 +58406,13 @@ void update_SETTINGS()
 		}
 		if(ok == FAILED) {
 			ITEMS_VALUE_POSITION[ITEMS_POSITION] = !on;
-			show_msg("Couldn't change webMAN's setting");
+			show_msg(MTR("Couldn't change webMAN's setting"));
 		} else {
 			wm_lastgame_shown = on ? 1 : 0;
 			char ab[256], msg[400];
 			if(on && webman_autoboot(ab)) {
-				snprintf(msg, sizeof(msg), "Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. "
-					"Turn autoboot off in webMAN's setup to get the last game.", ab);
+				snprintf(msg, sizeof(msg), MTR("Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. "
+					"Turn autoboot off in webMAN's setup to get the last game."), ab);
 				DrawDialogOK(msg);
 			} else show_msg(STR_DONE);
 		}
@@ -58575,11 +58589,11 @@ void settings_scan_games()
 		int nc = pick_scan_folders(chosen);
 		if(nc > 0) {
 			start_loading();
-			print_head("Scan only changed game paths");
+			print_head(MTR("Scan only changed game paths"));
 			typed = scan_new_games_ex(NO, chosen, nc);
 			end_loading();
 			char msg[128];
-			snprintf(msg, sizeof(msg), "%d new game%s added from the chosen folders and drives, %d no longer there taken out.", typed, typed == 1 ? "" : "s", scan_gone_last);
+			snprintf(msg, sizeof(msg), MTR("%d new game%s added from the chosen folders and drives, %d no longer there taken out."), typed, typed == 1 ? "" : "s", scan_gone_last);
 			show_msg(msg);
 		}
 	}
@@ -58590,10 +58604,10 @@ void settings_scan_games()
 		start_loading();
 		refresh_devices_if_changed(); // drives plugged in since ManaGunZ started
 		if( only_new == YES ) {
-			print_head("Scan only changed game paths");
+			print_head(MTR("Scan only changed game paths"));
 			added = scan_new_games_ex(NO, NULL, 0); // every folder listed : the new games opened, the gone ones out
 		} else {
-			print_head("Full rescan");
+			print_head(MTR("Full rescan"));
 			Load_GAMELIST(); // sorts and saves the list ; every game's covers are checked again
 			added = (int) game_number + 1;
 		}
@@ -58611,7 +58625,7 @@ void settings_scan_games()
 		char msg[128];
 		if( full == YES ) snprintf(msg, sizeof(msg), MTR("Full rescan done : %d games."), added);
 		else if( 0 < added || 0 < scan_gone_last ) snprintf(msg, sizeof(msg), MTR("%d new game%s added to the list, %d no longer there taken out."), added, added == 1 ? "" : "s", scan_gone_last);
-		else strcpy(msg, MTR("No changes."));
+		else strcpy(msg, "No changes.");
 		show_msg(msg);
 	}
 }
@@ -58688,12 +58702,12 @@ u8 SETTINGS_CROSS()
 			if(e == 0 || e == 1) {
 				char report[480];
 				start_loading();
-				print_head("Covers list for the PC");
+				print_head(MTR("Covers list for the PC"));
 				make_covers_list_to(e == 0 ? YES : NO, YES, report, sizeof(report));
 				end_loading();
 				char msg[512];
-				snprintf(msg, sizeof(msg), "%.300s\n\nOn the PC : double-click mgz_windows.exe on the drive (Linux : mgz_linux), the tab 'Make a covers .pkg'. "
-					"Then install the MGZModCovers.pkg it makes.", report);
+				snprintf(msg, sizeof(msg), MTR("%.300s\n\nOn the PC : double-click mgz_windows.exe on the drive (Linux : mgz_linux), the tab 'Make a covers .pkg'. "
+					"Then install the MGZModCovers.pkg it makes."), report);
 				DrawDialogOK(msg);
 			}
 		}
@@ -58714,7 +58728,7 @@ u8 SETTINGS_CROSS()
 			"folder (and RetroArch CE's if it's installed). Nothing is downloaded.")) == YES) {
 			char report[1500];
 			start_loading();
-			print_head("BIOS files");
+			print_head(MTR("BIOS files"));
 			bios_place(report, sizeof(report));
 			end_loading();
 			DrawDialogOK(report);
@@ -58729,7 +58743,7 @@ u8 SETTINGS_CROSS()
 			GAMELIST_prev_path(prev);
 			GAMELIST_cache_path(cur);
 			start_loading();
-			print_head("Restoring the previous game list");
+			print_head(MTR("Restoring the previous game list"));
 			Delete(cur);
 			u8 ok = (rename(prev, cur) == 0 && Load_GAMELIST_CACHE(YES, reason) == SUCCESS);
 			if(ok) { sort_GAMELIST(); } // saved with today's drives
@@ -58738,13 +58752,13 @@ u8 SETTINGS_CROSS()
 			init_SETTINGS();
 			char msg[128];
 			if(ok) snprintf(msg, sizeof(msg), MTR("Previous game list restored : %d games."), (int) game_number + 1);
-			else strcpy(msg, MTR("Couldn't restore the previous game list."));
+			else strcpy(msg, "Couldn't restore the previous game list.");
 			show_msg(msg);
 		}
 	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		recheck_all_covers();
-		show_msg("Checking the covers : it runs in the background (top right corner).");
+		show_msg(MTR("Checking the covers : it runs in the background (top right corner)."));
 	} else
 	if(item_is(STR_WM_CHECK)) {
 		webman_lastgame_check(NULL);
@@ -58802,8 +58816,8 @@ u8 SETTINGS_CROSS()
 		if(Get_OSK_String(STR_NEWFOLDER, tmpName, 128) == SUCCESS) {
 			int k, dup = NO;
 			for(k=0; k<=scan_dir_number; k++) if(strcmp(scan_dir[k], tmpName) == 0) dup = YES;
-			if(dup) show_msg("Already in the list"); else
-			if(scan_dir_number+1 >= MAX_SCANDIR) show_msg("Too many folders (10 max)"); else
+			if(dup) show_msg(MTR("Already in the list")); else
+			if(scan_dir_number+1 >= MAX_SCANDIR) show_msg(MTR("Too many folders (10 max)")); else
 			if(tmpName[0]!=0) {
 				start_loading();
 				scan_dir_number++;
@@ -58823,10 +58837,10 @@ u8 SETTINGS_CROSS()
 		//update_MGZ();
 	} else 
 	if(item_is(STR_THM)) {
-		if(Load_GAMEPIC_busy) show_msg("Try Later");
+		if(Load_GAMEPIC_busy) show_msg(MTR("Try Later"));
 		else {
 			start_loading();
-			print_load("Loading theme...");
+			print_load(MTR("Loading theme..."));
 			u8 ret = InstallTheme();
 			if(ret==SUCCESS) {
 				Load_Theme();
@@ -59505,7 +59519,7 @@ void input_filter()
 	if(filter_position == 5 && NewPad(BUTTON_RIGHT)) {
 		rom_sys_ensure();
 		if(rom_sys_n > 0) { filter_roms = YES; if(filter_roms_pos >= rom_sys_n) filter_roms_pos = 0; }
-		else show_msg("No ROMS in the list (ROMS/<system>/ on the HDD or a FAT32 drive)");
+		else show_msg(MTR("No ROMS in the list (ROMS/<system>/ on the HDD or a FAT32 drive)"));
 		return;
 	}
 
@@ -59610,7 +59624,7 @@ void Draw_filter_input()
 		int k;
 		for(k = 0; k < rom_sys_n; k++) if(rom_sys_hidden[k]) any_hidden = YES;
 		x=DrawButton(x, y, shown ? STR_UNCHECK : STR_CHECK, BUTTON_CROSS);
-		x=DrawButton(x, y, any_hidden ? "Check all" : "Uncheck all", BUTTON_SQUARE);
+		x=DrawButton(x, y, any_hidden ? MTR("Check all") : MTR("Uncheck all"), BUTTON_SQUARE);
 		x=DrawButton(x, y, STR_BACK, BUTTON_LEFT);
 		return;
 	}
@@ -59647,7 +59661,7 @@ void Draw_filter_input()
 	if(filter_position==0 && UI_position != XMB) x=DrawButton(x, y, "Change", BUTTON_RIGHT);
 	{
 		u8 all = (Show_PS3 && Show_PS2 && Show_PS1 && Show_PSP && Show_ROMS);
-		x=DrawButton(x, y, all ? "Uncheck all" : "Check all", BUTTON_SQUARE);
+		x=DrawButton(x, y, all ? MTR("Uncheck all") : MTR("Check all"), BUTTON_SQUARE);
 	}
 
 	x=DrawButton(x, y, STR_MOVE, BUTTON_L);
@@ -63318,7 +63332,7 @@ static void cycle_UI(int dir) // 1 the next view, -1 the previous one
 	// (each step named for the watchdog : a view change hung, where wasn't known)
 	main_step = "view change : start_loading";
 	start_loading();
-	print_load("Changing the view...");
+	print_load(MTR("Changing the view..."));
 	if(old == XMB) filter_fix_position(); // (the XMB shows hidden ones : the game shown now, else the nearest)
 	else if(UI_position == XMB && position < 0) position = 0;
 	// the cover thread paused : it and the theme's load share texture_pointer (a cover written in the theme's
@@ -63468,8 +63482,8 @@ void input_MAIN()
 #endif
 			if(keep_loading) {
 				print_load(" ");
-				print_load("Game mounted : going back to the XMB.");
-				print_load("The game will be there in a few seconds (the screen may stay black for a moment).");
+				print_load(MTR("Game mounted : going back to the XMB."));
+				print_load(MTR("The game will be there in a few seconds (the screen may stay black for a moment)."));
 			} else end_loading();
 
 #ifdef RPCS3
@@ -63486,12 +63500,12 @@ void input_MAIN()
 					u8 installed = NO;
 					psp_launcher_eboot(&installed); // (writes psp_launch.txt)
 					if(!installed) {
-						DrawDialogOK("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
-							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.");
+						DrawDialogOK(MTR("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
+							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB."));
 					} else {
-					DrawDialogOK("PSP game mounted.\n\nManaGunZ goes back to the XMB : start it from Game > PSP Remasters. "
+					DrawDialogOK(MTR("PSP game mounted.\n\nManaGunZ goes back to the XMB : start it from Game > PSP Remasters. "
 							"If it stays on a black screen, start the game from webMAN's My Games > XML > Games > PSP "
-							"instead (Settings > XMB shortcuts > webMAN XMB folders).");
+							"instead (Settings > XMB shortcuts > webMAN XMB folders)."));
 					}
 				}
 				resume_Load_GAMEPIC(); // so that it can stop
@@ -63510,9 +63524,9 @@ void input_MAIN()
 			} else {
 				// say why instead of doing nothing
 				char msg[320];
-				if(mount_cancelled) show_msg("Mount cancelled");
+				if(mount_cancelled) show_msg(MTR("Mount cancelled"));
 				else {
-				snprintf(msg, sizeof(msg), "The game wasn't mounted.\n\n%s", mount_error[0] ? mount_error : "Unknown error.");
+				snprintf(msg, sizeof(msg), MTR("The game wasn't mounted.\n\n%s"), mount_error[0] ? mount_error : MTR("Unknown error."));
 				DrawDialogOK(msg);
 				}
 			}
@@ -64073,7 +64087,7 @@ static u8 startup_step(char *name, void (*fn)(void *), void *arg, int ms)
 		print_load("%s : ok (%.1f s)", name, sec);
 		return YES;
 	}
-	print_load("%s : NO ANSWER after %.0f s : going on without it", name, sec);
+	print_load(MTR("%s : NO ANSWER after %.0f s : going on without it"), name, sec);
 	return NO;
 }
 
@@ -64837,14 +64851,14 @@ int main(int argc, char *argv[])
 	startup_stage("USB drives (exFAT)");
 	if( startup_step("USB drives (exFAT)", step_exfat_init, NULL, 5000) == NO ) {
 		exfat_disabled = YES; // exFAT drives are left out this time
-		print_load("exFAT drives are skipped this time (a USB device didn't answer)");
+		print_load(MTR("exFAT drives are skipped this time (a USB device didn't answer)"));
 	}
 	startup_stage("firmware");
 
 	static volatile u64 test_peek = 0;
 	if( startup_step("Kernel access test", step_peek_test, (void *) &test_peek, 3000) == NO ) {
 		test_peek = 0; // no answer : no peek / poke
-		print_load("Going on without peek / poke");
+		print_load(MTR("Going on without peek / poke"));
 	}
 	if( test_peek == 0xFFFFFFFF80010003ULL || test_peek == 0 || test_peek == 0x80010003ULL) // rpcs3 return 80010003
 		PEEKnPOKE = NO;
@@ -64877,7 +64891,7 @@ int main(int argc, char *argv[])
 	print_load(STR_ADJUST);
 	adjust_screen();
 
-	print_load("Load Theme");
+	print_load(MTR("Load Theme"));
 	Load_Theme();
 	
 	end_loading();
@@ -64948,7 +64962,7 @@ int main(int argc, char *argv[])
 		recent_xml_later = YES;
 		recent_add(pkg_rom);
 		recent_xml_later = NO;
-		if(rom_launch(pkg_rom) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : "The game couldn't be started."); exit(0); }
+		if(rom_launch(pkg_rom) == FAILED) { end_loading(); DrawDialogOK(mount_error[0] ? mount_error : MTR("The game couldn't be started.")); exit(0); }
 	}
 	psp_request_mount(); // a PSP game from webMAN's Games folder : mounted, then back to the XMB
 	rom_request_launch(); // a ROM picked in webMAN's Games folder : started with RetroArch
@@ -64959,7 +64973,7 @@ int main(int argc, char *argv[])
 	print_load(STR_ADJUST);
 	adjust_screen();
 
-	print_load("Load Theme");
+	print_load(MTR("Load Theme"));
 	Load_Theme();
 	
 	print_load("Get directories names from scan_dir.txt");
@@ -65011,7 +65025,7 @@ int main(int argc, char *argv[])
 	int pc_lists = pcs_import();
 	u8 pc_lists_applied = NO; // (games put in from them : their webMAN scripts made below)
 	if( pc_lists > 0 ) {
-		print_load("Games list%s from the PC tool : %d drive%s", pc_lists > 1 ? "s" : "", pc_lists, pc_lists > 1 ? "s" : "");
+		print_load(MTR("Games list%s from the PC tool : %d drive%s"), pc_lists > 1 ? "s" : "", pc_lists, pc_lists > 1 ? "s" : "");
 		flow_log("startup : %d PC tool list(s) taken in, applied now", pc_lists);
 	}
 
@@ -65028,11 +65042,11 @@ int main(int argc, char *argv[])
 		// of games on our own. (a system dialog holds 512 characters at most)
 		// the same choices as Settings > Scan games, plus "Use the saved list"
 		char sub[160];
-		snprintf(sub, sizeof(sub), "Why : %.120s", cache_reason);
+		snprintf(sub, sizeof(sub), MTR("Why : %.120s"), cache_reason);
 		int act = SCAN_USE_SAVED;
 		if(get_always_saved_list()) {
 			// Settings > "Always use the saved game list" : no question
-			print_load("The saved game list is used (Settings : Always use the saved game list)");
+			print_load(MTR("The saved game list is used (Settings : Always use the saved game list)"));
 			flow_log("startup : saved list used without asking (%s)", cache_reason);
 		} else {
 			end_loading();
@@ -65068,7 +65082,7 @@ int main(int argc, char *argv[])
 	}
 
 	if( cache_ret == SUCCESS ) {
-		print_load("Game list loaded from cache");
+		print_load(MTR("Game list loaded from cache"));
 		if(!GAMELIST_in_order()) sort_GAMELIST(); // (ROMs were after the other games before : by title now)
 		if( pc_lists == 0 ) pcs_startup_fix(); // (NTFS drives' numbers swapped since the list was saved)
 		if( pc_lists > 0 && 0 < pcs_apply_startup() ) { new_games = YES; pc_lists_applied = YES; } // the PC tool's list(s) applied
@@ -65083,13 +65097,13 @@ int main(int argc, char *argv[])
 		u8 scan_all = YES;
 		if( !gamelist_none && !chose_rescan ) {
 			char sub[160];
-			snprintf(sub, sizeof(sub), "Why : %.120s", cache_reason);
+			snprintf(sub, sizeof(sub), MTR("Why : %.120s"), cache_reason);
 			char *items[2] = {"Rescan everything", "Start with an empty list"};
 			char *helps[2] = {
 				"Makes the whole list again from the drives. Slow with many games.",
 				"No scan now : Settings > Scan games when you want."};
 			end_loading();
-			int c = ChooseFromList("The saved game list can't be read", sub, items, helps, 2, 0);
+			int c = ChooseFromList(MTR("The saved game list can't be read"), sub, items, helps, 2, 0);
 			start_loading();
 			if(c == 1) scan_all = NO;
 		}
@@ -65099,7 +65113,7 @@ int main(int argc, char *argv[])
 		} else {
 			free_GAMELIST();
 			game_number = -1;
-			print_load("Starting with an empty list");
+			print_load(MTR("Starting with an empty list"));
 		}
 	}
 
@@ -65107,7 +65121,7 @@ int main(int argc, char *argv[])
 	// the faster choice of Settings > XMB shortcuts > webMAN XMB folders), when those folders are used
 	if( pc_lists_applied && have_webman_xml() ) {
 		char r[600] = {0};
-		print_load("webMAN XMB folders : the new games' scripts");
+		print_load(MTR("webMAN XMB folders : the new games' scripts"));
 		u64 t0 = sysGetSystemTime();
 		make_webman_xml(r, sizeof(r), NO);
 		flow_log("startup : webMAN scripts for the new games, %.1f s%s", (double) (sysGetSystemTime() - t0) / 1000000.0, cancel ? " (stopped)" : "");
@@ -65169,14 +65183,14 @@ int main(int argc, char *argv[])
 
 	// still on the loading screen : these can wait on a drive / webMAN, and nothing else is drawn
 	// before the main loop (a black screen)
-	print_load("Last game / PSP launcher checks");
+	print_load(MTR("Last game / PSP launcher checks"));
 	startup_stage("last game / PSP launcher checks");
 	if(last_start_stopped[0] && get_quiet_start()) flow_log("start : didn't finish starting last time, stopped at \"%s\" (not shown : Show startup warnings off)", last_start_stopped);
 	else
 	if(last_start_stopped[0]) {
 		char m[200];
-		snprintf(m, sizeof(m), "ManaGunZ didn't finish starting last time : it stopped at \"%s\".\n\n"
-			"(A USB drive or hub that doesn't answer is the usual cause.)", last_start_stopped);
+		snprintf(m, sizeof(m), MTR("ManaGunZ didn't finish starting last time : it stopped at \"%s\".\n\n"
+			"(A USB drive or hub that doesn't answer is the usual cause.)"), last_start_stopped);
 		DrawDialogOK(m);
 	}
 	lastgame_boot_report();
@@ -65197,7 +65211,7 @@ int main(int argc, char *argv[])
 	{ void xl_link_boot_check(); xl_link_boot_check(); void fan35_autoexec_pub(); fan35_autoexec_pub(); } // (the drives' links at a boot : link_boot.bat in autoexec.bat) // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
 	if(path_info("/dev_hdd0/tmp/mgz_speedtest.req") == _FILE) { Delete("/dev_hdd0/tmp/mgz_speedtest.req"); void hdd_speed_test(u8 quiet); hdd_speed_test(YES); } // (asked for from a PC)
 	{ void xmb_old_files_launch(); xmb_old_files_launch(); } // (a folders job that didn't finish : its old files) // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
-	print_load("Covers added from the PC");
+	print_load(MTR("Covers added from the PC"));
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
 
 	end_loading();

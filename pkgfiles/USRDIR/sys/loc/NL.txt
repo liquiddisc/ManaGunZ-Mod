@@ -618,3 +618,355 @@ MGZ_8E49161F				{\n\n(%d nog niet aangevinkt: maak eerst de webMAN XMB mappen)}
 MGZ_27650E7B				{\n%s : %d spellen (worst : %d stukken)}
 MGZ_4935A929				{%d van %d NTFS / exFAT spellen zijn verdeeld in meer dan %d stukken (een zwart scherm, trage belastingen). \n}
 MGZ_0E7C7332				{Schrijf de lijst (de games en hun mappen) en de PC scripts die ze te repareren aan elke schijf ? \n\n}
+MGZ_D610A993				{Covers toegevoegd van de PC}
+MGZ_CA52732C				{ManaGunZ startte de laatste keer niet af: het stopte bij "%s."\n\n(A USB drive of hub die geen antwoord geeft is de gebruikelijke oorzaak.)}
+MGZ_C1C74622				{Laatste spel / PSP launcher controleert}
+MGZ_9C4D1F06				{webMAN XMB mappen: de scripts van de nieuwe games}
+MGZ_2A0194ED				{Beginnen met een lege lijst}
+MGZ_59DDA19B				{De opgeslagen gamelijst kan niet gelezen worden}
+MGZ_164DC32C				{Waarom: %.120s}
+MGZ_BB5321B4				{Spellijst geladen uit cache}
+MGZ_3C9CB060				{De opgeslagen gamelijst wordt gebruikt (Instellingen: Gebruik altijd de opgeslagen gamelijst)}
+MGZ_F2A47471				{Games list%s van de PC tool: %d drive%s}
+MGZ_A8F2D354				{Thema laden}
+MGZ_D9773496				{Het spel kon niet worden gestart.}
+MGZ_3B84E6ED				{Doorgaan zonder te gluren / porren}
+MGZ_3E07CCA5				{exFAT-stations worden deze keer overgeslagen (een USB-apparaat antwoordde niet)}
+MGZ_EFF2BA38				{%s: GEEN ANTWOORD na %.0f s: zonder doorgaan}
+MGZ_36C75C97				{Onbekende fout.}
+MGZ_3C6A770E				{Het spel was niet gemonteerd. \n\n%s}
+MGZ_2ECA8839				{Aankoppelen geannuleerd}
+MGZ_06C4E573				{PSP spel gemount.\n\nManaGunZ gaat terug naar de XMB : start het vanaf Game > PSP Remasters. Als het op een zwart scherm blijft, start dan het spel van webMAN's My Games > XML > Games > PSP in plaats daarvan (Instellingen > XMB snelkoppelingen > webMAN XMB mappen).}
+MGZ_A671E71B				{PSP game mounted, maar er is geen PSP launcher gevonden in /dev_hdd0/game (PSPC66820 of PSPM66820). \n\nStart het spel vanaf je PSP-lanceerder op de XMB.}
+MGZ_D31C435D				{Het spel zal er zijn in een paar seconden (het scherm mag zwart blijven voor een moment).}
+MGZ_7305DF0B				{Spel gemonteerd: terug naar de XMB.}
+MGZ_8CDA4474				{Het uitzicht veranderen...}
+MGZ_3981B744				{Check all}
+MGZ_4DB2E6ED				{Alles verwijderen}
+MGZ_A082C740				{Geen ROMS in de lijst (ROMS/<system>/ op de HDD of een FAT32 drive)}
+MGZ_8433BD90				{Thema laden...}
+MGZ_03A8F63C				{Later proberen}
+MGZ_C17C7A3D				{Te veel mappen (10 max)}
+MGZ_0F8C4533				{Al in de lijst}
+MGZ_8E1FECA4				{Controleren van de covers: het loopt op de achtergrond (rechtsboven).}
+MGZ_B00179D4				{De vorige gamelijst herstellen}
+MGZ_52AC7FE5				{BIOS-bestanden}
+MGZ_84F920DB				{%.300s\n\nOp de PC: dubbelklik mgz_windows.exe op de schijf (Linux: mgz linux), het tabblad 'Make a covers .pkg'. Installeer dan de MGZModCovers.pkg die het maakt.}
+MGZ_EBB2B8F4				{Omslagenlijst voor de PC}
+MGZ_AB0C6838				{Volledig herscannen}
+MGZ_EBDF74B8				{Scan alleen andere spelpaden}
+MGZ_04818134				{%d nieuwe game%s toegevoegd uit de gekozen mappen en drives, %d niet langer er uit genomen.}
+MGZ_4126FC30				{Gedaan.\n\nNote: webMAN's autoboot is ingesteld op\n%s\nen het wint over het laatste spel. Zet autoboot uit in webMAN's setup om het laatste spel te krijgen.}
+MGZ_F245FDCB				{Kan de instelling van webMAN niet wijzigen}
+MGZ_8076EAA8				{webMAN MOD-instellingen}
+MGZ_EF624EF3				{Laden taal: %s}
+MGZ_51C7A2D5				{Thema herladen...}
+MGZ_0479E871				{Het kon niet worden verwijderd (het station alleen-lezen, of niet verbonden).}
+MGZ_49EE52E4				{ROM verwijderd}
+MGZ_00577147				{Verwijder deze ROM van de schijf ?\n\n%.300s\n\n Dit kan niet ongedaan worden gemaakt.}
+MGZ_B9541A85				{%s\n\nSystem : %s\nMaat: %.1f MB\nKoor: %s (%s)\n\n%.300s}
+MGZ_6A0A53E4				{Kern: %s}
+MGZ_1D0796AF				{Kern: automatisch}
+MGZ_1EB67DF5				{Kern voor deze ROM}
+MGZ_B455B57D				{Er is geen andere kern voor dit systeem geïnstalleerd.}
+MGZ_36880693				{Aan favorieten toegevoegd}
+MGZ_EEA0E270				{Uit favorieten verwijderd}
+MGZ_6B3DEFA6				{Titel-ID}
+MGZ_144D47C5				{Downloaden van update v%f}
+MGZ_29C60AFC				{Het ontleden van xml...}
+MGZ_F52A5E24				{Bezig xml te laden...}
+MGZ_D618CC54				{Het downloaden van xml...}
+MGZ_41EC7D39				{%X: ISO : %02X%02X%02X%02X}
+MGZ_BE4059A5				{Volgend ID}
+MGZ_494229B6				{Mecha Hack instellen om GODZCD te laten zien als GODZCDDA. Dus, het is nep cd om cdda te zijn}
+MGZ_0B8A4E93				{Type spelmapnamen (bv. PS2ISO, PSAGAMES): alleen die mappen worden opnieuw gescand.}
+MGZ_0B5DEA8D				{Aan: terwijl ManaGunZ open is, worden de ROMs' grote XMB-foto's (naast het spel op de XMB) op de achtergrond gemaakt, één om de paar seconden. Uit: alleen Download covers of de PC tool maken ze.}
+MGZ_6F2DE350				{Aan: de 3D coverflow toont het geselecteerde spel ingezoomd, ook vanaf het opstarten. L3 in de coverflow schakelt het aan en onthoudt de keuze.}
+MGZ_0C4E4554				{Aan: ROMs op USB aandrijvingen laden direct vanaf de aandrijving. Uit: ze worden gekopieerd naar de HDD eerste van drives RetroArch kan niet lezen (4K sectoren). NTFS: altijd gekopieerd. Archief: uitgepakt.}
+MGZ_9E983B75				{Aan: na het monteren van een PS3, PS2 of PS1 spel van ManaGunZ, selecteert de XMB zijn schijfpictogram in de kolom Spel (niets wordt geopend of gestart).}
+MGZ_F5170E80				{Aan: arcade ROMs de MAME check gevonden zal niet draaien in MAME 2003-Plus, FBNeo, MAME 2003 of MAME 2000 zijn verborgen uit de game lijst. Uit: ze worden getoond.}
+MGZ_61ECF94B				{ROMs die in geen enkele kern is uitgevoerd (ManaGunZ komt erachter of vraagt nadat een ROM is gestart). Bekijk ze, verplaats ze naar ROMS not working op hun schijf, of verwijder ze.}
+MGZ_5AEF4FC5				{Controleert uw arcade ritsen tegen de MAME 2003-Plus, FBNeo, MAME 2003 en MAME 2000 sets, dan biedt aan om degenen die niet zullen draaien in een van hen te verwijderen.}
+MGZ_AB815DFE				{Toont wat webMAN MOD nodig heeft om het laatste spel te mounten bij het opstarten, en wat ontbreekt.}
+MGZ_3E097CC5				{Looks for every game's cover files again (gebruik het na het toevoegen of verwijderen van covers zelf).}
+MGZ_B7429957				{Schrijft een lijst van uw games met links naar hun covers, te openen op een PC.}
+MGZ_634DC71A				{Archief uitpakken...}
+MGZ_5E98C4F3				{Rechten instellen...}
+MGZ_B8E93CDC				{Converteren naar PNG...}
+MGZ_BF1A8A36				{Omzetten naar JS...}
+MGZ_DC05A097				{Omzetten naar wav...}
+MGZ_A167ADAE				{Naar DDS converteren...}
+MGZ_4C4FCE10				{QRC aan het uitpakken...}
+MGZ_FE4B002F				{RAF uitpakken...}
+MGZ_219F3D19				{P3T uitpakken...}
+MGZ_B0D02C91				{Uitpakken van THM : %s}
+MGZ_96279381				{CSO wordt gedecomprimeerd: %s}
+MGZ_74109588				{ISO comprimeren: %s}
+MGZ_4623B77A				{Omzetten naar ISO: %s}
+MGZ_D7050ACE				{%s uitpakken}
+MGZ_777598B6				{Een map kan niet in zichzelf worden geplakt}
+MGZ_2B3E681D				{Niet gevonden!}
+MGZ_0EEA3884				{Gevonden!}
+MGZ_F975B572				{, sommige bewaard (hun origineel is weg)}
+MGZ_795336BE				{Er is nog iets over (of ze zijn weg)}
+MGZ_392A3344				{%s: %d done%s}
+MGZ_A3C64A13				{De kopie verwijderen: %s}
+MGZ_01A8F578				{Terug bewegen: %s}
+MGZ_48B7EAF0				{Geen titel in het spel PARAM.SFO (niet geldig) : %s}
+MGZ_2D105BB5				{Openen van %s mislukt}
+MGZ_304F5054				{Geen geldig PARAM.SFO : %s}
+MGZ_9371364F				{Te veel bestanden...}
+MGZ_B44F257F				{Laatste versie: %.2f}
+MGZ_8E80AF03				{Huidige versie: %.2f}
+MGZ_F601E442				{Geen spel getikt.}
+MGZ_51BC9328				{%d-bestand%s verwijderd. webMAN's My Games toont opnieuw zijn eigen lijst (nadat webMAN het heeft opgefrist, of een herstart).}
+MGZ_FF3227DA				{Geen spel in de lijst.}
+MGZ_C3DCB949				{Later: Instellingen > XMB snelkoppelingen > webMAN XMB mappen > Maak alle nieuwe scripts. \n\nDe kaarten van de games worden dan weer gemaakt.}
+MGZ_9AF89411				{Kaarten van de games verwijderen: %d-games, %d-kaarten}
+MGZ_95AF79D9				{Kaarten verwijderen...}
+MGZ_13AE6929				{Geen NTFS / exFAT spellen in de lijst.}
+MGZ_290E8397				{Alles tikken}
+MGZ_271E89FC				{Alles verwijderen}
+MGZ_A64F1126				{Geen spel voor deze console.}
+MGZ_FFC68012				{%d spellen, %d aangevinkt}
+MGZ_8F774765				{Games voor de XMB - %d aangevinkt}
+MGZ_0AF9853D				{Niets te verwijderen: die ISO's staan niet meer op de interne HDD. \n\nDe XMB map is opnieuw gemaakt zonder hen.}
+MGZ_9EB909DF				{%s verwijderen}
+MGZ_2230BF10				{Niets te verwijderen.}
+MGZ_12271F1A				{Geen PS2 ISO's op de interne HDD.}
+MGZ_E0CDEEB2				{PS2ISO lezen op de interne HDD...}
+MGZ_9C8A915E				{Recentelijk gemonteerde mappen: het lezen van de gameslijst van XMB (%d MB)}
+MGZ_AE147E1C				{Recentelijk gemounte mappen: %d / 69 bestanden%s}
+MGZ_56FBD81D				{Geen nummer: er is niets veranderd}
+MGZ_D1CDB500				{%s spellen per console: opnieuw de mappen van de XMB maken}
+MGZ_1A351011				{Recent aangekoppeld}
+MGZ_F9DF22F5				{Games bewaard per console in de XMB's Onlangs gemonteerd (0: onbeperkt)}
+MGZ_CA227155				{de XMB's}
+MGZ_4220821C				{%d game%s uit %s Onlangs gemonteerd.}
+MGZ_4A7BB625				{ManaGunZ's Onlangs gemonteerd is leeg.}
+MGZ_9EE87B46				{De XMB's Onlangs gemonteerd is leeg.}
+MGZ_8D5DEF38				{Map lijsten en pictogrammen: ROMS / %s : %d / %d games (dit deel kan niet worden gestopt)}
+MGZ_1320EA2F				{Opmerkelijk welke ROMs nog een grote XMB foto (de PC tool maakt ze) - %d / %d spellen (O: stop)}
+MGZ_1BB998BB				{XMB foto's (het grote plaatje naast een ROM op de XMB) : %d / %d games, %d made - O: stop (de ManaGunZ PC tool is veel sneller)}
+MGZ_EB92932F				{Het nummer van een USB drive is veranderd: de spelregels van de XMB zijn vastgesteld}
+MGZ_F88508F1				{Lanceringsmap verwijderen...}
+MGZ_EDE2075F				{Pakket maken...}
+MGZ_508AC652				{Pkg-naam instellen...}
+MGZ_5641E62C				{Nieuwe EBOOT maken...}
+MGZ_E2B840D1				{EBOOT uitpakken...}
+MGZ_6D442C25				{AutoMount aanmaken...}
+MGZ_E5508249				{Titel instellen...}
+MGZ_66D412B0				{Titel-ID instellen...}
+MGZ_950F5441				{Param kopiëren...}
+MGZ_1449FBF3				{Pictogram kopiëren0...}
+MGZ_2334456C				{Zelf kopiëren...}
+MGZ_A8886DD1				{Scetoolgegevens kopiëren...}
+MGZ_6074D10E				{Iso-plugin kopiëren...}
+MGZ_78B31788				{Loc kopiëren...}
+MGZ_9AD468A4				{Spel gevonden!}
+MGZ_8CD85FEF				{Zoeken in andere apparaten...}
+MGZ_0E7CBA28				{PKG maken...}
+MGZ_A4262A66				{Gegevens inpakken...}
+MGZ_6D9F6FC7				{Bestandstabel bouwen...}
+MGZ_DABC1A59				{Doom: %s gekopieerd voor de mods (eens)}
+MGZ_78FC360B				{Deze ROM kon niet worden gevonden in de games lijsten van de PC tool.\n\nMaak de games lijst opnieuw met de PC tool (Create games lijst voor ManaGunZ), dan kies het spel opnieuw in Games MGZmod.}
+MGZ_03583375				{De %d MAME ROMs die niet zal draaien zijn op een schijf die niet is aangesloten: sluit het aan en controleer opnieuw om ze te verwijderen. \n\nTot dan zijn ze verborgen voor de lijst (Instellingen > Aan/uit: verberg MAME ROMs die niet draait).}
+MGZ_1C9909BA				{%d zips verwijderd.\n\nScan de ROMS map opnieuw om ze uit de lijst te halen (tot dan zijn ze verborgen).}
+MGZ_E9812E88				{(sommige bij naam)}
+MGZ_6D7E3BC4				{op naam (drive niet verbonden)}
+MGZ_7582F6C8				{%d MAME ROMs checked%s.\n\nWill run : %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d)\nWon't run : %d\n- %d onbekend bij deze cores\n- %d moet hun ouder zip in dezelfde map\n- %d andere bestanden dan de cores' sets\n- %d niet werken, %d moet een CHD, %d BIOS}
+MGZ_50DFED7C				{MAME-controle geannuleerd (%d van %d aangevinkt): niet opgeslagen, niets verwijderd. \n\nDe resultaten van de laatste controle worden bewaard.}
+MGZ_9787CB95				{MAME ROMs controleren: %d / %d%s}
+MGZ_40465F02				{De resultaten van de laatste controle lezen...}
+MGZ_2EF0081E				{Geen arcade ROMs in de lijst (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA).}
+MGZ_341E35E5				{De MAME lijsten (USRDIR/sys/mame/*.idx) zijn er niet: installeer ManaGunZ's pkg opnieuw.}
+MGZ_085B074D				{(geen USB-drive)}
+MGZ_7B2F6F59				{%d games these cores run aren't in your list (%d originals, %d clones).\n\nManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt}
+MGZ_E6F96D79				{Het kon niet worden gedaan: is de drive aangesloten ?}
+MGZ_543F5600				{Verplaatst naar ROMS not working.}
+MGZ_DA314EC5				{\n\nDe drives van anderen zijn niet verbonden: probeer het opnieuw met ze aangesloten.}
+MGZ_4266C40E				{verplaatst naar ROMS not working}
+MGZ_3BAC52EF				{%d van %d ROMs %s.%s}
+MGZ_389A3499				{Geen ROMs op de lijst. \n\nNa het starten van een ROM, ManaGunZ ontdekt (of vraagt) of het liep; degenen die niet uitgevoerd in een kern staan hier vermeld.}
+MGZ_672F317C				{RetroArch kon %.120s in geen van zijn kernen laden.}
+MGZ_3C1EFE77				{%.120s liep niet in een kern en werd opgenomen. Om het te verplaatsen of te verwijderen: SELECT > Globale instellingen > Review/Move/Delete ROMS die niet uitgevoerd zijn.}
+MGZ_6D3BC4D7				{Volgende keer start %.120s met %s.}
+MGZ_F751EBE9				{Toegevoegd aan Review/Move/Delete ROMS die niet uitgevoerd (Instellingen). Het is verborgen voor de game lijst en de XMB mappen.}
+MGZ_42EDD72D				{%d %% - %.0f / %.0f MB - %.1f MB/s - %d:%02d links (O: annuleren)}
+MGZ_D01ED483				{Kopiëren naar de interne HDD%s%s}
+MGZ_0626AE27				{%s uitpakken}
+MGZ_EBA991EC				{BIOS : %s}
+MGZ_223729AC				{Geen van uw ROMS systemen gebruikt een BIOS die hier kan worden gekozen.}
+MGZ_B0EF527D				{Er is geen Standaard iemand gehouden: niets veranderd (geen BIOS was er eerder).}
+MGZ_14B64095				{BIOS: kijken op de schijven voor %s-bestanden (%d bytes)}
+MGZ_CCD14165				{BIOS : %s (blueMSX: de hele map)}
+MGZ_8A2E3EDD				{%.0f / %.0f MB - wachten op de USB drive... %d s (O: annuleren)}
+MGZ_04A9360B				{0 / %.0f MB - starten (O: annuleren)}
+MGZ_669AC622				{%s - het spel : %.0f MB (%.2f GB)}
+MGZ_DC33BBC3				{Kopiëren naar de interne HDD}
+MGZ_F1F6C6BC				{Een oude kopie verwijderen om ruimte te maken: %s}
+MGZ_5CCCBA0E				{Het exemplaar op de HDD is beschadigd: opnieuw kopiëren}
+MGZ_1088CF8D				{Zelfde grootte: gebruik van de kopie op de interne HDD}
+MGZ_5DBD9995				{Groter: niet hetzelfde bestand}
+MGZ_4B46B594				{KLEINER: onvolledige kopie}
+MGZ_AADE9659				{Op de interne HDD : %.0f MB (%llu bytes) - %s}
+MGZ_3C2E246A				{Aankoppelen (USB drive) : %.0f MB (%llu bytes)}
+MGZ_B082CBA1				{Het spel staat al op de interne HDD}
+MGZ_4F71AF10				{(meer in USRDIR/setting/lastgame_check.txt)}
+MGZ_1C11DF67				{Patchen van verkenningsplug...}
+MGZ_09DAB046				{ReactPSN patch toepassen op libfs...}
+MGZ_0B9026B5				{IRIS-patch toepassen op libfs...}
+MGZ_02C47FF6				{Alle USB-apparaat loskoppelen}
+MGZ_938BCEDA				{%s opnieuw ondertekenen}
+MGZ_858C15D2				{EBOOT.BIN wordt opnieuw ondertekend}
+MGZ_37AEE85E				{Covers pkg: het markeren van de games die covers hebben (eenmaal nadat het is geïnstalleerd)}
+MGZ_645E08E8				{\nMet de ManaGunZ PC tool, voor de covers: mgz_windows.exe (Windows), mgz linux (Linux).}
+MGZ_CCDF2828				{%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and .txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html}
+MGZ_1BCFDB16				{Dekkingenlijst: de ROMs' controlesoms voor de PC tool : %d / %d%s (O: stop, degene die gedaan zijn worden bewaard)}
+MGZ_D6760999				{, ongeveer %llu min links}
+MGZ_C54FC46F				{Controleer covers : %d / %d - %s}
+MGZ_E0038774				{%d aangevinkt, %d mist een cover}
+MGZ_33D58100				{(de andere: de opgeslagen controle)}
+MGZ_1E6EEF01				{%d-games om te controleren%s (O: annuleren, de aangevinkte spellen worden onthouden)}
+MGZ_4BA6C40A				{\n\nSommige zijn op schijven die niet zijn aangesloten: verbind ze en clear opnieuw.}
+MGZ_EA7CB209				{%d export bestand%s verwijderd. %s}
+MGZ_B7D83704				{Dat is een gezonde PS3 drive.}
+MGZ_5F31A262				{Langzamer dan een gezonde PS3: een losse drive kabel / verbinding is de meest waarschijnlijke oorzaak (vervang het).}
+MGZ_466D448D				{Interne schijf snelheid:\nBig bestand: schrijf %.1f MB/s, lees %.1f MB/s (een gezonde PS3: ongeveer 20-30 MB/s)\nSmall bestanden: maak %.1f ms, zoek %.2f ms op, verwijder %.1f ms elk (gezond: onder 10 ms)\n%s}
+MGZ_B1D354BC				{Testen van de interne schijf: 50 kleine bestanden}
+MGZ_6F8C01AB				{Testen van de interne schijf: %d MB lezen}
+MGZ_64B65527				{Testen van de interne schijf: schrijven %d MB}
+MGZ_E279F743				{\n\nSome kon niet worden verwijderd.}
+MGZ_CD5FCDFE				{%d pakketbestand%s verwijderd (%s vrij). %s}
+MGZ_C45E7276				{(sommige schijven zijn mislukt)}
+MGZ_C1120489				{De ManaGunZ PC tool staat op: %s%s\n\n1. Stop ManaGunZ Mod, zet de PS3 uit en sluit het station aan op uw PC.\n2. Windows: Open het station en dubbelklik mgz_windows.exe: het venster opent in de webbrowser. \n Linux: dubbelklik op mgz linux of voer ./mgz_linux uit in een terminal in de map van de schijf. \n3. Tab 'Gameslijst maken voor ManaGunZ': tik op de schijven, druk op de knop, wacht op 'Gedaan'.\n Het leest elke schijf image en game map en laat een kleine lijst bestand op elke schijf. \n4. Plug de schijven terug in de PS3 en start ManaGunZ Mod : het past de lijst op start\n (geen trage scan van die games), houdt het in zijn eigen map en verwijdert het bestand van de schijf. \n\nHet tabblad 'Make a covers .pkg' maakt een pkg van de ontbrekende covers. Start de lijst opnieuw na het toevoegen van games. \nSettings > Wis export verwijdert het gereedschap van de schijven.}
+MGZ_564EDF41				{De ManaGunZ PC tool kon niet gekopieerd worden (geen USB drive gekozen, of de kopieën zijn mislukt).}
+MGZ_03B28983				{%s naar %s kopiëren}
+MGZ_5DB86887				{De ManaGunZ PC tool is niet in ManaGunZ (USRDIR/sys/pc/mgz_linux): installeer ManaGunZ's pkg opnieuw.}
+MGZ_866DFCFC				{Niet op een rit.}
+MGZ_62B818ED				{Zet het daar neer.}
+MGZ_4BFD7C17				{Geen FAT32 USB drive: plug er een in.}
+MGZ_DEDF8106				{Het heeft een FAT32 drive nodig: de PS3 kan niet schrijven naar NTFS of exFAT drives. U kunt nu een drive inpluggen: het verschijnt hier na een seconde of twee.}
+MGZ_A64E698E				{Welke schijf voor %s ?}
+MGZ_B78CD7BB				{Covers : %d / %d gegaan door - %s}
+MGZ_B540B94E				{%u nieuw, %u er al, %u niet gevonden%s}
+MGZ_6EFD6AE9				{Download covers}
+MGZ_E40D3C23				{Downloaden van de covers van de nieuwe games}
+MGZ_45833451				{Niets te doen: de gescande lijst wordt gebruikt zoals het is.}
+MGZ_69EF7ADA				{De covers van ManaGunZ verwijderen}
+MGZ_FB9EC38E				{VERVALD : %s}
+MGZ_6E62A012				{3D-hoezen downloaden}
+MGZ_1DC4E2CF				{%d IRD-bestand(s) gevonden}
+MGZ_DF59ACE1				{Ik controleer MD5...}
+MGZ_164B9FB4				{IRD downloaden ...}
+MGZ_FB9E35D0				{IRD doorzoeken...}
+MGZ_C8BFFE09				{Originele bestanden opslaan...}
+MGZ_2D8AE444				{CRC32 ophalen}
+MGZ_12B6D6B2				{CRC van renasceen: %X}
+MGZ_5257806D				{%s aangesloten}
+MGZ_860FDF5C				{%s unplugged}
+MGZ_0577590D				{Wacht nog even...}
+MGZ_BB013E0A				{Wacht even...}
+MGZ_FB869C98				{Schijf is ingevoegd. \n}
+MGZ_B7BF055C				{Schijf is uitgeworpen. \n}
+MGZ_3ACD10DE				{SD kaart apparaat is aangesloten. \n}
+MGZ_8C3597A8				{Memory stick apparaat is aangesloten. \n}
+MGZ_35E864AA				{Compact flitsapparaat is aangesloten. \n}
+MGZ_2FB7FD67				{USB apparaat %03d is aangesloten. \n}
+MGZ_7D8468FE				{USB apparaat %03d is uitgeschakeld. \n}
+MGZ_448D68D0				{Apparaat ophalen}
+MGZ_BD802F5B				{Een USB drive werd aangesloten of verwijderd: opnieuw naar de drives kijken}
+MGZ_0C25D6B5				{GAMEPIC : %d/%d slots}
+MGZ_DE10ADE9				{RAM %.1f%% - %s/%s}
+MGZ_BCC66DAA				{%s doorzoeken}
+MGZ_38D862F0				{Waarschuwing: nSent != toSend %d != %d}
+MGZ_DA8F74F1				{* 3Dump.bin gevonden}
+MGZ_CB7EB67C				{PlayStation Portable}
+MGZ_CCA3C40B				{PlayStation 2}
+MGZ_CBA3C278				{PlayStation 3}
+MGZ_D7FAC91F				{Spellijst cache: %s}
+MGZ_14E05B96				{Laden van de opgeslagen gamelijst: %d / %d}
+MGZ_5BBF2167				{Spellijst cache: nog geen}
+MGZ_B903E301				{De opgeslagen gamelijst kon niet gelezen worden: %s gebruikt}
+MGZ_6EBB09CA				{%d nieuwe games, %d niet meer er (%d al in de lijst)}
+MGZ_73D5C394				{De %d-spellen uitschakelen die er niet meer zijn...}
+MGZ_D502C309				{Games niet meer er: gecontroleerd %d van %d in de gescande mappen (%d niet meer daar)}
+MGZ_0C0EDC34				{Scannen: %s}
+MGZ_44238FDE				{Op zoek naar nieuwe games: %s}
+MGZ_569E13CD				{Nieuw: %s}
+MGZ_342FD031				{%d nieuw - %d bekeken in %d mappen - %s lezen}
+MGZ_9B18520D				{%d nieuw - %d bekeken in %d mappen - %s}
+MGZ_6955F491				{(START: voeg meer mappen toe om te scannen)}
+MGZ_334DE370				{%.80s: %d-bestanden bekeken (%d nieuw)}
+MGZ_A7F21747				{%s opzoeken}
+MGZ_CF65853E				{Sorteren van de spellijst}
+MGZ_C8E197B0				{Favoriet bijwerken}
+MGZ_9F904C08				{Spel uit lijst verwijderen}
+MGZ_619A1C62				{Pad: %s\n}
+MGZ_97EAEA3E				{Berekenen van hash...}
+MGZ_A9BC970A				{\nPath : %s\n}
+MGZ_B36D3172				{Berekenen MD5...}
+MGZ_EBE09391				{SHA1 wordt berekend...}
+MGZ_C3B004A4				{U typt de andere map wanneer de scan eindigt}
+MGZ_237950A4				{Wachtwoord: %s (gescand na deze scan)}
+MGZ_D1E8E046				{Drives: %s}
+MGZ_041154C2				{Mappen aan de root van de schijven, bv. PS2ISO, ROMS}
+MGZ_2DBBB615				{%s wordt gelezen en geschreven door de PS3 zelf: het is direct geschreven. \n\nU kunt de stekker loskoppelen als er niets gekopieerd wordt.}
+MGZ_5D9E1669				{Geannuleerd: geen lijst gemaakt, niets naar de schijven geschreven.}
+MGZ_A593608B				{Kaarten lezen: %d / %d spellen}
+MGZ_78942A87				{De kaarten van de spelen lezen...}
+MGZ_1EA0CC10				{en de exFAT degenen}
+MGZ_8B1A92CC				{%d NTFS drive%s%s unmounted: u kunt %s nu loskoppelen.\n\nThey komen terug als ze weer ingeplugd zijn (of bij de volgende start). De FAT32 drives: veilig om de stekker uit te trekken als er niets wordt gekopieerd.}
+MGZ_0A5088D8				{[%d/%d] File: %s Size: %ld\n}
+MGZ_7CDB3210				{Uitpakken van '%s' (%ld) ...}
+MGZ_4437EEF9				{OpenArchive '%s' mislukt!}
+MGZ_27859FD1				{UnRAR [%s]}
+MGZ_23D465E8				{De ird bestaat al in DB}
+MGZ_A426994C				{Controleren of ird bestaat}
+MGZ_A0FEF3DC				{Ird ondertekening ophalen}
+MGZ_93D4BE31				{IRD uploaden}
+MGZ_8B8DFB26				{IRD opslaan}
+MGZ_ED3A6FEC				{Voettekst comprimeren...}
+MGZ_0821A0D2				{Koptekst comprimeren...}
+MGZ_895ABC7A				{Berekenen van bestanden MD5...}
+MGZ_A09C8740				{Gegevens verzamelen...}
+MGZ_0EE68562				{Gebouw IRD...}
+MGZ_806294FA				{0x%llX naar 0x%llX\n ontcijferen}
+MGZ_C9A7B346				{Verschuiving kopiëren 0x%llX naar 0x%llX}
+MGZ_9469D457				{Regio #%02d}
+MGZ_285C80EA				{Huidige datum ophalen}
+MGZ_CBEC9200				{Kon niet uploaden...}
+MGZ_9C13D24A				{Kon niet uploaden, opnieuw proberen...}
+MGZ_BCDF4D1C				{IRD sig %s}
+MGZ_94880613				{Kan PUP VERSIE niet krijgen, op zoek naar PS3 SYSTEM VERS}
+MGZ_3F5C06E6				{O: het stoppen van de scan (de games gevonden tot nu toe worden gehouden)}
+MGZ_47F1E052				{Going on}
+MGZ_984F0D38				{Annuleren: wat tot nu toe is gedaan wordt bewaard}
+MGZ_F3AF22C9				{O opnieuw te annuleren: wat tot nu toe is gedaan zal niet worden opgeslagen (X: blijven gaan)}
+MGZ_4C13C944				{DEBUG tijdelijk uitschakelen}
+MGZ_2B30EC21				{Mappen toevoegen}
+MGZ_B10B865C				{Stop (houdt de games gevonden)}
+MGZ_6FF33CCC				{Annuleren (wat gedaan is, wordt bewaard)}
+MGZ_076E862A				{Ga door.}
+MGZ_DCDE656F				{Annuleren: wat tot nu toe is gedaan zal niet worden opgeslagen}
+MGZ_627A5DA1				{Thema installeren...}
+MGZ_BB623CE6				{GRIID ANIMAAL maken Achtergrond.}
+MGZ_6BB8475C				{Achtergrond uitpakken...}
+MGZ_576678EB				{BESTAND: %s}
+MGZ_BBE68F0C				{APNG maken...}
+MGZ_01845B19				{%s laden}
+MGZ_F81517F8				{Dekkingen: %d verplaatst naar hun submappen (snellere opzoekingen)}
+MGZ_3B9EEE87				{MGZ IO}
+MGZ_11E2C14C				{Grootte opschalen...}
+MGZ_FF1C5878				{Bitmap-data schrijven...}
+MGZ_329789C0				{Bitmap-data ophalen...}
+MGZ_F6D72A26				{Berichtkoppen schrijven}
+MGZ_CFC3160C				{Kopteksten definiëren}
+MGZ_18210E27				{Bestand %s openen}
+MGZ_7A05D68D				{TIFFGET-veldhoogte}
+MGZ_8E8EFD32				{TIFFGET-veldbreedte}
+MGZ_90E756B4				{Niet ondersteund formaat %X}
+MGZ_FF75DD69				{GIM BLOCK IMAGE niet gevonden}
+MGZ_8CD8C725				{* blok offset 0x%X, block.id 0x%X}
+MGZ_EDAA7A1E				{GIM BLOCK IMAGE zoeken}
+MGZ_2662BCE7				{Het lezen van de namen in %s : %d tot nu toe (eens, dan elke look-up is instant)}

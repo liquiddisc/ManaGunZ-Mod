@@ -615,3 +615,355 @@ MGZ_8E49161F				{\n\n(%d not checked : no map yet, make the webMAN XMB folders f
 MGZ_27650E7B				{\n%s : %d games (worst : %d pieces)}
 MGZ_4935A929				{%d of %d NTFS / exFAT games are split in more than %d pieces (a black screen, slow loads).\n}
 MGZ_0E7C7332				{Write the list (the games and their folders) and the PC scripts that fix them to each drive ?\n\n}
+MGZ_D610A993				{Covers added from the PC}
+MGZ_CA52732C				{ManaGunZ didn't finish starting last time : it stopped at "%s".\n\n(A USB drive or hub that doesn't answer is the usual cause.)}
+MGZ_C1C74622				{Last game / PSP launcher checks}
+MGZ_9C4D1F06				{webMAN XMB folders : the new games' scripts}
+MGZ_2A0194ED				{Starting with an empty list}
+MGZ_59DDA19B				{The saved game list can't be read}
+MGZ_164DC32C				{Why : %.120s}
+MGZ_BB5321B4				{Game list loaded from cache}
+MGZ_3C9CB060				{The saved game list is used (Settings : Always use the saved game list)}
+MGZ_F2A47471				{Games list%s from the PC tool : %d drive%s}
+MGZ_A8F2D354				{Load Theme}
+MGZ_D9773496				{The game couldn't be started.}
+MGZ_3B84E6ED				{Going on without peek / poke}
+MGZ_3E07CCA5				{exFAT drives are skipped this time (a USB device didn't answer)}
+MGZ_EFF2BA38				{%s : NO ANSWER after %.0f s : going on without it}
+MGZ_36C75C97				{Unknown error.}
+MGZ_3C6A770E				{The game wasn't mounted.\n\n%s}
+MGZ_2ECA8839				{Mount cancelled}
+MGZ_06C4E573				{PSP game mounted.\n\nManaGunZ goes back to the XMB : start it from Game > PSP Remasters. If it stays on a black screen, start the game from webMAN's My Games > XML > Games > PSP instead (Settings > XMB shortcuts > webMAN XMB folders).}
+MGZ_A671E71B				{PSP game mounted, but no PSP launcher was found in /dev_hdd0/game (PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB.}
+MGZ_D31C435D				{The game will be there in a few seconds (the screen may stay black for a moment).}
+MGZ_7305DF0B				{Game mounted : going back to the XMB.}
+MGZ_8CDA4474				{Changing the view...}
+MGZ_3981B744				{Check all}
+MGZ_4DB2E6ED				{Uncheck all}
+MGZ_A082C740				{No ROMS in the list (ROMS/<system>/ on the HDD or a FAT32 drive)}
+MGZ_8433BD90				{Loading theme...}
+MGZ_03A8F63C				{Try Later}
+MGZ_C17C7A3D				{Too many folders (10 max)}
+MGZ_0F8C4533				{Already in the list}
+MGZ_8E1FECA4				{Checking the covers : it runs in the background (top right corner).}
+MGZ_B00179D4				{Restoring the previous game list}
+MGZ_52AC7FE5				{BIOS files}
+MGZ_84F920DB				{%.300s\n\nOn the PC : double-click mgz_windows.exe on the drive (Linux : mgz_linux), the tab 'Make a covers .pkg'. Then install the MGZModCovers.pkg it makes.}
+MGZ_EBB2B8F4				{Covers list for the PC}
+MGZ_AB0C6838				{Full rescan}
+MGZ_EBDF74B8				{Scan only changed game paths}
+MGZ_04818134				{%d new game%s added from the chosen folders and drives, %d no longer there taken out.}
+MGZ_4126FC30				{Done.\n\nNote : webMAN's autoboot is set to\n%s\nand it wins over the last game. Turn autoboot off in webMAN's setup to get the last game.}
+MGZ_F245FDCB				{Couldn't change webMAN's setting}
+MGZ_8076EAA8				{webMAN MOD settings}
+MGZ_EF624EF3				{Loading language : %s}
+MGZ_51C7A2D5				{Reloading Theme...}
+MGZ_0479E871				{It couldn't be deleted (its drive read-only, or not connected).}
+MGZ_49EE52E4				{ROM deleted}
+MGZ_00577147				{Delete this ROM from its drive ?\n\n%.300s\n\nThis can't be undone.}
+MGZ_B9541A85				{%s\n\nSystem : %s\nSize : %.1f MB\nCore : %s (%s)\n\n%.300s}
+MGZ_6A0A53E4				{Core : %s}
+MGZ_1D0796AF				{Core : automatic}
+MGZ_1EB67DF5				{Core for this ROM}
+MGZ_B455B57D				{No other core for this system is installed.}
+MGZ_36880693				{Added to favorites}
+MGZ_EEA0E270				{Removed from favorites}
+MGZ_6B3DEFA6				{Title ID}
+MGZ_144D47C5				{Downloading update v%f}
+MGZ_29C60AFC				{Parsing xml...}
+MGZ_F52A5E24				{Loading xml...}
+MGZ_D618CC54				{Downloading xml...}
+MGZ_41EC7D39				{%X : ISO    : %02X%02X%02X%02X}
+MGZ_BE4059A5				{Next ID}
+MGZ_494229B6				{Setting mecha HACK to show GODZCD as GODZCDDA. So, it fake cd to be cdda}
+MGZ_0B8A4E93				{Type game folder names (e.g. PS2ISO, PSAGAMES): only those folders are scanned again.}
+MGZ_0B5DEA8D				{On: while ManaGunZ is open, the ROMs' big XMB pictures (next to the game on the XMB) are made in the background, one every few seconds. Off: only Download covers or the PC tool make them.}
+MGZ_6F2DE350				{On: the 3D coverflow shows the selected game zoomed in, from startup too. L3 in the coverflow toggles it and remembers the choice.}
+MGZ_0C4E4554				{On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.}
+MGZ_9E983B75				{On: after mounting a PS3, PS2 or PS1 game from ManaGunZ, the XMB selects its disc icon in the Game column (nothing is opened or started).}
+MGZ_F5170E80				{On: arcade ROMs the MAME check found won't run in MAME 2003-Plus, FBNeo, MAME 2003 or MAME 2000 are hidden from the game list. Off: they're shown.}
+MGZ_61ECF94B				{ROMs that didn't run in any core (ManaGunZ finds out or asks after a ROM is started). Review them, move them to ROMS_not_working on their drive, or delete them.}
+MGZ_5AEF4FC5				{Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.}
+MGZ_AB815DFE				{Shows what webMAN MOD needs to mount the last game at startup, and what's missing.}
+MGZ_3E097CC5				{Looks for every game's cover files again (use it after adding or deleting covers yourself).}
+MGZ_B7429957				{Writes a list of your games with links to their covers, to open on a PC.}
+MGZ_634DC71A				{Extracting archive...}
+MGZ_5E98C4F3				{Setting permissions...}
+MGZ_B8E93CDC				{Converting to PNG...}
+MGZ_BF1A8A36				{Converting to JS...}
+MGZ_DC05A097				{Converting to wav...}
+MGZ_A167ADAE				{Converting to DDS...}
+MGZ_4C4FCE10				{Extracting QRC...}
+MGZ_FE4B002F				{Extracting RAF...}
+MGZ_219F3D19				{Extracting P3T...}
+MGZ_B0D02C91				{Extracting THM : %s}
+MGZ_96279381				{Decompressing CSO : %s}
+MGZ_74109588				{Compressing ISO : %s}
+MGZ_4623B77A				{Converting to ISO : %s}
+MGZ_D7050ACE				{Extracting %s}
+MGZ_777598B6				{A folder can't be pasted into itself}
+MGZ_2B3E681D				{Not found !}
+MGZ_0EEA3884				{Found !}
+MGZ_F975B572				{, some kept (their original is gone)}
+MGZ_795336BE				{, some left (something's at their old place, or they're gone)}
+MGZ_392A3344				{%s : %d done%s}
+MGZ_A3C64A13				{Deleting the copy : %s}
+MGZ_01A8F578				{Moving back : %s}
+MGZ_48B7EAF0				{No title in the game's PARAM.SFO (not a valid one) : %s}
+MGZ_2D105BB5				{Failed to open %s}
+MGZ_304F5054				{Not a valid PARAM.SFO : %s}
+MGZ_9371364F				{Too many files...}
+MGZ_B44F257F				{Latest version : %.2f}
+MGZ_8E80AF03				{Current version : %.2f}
+MGZ_F601E442				{No game ticked.}
+MGZ_51BC9328				{%d file%s deleted. webMAN's My Games shows its own list again (after webMAN refreshes it, or a restart).}
+MGZ_FF3227DA				{No game in the list.}
+MGZ_C3DCB949				{Later : Settings > XMB shortcuts > webMAN XMB folders > Make all new scripts.\n\nThe games' maps are made again then.}
+MGZ_9AF89411				{Deleting the games' maps : %d games, %d maps}
+MGZ_95AF79D9				{Deleting the games' maps...}
+MGZ_13AE6929				{No NTFS / exFAT games in the list.}
+MGZ_290E8397				{Tick all}
+MGZ_271E89FC				{Untick all}
+MGZ_A64F1126				{No game for this console.}
+MGZ_FFC68012				{%d games, %d ticked}
+MGZ_8F774765				{Games for the XMB  -  %d ticked}
+MGZ_0AF9853D				{Nothing to delete : those ISOs aren't on the internal HDD any more.\n\nThe XMB folder is made again without them.}
+MGZ_9EB909DF				{Deleting %s}
+MGZ_2230BF10				{Nothing to delete.}
+MGZ_12271F1A				{No PS2 ISOs on the internal HDD.}
+MGZ_E0CDEEB2				{Reading PS2ISO on the internal HDD...}
+MGZ_9C8A915E				{Recently mounted folders : reading the XMB's games list (%d MB)}
+MGZ_AE147E1C				{Recently mounted folders : %d / 69 files%s}
+MGZ_56FBD81D				{Not a number : nothing changed}
+MGZ_D1CDB500				{%s games per console : making the XMB's folders again}
+MGZ_1A351011				{Recently mounted}
+MGZ_F9DF22F5				{Games kept per console in the XMB's Recently mounted (0 : unlimited)}
+MGZ_CA227155				{the XMB's}
+MGZ_4220821C				{%d game%s taken out of %s Recently mounted.}
+MGZ_4A7BB625				{ManaGunZ's Recently mounted is empty.}
+MGZ_9EE87B46				{The XMB's Recently mounted is empty.}
+MGZ_8D5DEF38				{Folder lists and icons : ROMS / %s : %d / %d games  (this part can't be stopped)}
+MGZ_1320EA2F				{Noting which ROMs still need a big XMB picture (the PC tool makes them)  -  %d / %d games  (O : stop)}
+MGZ_1BB998BB				{XMB pictures (the big picture next to a ROM on the XMB) : %d / %d games, %d made  -  O : stop (the ManaGunZ PC tool is much faster)}
+MGZ_EB92932F				{A USB drive's number changed : the XMB's game entries fixed}
+MGZ_F88508F1				{Delete launcher directory...}
+MGZ_EDE2075F				{Make Package...}
+MGZ_508AC652				{Set pkg name...}
+MGZ_5641E62C				{Make new EBOOT...}
+MGZ_E2B840D1				{Extract EBOOT...}
+MGZ_6D442C25				{Create AutoMount...}
+MGZ_E5508249				{Set title...}
+MGZ_66D412B0				{Set title ID...}
+MGZ_950F5441				{Copy param...}
+MGZ_1449FBF3				{Copy icon0...}
+MGZ_2334456C				{Copy self...}
+MGZ_A8886DD1				{Copy scetool data...}
+MGZ_6074D10E				{Copy iso plugin...}
+MGZ_78B31788				{Copy loc...}
+MGZ_9AD468A4				{Game found !}
+MGZ_8CD85FEF				{Searching in other devices...}
+MGZ_0E7CBA28				{Making PKG...}
+MGZ_A4262A66				{Packing data...}
+MGZ_6D9F6FC7				{Building filetable...}
+MGZ_DABC1A59				{Doom : %s copied for the mods (once)}
+MGZ_78FC360B				{This ROM couldn't be found in the games lists from the PC tool.\n\nMake the games list again with the PC tool (Create games list for ManaGunZ), then pick the game again in Games MGZmod.}
+MGZ_03583375				{The %d MAME ROMs that won't run are on a drive that isn't connected : connect it and check again to delete them.\n\nUntil then they're hidden from the list (Settings > Toggles : hide MAME ROMs that won't run).}
+MGZ_1C9909BA				{%d zips deleted.\n\nScan the ROMS folder again to take them out of the list (until then they're hidden).}
+MGZ_E9812E88				{ (some by name)}
+MGZ_6D7E3BC4				{ by name (drive not connected)}
+MGZ_7582F6C8				{%d MAME ROMs checked%s.\n\nWill run : %d (mame2003-plus %d, FBNeo %d, mame2003 %d, mame2000 %d)\nWon't run : %d\n- %d unknown to these cores\n- %d need their parent zip in the same folder\n- %d other files than the cores' sets\n- %d not working, %d need a CHD, %d BIOS}
+MGZ_50DFED7C				{MAME check cancelled (%d of %d checked) : not saved, nothing deleted.\n\nThe last check's results are kept.}
+MGZ_9787CB95				{Checking MAME ROMs : %d / %d%s}
+MGZ_40465F02				{Reading the last check's results...}
+MGZ_2EF0081E				{No arcade ROMs in the list (ROMS/MAME, ARCADE, NEOGEO, FBNEO, FBA).}
+MGZ_341E35E5				{The MAME lists (USRDIR/sys/mame/*.idx) aren't there : install ManaGunZ's pkg again.}
+MGZ_085B074D				{(no USB drive)}
+MGZ_7B2F6F59				{%d games these cores run aren't in your list (%d originals, %d clones).\n\nManaGunZ_MAME_missing.txt is at the root of : %s\nAlso in USRDIR/setting/mame_missing.txt}
+MGZ_E6F96D79				{It couldn't be done : is its drive connected ?}
+MGZ_543F5600				{Moved to ROMS_not_working.}
+MGZ_DA314EC5				{\n\nThe others' drives aren't connected : try again with them plugged in.}
+MGZ_4266C40E				{moved to ROMS_not_working}
+MGZ_3BAC52EF				{%d of %d ROMs %s.%s}
+MGZ_389A3499				{No ROMs on the list.\n\nAfter a ROM is started, ManaGunZ finds out (or asks) whether it ran ; the ones that didn't run in any core are listed here.}
+MGZ_672F317C				{RetroArch couldn't load %.120s in any of its cores.}
+MGZ_3C1EFE77				{%.120s didn't run in any core and was recorded. To move or delete it : SELECT > Global settings > Review/Move/Delete ROMS that didn't run.}
+MGZ_6D3BC4D7				{Next time %.120s starts with %s.}
+MGZ_F751EBE9				{Added to Review/Move/Delete ROMS that didn't run (Settings). It's hidden from the game list and the XMB folders.}
+MGZ_42EDD72D				{%d %%  -  %.0f / %.0f MB  -  %.1f MB/s  -  %d:%02d left  (O : cancel)}
+MGZ_D01ED483				{Copying to the internal HDD%s%s}
+MGZ_0626AE27				{Unpacking %s}
+MGZ_EBA991EC				{BIOS : %s}
+MGZ_223729AC				{None of your ROMS systems uses a BIOS that can be chosen here.}
+MGZ_B0EF527D				{There's no Standard one kept : nothing changed (no BIOS was there before).}
+MGZ_14B64095				{BIOS : looking on the drives for %s files (%d bytes)}
+MGZ_CCD14165				{BIOS : %s (blueMSX : the whole folder)}
+MGZ_8A2E3EDD				{%.0f / %.0f MB  -  waiting for the USB drive... %d s  (O : cancel)}
+MGZ_04A9360B				{0 / %.0f MB  -  starting  (O : cancel)}
+MGZ_669AC622				{%s  -  the game : %.0f MB (%.2f GB)}
+MGZ_DC33BBC3				{Copying to the internal HDD}
+MGZ_F1F6C6BC				{Deleting an old copy to make room : %s}
+MGZ_5CCCBA0E				{The copy on the HDD is damaged : copying it again}
+MGZ_1088CF8D				{Same size : using the copy on the internal HDD}
+MGZ_5DBD9995				{BIGGER : not the same file}
+MGZ_4B46B594				{SMALLER : incomplete copy}
+MGZ_AADE9659				{On the internal HDD  : %.0f MB  (%llu bytes)  -  %s}
+MGZ_3C2E246A				{To mount (USB drive) : %.0f MB  (%llu bytes)}
+MGZ_B082CBA1				{The game is already on the internal HDD}
+MGZ_4F71AF10				{(more in USRDIR/setting/lastgame_check.txt)}
+MGZ_1C11DF67				{Patching explore_pluging...}
+MGZ_09DAB046				{Apply reactPSN patch to libfs...}
+MGZ_0B9026B5				{Apply IRIS patch to libfs...}
+MGZ_02C47FF6				{Disconnecting all USB device}
+MGZ_938BCEDA				{Re-signing %s}
+MGZ_858C15D2				{Re-signing EBOOT.BIN}
+MGZ_37AEE85E				{Covers pkg : marking the games that have covers (once after it's installed)}
+MGZ_645E08E8				{\nWith the ManaGunZ PC tool, for the covers : mgz_windows.exe (Windows), mgz_linux (Linux).}
+MGZ_CCDF2828				{%d games listed.\n\nManaGunZ_covers_list.html (open it in a browser on a PC) and .txt are at the root of : %s%s\n\nAlso in USRDIR/setting/covers_list.html}
+MGZ_1BCFDB16				{Covers list : the ROMs' checksums for the PC tool : %d / %d%s  (O : stop, the ones done are kept)}
+MGZ_D6760999				{, about %llu min left}
+MGZ_C54FC46F				{Checking covers : %d / %d  -  %s}
+MGZ_E0038774				{%d checked, %d missing a cover}
+MGZ_33D58100				{ (the others : the saved check)}
+MGZ_1E6EEF01				{%d games to check%s  (O : cancel, the ones checked are remembered)}
+MGZ_4BA6C40A				{\n\nSome are on drives that aren't connected : connect them and clear again.}
+MGZ_EA7CB209				{%d export file%s deleted.%s}
+MGZ_B7D83704				{That's a healthy PS3 drive.}
+MGZ_5F31A262				{Slower than a healthy PS3 : a loose drive cable / connection is the most likely cause (reseat it).}
+MGZ_466D448D				{Internal drive speed :\nBig file : write %.1f MB/s, read %.1f MB/s  (a healthy PS3 : about 20-30 MB/s)\nSmall files : create %.1f ms, look up %.2f ms, delete %.1f ms each  (healthy : under 10 ms)\n%s}
+MGZ_B1D354BC				{Testing the internal drive : 50 small files}
+MGZ_6F8C01AB				{Testing the internal drive : reading %d MB}
+MGZ_64B65527				{Testing the internal drive : writing %d MB}
+MGZ_E279F743				{\n\nSome couldn't be deleted.}
+MGZ_CD5FCDFE				{%d package file%s deleted (%s freed).%s}
+MGZ_C45E7276				{ (some drives failed)}
+MGZ_C1120489				{The ManaGunZ PC tool is on : %s%s\n\n1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n2. Windows : open the drive and double-click mgz_windows.exe : its window opens in the web browser.\n   Linux : double-click mgz_linux, or run ./mgz_linux in a terminal in the drive's folder.\n3. Tab 'Create games list for ManaGunZ' : tick the drives, press the button, wait for 'Done'.\n   It reads every disc image and game folder and leaves one small list file on each drive.\n4. Plug the drives back into the PS3 and start ManaGunZ Mod : it applies the list at launch\n   (no slow scan of those games), keeps it in its own folder and deletes the file from the drive.\n\nThe tab 'Make a covers .pkg' makes a pkg of the missing covers. Run the list again after adding games.\nSettings > Clear exports deletes the tool from the drives.}
+MGZ_564EDF41				{The ManaGunZ PC tool couldn't be copied (no USB drive picked, or the copies failed).}
+MGZ_03B28983				{Copying %s to %s}
+MGZ_5DB86887				{The ManaGunZ PC tool isn't in ManaGunZ (USRDIR/sys/pc/mgz_linux) : install ManaGunZ's pkg again.}
+MGZ_866DFCFC				{Not on a drive}
+MGZ_62B818ED				{Put it there}
+MGZ_4BFD7C17				{No FAT32 USB drive : plug one in.}
+MGZ_DEDF8106				{It needs a FAT32 drive : the PS3 can't write to NTFS or exFAT drives. You can plug a drive in now : it shows up here after a second or two.}
+MGZ_A64E698E				{Which drive for %s ?}
+MGZ_B78CD7BB				{Covers : %d / %d gone through  -  %s}
+MGZ_B540B94E				{%u new, %u already there, %u not found%s}
+MGZ_6EFD6AE9				{Downloading covers}
+MGZ_E40D3C23				{Downloading the covers of the new games}
+MGZ_45833451				{Nothing to do : the scanned list is used as it is.}
+MGZ_69EF7ADA				{Deleting ManaGunZ's covers}
+MGZ_FB9EC38E				{FAILED : %s}
+MGZ_6E62A012				{Downloading 3D covers}
+MGZ_1DC4E2CF				{%d IRD file(s) found}
+MGZ_DF59ACE1				{Checking MD5...}
+MGZ_164B9FB4				{Downloading IRD ...}
+MGZ_FB9E35D0				{Searching IRD...}
+MGZ_C8BFFE09				{Saving Original files...}
+MGZ_2D8AE444				{Getting CRC32}
+MGZ_12B6D6B2				{CRC from renascene : %X}
+MGZ_5257806D				{%s plugged}
+MGZ_860FDF5C				{%s unplugged}
+MGZ_0577590D				{Please wait even more...}
+MGZ_BB013E0A				{Please wait...}
+MGZ_FB869C98				{Disc is inserted.\n}
+MGZ_B7BF055C				{Disc is ejected.\n}
+MGZ_3ACD10DE				{SD card device is plugged.\n}
+MGZ_8C3597A8				{Memory stick device is plugged.\n}
+MGZ_35E864AA				{Compact flash device is plugged.\n}
+MGZ_2FB7FD67				{USB device %03d is plugged.\n}
+MGZ_7D8468FE				{USB device %03d is unplugged.\n}
+MGZ_448D68D0				{Get devices}
+MGZ_BD802F5B				{A USB drive was plugged in or removed : looking at the drives again}
+MGZ_0C25D6B5				{GAMEPIC : %d/%d slots}
+MGZ_DE10ADE9				{RAM %.1f%% - %s/%s}
+MGZ_BCC66DAA				{Scanning %s}
+MGZ_38D862F0				{ Warning : nSent != toSend | %d != %d}
+MGZ_DA8F74F1				{* 3Dump.bin found}
+MGZ_CB7EB67C				{PlayStation Portable}
+MGZ_CCA3C40B				{PlayStation 2}
+MGZ_CBA3C278				{PlayStation 3}
+MGZ_D7FAC91F				{Game list cache : %s}
+MGZ_14E05B96				{Loading the saved game list : %d / %d}
+MGZ_5BBF2167				{Game list cache : none yet}
+MGZ_B903E301				{The saved game list couldn't be read : %s used}
+MGZ_6EBB09CA				{%d new games, %d no longer there (%d already in the list)}
+MGZ_73D5C394				{Taking out the %d games no longer there...}
+MGZ_D502C309				{Games no longer there : checked %d of %d in the scanned folders (%d no longer there)}
+MGZ_0C0EDC34				{Scanning : %s}
+MGZ_44238FDE				{Looking for new games : %s}
+MGZ_569E13CD				{New : %s}
+MGZ_342FD031				{%d new  -  %d looked at in %d folders  -  reading %s}
+MGZ_9B18520D				{%d new  -  %d looked at in %d folders  -  %s}
+MGZ_6955F491				{(START : add more folders to scan)}
+MGZ_334DE370				{%.80s : %d files looked at (%d new)}
+MGZ_A7F21747				{Sifting %s}
+MGZ_CF65853E				{Sorting the game list}
+MGZ_C8E197B0				{Update Favorite}
+MGZ_9F904C08				{Removing game from list}
+MGZ_619A1C62				{Path : %s\n}
+MGZ_97EAEA3E				{Calculating hash...}
+MGZ_A9BC970A				{\nPath : %s\n}
+MGZ_B36D3172				{Calculating MD5...}
+MGZ_EBE09391				{Calculating SHA1...}
+MGZ_C3B004A4				{You'll type the other folder when the scan ends}
+MGZ_237950A4				{Queued : %s (scanned after this scan)}
+MGZ_D1E8E046				{Drives : %s}
+MGZ_041154C2				{Folders at the root of the drives, e.g. PS2ISO, ROMS}
+MGZ_2DBBB615				{%s is read and written by the PS3 itself : it's written at once.\n\nYou can unplug it when nothing's being copied to it.}
+MGZ_5D9E1669				{Cancelled : no list made, nothing written to the drives.}
+MGZ_A593608B				{Reading the games' maps : %d / %d games}
+MGZ_78942A87				{Reading the games' maps...}
+MGZ_1EA0CC10				{ and the exFAT ones}
+MGZ_8B1A92CC				{%d NTFS drive%s%s unmounted : you can unplug %s now.\n\nThey come back when plugged in again (or at the next start). The FAT32 drives : safe to unplug when nothing's being copied.}
+MGZ_0A5088D8				{[%d/%d] File: %s Size: %ld\n}
+MGZ_7CDB3210				{Extracting '%s' (%ld) ...}
+MGZ_4437EEF9				{OpenArchive '%s' Failed!}
+MGZ_27859FD1				{UnRAR [%s]}
+MGZ_23D465E8				{The ird already exists in DB}
+MGZ_A426994C				{Check if ird exist}
+MGZ_A0FEF3DC				{Getting ird signature}
+MGZ_93D4BE31				{Uploading IRD}
+MGZ_8B8DFB26				{Saving IRD}
+MGZ_ED3A6FEC				{Compressing footer...}
+MGZ_0821A0D2				{Compressing header...}
+MGZ_895ABC7A				{Calculating files' MD5...}
+MGZ_A09C8740				{Gathering data...}
+MGZ_0EE68562				{Building IRD...}
+MGZ_806294FA				{Decrypting offset 0x%llX to 0x%llX\n}
+MGZ_C9A7B346				{Copying offset 0x%llX to 0x%llX}
+MGZ_9469D457				{Region #%02d}
+MGZ_285C80EA				{Get current date}
+MGZ_CBEC9200				{Failed to upload...}
+MGZ_9C13D24A				{Failed to upload, retry...}
+MGZ_BCDF4D1C				{IRD_sig %s}
+MGZ_94880613				{Can't get PUP_VERSION, looking for PS3_SYSTEM_VERS}
+MGZ_3F5C06E6				{O : stopping the scan (the games found so far are kept)}
+MGZ_47F1E052				{Going on}
+MGZ_984F0D38				{Cancelling : what's done so far is kept}
+MGZ_F3AF22C9				{O again to cancel : what's been done so far won't be saved (X : keep going)}
+MGZ_4C13C944				{Disable DEBUG temporarily}
+MGZ_2B30EC21				{Add folders}
+MGZ_B10B865C				{Stop (keeps the games found)}
+MGZ_6FF33CCC				{Cancel (what's done is kept)}
+MGZ_076E862A				{Keep going}
+MGZ_DCDE656F				{Cancel : what's done so far won't be saved}
+MGZ_627A5DA1				{Installing Theme...}
+MGZ_BB623CE6				{Making GRID_ANIMATED Background...}
+MGZ_6BB8475C				{Extracting Background...}
+MGZ_576678EB				{FILE : %s}
+MGZ_BBE68F0C				{Making APNG...}
+MGZ_01845B19				{Loading %s}
+MGZ_F81517F8				{Covers : %d moved into their sub-folders (quicker look-ups)}
+MGZ_3B9EEE87				{MGZ IO}
+MGZ_11E2C14C				{Get size scaled...}
+MGZ_FF1C5878				{Writing bitmap data...}
+MGZ_329789C0				{Get bitmap data...}
+MGZ_F6D72A26				{Write headers}
+MGZ_CFC3160C				{Define headers}
+MGZ_18210E27				{Open file %s}
+MGZ_7A05D68D				{TIFFGetField height}
+MGZ_8E8EFD32				{TIFFGetField width}
+MGZ_90E756B4				{Unsupported format %X}
+MGZ_FF75DD69				{GIM_BLOCK_IMAGE not found}
+MGZ_8CD8C725				{* block offset 0x%X, block.id 0x%X}
+MGZ_EDAA7A1E				{Search GIM_BLOCK_IMAGE}
+MGZ_2662BCE7				{Reading the names in %s : %d so far  (once, then every look-up is instant)}
