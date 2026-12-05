@@ -62,8 +62,8 @@ Some systems need BIOS files (your own); ManaGunZ reports which ones are missing
 
 ## Needs
 
-- A PS3 with a Cobra CFW (tested on Evilnat 4.93 and Rebug). HEN isn't tested.
-- [webMAN MOD](https://github.com/aldostools/webMAN-MOD) for the XMB folders and mounting from the XMB (tested with 1.47.48).
+- A PS3 with a custom firmware (CFW). ManaGunZ Mod itself runs like the original ManaGunZ; this mod is tested on Cobra CFWs (Evilnat 4.93, Rebug). HEN isn't tested.
+- Only for the webMAN XMB folders ("Games MGZmod"): [webMAN MOD](https://github.com/aldostools/webMAN-MOD) (tested with 1.47.48) and a **Cobra** CFW. The folders' ROM and PSP entries mount through Cobra.
 - No games, ROMs or BIOS files are included: use your own.
 
 ## Building

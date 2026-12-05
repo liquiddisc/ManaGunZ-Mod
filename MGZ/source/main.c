@@ -30679,6 +30679,18 @@ void mamba_Mount()
 #define WM_TMP				"/dev_hdd0/tmp/wmtmp"
 #define WM_LAST_GAME_TXT	WM_TMP "/last_game.txt"
 #define WM_LAST_GAMES_BIN	WM_TMP "/last_games.bin"
+// (user 12-05 : XMB ROM mounts took ~7 s : webMAN's ROM mount looks up files beside the ROM, and on FAT32 each look-up in
+// a folder of thousands (SNES : 4300) reads its whole list, ~0.9 s) the XMB's ROM entries mount the ROM through a path on
+// the HDD remapped to it : MGZ_FAST_ROMS<drive>/<rest> -> /dev_<drive>/<rest> (looks beside it : the HDD's empty folder).
+// Tested : 1.1 s, right title, the game starts. ManaGunZ reads the real path back (fast_rom_real)
+#define MGZ_FAST_ROMS	"/dev_hdd0/tmp/mgz_roms/"
+static void fast_rom_real(char *p)
+{
+	int fl = strlen(MGZ_FAST_ROMS);
+	if(p == NULL || strncmp(p, MGZ_FAST_ROMS, fl) != 0) return;
+	char t[1024]; snprintf(t, sizeof(t), "/dev_%s", p + fl);
+	strcpy(p, t);
+}
 #define WM_MAX_LAST_GAMES	5
 #define WM_MAX_PATH_LEN		512
 
@@ -32355,7 +32367,8 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 // then webMAN Games (the Game column's xmb_app3 : fb.xml), as webMAN's own goto_xmb_home
 // (user 12-03, back as an option : the PS3 started on the Network column) the Game column straight away, nothing passed through
 // on the way (the old one went by Network to force a move) and no folder selected ; once more 1 s after
-#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20game;/wait.ps3?1;/xmb.ps3$focus_category%20game"
+// (user 12-05 : the second jump showed as a double move at boot ; the first one always takes : only it)
+#define MGZ_GAMECOL_CMD		"/wait.ps3?xmb;/xmb.ps3$focus_category%20game"
 static void boot_gamecol_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/boot_game_column.txt", ManaGunZ_id); }
 static u8 get_boot_gamecol_read()
 {
@@ -34650,6 +34663,7 @@ static void recent_from_webman_bin()
 		char wp[WM_MAX_PATH_LEN];
 		memcpy(wp, lg->path[(lg->last + WM_MAX_LAST_GAMES - k) % WM_MAX_LAST_GAMES], WM_MAX_PATH_LEN);
 		wp[WM_MAX_PATH_LEN - 1] = 0;
+		fast_rom_real(wp);
 		if(wp[0] != '/') continue;
 		int g = -1, i;
 		for(i = 0; i <= game_number; i++) if(list_game_path[i] && strcmp(list_game_path[i], wp) == 0) { g = i; break; }
@@ -34696,6 +34710,7 @@ static void recent_from_webman_txt()
 	free(m);
 	char *e = strpbrk(wp, "\r\n");
 	if(e) *e = 0;
+	fast_rom_real(wp);
 	if(wp[0] != '/') return;
 	int g = -1, i;
 	for(i = 0; i <= game_number; i++) if(strcmp(list_game_path[i], wp) == 0) { g = i; break; }
@@ -35596,6 +35611,7 @@ void rom_verdict_check()
 	if(t3 == NULL) { free(lp); return; }
 	lp = t3; lp[sz] = 0;
 	char *e = strpbrk(lp, "\r\n"); if(e) *e = 0;
+	fast_rom_real(lp); // (shorter : in place)
 	char mark[32];
 	snprintf(mark, sizeof(mark), "%lld", (long long) sl.st_mtime);
 	if(strstr(lp, "/ROMS") == NULL || rv_get(lp, NULL, 0) == 'Y') { SaveFile(sp, mark, strlen(mark)); free(lp); return; }
@@ -40440,7 +40456,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// (user 12-04 : the disc spot kept the last game's title) webMAN's mount sends the XMB its disc eject / insert only
 					// when no disc is in (cobra_map_game) : the last ROM's disc still was, the XMB never read the new title. Sent here
 					// after the mount : tested, both spots right, one move (PLAYSTATION 3 spot), the game starts
-					{ int ml = strlen(mc); snprintf(mc + ml, sizeof(mc) - ml, ";/wait.ps3?2;/xmb.ps3$eject;/wait.ps3?2;/xmb.ps3$insert"); }
+					{ int ml = strlen(mc); snprintf(mc + ml, sizeof(mc) - ml, ";/xmb.ps3$eject;/wait.ps3?1;/xmb.ps3$insert"); }
 					// (user 12-04) a firmware without the PLAYSTATION 3 spot (the XMB's app_home item : seg_gamedebug in its
 					// category_game.xml, how webMAN tells) : webMAN moves nowhere and the insert alone didn't move the XMB on
 					// Evilnat : the disc spot selected instead, the one move. Not stripped by xmb_strip_jump (its wait in the middle).
@@ -40486,14 +40502,22 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;b=/dev_hdd0/tmp/mgz_zero128.bin;"
 							"/write.ps3?f=/dev_hdd0/game/PKGLAUNCH/PS3_GAME/PARAM.SFO&amp;pos=0x378&amp;t=%s;", te);
 					}
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3" MGZ_PKG_OWN_BAT ";%s/wait.ps3?2;/mount.ps3%s;/wait.ps3?1;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
+					// (user 12-05 : faster) the ROM through the HDD path (MGZ_FAST_ROMS) : not on the HDD already ; no waits around
+					// the mount (tested)
+					char fremap[1100] = "", fmount[1100];
+					snprintf(fmount, sizeof(fmount), "%s", mount[i]);
+					if(strncmp(mount[i], "/dev_", 5) == 0 && strncmp(mount[i], "/dev_hdd0/", 10) != 0 && strchr(mount[i] + 5, '/')) {
+						snprintf(fmount, sizeof(fmount), MGZ_FAST_ROMS "%s", mount[i] + 5);
+						snprintf(fremap, sizeof(fremap), "/remap_ps3%s&amp;to=%s;", fmount, mount[i]);
+					}
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3" MGZ_PKG_OWN_BAT ";%s%s/mount.ps3%s;/remap_ps3/dev_bdvd/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						";/remap_ps3/app_home/PS3_GAME/USRDIR/launch.txt&amp;to=" PKG_LAUNCH_MGZ
 						// (12-03 : webMAN's ROM mount deletes the disc's ICON0 (its copy_rom_media) : the XMB kept the last game's
 						// icon or showed a PS3 disc. The disc's icon path mapped to the glass one (only read : nothing written
 						// through it) ; ManaGunZ's start unmaps it (pkg_core_unmap) : the console's icon after)
 						";/remap_ps3/dev_bdvd/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png"
 						";/remap_ps3/app_home/PS3_GAME/ICON0.PNG&amp;to=/dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png" MGZ_APP_HOME_BACK "%s",
-						pre, mount[i], ManaGunZ_id, ManaGunZ_id, mc);
+						pre, fremap, fmount, ManaGunZ_id, ManaGunZ_id, mc);
 					// (started from the PLAYSTATION 3 spot : the launcher runs from /app_home : that path too)
 				} else
 				if((!rom_webman_ok(list_game_path[i]) || cd_img) && mk_there)
@@ -42206,13 +42230,15 @@ static void wm_custom_hdd_info(const char *counts)
 	// ("Recently played" -> "Recently launched" : its title and info line)
 	{
 		// (12-03 user : "Recently mounted" : a game is in it once mounted, started or not)
-		static const char *rp[4][2] = {
+		static const char *rp[5][2] = {
 			{"<P key=\"title\"><>Recently played</></P>", "<P key=\"title\"><>Recently mounted</></P>"},
-			{"<>The games played last : the console played last first</>", "<>The games mounted last : the console mounted last first</>"},
+			{"<>The games played last : the console played last first</>", "<>The games mounted last, newest first. Games mounted from the XMB are added when ManaGunZ is opened again</>"},
 			{"<P key=\"title\"><>Recently launched</></P>", "<P key=\"title\"><>Recently mounted</></P>"},
-			{"<>The games launched last : the console launched last first</>", "<>The games mounted last : the console mounted last first</>"}};
+			{"<>The games launched last : the console launched last first</>", "<>The games mounted last, newest first. Games mounted from the XMB are added when ManaGunZ is opened again</>"},
+			// (user 12-05 : say when the XMB's mounts get in : only at ManaGunZ's next start)
+			{"<>The games mounted last : the console mounted last first</>", "<>The games mounted last, newest first. Games mounted from the XMB are added when ManaGunZ is opened again</>"}};
 		int r;
-		for(r = 0; r < 4; r++) {
+		for(r = 0; r < 5; r++) {
 			char *q = strstr(m, rp[r][0]);
 			if(q == NULL) continue;
 			int ol = strlen(rp[r][0]), nl = strlen(rp[r][1]), hd = q - m;
@@ -43365,7 +43391,7 @@ static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 	}
 	// (inside webMAN's "Games MGZmod" entry : "Games", as it was before flowfix "Games MGZmod" (the same name twice))
 	xput(f, "<T key=\"mgz_games\">%s<P key=\"title\"><>Games</></P><P key=\"info\"><>%d games (ManaGunZ)</></P></T>"
-		"<T key=\"mgz_recent\">%s<P key=\"title\"><>Recently mounted</></P><P key=\"info\"><>The games mounted last : the console mounted last first</></P></T>"
+		"<T key=\"mgz_recent\">%s<P key=\"title\"><>Recently mounted</></P><P key=\"info\"><>The games mounted last, newest first. Games mounted from the XMB are added when ManaGunZ is opened again</></P></T>"
 		"<T key=\"mgz_sc\">%s<P key=\"title\"><>Saved shortcuts</></P><P key=\"info\"><>ManaGunZ's shortcut pkgs : PS3, PS2, PS1, PSP, ROMS</></P></T>",
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1), ok_n, xmb_icon_file(MGZ_ICON_DIR "/games.png", -1),
 		xmb_icon_file(MGZ_ICON_DIR "/games.png", -1));
@@ -64790,10 +64816,11 @@ int main(int argc, char *argv[])
 					pkg_rom[r > 0 ? r : 0] = 0;
 					char *e = strpbrk(pkg_rom, "\r\n"); if(e) *e = 0;
 					if(strncmp(pkg_rom, "/dev_", 5) != 0) pkg_rom[0] = 0;
+					if(strlen(pkg_rom) < sizeof(pkg_rom) - 8) fast_rom_real(pkg_rom);
 				}
 			}
 			if(a > 0 && argv[a] && strncmp(argv[a], "/dev_", 5) == 0 && !strcasestr(argv[a], ".self") && !strstr(argv[a], "EBOOT")
-			&& strlen(argv[a]) < sizeof(pkg_rom)) strcpy(pkg_rom, argv[a]);
+			&& strlen(argv[a]) < sizeof(pkg_rom)) { strcpy(pkg_rom, argv[a]); fast_rom_real(pkg_rom); }
 		}
 		// started from the ROM disc (its loader : "mgz_app_home", /app_home mapped to the ROM disc) : not a PSP game,
 		// its ROM (rom_disc_request). Seen here : init_ManaGunZ unmaps /app_home
