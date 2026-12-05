@@ -1880,7 +1880,7 @@ static char *STR_NTFS_MAPS_HELP=NULL;
 static char *STR_PC_SCANNER_HELP=NULL;
 #define STR_PC_SCANNER_HELP_DEFAULT			"Copies the ManaGunZ PC tool (Windows / Linux) to the drives you pick. On a PC it creates the games list for ManaGunZ Mod and makes a covers .pkg, both much faster than on the PS3."
 static char *STR_FRAG_LIST_HELP=NULL;
-#define STR_FRAG_LIST_HELP_DEFAULT			"Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces."
+#define STR_FRAG_LIST_HELP_DEFAULT			"Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive. Easier: the PC tool (mgz_windows.exe / mgz_linux) > Fix fragmented games."
 static char *STR_CLEAR_EXPORTS_HELP=NULL;
 #define STR_CLEAR_EXPORTS_HELP_DEFAULT			"Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time."
 static char *STR_NTFS_SPACE_HELP=NULL;

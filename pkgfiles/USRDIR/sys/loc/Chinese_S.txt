@@ -437,7 +437,7 @@ STR_HDD_KEEP_HELP				{有多少PS2 / PSP 复制件 ManaGunZ 保留在内部的 H
 STR_HDD_COPIES_HELP				{将 PS2 ISO 列表于内部的 HDD (复制到那里播放): 选中要清除的, 或者全部清除 。 USB驱动器上的游戏暂不动. 另外在XMB上: Games MGZmod > 选择PS2 ISO从内部清除出HDD.}
 STR_NTFS_MAPS_HELP				{在被一个Windows分解或为零散游戏而设置的PC固定后,NTFS / exFAT游戏的棋子会移动而XMB上架失败. 这使得他们的地图再次出现(快速,没有复制). FAT32驱动器不需要任何驱动器.}
 STR_PC_SCANNER_HELP				{复制 ManaGunZ PC tool (Windows / Linux) 到您选择的驱动器 。 在一款PC上,它为ManaGunZ Mod创建了游戏列表并制作封面.pkg,两者都比在PS3上快得多.}
-STR_FRAG_LIST_HELP				{查找 NTFS / exFAT 游戏被分割成多块(黑屏幕,加载速度缓慢). 写一个列表和PC固定每个驱动器的脚本;在PC上,他们将每个游戏复制成更少的块.}
+STR_FRAG_LIST_HELP				{查找被分成很多碎片的 NTFS / exFAT 游戏（黑屏、加载慢）。在每个硬盘写入列表和电脑修复脚本。更简单：电脑工具（mgz_windows.exe / mgz_linux）> Fix fragmented games。}
 STR_CLEAR_EXPORTS_HELP				{删除每个连接驱动器和HDD输出的ManaGunZ列表(覆盖下载列表,缺失MAME游戏). 没有连接的驱动器下一次会被清理 。}
 STR_NTFS_SPACE_HELP				{在:NTFS驱动器的自由空间在后台被读取(大约25 s用于12 TB驱动器;同时驱动器正忙着). 关闭: 只有大小显示, 空闲空间显示 '?' 。}
 STR_AUTO_SCAN_HELP				{上:当您插入一个驱动器时,其游戏立即被添加到列表中,一个未插入的驱动器的游戏被移除. 关闭: 插入驱动器仅挂载; 其游戏在下次使用 Scan 游戏时被添加 。}
