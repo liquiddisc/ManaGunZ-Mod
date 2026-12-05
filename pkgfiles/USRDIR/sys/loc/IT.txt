@@ -457,3 +457,163 @@ STR_MGZ_RAQ1				{Sempre la XMB}
 STR_MGZ_RAQ2				{Sempre ManaGunZ Mod}
 STR_MGZ_REC0				{0 (off)}
 STR_MGZ_UNLIM				{Illimitata}
+MGZ_3F9FF11A				{Eliminare le liste esportate (coperture liste, giochi MAME mancanti) dalle radici delle unità collegate e HDD ?}
+MGZ_333292C9				{Non ho potuto ripristinare la lista di gioco precedente.}
+MGZ_1AF37E3A				{Elenco di gioco precedente ripristinato: %d giochi.}
+MGZ_8ED0B8E4				{Rimetti indietro la lista di gioco precedente ?\n\n Quello attuale è sostituito.}
+MGZ_86B47841				{Cercare i file BIOS sulle unità e copiarli dove i core li leggono ?\n\n Dove metterli: una cartella BIOS alla radice di un'unità (o ROMS/BIOS, o una cartella BIOS all'interno di una cartella superiore), con qualsiasi nome e sottocartelle (2 livelli). Ha anche guardato : BIOS / sistema / cartelle RetroArch/system alla radice, e i file denominati come BIOS in ROMS / L'intero drive non e' perquisito. \n\n Riconosciuto dalla loro MD5 (lista di libretro), copiato sotto i nomi di cui i core hanno bisogno, nella propria cartella RetroArch (e se è installato RetroArch CE). Nulla è scaricato.}
+MGZ_9160EE05				{Salvare una lista delle copertine mancanti per un PC?}
+MGZ_15521C0F				{Opzionale: %u cover%s ancora mancante. Una PC può provarli (il ManaGunZ PC tool)}
+MGZ_B7B02B0D				{Ogni gioco (per fare un pkg con tutte le copertine).}
+MGZ_99F0B0D7				{ManaGunZ_covers_list.txt alla radice delle unità USB, per ManaGunZ PC tool (mgz_windows.exe / mgz linux) su PC.}
+MGZ_2AFA764C				{Nulla salvato: le copertine scaricate PS3 sono già in ManaGunZ.}
+MGZ_A7D1E7CF				{Tutti i giochi}
+MGZ_A3B3FCC0				{Giochi manca una copertura}
+MGZ_31C306C3				{Scarica le copertine}
+MGZ_8895685C				{Per un PC (il ManaGunZ PC tool, mgz_windows.exe / mgz linux, o un browser) : ManaGunZ_covers_list.html / .txt alla radice delle unità USB, con i collegamenti di download.}
+MGZ_DD0DBB9C				{La PS3 scarica le copertine dei tuoi giochi non hanno ancora.}
+MGZ_DFC5431C				{Fare una lista di download copertine}
+MGZ_E184A933				{Scarica le copertine mancanti}
+MGZ_23DE827F				{Nessun cambiamento.}
+MGZ_AA5E0986				{%d nuovo gioco%s aggiunto alla lista, %d non più là fuori.}
+MGZ_48E23AFA				{Rescan completo fatto: %d giochi.}
+MGZ_896C38FE				{Rescan ogni gioco ?\n\n Può richiedere molto tempo con molti giochi. L'elenco corrente viene mantenuto come backup (impostazioni: Ripristino dell'elenco di gioco precedente).}
+MGZ_D57BBF9B				{Scan games}
+MGZ_D7CEAF66				{%d shortcut pkgs (circa 100 KB ciascuno) : è un sacco di icone XMB, e ogni pkg è installato uno per uno. Andiamo?}
+MGZ_9A81FE3A				{O: cancellazione}
+MGZ_BBB78B05				{Cartelle webMAN XMB: gli script di montaggio}
+MGZ_888A22AA				{Lo script di ogni gioco rifatto (una volta aggiornato ManaGunZ).}
+MGZ_CDB4C9BF				{Solo gli script nuovi e cambiati dei giochi sono scritti, gli altri sono tenuti. Più veloce.}
+MGZ_835E1A22				{Crea tutti i nuovi script}
+MGZ_DC857831				{Creare script solo per i percorsi di gioco cambiati (Added/Deleted percorsi di titolo) (Faster)}
+MGZ_70258037				{Scorciatoie XMB}
+MGZ_9DA02A6A				{ATTENZIONE: cancella le cartelle ManaGunZ realizzate nei My Games di webMAN (i tuoi giochi non sono toccati).}
+MGZ_327DBB72				{Scegliere quali giochi per fare un piccolo pkg per gioco da installare. I pkgs saranno nei file del pacchetto di installazione di XMB.}
+MGZ_92FC8724				{webMAN's My Games > Giochi MGZmod / Risparmiate scorciatoie > PS3, PS2, PS1, PSP, ROMS. Fatto in pochi secondi.}
+MGZ_B3777C56				{AVVERTENZA Rimuovere le cartelle webMAN XMB}
+MGZ_F2BDD21E				{Fare i file pkg di collegamento}
+MGZ_E33A03BA				{webMAN XMB (tutti i giochi)}
+MGZ_ECBC20FE				{Annullato:}
+MGZ_A14DA3E7				{Le mappe %s%d cancellate (giochi %d). \n\nFateli di nuovo ora? (webMAN XMB cartelle, ogni script fatto di nuovo: circa %d min)\n\n Fino ad allora, non riprodurre quei giochi dalle cartelle XMB di webMAN.}
+MGZ_DFAAD9C5				{%s/[%s] %s.ntfs[%s]}
+MGZ_7BB07276				{Azionamenti deframmentati: quale è stato deframmentato?}
+MGZ_9E0E62D4				{Solo i giochi di questa unità (quello deframmentato).}
+MGZ_4D6A42C9				{Tutti i giochi dell'unità NTFS / exFAT.}
+MGZ_93A144E2				{I file di cartella %d vecchi sono lasciati da un lavoro di cartelle che non ha finito. Rimuoverli ora? (circa %d %s) Non fanno alcun danno nel frattempo: non chiede di nuovo al prossimo lancio.}
+MGZ_94102C8B				{Eliminato dal HDD interno: %d (%.1f GB liberato)}
+MGZ_85FE96AC				{Eliminare questo ISO dal HDD interno (%.2f GB) ?\n\n%.300s}
+MGZ_1509829E				{Questo ISO non è sulla HDD interna più :\n%s\n\nIts XMB è portato via.}
+MGZ_97881AE0				{\n\n (sono anche sulle unità USB: copiate nuovamente quando giocate)}
+MGZ_8D4A1CDC				{\n\nAlcuni di loro non sono su un drive USB troppo: sarebbero andati per bene.}
+MGZ_89A494CF				{PS2 ISO}
+MGZ_8747803E				{Elimina tutte le copie %d %s dall'interno HDD (%.1f GB) ?%s}
+MGZ_CAC6552A				{Cancellato: %d di %d cancellato (%.1f GB liberato), gli altri tenuti.}
+MGZ_0F796EEF				{Eliminare %d ISO%s dall'interno HDD (%.1f GB) ?%s}
+MGZ_F0BB2EBF				{Cancellare quelli legati}
+MGZ_D95C1B0B				{X : tick - Square : tick all - START : cancelli i ticked}
+MGZ_DAC71A82				{Selezionare i singoli giochi per cancellare da HDD}
+MGZ_5D874F6F				{Selezionare le ISO PS2 per cancellare dal HDD interno}
+MGZ_CC9E8145				{Elimina tutte le copie %s (%d, %.1f GB)}
+MGZ_4F6FAC9D				{%d PS2 ISOs, %.1f GB sull'interno HDD}
+MGZ_3D9D4AA1				{I sistemi collegati sono eliminati (Square: tutti / nessuno)}
+MGZ_0F041537				{Libero recentemente montato: ROMS}
+MGZ_89AB6360				{Cancellali}
+MGZ_D0B793F1				{Uscito da ManaGunZ Recentemente montato (i soggiorni XMB)}
+MGZ_C2CD37D9				{Uscito dal XMB Recentemente montato (stanze di ManaGunZ)}
+MGZ_68241814				{Pulito recentemente montato (ManaGunZ)}
+MGZ_D91E5228				{Pulito recentemente montato (XMB)}
+MGZ_749DA01A				{Fai l'elenco dei giochi MAME che non hai che funzionerebbe ?\n\n(per titolo, con il loro nome e il core zip: USRDIR/setting/mame_missing.txt)}
+MGZ_872F41CC				{Alcuni sono su un disco che non è collegato: non cancellato.}
+MGZ_000C67C7				{Eliminare il %d MAME ROMs che non verrà eseguito ?\n\n(BIOS set e quelli mancanti solo la loro zip genitori sono mantenuti.%s)\n Non puo' essere annullato.}
+MGZ_1513BF7E				{Eliminare questa ROM dal suo drive? Non puo' essere annullato.}
+MGZ_2D64A9BB				{O: indietro}
+MGZ_CEF7C5DD				{ATTENZIONE: cancellato dal suo disco. Non puo' essere annullato.}
+MGZ_981D24D1				{Spostato a ROMS not working alla radice del suo drive, fuori dalla lista di gioco.}
+MGZ_26FD928E				{Mostrato di nuovo nella lista di gioco e le cartelle XMB (dopo che sono fatti di nuovo).}
+MGZ_1931B35B				{AVVERTENZA}
+MGZ_8342656B				{Spostalo in ROMS not working}
+MGZ_3FE63CC2				{Funziona: toglierlo dalla lista}
+MGZ_F51142DF				{X: questa ROM O: indietro}
+MGZ_5B2C2CB2				{ROMS che non ha funzionato}
+MGZ_99E819D5				{Eliminare questi ROMs dai loro drive? Non puo' essere annullato.}
+MGZ_2E0E79AE				{Review/Move/Delete ROMS che non è stato eseguito}
+MGZ_A74BB7D2				{ATTENZIONE: ciascuno cancellato dal suo disco. Non puo' essere annullato.}
+MGZ_D438DE30				{Ognuno si è trasferito a ROMS not working alla radice della sua unità (le sue cartelle conservate), fuori dalla lista di gioco.}
+MGZ_0F35053D				{Ogni ROM: tienila (esegue), spostala o cancellala.}
+MGZ_6D7F7F01				{Asked again next time.}
+MGZ_D5F05F4B				{E' tenuto, e non ha chiesto di nuovo.}
+MGZ_21590E2A				{Un gioco arcade prova il suo prossimo nucleo; nessuno a sinistra: è registrato in Review/Move/Delete ROMS che non è stato eseguito.}
+MGZ_5442DEC6				{Not sure : ask next time}
+MGZ_A19C3432				{No, è corsa.}
+MGZ_904CFBAC				{Sì, non è scappato.}
+MGZ_073D5FE1				{Sembra che %.120s non abbia eseguito%s%s. Davvero?}
+MGZ_B27EBF6E				{L'ho chiesto di nuovo all'inizio.}
+MGZ_71127BFD				{Un gioco arcade prova il nucleo successivo che ha la prossima volta; nessuno a sinistra: va a Review/Move/Delete ROMS che non ha funzionato.}
+MGZ_9F4CA21A				{No, non è scappato.}
+MGZ_6F418DC8				{Sì, è corsa}
+MGZ_DB19E5AB				{l'ultima ROM iniziata}
+MGZ_592C21C0				{Core :}
+MGZ_B937D44F				{%.120s è scappato?}
+MGZ_3B3811F7				{Scegliere un sistema, quindi il suo BIOS (da BIOS cartelle sulle unità)}
+MGZ_2CF157B7				{BIOS per ogni sistema}
+MGZ_FA9601F7				{%s: la copia fallita, nulla è cambiato.}
+MGZ_7545EAF8				{lo standard BIOS}
+MGZ_600FED5B				{%s: %s ora utilizzato per %s.}
+MGZ_90F15274				{Utilizzato come %s (* : in uso). Altri BIOS: metterli in una cartella BIOS su un'unità.}
+MGZ_479530C4				{Fai la lista}
+MGZ_43FEA0A9				{Coperte elenco download}
+MGZ_E9114A45				{Titolo, ID, cosa c'è e i link di download}
+MGZ_04BDC00F				{Eseguire il backup dell'elenco precedente per ripristinare l'impostazione e avviare la nuova scansione di tutte le unità collegate utilizzando le cartelle predefinite. Più piano.}
+MGZ_F397C427				{Scegliere cartelle e unità quindi cercare cartelle per i giochi mancanti una copertura non precedentemente salvato nell'elenco. Più veloce.}
+MGZ_991F7C5D				{Eliminare i file di pacchetto}
+MGZ_18F6511B				{Fare immagini XMB per ROMs}
+MGZ_38585F83				{%u saltato: non trovato l'ultima volta ("Scan all" li prova di nuovo). \n}
+MGZ_49B5A129				{Coperte 3D (solo giochi disco PS3) : %u scaricato, %u già lì, %u non trovato%s.\n%u giochi non possono avere uno (PS1 / PS2 / PSP / PSN: no 3D scatola online per loro). \nX}
+MGZ_2700A488				{, alcuni saltati (non trovati prima)}
+MGZ_7381C51F				{Copre 2D: %u scaricato, %u già lì, %u non trovato%s.\n}
+MGZ_EA0E4BCF				{(+ saltato: non trovato l'ultima volta)}
+MGZ_80250EC7				{(+ saltato: controllato prima)}
+MGZ_DBA61BAF				{Quali cartelle? (none ticked: tutti loro)}
+MGZ_54E082FB				{Quali copertine?}
+MGZ_DE0063AF				{Nulla scaricato: le copertine già sono ricontrollate (per "Scan all cover").}
+MGZ_40EFB0F6				{Solo scatole 3D (back + colonna vertebrale + anteriore, giochi PS3).}
+MGZ_7A2654DF				{Solo anteriori (il coperchio sulla scatola del gioco).}
+MGZ_440B855E				{Fronti per ogni console, scatole 3D per giochi PS3.}
+MGZ_C8F76308				{Nessuno (solo controllare)}
+MGZ_525E0262				{Solo 3D copertine}
+MGZ_909F08F5				{Solo 2D copertine}
+MGZ_665F8B1B				{Coperte 2D e 3D}
+MGZ_073D5340				{Elimina tutte le copertine di ManaGunZ (USRDIR/covers, 2D e 3D) e scaricali di nuovo ?\n\nCover packs (webMAN / multiMAN) e le immagini accanto ai tuoi giochi sono conservate.}
+MGZ_7080EC0A				{ATTENZIONE: cancella le coperture 2D e 3D di ManaGunZ (USRDIR/covers), poi le scarica di nuovo. Piano.}
+MGZ_A2C8D5F7				{Fida l'ultimo controllo, scarica quello che ha segnato mancante. Più veloce.}
+MGZ_EA55D80D				{Cerca la copertura di ogni gioco sulle unità di nuovo, quindi scarica quelle mancanti (quelle non trovate prima troppo). Utilizzare dopo l'aggiunta di copertine (copri pacchetti, immagini accanto ai giochi) o per riprovare quelli mancanti. Lenta: ore con molti giochi (il ManaGunZ PC tool è molto più veloce).}
+MGZ_87ABDA0D				{ATTENZIONE: cancella tutte le vecchie copertine, scarica quelle nuove}
+MGZ_B6FE3FBF				{Utilizzare il controllo salvato: non guardare le unità}
+MGZ_3613B7CC				{Scansiona tutto: controlla nuovamente le unità, quindi scarica}
+MGZ_67140F53				{Aggiornamento: solo nuovi giochi}
+MGZ_711C3F22				{Coperture per i giochi mai controllati prima solo; copertine non trovate prima sono saltate. Utilizzare dopo l'aggiunta di giochi. Veloce.}
+MGZ_7DC1E369				{Le coperture per i giochi non sono mai verificate prima solo; la %d cover%s non trovata l'ultima volta sono saltate. Utilizzare dopo l'aggiunta di giochi. Veloce.}
+MGZ_2AD0D606				{Aggiungili}
+MGZ_C996CEAF				{Le cartelle legate vengono scansionate subito dopo questa scansione}
+MGZ_8E17FB4F				{Add folders to scan}
+MGZ_55C13009				{Altre cartelle (tipo il suo nome quando la scansione termina)}
+MGZ_6C43CEFE				{IL prossimo Articolo:}
+MGZ_99E8556F				{Le cartelle alla radice delle unità da guardare}
+MGZ_473CC33C				{Gli azionamenti da esaminare: slegare quelli da lasciare fuori}
+MGZ_36960B51				{taglia?}
+MGZ_6426E60A				{Leggi ogni gioco di nuovo da zero (titles, ID, copertine ricontrollate) ; l'elenco precedente viene mantenuto come backup (impostazioni: Ripristino della lista di gioco precedente). Solo quando l'elenco sembra sbagliato (titolo, sistemi) o dopo un aggiornamento ManaGunZ che legge i giochi in modo diverso. Più piano.}
+MGZ_BF3D5F8E				{Rescan tutto}
+MGZ_3159DDD4				{Aggiunge nuovi giochi e prende quelli cancellati dalla lista; i giochi già elencati non sono aperti di nuovo. Usalo dopo l'aggiunta o l'eliminazione dei giochi. Scegliere cartelle e unità; START durante la scansione: aggiungere più cartelle.}
+MGZ_C778035F				{Scansione solo cambiato percorsi di gioco (Added/Deleted percorsi di titolo) (Faster)}
+MGZ_E428656A				{Scansione delle modifiche}
+MGZ_1D901003				{Nessuna scansione: avviare subito (mantenere le unità USB nelle stesse porte di prima).}
+MGZ_222580AC				{Utilizzare l'elenco salvato}
+MGZ_0A199660				{\nOn a PC (spazio libero: il gioco più grande + 1 GB) :\n1. Rimuovere in modo sicuro l'unità, collegarlo allo PC.\n2. Windows: fix_fragmented.bat (Sì ad admin). Linux: bash fix fragmented.sh\n3. Scegli quanti. Solo alcuni: copia li incolla (vecchio cancellato, copia rinominato indietro).\n4. Qui: XMB abbreviazioni > webMAN XMB cartelle, prima di giocare.}
+MGZ_B2155B4B				{(gli script PC non potevano essere scritti tutti)}
+MGZ_2D7F10B6				{%s: %d giochi elencati%s\n}
+MGZ_D39AEF09				{%s: non poteva scrivere la lista\n}
+MGZ_841176A6				{\n\nNiente da risolvere.}
+MGZ_8E49161F				{\n\n(%d non controllato: nessuna mappa ancora, fare prima le cartelle webMAN XMB)}
+MGZ_27650E7B				{\n%s : Giochi %d (pezzi %d)}
+MGZ_4935A929				{I giochi %d di %d NTFS / exFAT sono suddivisi in più di pezzi %d (uno schermo nero, carichi lenti). \n}
+MGZ_0E7C7332				{Scrivere l'elenco (i giochi e le loro cartelle) e gli script PC che li fissano a ogni unità? \n\n}

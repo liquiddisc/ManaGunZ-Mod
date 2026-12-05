@@ -457,3 +457,163 @@ STR_MGZ_RAQ1				{Alltid XMB}
 STR_MGZ_RAQ2				{Alltid ManaGunZ Mod}
 STR_MGZ_REC0				{0 (av)}
 STR_MGZ_UNLIM				{Obegränsad}
+MGZ_3F9FF11A				{Ta bort de exporterade listorna (täck listor, MAME-spel som saknas) från de anslutna enheternas rötter och HDD?}
+MGZ_333292C9				{Kunde inte återställa den tidigare spellistan.}
+MGZ_1AF37E3A				{Tidigare spellista återställd: %d spel.}
+MGZ_8ED0B8E4				{Sätt tillbaka den tidigare spellistan ?\n\nDen nuvarande ersätts.}
+MGZ_86B47841				{Leta efter BIOS-filer på dina enheter och kopiera dem där kärnorna läser dem ?\n\nWhere för att sätta dem: en BIOS-mapp vid roten till en enhet (eller ROMS/BIOS eller en BIOS-mapp i en toppmapp), med alla namn och undermapp (2 nivåer). Titta också på: BIOS / system / RetroArch/system-mappar vid roten, och filer som heter som en BIOS i ROMS/<system>/. Hela enheten är inte sökt. \n\nRecognised av deras MD5 (libretro lista), kopierade under namnen kärnorna behöver, till ManaGunZ egna RetroArch-mapp (och RetroArch CE om den är installerad). Ingenting laddas ner.}
+MGZ_9160EE05				{Spara en lista över de saknade omslagen för en PC?}
+MGZ_15521C0F				{Valfritt: %u cover%s saknas fortfarande. En PC kan prova dem (ManaGunZ PC tool)}
+MGZ_B7B02B0D				{Varje spel (för att göra en pkg med alla omslag).}
+MGZ_99F0B0D7				{ManaGunZ_covers_list.txt vid roten av USB-enheterna, för ManaGunZ PC tool (mgz_windows.exe / mgz linux) på en PC.}
+MGZ_2AFA764C				{Inget sparat: omslagen PS3 nedladdade är redan i ManaGunZ.}
+MGZ_A7D1E7CF				{Alla spel}
+MGZ_A3B3FCC0				{Spel som saknar ett cover}
+MGZ_31C306C3				{Ladda ner covers}
+MGZ_8895685C				{För en PC (ManaGunZ PC tool, mgz_windows.exe / mgz linux eller en webbläsare): ManaGunZ_covers_list.html / .txt vid roten av USB-enheterna, med nedladdningslänkar.}
+MGZ_DD0DBB9C				{PS3 laddar ner omslaget som dina spel inte har ännu.}
+MGZ_DFC5431C				{Gör en covers download list}
+MGZ_E184A933				{Ladda ner saknade covers}
+MGZ_23DE827F				{Inga förändringar.}
+MGZ_AA5E0986				{%d nya spel%s lagt till i listan, %d inte längre tas ut.}
+MGZ_48E23AFA				{Full rescan gjort: %d spel.}
+MGZ_896C38FE				{Räkna med varje spel ?\n\nIt kan ta lång tid med många spel. Din nuvarande lista hålls som en säkerhetskopia (Inställningar: Återställ den tidigare spellistan).}
+MGZ_D57BBF9B				{Scan spel}
+MGZ_D7CEAF66				{%d genväg pkgs (ca 100 KB vardera): det är en hel del XMB ikoner, och varje pkg installeras en efter en. Gå vidare?}
+MGZ_9A81FE3A				{O : Avbryt}
+MGZ_BBB78B05				{webMAN XMB mappar: monteringskript}
+MGZ_888A22AA				{Varje spel skript gjort igen (en gång efter ManaGunZ uppdateras).}
+MGZ_CDB4C9BF				{Endast nya och förändrade spelskript skrivs, resten hålls. Snabbare.}
+MGZ_835E1A22				{Gör alla nya skript}
+MGZ_DC857831				{Gör skript endast för ändrade spelvägar (Added/Deleted titelbanor) (Faster)}
+MGZ_70258037				{XMB genvägar}
+MGZ_9DA02A6A				{VARNING: raderar mappar ManaGunZ gjorda i webMAN Mina spel (dina spel är inte rörda).}
+MGZ_327DBB72				{Välj vilka spel som ska göra en liten pkg per spel att installera. Pkgs kommer att finnas i XMB: s installationspaketfiler.}
+MGZ_92FC8724				{webMAN Mina Spel > Spel MGZmod / Saved genvägar > PS3, PS2, PS1, PSP, ROMS. Made in seconds.}
+MGZ_B3777C56				{VARNING Ta bort webMAN XMB-mappar}
+MGZ_F2BDD21E				{Gör genväg pkg filer}
+MGZ_E33A03BA				{webMAN XMB-mappar (alla spel)}
+MGZ_ECBC20FE				{Avbokad:}
+MGZ_A14DA3E7				{%s%d-kartor raderade (%d-spel). \n\n Gör dem igen nu? (webMAN XMB mappar, varje manus gjort igen: om %d min) \n\nUntil då, inte spela dessa spel från webMAN XMB mappar.}
+MGZ_DFAAD9C5				{%s/[%s] %s.ntfs[%s]}
+MGZ_7BB07276				{Remap defragmenterade enheter: vilken var defragmenterad?}
+MGZ_9E0E62D4				{Endast den här enhetens spel (den defragmenterade).}
+MGZ_4D6A42C9				{Varje NTFS / exFAT-enhet spel.}
+MGZ_93A144E2				{%d gamla XMB-mappfiler lämnas från ett mapparjobb som inte avslutades. Ta bort dem nu? (om %d %s) De skadar inte under tiden: Nej frågar igen vid nästa lansering.}
+MGZ_94102C8B				{Borttagen från den interna HDD: %d (%.1f GB frigjord)}
+MGZ_85FE96AC				{Ta bort denna ISO från den interna HDD (%.2f GB) ?\n\n%.300s}
+MGZ_1509829E				{Denna ISO är inte på den interna HDD längre: \n%s\n\nIts XMB objekt tas bort.}
+MGZ_97881AE0				{\n\n (de är på USB-enheter också: kopieras igen när de spelas)}
+MGZ_8D4A1CDC				{\n\nVissa av dem är inte på en USB-enhet också: de skulle vara borta för gott.}
+MGZ_89A494CF				{PS2 ISO}
+MGZ_8747803E				{Ta bort alla %d %s kopior från den interna HDD (%.1f GB) ?%s}
+MGZ_CAC6552A				{Annullerad: %d av %d borttagen (%.1f GB frigjord), de andra hålls.}
+MGZ_0F796EEF				{Radera %d ISO%s från den interna HDD (%.1f GB) ?%s}
+MGZ_F0BB2EBF				{Radera de tickade}
+MGZ_D95C1B0B				{X: tick - Square: kryssa alla - START: radera de kryssade - O : avbryta}
+MGZ_DAC71A82				{Välj individuella spel för att radera från HDD}
+MGZ_5D874F6F				{Välj PS2 ISOs för att rensa från interna HDD}
+MGZ_CC9E8145				{Ta bort alla %s kopior (%d, %.1f GB)}
+MGZ_4F6FAC9D				{%d PS2 ISOs, %.1f GB på den interna HDD}
+MGZ_3D9D4AA1				{De tickade systemen tas ut (Square: alla / ingen)}
+MGZ_0F041537				{Clear nyligen monterad: ROMS}
+MGZ_89AB6360				{Rensa dem}
+MGZ_D0B793F1				{Tas ut från ManaGunZ: s nyligen monterade (XMB: s vistelser)}
+MGZ_C2CD37D9				{Tas ut ur XMB: s nyligen monterade (ManaGunZ: s vistelser)}
+MGZ_68241814				{Clear nyligen monterad (ManaGunZ)}
+MGZ_D91E5228				{Clear nyligen monterad (XMB)}
+MGZ_749DA01A				{Gör listan över MAME spel du inte har som skulle köra ?\n\n (med titel, med deras zip namn och kärna: USRDIR/setting/mame_missing.txt)}
+MGZ_872F41CC				{Vissa är på en enhet som inte är ansluten: inte raderas.}
+MGZ_000C67C7				{Ta bort %d MAME ROMs som inte kommer att köra ?\n\n (BIOS-uppsättningar och de som bara saknar sin förälder zip hålls.%s)\n Detta kan inte vara ogjort.}
+MGZ_1513BF7E				{Ta bort denna ROM från sin enhet? Detta kan inte vara ogjort.}
+MGZ_2D64A9BB				{O : tillbaka}
+MGZ_CEF7C5DD				{VARNING : tas bort från sin enhet. Detta kan inte vara ogjort.}
+MGZ_981D24D1				{Flyttas till ROMS not working på sin enhets rot, ur spellistan.}
+MGZ_26FD928E				{Visas igen i spellistan och XMB-mapparna (efter att de är gjorda igen).}
+MGZ_1931B35B				{VARNING ta bort det}
+MGZ_8342656B				{Flytta den till ROMS not working}
+MGZ_3FE63CC2				{Det körs: ta bort listan}
+MGZ_F51142DF				{X: denna ROM O : tillbaka}
+MGZ_5B2C2CB2				{ROMS som inte körde}
+MGZ_99E819D5				{Ta bort dessa ROMs från deras enheter? Detta kan inte vara ogjort.}
+MGZ_2E0E79AE				{Review/Move/Delete ROMS som inte körde}
+MGZ_A74BB7D2				{Varning: var och en raderades från sin enhet. Detta kan inte vara ogjort.}
+MGZ_D438DE30				{Var och en flyttade till ROMS not working på sin enhets rot (dess mappar hålls), ur spellistan.}
+MGZ_0F35053D				{Varje ROM: håll den (den körs), flytta den eller ta bort den.}
+MGZ_6D7F7F01				{Fråga igen nästa gång.}
+MGZ_D5F05F4B				{Det hålls, och inte frågade om igen.}
+MGZ_21590E2A				{Ett arkadspel försöker sin nästa kärna; ingen kvar: det spelas in i Review/Move/Delete ROMS som inte körde.}
+MGZ_5442DEC6				{Inte säker: fråga nästa gång}
+MGZ_A19C3432				{Nej, det sprang}
+MGZ_904CFBAC				{Ja, det körde inte}
+MGZ_073D5FE1				{Det ser ut som att %.120s inte körde%s%s. Är det rätt?}
+MGZ_B27EBF6E				{Fråga igen vid nästa start.}
+MGZ_71127BFD				{Ett arkadspel försöker nästa kärna som har det nästa gång; ingen kvar: det går till Review/Move/Delete ROMS som inte körde.}
+MGZ_9F4CA21A				{Nej, det körde inte}
+MGZ_6F418DC8				{Ja, det sprang}
+MGZ_DB19E5AB				{Den sista ROM startade}
+MGZ_592C21C0				{Kärna:}
+MGZ_B937D44F				{Kör %.120s?}
+MGZ_3B3811F7				{Välj ett system, sedan dess BIOS (från BIOS-mapparna på dina enheter)}
+MGZ_2CF157B7				{BIOS för varje system}
+MGZ_FA9601F7				{%s: Kopiera misslyckades, ingenting ändrades.}
+MGZ_7545EAF8				{Standarden BIOS}
+MGZ_600FED5B				{%s: %s används nu för %s.}
+MGZ_90F15274				{Används som %s (*: i bruk). Andra BIOS: sätt dem i en BIOS-mapp på en enhet.}
+MGZ_479530C4				{Gör listan}
+MGZ_43FEA0A9				{Covers download list}
+MGZ_E9114A45				{Titel, ID, vad finns det och nedladdningslänkar}
+MGZ_04BDC00F				{Backup tidigare lista för omvandling inställning och börjar ny rescanning alla anslutna enheter med standard mappar. Långsammare.}
+MGZ_F397C427				{Välj mappar och enheter söker sedan mappar för spel som saknar ett omslag som inte tidigare sparats i listan. Snabbare.}
+MGZ_991F7C5D				{Ta bort paketfiler}
+MGZ_18F6511B				{Gör XMB bilder för ROMs}
+MGZ_38585F83				{%u hoppade : inte hittades förra gången ("Skan alla" försöker dem igen). \n}
+MGZ_49B5A129				{3D-omslag (PS3 skivspel bara): %u nedladdad, %u redan där, %u inte hittade%s.\n%u spel kan inte ha en (PS1 / PS2 / PSP / PSN: ingen 3D-box online för dem). \n}
+MGZ_2700A488				{Några hoppade (inte hittat förut)}
+MGZ_7381C51F				{2D-omslag: %u nedladdad, %u redan där, %u inte hittade%s.\n}
+MGZ_EA0E4BCF				{(+ hoppad: inte hittat förra gången)}
+MGZ_80250EC7				{(+ hoppad: kontrollerad innan)}
+MGZ_DBA61BAF				{Vilka mappar? (ingen tickade: alla)}
+MGZ_54E082FB				{Vilka täcker?}
+MGZ_DE0063AF				{Inget nedladdat: omslagen som redan finns kontrollerade igen (för "Skan alla omslag").}
+MGZ_40EFB0F6				{3D-lådor endast (back + rygg + fram, PS3-spel).}
+MGZ_7A2654DF				{Front endast (omslaget på spelets ruta).}
+MGZ_440B855E				{Front för varje konsol, 3D-lådor för PS3-spel.}
+MGZ_C8F76308				{Ingen (bara check)}
+MGZ_525E0262				{Endast 3D-omslag}
+MGZ_909F08F5				{Endast 2D täcker}
+MGZ_665F8B1B				{2D och 3D täcker}
+MGZ_073D5340				{Ta bort alla ManaGunZ: s omslag (USRDIR/covers, 2D och 3D) och ladda ner dem igen ?\n\nCover-paket (webMAN / multiMAN) och bilder bredvid dina spel hålls.}
+MGZ_7080EC0A				{VARNING: raderar ManaGunZ 2D och 3D-omslag (USRDIR/covers), sedan laddar ner dem igen. Långsammast.}
+MGZ_A2C8D5F7				{Litar på den sista kontrollen, laddar ner vad det markerade saknas. Snabbast.}
+MGZ_EA55D80D				{Letar efter varje spels omslag på enheterna igen, laddar sedan ner de saknade (de som inte finns innan också). Använd den efter att du har lagt till täcker dig själv (täck förpackningar, bilder bredvid spelen) eller för att förlägga de saknade. Långsamt: timmar med många spel (ManaGunZ PC tool är mycket snabbare).}
+MGZ_87ABDA0D				{WARNING Refresh: raderar alla gamla omslag, laddar ner nya}
+MGZ_B6FE3FBF				{Använd den sparade kontrollen: titta inte på enheterna}
+MGZ_3613B7CC				{Skanna alla: kontrollera enheterna igen, sedan ladda ner}
+MGZ_67140F53				{Uppdatering: nya spel}
+MGZ_711C3F22				{Täcker för spel som aldrig kontrolleras innan endast; omslag som inte finns innan hoppas över. Använd den efter att ha lagt till spel. Snabbt.}
+MGZ_7DC1E369				{Täcker för spel som aldrig kontrolleras innan bara ; %d cover%s som inte hittades förra gången är hoppade. Använd den efter att ha lagt till spel. Snabbt.}
+MGZ_2AD0D606				{Lägg till dem}
+MGZ_C996CEAF				{Ticked mappar skannas direkt efter denna skanning}
+MGZ_8E17FB4F				{Lägga till mappar för att skanna}
+MGZ_55C13009				{Övrig mapp (typ namnet när skanningen slutar)}
+MGZ_6C43CEFE				{Nästa: drivningarna}
+MGZ_99E8556F				{Mappar på roten av drivkrafterna för att titta in}
+MGZ_473CC33C				{Körningarna att titta på: untick de att lämna ut}
+MGZ_36960B51				{storlek?}
+MGZ_6426E60A				{Läser varje spel igen från början (titlar, ID, täcker kontrolleras igen); den tidigare listan hålls som en säkerhetskopia (Inställningar: Återställ den tidigare spellistan). Det behövs bara när listan ser fel (titlar, system) eller efter en ManaGunZ-uppdatering som läser spel annorlunda. Långsammare.}
+MGZ_BF3D5F8E				{Rescan allt}
+MGZ_3159DDD4				{Lägger till nya spel och tar bort dem ur listan; spel som redan är listade öppnas inte igen. Använd den efter att ha lagt till eller ta bort spel. Välj mappar och enheter; START under skanningen: lägg till fler mappar.}
+MGZ_C778035F				{Skanna bara ändrade spelvägar (Added/Deleted titelbanor) (Faster)}
+MGZ_E428656A				{Scan för förändringar}
+MGZ_1D901003				{Ingen skanning: börja direkt (håll USB-enheter i samma hamnar som tidigare).}
+MGZ_222580AC				{Använd den sparade listan}
+MGZ_0A199660				{\nOn en PC (fritt utrymme: det största spelet + 1 GB): \n1. Ta säkert bort enheten, anslut den till PC.\n2. Windows: fix_fragmented.bat (ja till admin). Linux: bash fix fragmented.sh\n3. Välj hur många. Endast några: kopiera-paste dem (gamla raderade, kopiera döpt tillbaks).\n4. Här: XMB genvägar > webMAN XMB mappar, innan du spelar dem.}
+MGZ_B2155B4B				{(PC-skripten kunde inte alla skrivas)}
+MGZ_2D7F10B6				{%s: %d spel listade%s\n}
+MGZ_D39AEF09				{%s: Kan inte skriva listan \n}
+MGZ_841176A6				{\n\nIngenting att fixa.}
+MGZ_8E49161F				{\n\n (%d inte kontrolleras: ingen karta ännu, gör webMAN XMB mappar först)}
+MGZ_27650E7B				{\n%s: %d spel (sämst: %d bitar)}
+MGZ_4935A929				{%d av %d NTFS / exFAT spel är uppdelade i mer än %d bitar (en svart skärm, långsamma massor). \n}
+MGZ_0E7C7332				{Skriv listan (spelen och deras mappar) och PC-skripten som fixar dem till varje enhet? \n\n}

@@ -457,3 +457,163 @@ STR_MGZ_RAQ1				{总是 XMB}
 STR_MGZ_RAQ2				{总是 ManaGunZ Mod}
 STR_MGZ_REC0				{0(关闭)}
 STR_MGZ_UNLIM				{无限制}
+MGZ_3F9FF11A				{从连接驱动器的根和 HDD 中删除导出列表(覆盖列表, MAME 游戏缺失) ?}
+MGZ_333292C9				{无法恢复之前的游戏列表 。}
+MGZ_1AF37E3A				{上一个游戏列表恢复:%d游戏.}
+MGZ_8ED0B8E4				{Put back the previous game list ?\n\nThe current one is replaced.}
+MGZ_86B47841				{在您的驱动器上查找 BIOS 文件, 并复制核心读取它们的地方 ? \n\n 将它们放在哪里 : BIOS 文件夹位于驱动器的根部(或ROMS/BIOS, 或顶部文件夹中的 BIOS 文件夹), 任何名称和子文件夹(2等) 。 也查看了: BIOS / system / RetroArch/system 文件夹在根上,以及ROMS/<system>/.中命名为BIOS的文件. 整个驱动器没有被搜索。 \n\n被他们的MD5(libretro's list)所识别,在核心需要的名称下复制到ManaGunZ自己的RetroArch文件夹上(而RetroArch CE如果安装了). 没有下载。}
+MGZ_9160EE05				{为 PC 保存缺失封面列表 ?}
+MGZ_15521C0F				{可选:%u封面%s仍然缺失. PC 可以尝试它们( ManaGunZ PC tool)}
+MGZ_B7B02B0D				{每场比赛(用所有封面制作一pkg).}
+MGZ_99F0B0D7				{ManaGunZ_covers_list.txt位于USB驱动器的根部,为ManaGunZ PC tool(mgz_windows.exe / mgz linux)于PC上.}
+MGZ_2AFA764C				{无所保存 : PS3 下载的封面已经在 ManaGunZ 中了.}
+MGZ_A7D1E7CF				{所有游戏}
+MGZ_A3B3FCC0				{游戏缺少封面}
+MGZ_31C306C3				{下载封面}
+MGZ_8895685C				{对于一个PC(ManaGunZ PC tool,mgz_windows.exe / mgz linux,或浏览器): ManaGunZ_covers_list.html /.txt 在USB驱动器的根部,有下载链接.}
+MGZ_DD0DBB9C				{PS3下载封面 您的游戏还没有。}
+MGZ_DFC5431C				{制作封面下载列表}
+MGZ_E184A933				{下载缺失封面}
+MGZ_23DE827F				{无变动。}
+MGZ_AA5E0986				{%d新游戏%s入选名单,%d不再被淘汰.}
+MGZ_48E23AFA				{完全重新扫描完成 : %d 游戏.}
+MGZ_896C38FE				{Rescan every game ?\n\nIt can take a long time with many games. Your current list is kept as a backup (Settings : Restore the previous game list).}
+MGZ_D57BBF9B				{扫描游戏}
+MGZ_D7CEAF66				{%d捷径pkgs(每个约100KB):这是很多XMB图标,每个pkg被一个接一个地安装. 继续?}
+MGZ_9A81FE3A				{O: 取消}
+MGZ_BBB78B05				{webMAN XMB文件夹:挂载脚本}
+MGZ_888A22AA				{每款游戏的剧本再作(在ManaGunZ更新后).}
+MGZ_CDB4C9BF				{只有新作和已更改的游戏剧本被写出,其余保存. 快点}
+MGZ_835E1A22				{制作全部新脚本}
+MGZ_DC857831				{仅为已更改的游戏路径制作脚本( 添加/Deleted 标题路径) (更快)}
+MGZ_70258037				{XMB 快捷键}
+MGZ_9DA02A6A				{警告 : 将 ManaGunZ 在 webMAN 的 My Games (您的游戏没有被触动) 中制作的文件夹删除 。}
+MGZ_327DBB72				{选择每个游戏安装一个小pkg的游戏. pkgs将出现在 XMB 的安装包文件中 。}
+MGZ_92FC8724				{webMAN's My Games > Games MGZmod / 已保存快捷键 > PS3,PS2,PS1,PSP,ROMS. 几秒钟后完成。}
+MGZ_B3777C56				{警告删除 webMAN XMB 文件夹}
+MGZ_F2BDD21E				{制作快捷键 pkg 文件}
+MGZ_E33A03BA				{webMAN XMB 文件夹( 所有游戏)}
+MGZ_ECBC20FE				{已取消 :}
+MGZ_A14DA3E7				{%s%d地图被删除(%d游戏). \n\n 现在再做一次? (webMAN XMB文件夹,每个脚本再次制作:约%d min) \n\nUn直到那时,不要玩那些来自webMAN的XMB文件夹的游戏.}
+MGZ_DFAAD9C5				{%s/[%s] %s.ntfs[%s]}
+MGZ_7BB07276				{重新地图分解的驱动器:哪一个被分解了?}
+MGZ_9E0E62D4				{只有这个驱动器的游戏(被分解的游戏).}
+MGZ_4D6A42C9				{每个NTFS / exFAT驱动器的游戏.}
+MGZ_93A144E2				{%d旧的XMB文件夹文件是从未完成的文件夹任务中留下的. 现在删除它们 ? (大约 %d %s) 他们并没有伤害,}
+MGZ_94102C8B				{从内部的 HDD 中删除 : %d (%.1f GB 已放出)}
+MGZ_85FE96AC				{Delete this ISO from the internal HDD (%.2f GB) ?\n\n%.300s}
+MGZ_1509829E				{This ISO isn't on the internal HDD any more :\n%s\n\nIts XMB item is taken away.}
+MGZ_97881AE0				{\n\n(它们也在USB驱动器上:播放时再次复制)}
+MGZ_8D4A1CDC				{\n\n 其中一些人也不在USB驱动器上:他们会永远消失.}
+MGZ_89A494CF				{PS2 ISO}
+MGZ_8747803E				{从内部的HDD(%.1f GB)中删除所有%d %s副本?}
+MGZ_CAC6552A				{被取消:%d的%d被删除(%.1f GB被放出),其他保存.}
+MGZ_0F796EEF				{从内部的 HDD (%.1f GB) 删除 %d ISO%s? %s}
+MGZ_F0BB2EBF				{擦去那些被勾住的}
+MGZ_D95C1B0B				{X : 勾选 - Square : 全部勾选 - START : 删除已勾选的 - O : 取消}
+MGZ_DAC71A82				{选择要从 HDD 中删除的单个游戏}
+MGZ_5D874F6F				{选择要从内部清除的 PS2 ISO}
+MGZ_CC9E8145				{删除所有 %s 副本 (%d, %.1f GB)}
+MGZ_4F6FAC9D				{%d PS2 ISO, %.1f GB在内部的HDD上}
+MGZ_3D9D4AA1				{已选中的系统被取出( Square : 所有/ 无)}
+MGZ_0F041537				{清除最近挂载的: ROMS}
+MGZ_89AB6360				{清除他们}
+MGZ_D0B793F1				{取出 ManaGunZ 最近的挂载( XMB 的停留)}
+MGZ_C2CD37D9				{取出XMB的最近挂载(ManaGunZ的停留)}
+MGZ_68241814				{清除最近安装的 (ManaGunZ)}
+MGZ_D91E5228				{清除最近安装的 (XMB)}
+MGZ_749DA01A				{Make the list of the MAME games you don't have that would run ?\n\n(by title, with their zip name and core : USRDIR/setting/mame_missing.txt)}
+MGZ_872F41CC				{有的在没有连接的驱动器上:没有被删除.}
+MGZ_000C67C7				{删除不会运行的 %d MAME ROMs ? \n\n(BIOS套) 和只丢失其母子的拉链保存. %s) \n 这事不能解决}
+MGZ_1513BF7E				{从驱动器中删除此 ROM 吗 ? 这事不能解决}
+MGZ_2D64A9BB				{回来}
+MGZ_CEF7C5DD				{警告:从驱动器中删除。 这事不能解决}
+MGZ_981D24D1				{已移至ROMS not 工作在它的驱动器根上,出局名单.}
+MGZ_26FD928E				{在游戏列表和XMB文件夹中再次显示(再制作之后).}
+MGZ_1931B35B				{警告删除}
+MGZ_8342656B				{移动到 ROMS  not  工作}
+MGZ_3FE63CC2				{它运行:把它从清单上删除}
+MGZ_F51142DF				{X:这个ROM O:背面}
+MGZ_5B2C2CB2				{未运行的 ROMS}
+MGZ_99E819D5				{从驱动器中删除这些 ROMs ? 这事不能解决}
+MGZ_2E0E79AE				{未运行的检讨/Move/Delete ROMS}
+MGZ_A74BB7D2				{警告:每个人都从驱动器中删除了。 这事不能解决}
+MGZ_D438DE30				{每个都移动到ROMS not 工作在它的驱动器根上(它保存的文件夹),不在游戏列表中.}
+MGZ_0F35053D				{每个ROM:保留(它运行),移动或删除.}
+MGZ_6D7F7F01				{下次又问了}
+MGZ_D5F05F4B				{保存了下来 不会再问了}
+MGZ_21590E2A				{一个街机游戏尝试了它的下个核心;没有留下:它被收录在没有运行的Review/Move/Delete ROMS中.}
+MGZ_5442DEC6				{不确定 : 下次问}
+MGZ_A19C3432				{不,它跑出来了}
+MGZ_904CFBAC				{是的,它没有运行}
+MGZ_073D5FE1				{看起来%.120s没有运行%s%s. 是吗?}
+MGZ_B27EBF6E				{下起又问.}
+MGZ_71127BFD				{街机游戏在下次尝试有它的下个核心;没有留下:它去的是没有运行的Review/Move/Delete ROMS.}
+MGZ_9F4CA21A				{不,它没有运行}
+MGZ_6F418DC8				{是的,它运行了}
+MGZ_DB19E5AB				{最后一个 ROM 开始}
+MGZ_592C21C0				{核心 :}
+MGZ_B937D44F				{%.120s跑了吗?}
+MGZ_3B3811F7				{选择一个系统, 然后选择它的 BIOS( 从您驱动器上的 BIOS 文件夹)}
+MGZ_2CF157B7				{每个系统的 BIOS}
+MGZ_FA9601F7				{%s:复制失败,没有变化.}
+MGZ_7545EAF8				{标准 BIOS}
+MGZ_600FED5B				{%s:%s现用于%s.}
+MGZ_90F15274				{用作%s (*:在使用中). 其他 BIOS :将其放入驱动器上的 BIOS 文件夹.}
+MGZ_479530C4				{列出列表}
+MGZ_43FEA0A9				{封面下载列表}
+MGZ_E9114A45				{标题, ID, 是什么和下载链接}
+MGZ_04BDC00F				{备份上一个列表用于恢复设置, 并开始用默认文件夹重新扫描所有连接的驱动器 。 慢点}
+MGZ_F397C427				{选择文件夹和驱动器,然后搜索游戏的文件夹,以丢失先前没有保存在列表中的封面 。 快点}
+MGZ_991F7C5D				{删除软件包文件}
+MGZ_18F6511B				{为 ROMs 制作 XMB 相片}
+MGZ_38585F83				{%u skipped : not found last time ("Scan all" tries them again).\n}
+MGZ_49B5A129				{3D封面(仅限PS3光碟游戏):%u被下载,%u已经在那里,%u没有找到%s.\nQ4X游戏不能有一个(PS1 / PS2 / PSP / PSN :没有为他们在线的3D盒). \n 请检查url=值 (帮助).}
+MGZ_2700A488				{,一些跳过(以前没有找到)}
+MGZ_7381C51F				{2D覆盖:%u已下载,%u已在那里,%u未发现%s.\n.}
+MGZ_EA0E4BCF				{(+ 跳过: 上次找不到)}
+MGZ_80250EC7				{(+ 跳过: 检查过)}
+MGZ_DBA61BAF				{什么文件夹? (无一勾起:全部)}
+MGZ_54E082FB				{哪个覆盖?}
+MGZ_DE0063AF				{没有下载到 : 已经存在的封面再次检查( 对于"扫描所有封面") 。}
+MGZ_40EFB0F6				{仅限3D盒(后起+脊椎+前起,PS3游戏).}
+MGZ_7A2654DF				{仅Fronts (游戏盒上的封面).}
+MGZ_440B855E				{每个控制台的正面,PS3游戏的3D盒.}
+MGZ_C8F76308				{无( 只是检查)}
+MGZ_525E0262				{只有3D覆盖}
+MGZ_909F08F5				{只有2D覆盖}
+MGZ_665F8B1B				{2D和3D覆盖}
+MGZ_073D5340				{Delete all of ManaGunZ's covers (USRDIR/covers, 2D and 3D) and download them again ?\n\nCover packs (webMAN / multiMAN) and pictures next to your games are kept.}
+MGZ_7080EC0A				{警告:删除了ManaGunZ的2D和3D封面(USRDIR/covers),然后再次下载全部. 慢点}
+MGZ_A2C8D5F7				{信任最后一张支票,下载其标记缺失的内容。 程е}
+MGZ_EA55D80D				{再次找寻每个游戏在驱动器上的封面,然后下载缺失的封面(之前没有找到的封面). 在添加封面后使用它(封面包,游戏旁边的照片)或者重试缺失的封面. 慢:与多款游戏相伴的小时(ManaGunZ PC tool速度快得多).}
+MGZ_87ABDA0D				{警告刷新 : 删除所有旧封面, 下载新封面}
+MGZ_B6FE3FBF				{使用已保存的检查: 不查看驱动器}
+MGZ_3613B7CC				{扫描全部 : 再次检查驱动器, 然后下载}
+MGZ_67140F53				{更新:仅新游戏}
+MGZ_711C3F22				{游戏的封面从未检查过, 以前找不到的封面会被跳过 。 添加游戏后使用 。 快点}
+MGZ_7DC1E369				{游戏的封面从未仅检查过 ; 上次找不到的 %d 封面 %s 被跳过 。 添加游戏后使用 。 快点}
+MGZ_2AD0D606				{添加它们}
+MGZ_C996CEAF				{选中的文件夹在此扫描后立即扫描}
+MGZ_8E17FB4F				{添加文件夹扫描}
+MGZ_55C13009				{其他文件夹( 扫描结束时输入其名称)}
+MGZ_6C43CEFE				{下一个: 驱动器}
+MGZ_99E8556F				{驱动器根部的文件夹查看}
+MGZ_473CC33C				{看的驱动器: 解开那些要离开的}
+MGZ_36960B51				{大小吗?}
+MGZ_6426E60A				{从头再读出每款游戏(标题,ID,封面再检查一次);之前的列表作为备份保存(Settings: return the previous game list). 仅在列表看起来错误(标题,系统)或ManaGunZ更新读取游戏不同后需要. 慢点}
+MGZ_BF3D5F8E				{重新扫描一切}
+MGZ_3159DDD4				{添加新游戏并取出列表中已删除的游戏; 已经列出的游戏不再打开 。 添加或删除游戏后使用 。 选择文件夹和驱动器 ; START 在扫描过程中 : 添加更多文件夹 。}
+MGZ_C778035F				{只扫描已更改的游戏路径( 添加/Deleted 标题路径) (更快)}
+MGZ_E428656A				{扫描更改}
+MGZ_1D901003				{不扫描 : 立即启动( 将 USB 驱动器保留在与以前相同的端口) 。}
+MGZ_222580AC				{使用已保存的列表}
+MGZ_0A199660				{\nOn a PC (free space : the biggest game + 1 GB) :\n1. Safely remove the drive, plug it into the PC.\n2. Windows : fix_fragmented.bat (Yes to admin). Linux : bash fix_fragmented.sh\n3. Pick how many. Only some : copy-paste them (old deleted, copy renamed back).\n4. Here : XMB shortcuts > webMAN XMB folders, before playing them.}
+MGZ_B2155B4B				{(PC脚本无法全部被写入).}
+MGZ_2D7F10B6				{%s : %d games listed%s\n}
+MGZ_D39AEF09				{%s:无法写入列表\n}
+MGZ_841176A6				{\n\n 无所可修.}
+MGZ_8E49161F				{\n\n( %d 未选中 : 没有地图, 先让 webMAN XMB 文件夹)}
+MGZ_27650E7B				{\n%s:%d游戏(最坏的:%d作品).}
+MGZ_4935A929				{%d的%d NTFS / exFAT游戏被分拆成超过%d块(一个黑色屏幕,慢载). \n 请检查url=值 (帮助).}
+MGZ_0E7C7332				{写列表(游戏及其文件夹)和PC脚本,将其固定到每个驱动器上 ? \n\n 请检查url=值 (帮助).}
