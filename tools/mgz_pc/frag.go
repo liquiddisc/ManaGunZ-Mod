@@ -159,12 +159,19 @@ func fragFix(root string, g fragGame) (string, error) {
 		return fail(err)
 	}
 	h2 := sha1.New()
+	var chk int64
+	t1 := time.Now()
 	for {
 		if atomic.LoadInt32(&stopReq) != 0 {
 			return fail(fmt.Errorf("stopped"))
 		}
 		n, er := dst.Read(buf)
 		h2.Write(buf[:n])
+		chk += int64(n)
+		if chk%(128<<20) < int64(n) { // (the copy read back : its own bar, else the bar sat at 100 % for minutes)
+			mbs := float64(chk) / (1 << 20) / time.Since(t1).Seconds()
+			setProgress(fmt.Sprintf("Checking the copy of %s against the original (%.0f MB/s)", filepath.Base(g.path), mbs), int(chk>>20), int(g.size>>20))
+		}
 		if er == io.EOF {
 			break
 		}
@@ -177,6 +184,7 @@ func fragFix(root string, g fragGame) (string, error) {
 		os.Remove(tmp)
 		return "", fmt.Errorf("the copy read back differs from the original : kept the original")
 	}
+	setProgress("Counting the copy's pieces : "+filepath.Base(g.path), int(g.size>>20), int(g.size>>20))
 	np, err := filePieces(tmp)
 	if err != nil || np >= g.pieces {
 		os.Remove(tmp)

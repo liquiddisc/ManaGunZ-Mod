@@ -114,7 +114,7 @@ The full history is in the git log (162 commits since 1.40). This page sums it u
 ## Other
 
 - **Settings help:** shown at the bottom of the screen, under the list, so a long one no longer covers the settings.
-- **PC tool, buttons:** fixed a page error that stopped every button (Browse, games list, covers, fragmented games) from doing anything. Quit or closing the tab now stops a fragmented-games fix safely, and the note under the bar says what closing does for each job.
+- **PC tool, buttons:** fixed a page error that stopped every button (Browse, games list, covers, fragmented games) from doing anything. Quit or closing the tab now stops a fragmented-games fix safely, and the note under the bar says what closing does for each job. After each game is copied, the check of the copy against the original shows its own progress (the bar no longer sits at 100 % for minutes).
 - **PC tool, fragmented games:** the PC tool (mgz_windows.exe / mgz_linux) counts each game's pieces on the ticked drives and copies the ones in over 100 pieces into fewer, the worst first; each copy is checked against the original before it takes its place. Windows and Linux, nothing to install, no administrator needed.
 
 - **FTP server** in ManaGunZ (port 2121).
