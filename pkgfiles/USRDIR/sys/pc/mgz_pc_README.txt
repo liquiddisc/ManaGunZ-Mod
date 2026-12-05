@@ -103,7 +103,9 @@ A game split in many pieces on a drive can fail to mount or stutter on the PS3 (
    takes its place ; a copy that isn't better is deleted and the game left as it was. Never two copies at the end.
 3. It needs free space on the drive : at least the biggest game + 1 GB (more free space : fewer pieces).
    It can take hours (a whole game is copied each time). Stop keeps the original of the game being copied.
-4. Back on the PS3 : ManaGunZ > XMB shortcuts > webMAN XMB folders (the NTFS games' maps made again).
+4. Back on the PS3, for NTFS / exFAT drives : ManaGunZ > Settings > "Remap defragmented NTFS / exFAT drives".
+   It makes the fixed games' maps again (where their pieces are on the drive) in seconds, nothing copied ;
+   without it their XMB mounts fail. FAT32 drives need nothing. (The same after a Windows defragment.)
 
 A game that couldn't be made better (a full drive) isn't tried again : the drive's ManaGunZ_pc_fragmented_tried.txt
 lists them ; delete it to try them all again. Windows and Linux, nothing to install, no administrator needed.

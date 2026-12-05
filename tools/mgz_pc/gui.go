@@ -635,7 +635,7 @@ footer{display:flex;justify-content:flex-end}
  </div>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
   <h3 style="margin:0 0 6px">Fragmented games</h3>
-  <div class="row sub">Games split in many pieces on a drive can fail to mount or stutter on the PS3 (NTFS especially). Counts each game's pieces on the selected drives (PS3ISO, PS2ISO, PSXISO, PSPISO), then copies the ones in over 100 pieces into fewer, the worst first : each copy is checked against the original before it takes its place. Can take hours (a whole game is copied) ; Stop keeps the original of the game being copied.</div>
+  <div class="row sub">Games split in many pieces on a drive can fail to mount or stutter on the PS3 (NTFS especially). Counts each game's pieces on the selected drives (PS3ISO, PS2ISO, PSXISO, PSPISO), then copies the ones in over 100 pieces into fewer, the worst first : each copy is checked against the original before it takes its place. Can take hours (a whole game is copied) ; Stop keeps the original of the game being copied. Afterwards, on the PS3 (NTFS / exFAT drives) : ManaGunZ &gt; Settings &gt; "Remap defragmented NTFS / exFAT drives" (takes seconds).</div>
   <div class="row"><button class="small" id="fragfix">Fix fragmented games</button> <button class="small" id="fraglist">Only list them</button></div>
  </div>
 </div>
