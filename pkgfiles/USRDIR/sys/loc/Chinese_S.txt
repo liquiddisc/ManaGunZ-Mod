@@ -379,3 +379,81 @@ STR_DUMP_DISC_KEY			{提取蓝光光盘密钥}
 STR_DUMP_ERK				{提取eid根密钥}
 STR_DUMP_3DUMP				{提取3Dump.bin}
 STR_SYSTEM_TOOLS			{系统工具}
+STR_SCAN_NEW_GAMES				{扫描游戏}
+STR_AUTO_COVERS				{新游戏的下载封面}
+STR_JUMP_MOUNTED				{PSP:安装后跳入发射装置}
+STR_RECENT_N				{最近挂载的游戏}
+STR_RECENT_CLEAR				{清除最近挂载的...}
+STR_SEC_GAMES				{游戏 & 扫描}
+STR_SEC_COVERS				{覆盖 & XMB 图片}
+STR_SEC_RETROARCH				{RetroArch & ROMS}
+STR_SEC_XMB				{XMB & webMAN}
+STR_SEC_RECENT				{最近挂载}
+STR_SEC_DRIVES				{驱动 & HDD 副本}
+STR_QUIET_START				{显示启动警告}
+STR_NTFS_SPACE				{文件管理器 : NTFS 空闲空间( 慢)}
+STR_CLEAR_EXPORTS				{清除驱动器输出}
+STR_DEL_PKGS				{删除软件包文件}
+STR_SAFE_REMOVE				{安全移除驱动器}
+STR_HDD_SPEED				{测试内部驱动器的速度}
+STR_FRAG_LIST				{零散游戏列表}
+STR_PC_SCANNER				{将ManaGunZ PC tool放入驱动器}
+STR_NTFS_MAPS				{NTFS / exFAT 驱动器}
+STR_HDD_COPIES				{选择要从内部清除的 PS2 ISO}
+STR_HDD_KEEP				{PS2 / PSP 副本保存于 HDD}
+STR_DIRECT_ALL				{直接启动 : PS3, PS2, PS1 游戏}
+STR_AUTO_SCAN				{插入时扫描驱动器}
+STR_JUMP_LAST				{启动时在 MGZmod 最后选中的游戏开始}
+STR_RA_43				{RetroArch: SD 4: 3 输出}
+STR_RA_PAD				{RetroArch: PS3 垫子设置(左棒为 D-pad)}
+STR_RA_QUIT_MGZ				{RetroArch:退出游戏后}
+STR_RA_COMBO				{RetroArch:L1+L2+R1+R2退出至ManaGunZ Mod}
+STR_BG_LOG				{活动日志( 游戏列表右上角)}
+STR_FAN35				{webMAN 风扇: 动态, 35%% 最大}
+STR_BOOT_GAMECOL				{XMB: 游戏栏目启动时}
+STR_XMB_MOUNT_JUMP				{XMB: 在初始挂载时跳入挂载游戏}
+STR_ALWAYS_SAVED_LIST				{总是使用已保存的游戏列表}
+STR_FLOW3D_WIDTH				{三维框宽度}
+STR_RESTORE_GAMELIST				{恢复上一个游戏列表}
+STR_BIOS_PLACE				{ROMS: 放置 BIOS 文件}
+STR_BIOS_CHOOSE				{ROMS:为每个系统选择BIOS}
+STR_XMB_SHORTCUTS				{XMB 快捷键}
+STR_WM_LASTGAME				{启动时挂载最后一个游戏( webMAN)}
+STR_FLOW3D_WIDTH_HELP				{使3D框缩小或更宽,如果它们在你的电视上看得到拉长(100%=正常).}
+STR_BIOS_CHOOSE_HELP				{对于每个使用 BIOS 的系统: 从您驱动器上的 BIOS 文件夹( 任何文件名, 正确的大小) 中选择哪个 BIOS 存档其游戏使用 。 标准放回第一个}
+STR_BIOS_PLACE_HELP				{将您的 BIOS 文件放入驱动器根部的 BIOS 文件夹(或ROMS/BIOS,或顶部文件夹内的 BIOS 文件夹),任何名称和子文件夹. MSX: BlueMSX的机器和数据库文件夹也在里面. 还查看了:系统文件夹,和ROMS/<system>中的BIOS-命名文件. MD5检查过了 不是整个驱动器。 没有下载。}
+STR_XMB_SHORTCUTS_HELP				{将您的游戏添加到 XMB 中: 作为 webMAN 文件夹, 或者作为每个游戏的一个小快捷键 pkg 。}
+STR_RESTORE_GAMELIST_HELP				{警告:将游戏列表替换为之前保存的列表 。 如果游戏丢失(例如扫描时一个驱动器没有准备好)则使用.}
+STR_SCAN_NEW_GAMES_HELP				{高度推荐:PC tool(Windows / Linux)为此次行动极快. 扫描仅更改游戏路径(Added/Deleted标题路径),或重新扫描所有内容.}
+STR_AUTO_COVERS_HELP				{取自:当扫描增加游戏时,其封面被下载. 关闭: 封面只在您选择下载封面时被下载 。}
+STR_JUMP_MOUNTED_HELP				{上:返回到XMB上(并重启后),选择了PSP发射器,而不是开始. 关:不跳. 警告:只有XMB的游戏专栏按格式排序(Square在游戏专栏:排序以 > 格式).}
+STR_RECENT_CLEAR_HELP				{选择从ManaGunZ最近挂载的中移除什么:PS3,PS2,PS1,PSP或ROMS(每个系统). XMB最近挂载的有它自己的Clear项. 没有游戏文件被删除 。}
+STR_HDD_SPEED_HELP				{在内部驱动器上写入并读取一个50MB测试文件,并创建,向上查找并删除了50个小文件,然后显示健康PS3的旁边的速度. 缓慢的结果通常意味着松散的驱动器连接.}
+STR_SAFE_REMOVE_HELP				{完成将任何待决数据写入到 NTFS 和 exFAT 驱动器,然后卸载,以便安全地解插. 他们又被挂了 当你把它们插回去。}
+STR_HDD_KEEP_HELP				{有多少PS2 / PSP 复制件 ManaGunZ 保留在内部的 HDD (不受限制,或 1至 127)上. 除此之外,它最古老的拷贝被删除. 您自己的 ISO 从未被计算或删除 。}
+STR_HDD_COPIES_HELP				{将 PS2 ISO 列表于内部的 HDD (复制到那里播放): 选中要清除的, 或者全部清除 。 USB驱动器上的游戏暂不动. 另外在XMB上: Games MGZmod > 选择PS2 ISO从内部清除出HDD.}
+STR_NTFS_MAPS_HELP				{在被一个Windows分解或为零散游戏而设置的PC固定后,NTFS / exFAT游戏的棋子会移动而XMB上架失败. 这使得他们的地图再次出现(快速,没有复制). FAT32驱动器不需要任何驱动器.}
+STR_PC_SCANNER_HELP				{复制 ManaGunZ PC tool (Windows / Linux) 到您选择的驱动器 。 在一款PC上,它为ManaGunZ Mod创建了游戏列表并制作封面.pkg,两者都比在PS3上快得多.}
+STR_FRAG_LIST_HELP				{查找 NTFS / exFAT 游戏被分割成多块(黑屏幕,加载速度缓慢). 写一个列表和PC固定每个驱动器的脚本;在PC上,他们将每个游戏复制成更少的块.}
+STR_CLEAR_EXPORTS_HELP				{删除每个连接驱动器和HDD输出的ManaGunZ列表(覆盖下载列表,缺失MAME游戏). 没有连接的驱动器下一次会被清理 。}
+STR_NTFS_SPACE_HELP				{在:NTFS驱动器的自由空间在后台被读取(大约25 s用于12 TB驱动器;同时驱动器正忙着). 关闭: 只有大小显示, 空闲空间显示 '?' 。}
+STR_AUTO_SCAN_HELP				{上:当您插入一个驱动器时,其游戏立即被添加到列表中,一个未插入的驱动器的游戏被移除. 关闭: 插入驱动器仅挂载; 其游戏在下次使用 Scan 游戏时被添加 。}
+STR_DIRECT_ALL_HELP				{在:PS3,PS2或从ManaGunZ挂起的PS1游戏自行起步,在XMB出现后一秒. PSP游戏仍然从XMB上的PSP启动器开始.}
+STR_QUIET_START_HELP				{上:起动时,警告上一场比赛是否没有被重新上架,或者ManaGunZ上次没有完成起动(通常是没有回答的驱动器). 关闭:只写给flow.log.}
+STR_RECENT_N_HELP				{显示的最近挂载的游戏有: XMB 视图的一栏,封面流的最近挂载的过滤器和 XMB 文件夹,直到设定他们的"每个控制台保存的Games". 0:无。}
+STR_JUMP_LAST_HELP				{在: ManaGunZ 开始时,您离开时选择的游戏再次被选中(在 XMB 视图中,在其列中). 还没有保存到 : 上一场游戏。}
+STR_RA_43_HELP				{上:RetroArch相片为4:3(为SD电视机:复合/组件为480i). off: 16: 9. 既适用于RetroArch配置(ManaGunZ的和RetroArch自己的).}
+STR_XMB_MOUNT_JUMP_HELP				{上: 从 webMAN 文件夹上挂起一个游戏, 将 XMB 移动到它一次( 盘点; PSP: 启动器) 。 ROMs:PS3本身总是移动到PLAYSTATION 3点,没有再添加了. 在更改后再次运行 webMAN 文件夹 。}
+STR_BOOT_GAMECOL_HELP				{上:PS3开始后,XMB一出现就立即去游戏栏(PS3本身就从XMB所剩之处开始,例如网络栏). 关闭:左侧PS3启动它的地方.}
+STR_FAN35_HELP				{上:webMAN的动态风扇,持有率在20%至35%之间(游戏中也是如此;webMAN1.47.48在每次开机时被补入内存;其过热警告会停留). 关闭:webMAN自己的25%到80%.}
+STR_BG_LOG_HELP				{上:显示游戏列表右上角的小活性日志(Loading covers, checking covers...). 关闭: 隐藏( 任务仍在运行) 。}
+STR_RA_COMBO_HELP				{上:在街机或32X游戏中,将L1+L2+R1+R2握住一秒钟以保存并回放到ManaGunZ Mod. 关闭:按钮不做额外的。}
+STR_RA_QUIT_MGZ_HELP				{RetroArch在ManaGunZ自己的核心中去的地方:回到游戏开始的地方,总是XMB,或者总是ManaGunZ. L1+L2+R1+R2组合总是去ManaGunZ.}
+STR_RA_PAD_HELP				{上:在每一个核心中,PS3垫被自动设置,而左接棒作为D-pad起作用. 关闭:仅D-pad. 适用于RetroArch两个配置.}
+STR_ALWAYS_SAVED_LIST_HELP				{启动时,即使连接到的驱动器已经改变,也会使用所保存的游戏列表而不询问.}
+STR_WM_LASTGAME_HELP				{webMAN MOD每次PS3开始(在启动时按住L2+R2来跳过它)时,都会重新挂载最后安装在这里的游戏.}
+STR_MGZ_RAQ0				{回到游戏开始的地方}
+STR_MGZ_RAQ1				{总是 XMB}
+STR_MGZ_RAQ2				{总是 ManaGunZ Mod}
+STR_MGZ_REC0				{0(关闭)}
+STR_MGZ_UNLIM				{无限制}

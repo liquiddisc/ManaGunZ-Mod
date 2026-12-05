@@ -377,3 +377,81 @@ STR_DUMP_DISC_KEY			{Copiar Blu-Ray (key)}
 STR_DUMP_ERK				{Dump ERK}
 STR_DUMP_3DUMP				{Dump ERK + EID4 (3Dump.bin)}
 STR_SYSTEM_TOOLS			{Herramientas del sistema}
+STR_SCAN_NEW_GAMES				{Escáner juegos}
+STR_AUTO_COVERS				{Descargar cubiertas de nuevos juegos}
+STR_JUMP_MOUNTED				{PSP : saltar al lanzador después de montar}
+STR_RECENT_N				{Juegos recientemente montados}
+STR_RECENT_CLEAR				{Despejado recientemente montado...}
+STR_SEC_GAMES				{Juegos & escanea}
+STR_SEC_COVERS				{Cubre imágenes & XMB}
+STR_SEC_RETROARCH				{RetroArch & ROMS}
+STR_SEC_XMB				{XMB & webMAN}
+STR_SEC_RECENT				{Recientemente montado}
+STR_SEC_DRIVES				{Drives & HDD copies}
+STR_QUIET_START				{Mostrar advertencias de inicio}
+STR_NTFS_SPACE				{Administrador de archivos : NTFS espacio libre (bajo)}
+STR_CLEAR_EXPORTS				{Exportaciones claras de unidades}
+STR_DEL_PKGS				{Eliminar archivos de paquete}
+STR_SAFE_REMOVE				{Safely remove drives}
+STR_HDD_SPEED				{Prueba la velocidad de la unidad interna}
+STR_FRAG_LIST				{Lista de juegos fragmentados}
+STR_PC_SCANNER				{Ponga el ManaGunZ PC tool en las unidades}
+STR_NTFS_MAPS				{Remap desfragmentado NTFS / exFAT unidades}
+STR_HDD_COPIES				{Seleccione las ISOs PS2 para despejar desde HDD interno}
+STR_HDD_KEEP				{PS2 / PSP copias guardadas en HDD}
+STR_DIRECT_ALL				{Bota directa : juegos PS3, PS2, PS1}
+STR_AUTO_SCAN				{Unidades de exploración cuando se conectan}
+STR_JUMP_LAST				{Empieza en el último juego seleccionado en MGZmod en el lanzamiento}
+STR_RA_43				{RetroArch : salida SD 4:3}
+STR_RA_PAD				{RetroArch : Configuración de almohadillas PS3 (mango izquierdo como D-pad)}
+STR_RA_QUIT_MGZ				{RetroArch : Después de dejar de jugar}
+STR_RA_COMBO				{RetroArch : L1+L2+R1+R2 renuncia a ManaGunZ Mod}
+STR_BG_LOG				{Bitácora de actividad (a la derecha de la lista de juego)}
+STR_FAN35				{ventilador webMAN : dinámico, 35%% max}
+STR_BOOT_GAMECOL				{XMB : Columna del juego al inicio}
+STR_XMB_MOUNT_JUMP				{XMB: Saltar al juego montado sobre el montaje inicial}
+STR_ALWAYS_SAVED_LIST				{Utilice siempre la lista de juego guardada}
+STR_FLOW3D_WIDTH				{Ancho de caja 3D}
+STR_RESTORE_GAMELIST				{Restaurar la lista de juego anterior}
+STR_BIOS_PLACE				{ROMS : coloque los archivos BIOS}
+STR_BIOS_CHOOSE				{ROMS : elegir el BIOS para cada sistema}
+STR_XMB_SHORTCUTS				{Atajos XMB}
+STR_WM_LASTGAME				{Montar el último juego en startup (webMAN)}
+STR_FLOW3D_WIDTH_HELP				{Hace que las cajas 3D sean más estrechas o más anchas, si se ven estiradas en su TV (100 % = normal).}
+STR_BIOS_CHOOSE_HELP				{Para cada sistema que utiliza un BIOS: seleccione el archivo BIOS que utiliza sus juegos, desde las carpetas BIOS en sus unidades (cualquier nombre de archivo, el tamaño adecuado). Estándar pone el que se coloca primero.}
+STR_BIOS_PLACE_HELP				{Ponga sus archivos BIOS en una carpeta BIOS en la raíz de una unidad (o ROMS/BIOS, o una carpeta BIOS dentro de una carpeta superior), nombres y subcarpetas. MSX : las carpetas de máquinas y bases de datos de blueMSX allí también. También miró: carpetas del sistema, y archivos BIOS-named en ROMS/Seguridad. Revisado por MD5. No todo el disco. Nada se descarga.}
+STR_XMB_SHORTCUTS_HELP				{Añade tus juegos al XMB: como carpetas webMAN, o como un pequeño atajo pkg por juego.}
+STR_RESTORE_GAMELIST_HELP				{ADVERTENCIA: reemplaza la lista de juego con la anterior guardada. Úsalo si los juegos se perdieron (por ejemplo, una unidad no estaba lista durante una exploración).}
+STR_SCAN_NEW_GAMES_HELP				{Muy recomendable: PC tool (Windows / Linux) es extremadamente rápido para esta operación. Los escáneres sólo cambiaron los caminos del juego (Agregado/Deleted senderos del título), o reescansan todo.}
+STR_AUTO_COVERS_HELP				{En: cuando un escáner añade juegos, sus portadas se descargan. Off: las cubiertas sólo se descargan cuando usted elige las cubiertas de descarga.}
+STR_JUMP_MOUNTED_HELP				{En : atrás en el XMB (y después de un reinicio), el lanzador PSP es seleccionado, no comenzó. Sin salto. ADVERTENCIA : sólo con la columna de juego de XMB ordenados por formato (Square en la columna de juego : Sort By  Principe Format).}
+STR_RECENT_CLEAR_HELP				{Elija lo que debe quitar de ManaGunZ's Recientemente montado: PS3, PS2, PS1, PSP o ROMS (por sistema). El XMB's Recientemente montado tiene su propio elemento Clear. No se eliminan archivos de juego.}
+STR_HDD_SPEED_HELP				{Escribe y lee un archivo de prueba de 50 MB en la unidad interna, y crea, mira y elimina 50 pequeños archivos, luego muestra las velocidades junto a un PS3 saludable. Los resultados lentos generalmente significan una conexión de unidad suelta.}
+STR_SAFE_REMOVE_HELP				{Termina escribiendo cualquier dato pendiente a las unidades NTFS y exFAT, y luego los desmonta para que puedan ser desconectados de forma segura. Están montados de nuevo cuando los conectas de nuevo.}
+STR_HDD_KEEP_HELP				{¿Cuántas copias PS2 / PSP ManaGunZ se mantiene en el HDD interno (Unlimited, o 1 a 127). Más allá de eso, se eliminan sus copias más antiguas. Sus propios ISOs nunca son contados o eliminados.}
+STR_HDD_COPIES_HELP				{Lista las ISOs PS2 en el HDD interno (copied allí para reproducirlas): marcar las que deben limpiar, o aclarar todas. Sus juegos en las unidades USB se quedan. También en el XMB: Juegos MGZmod > Seleccionar PS2 ISOs para limpiar desde el HDD interno.}
+STR_NTFS_MAPS_HELP				{Después de un defragmento de Windows o la fijación PC para juegos fragmentados, las piezas de NTFS / exFAT se mueven y los montajes XMB fallan. Esto vuelve a hacer sus mapas (quick, nada copiado). Las unidades FAT32 no necesitan nada.}
+STR_PC_SCANNER_HELP				{Copia el ManaGunZ PC tool (Windows / Linux) a las unidades que elija. En un PC crea la lista de juegos para ManaGunZ Mod y hace una cubierta .pkg, tanto más rápido que en el PS3.}
+STR_FRAG_LIST_HELP				{Encuentra juegos NTFS / exFAT divididos en muchas piezas (pantallas negras, carga lenta). Escribe una lista y PC fija scripts a cada unidad; en un PC copian cada juego en menos piezas.}
+STR_CLEAR_EXPORTS_HELP				{Elimina las listas ManaGunZ exportadas (descubre listas de descargas, juegos MAME faltantes) de cada unidad conectada y el HDD. Los discos no conectados se limpian la próxima vez.}
+STR_NTFS_SPACE_HELP				{En: el espacio libre de las unidades NTFS se lee en el fondo (unos 25 s para una unidad de 12 TB; la unidad está ocupada mientras tanto). Off: sólo su tamaño se muestra, el espacio libre muestra '?'.}
+STR_AUTO_SCAN_HELP				{En: cuando se conecta en una unidad, sus juegos se añaden a la lista de inmediato, y se eliminan los juegos de una unidad sin igual. Off: una unidad enchufada sólo se monta; sus juegos se añaden la próxima vez que utilice los juegos de exploración.}
+STR_DIRECT_ALL_HELP				{En: un juego PS3, PS2 o PS1 montado desde ManaGunZ comienza por sí mismo, un segundo después de que aparezca el XMB. Los juegos PSP todavía comienzan desde el lanzador PSP en el XMB.}
+STR_QUIET_START_HELP				{En: al inicio, advierte si el último juego no fue remontado o ManaGunZ no terminó de comenzar la última vez (normalmente una unidad que no respondió). Fuera: sólo escrito a flow.log.}
+STR_RECENT_N_HELP				{¿Cuántos juegos recientemente montados se muestran : la columna de la vista XMB, el filtro de la cubierta recientemente montado y las carpetas de XMB hasta que se establece su 'Games mantenido por consola'. No.}
+STR_JUMP_LAST_HELP				{En: cuando comienza ManaGunZ, el juego que fue seleccionado cuando lo dejaste se selecciona de nuevo (en la vista XMB, en su columna). Nada guardado todavía : el último juego jugado.}
+STR_RA_43_HELP				{En: la imagen de RetroArch es 4:3 (para TV SD: composite / componente 480i). Off: 16:9. Aplica a ambos configs RetroArch (ManaGunZ y RetroArch's propios).}
+STR_XMB_MOUNT_JUMP_HELP				{En: montar un juego de las carpetas webMAN mueve el XMB una vez (el spot de disco; PSP: el lanzador). ROMs: el PS3 se mueve siempre al punto PLAYSTATION 3, nada más se añade. Ejecute las carpetas webMAN de nuevo después de cambiarlo.}
+STR_BOOT_GAMECOL_HELP				{En: cuando el PS3 comienza, el XMB va a la columna Juego tan pronto como aparezca (el PS3 en sí comienza donde se dejó el XMB, por ejemplo, la columna Red). Fuera: a la izquierda donde el PS3 comienza.}
+STR_FAN35_HELP				{Sobre: El ventilador dinámico de webMAN, sostenido entre el 20% y el 35% (también en juegos; webMAN 1.47.48 se remplaza en memoria en cada inicio; su advertencia de sobrecalentamiento permanece). Fuera: el propio webMAN del 25% al 80%.}
+STR_BG_LOG_HELP				{En: muestra el pequeño registro de actividad en la parte superior derecha de la lista de juego (Cubiertas de carga, Cubiertas...). Off: ocultos (las tareas todavía funcionan).}
+STR_RA_COMBO_HELP				{En: en un juego de arcade o 32X, mantenga L1+L2+R1+R2 por un segundo para guardar y volver a ManaGunZ Mod. Los botones no hacen nada extra.}
+STR_RA_QUIT_MGZ_HELP				{Donde Quit RetroArch va en los propios núcleos de ManaGunZ: atrás donde se inició el juego, siempre el XMB, o siempre ManaGunZ. El combo L1+L2+R1+R2 siempre va a ManaGunZ.}
+STR_RA_PAD_HELP				{En: en cada núcleo, la almohadilla PS3 se establece automáticamente y la barra izquierda funciona como el D-pad. Solo D-pad. Se aplica a ambos configs RetroArch.}
+STR_ALWAYS_SAVED_LIST_HELP				{Al inicio, la lista de juegos guardada se utiliza sin preguntar, incluso cuando las unidades conectadas han cambiado.}
+STR_WM_LASTGAME_HELP				{webMAN MOD remonta el último juego montado aquí cada vez que el PS3 comienza (hold L2+R2 al inicio para saltarlo).}
+STR_MGZ_RAQ0				{De vuelta donde comenzó el juego}
+STR_MGZ_RAQ1				{Siempre el XMB}
+STR_MGZ_RAQ2				{Siempre ManaGunZ Mod}
+STR_MGZ_REC0				{0 (off)}
+STR_MGZ_UNLIM				{Ilimitados}

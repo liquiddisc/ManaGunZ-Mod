@@ -1813,33 +1813,133 @@ static char *STR_UPD_MGZ_DESC=NULL;
 static char *STR_GAME_PATHS=NULL;
 #define STR_GAME_PATHS_DEFAULT				"Game backup paths"
 #define STR_RESCAN_FOLDERS					"Rescan game folders"
-#define STR_SCAN_NEW_GAMES					"Scan games"
-#define STR_AUTO_COVERS						"Download covers of new games"
-#define STR_JUMP_MOUNTED					"PSP : jump to the launcher after mounting"
-#define STR_RECENT_N						"Recently mounted games"
-#define STR_RECENT_CLEAR					"Clear recently mounted..."
+static char *STR_SCAN_NEW_GAMES=NULL;
+#define STR_SCAN_NEW_GAMES_DEFAULT					"Scan games"
+static char *STR_AUTO_COVERS=NULL;
+#define STR_AUTO_COVERS_DEFAULT						"Download covers of new games"
+static char *STR_JUMP_MOUNTED=NULL;
+#define STR_JUMP_MOUNTED_DEFAULT					"PSP : jump to the launcher after mounting"
+static char *STR_RECENT_N=NULL;
+#define STR_RECENT_N_DEFAULT						"Recently mounted games"
+static char *STR_RECENT_CLEAR=NULL;
+#define STR_RECENT_CLEAR_DEFAULT					"Clear recently mounted..."
 #define STR_TOGGLES_TITLE					"Toggles"
 // (the Settings' sections : the old Global settings + Toggles split by theme)
-#define STR_SEC_GAMES						"Games & scans"
-#define STR_SEC_COVERS						"Covers & XMB pictures"
-#define STR_SEC_RETROARCH					"RetroArch & ROMS"
-#define STR_SEC_XMB							"XMB & webMAN"
-#define STR_SEC_RECENT						"Recently mounted"
-#define STR_SEC_DRIVES						"Drives & HDD copies"
-#define STR_QUIET_START						"Show startup warnings"
+static char *STR_SEC_GAMES=NULL;
+#define STR_SEC_GAMES_DEFAULT						"Games & scans"
+static char *STR_SEC_COVERS=NULL;
+#define STR_SEC_COVERS_DEFAULT						"Covers & XMB pictures"
+static char *STR_SEC_RETROARCH=NULL;
+#define STR_SEC_RETROARCH_DEFAULT					"RetroArch & ROMS"
+static char *STR_SEC_XMB=NULL;
+#define STR_SEC_XMB_DEFAULT							"XMB & webMAN"
+static char *STR_SEC_RECENT=NULL;
+#define STR_SEC_RECENT_DEFAULT						"Recently mounted"
+static char *STR_SEC_DRIVES=NULL;
+#define STR_SEC_DRIVES_DEFAULT						"Drives & HDD copies"
+static const char *RA_QUIT_NAMES[3] = {NULL, NULL, NULL}; // (filled in update_lang)
+static const char *RECENT_LABELS[7] = {NULL, "5", "10", "15", "20", "25", NULL}; // (0 and Unlimited : filled in update_lang)
+static char *STR_MGZ_RAQ0=NULL;
+#define STR_MGZ_RAQ0_DEFAULT			"Back where the game was started"
+static char *STR_MGZ_RAQ1=NULL;
+#define STR_MGZ_RAQ1_DEFAULT			"Always the XMB"
+static char *STR_MGZ_RAQ2=NULL;
+#define STR_MGZ_RAQ2_DEFAULT			"Always ManaGunZ Mod"
+static char *STR_MGZ_REC0=NULL;
+#define STR_MGZ_REC0_DEFAULT			"0 (off)"
+static char *STR_MGZ_UNLIM=NULL;
+#define STR_MGZ_UNLIM_DEFAULT			"Unlimited"
+static char *STR_FLOW3D_WIDTH_HELP=NULL;
+#define STR_FLOW3D_WIDTH_HELP_DEFAULT			"Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal)."
+static char *STR_BIOS_CHOOSE_HELP=NULL;
+#define STR_BIOS_CHOOSE_HELP_DEFAULT			"For each system that uses a BIOS: pick which BIOS file its games use, from the BIOS folders on your drives (any file name, the right size). Standard puts back the one placed first."
+static char *STR_BIOS_PLACE_HELP=NULL;
+#define STR_BIOS_PLACE_HELP_DEFAULT			"Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. MSX : blueMSX's Machines and Databases folders in there too. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5. Not the whole drive. Nothing is downloaded."
+static char *STR_XMB_SHORTCUTS_HELP=NULL;
+#define STR_XMB_SHORTCUTS_HELP_DEFAULT			"Adds your games to the XMB: as webMAN folders, or as a small shortcut pkg per game."
+static char *STR_RESTORE_GAMELIST_HELP=NULL;
+#define STR_RESTORE_GAMELIST_HELP_DEFAULT			"WARNING: replaces the game list with the previous saved one. Use it if games went missing (e.g. a drive wasn't ready during a scan)."
+static char *STR_SCAN_NEW_GAMES_HELP=NULL;
+#define STR_SCAN_NEW_GAMES_HELP_DEFAULT			"Highly recommended: PC tool (Windows / Linux) is extremely quick for this operation. Scans only changed game paths (Added/Deleted title paths), or rescans everything."
+static char *STR_AUTO_COVERS_HELP=NULL;
+#define STR_AUTO_COVERS_HELP_DEFAULT			"On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers."
+static char *STR_JUMP_MOUNTED_HELP=NULL;
+#define STR_JUMP_MOUNTED_HELP_DEFAULT			"On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format)."
+static char *STR_RECENT_CLEAR_HELP=NULL;
+#define STR_RECENT_CLEAR_HELP_DEFAULT			"Choose what to remove from ManaGunZ's Recently mounted: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently mounted has its own Clear item. No game files are deleted."
+static char *STR_HDD_SPEED_HELP=NULL;
+#define STR_HDD_SPEED_HELP_DEFAULT			"Writes and reads a 50 MB test file on the internal drive, and creates, looks up and deletes 50 small files, then shows the speeds next to a healthy PS3's. Slow results usually mean a loose drive connection."
+static char *STR_SAFE_REMOVE_HELP=NULL;
+#define STR_SAFE_REMOVE_HELP_DEFAULT			"Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in."
+static char *STR_HDD_KEEP_HELP=NULL;
+#define STR_HDD_KEEP_HELP_DEFAULT			"How many PS2 / PSP copies ManaGunZ keeps on the internal HDD (Unlimited, or 1 to 127). Beyond that, its oldest copies are deleted. Your own ISOs are never counted or deleted."
+static char *STR_HDD_COPIES_HELP=NULL;
+#define STR_HDD_COPIES_HELP_DEFAULT			"Lists the PS2 ISOs on the internal HDD (copied there to play them): tick the ones to clear, or clear them all. Your games on the USB drives stay. Also on the XMB: Games MGZmod > Select PS2 ISOs to clear from internal HDD."
+static char *STR_NTFS_MAPS_HELP=NULL;
+#define STR_NTFS_MAPS_HELP_DEFAULT			"After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none."
+static char *STR_PC_SCANNER_HELP=NULL;
+#define STR_PC_SCANNER_HELP_DEFAULT			"Copies the ManaGunZ PC tool (Windows / Linux) to the drives you pick. On a PC it creates the games list for ManaGunZ Mod and makes a covers .pkg, both much faster than on the PS3."
+static char *STR_FRAG_LIST_HELP=NULL;
+#define STR_FRAG_LIST_HELP_DEFAULT			"Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces."
+static char *STR_CLEAR_EXPORTS_HELP=NULL;
+#define STR_CLEAR_EXPORTS_HELP_DEFAULT			"Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time."
+static char *STR_NTFS_SPACE_HELP=NULL;
+#define STR_NTFS_SPACE_HELP_DEFAULT			"On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'."
+static char *STR_AUTO_SCAN_HELP=NULL;
+#define STR_AUTO_SCAN_HELP_DEFAULT			"On: when you plug in a drive, its games are added to the list right away, and an unplugged drive's games are removed. Off: a plugged-in drive is only mounted; its games are added the next time you use Scan games."
+static char *STR_DIRECT_ALL_HELP=NULL;
+#define STR_DIRECT_ALL_HELP_DEFAULT			"On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB."
+static char *STR_QUIET_START_HELP=NULL;
+#define STR_QUIET_START_HELP_DEFAULT			"On: at startup, warns if the last game wasn't remounted or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off: only written to flow.log."
+static char *STR_RECENT_N_HELP=NULL;
+#define STR_RECENT_N_HELP_DEFAULT			"How many recently mounted games are shown : the XMB view's column, the coverflow's Recently mounted filter and the XMB's folders until their 'Games kept per console' is set. 0 : none."
+static char *STR_JUMP_LAST_HELP=NULL;
+#define STR_JUMP_LAST_HELP_DEFAULT			"On: when ManaGunZ starts, the game that was selected when you left it is selected again (in the XMB view, in its column). Nothing saved yet : the last game played."
+static char *STR_RA_43_HELP=NULL;
+#define STR_RA_43_HELP_DEFAULT			"On: RetroArch's picture is 4:3 (for SD TVs: composite / component 480i). Off: 16:9. Applies to both RetroArch configs (ManaGunZ's and RetroArch's own)."
+static char *STR_XMB_MOUNT_JUMP_HELP=NULL;
+#define STR_XMB_MOUNT_JUMP_HELP_DEFAULT			"On: mounting a game from the webMAN folders moves the XMB to it once (the disc spot; PSP: the launcher). ROMs: the PS3 itself always moves to the PLAYSTATION 3 spot, nothing more is added. Run the webMAN folders again after changing it."
+static char *STR_BOOT_GAMECOL_HELP=NULL;
+#define STR_BOOT_GAMECOL_HELP_DEFAULT			"On: when the PS3 starts, the XMB goes to the Game column as soon as it appears (the PS3 itself starts wherever the XMB was left, e.g. the Network column). Off: left where the PS3 starts it."
+static char *STR_FAN35_HELP=NULL;
+#define STR_FAN35_HELP_DEFAULT			"On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%."
+static char *STR_BG_LOG_HELP=NULL;
+#define STR_BG_LOG_HELP_DEFAULT			"On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run)."
+static char *STR_RA_COMBO_HELP=NULL;
+#define STR_RA_COMBO_HELP_DEFAULT			"On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra."
+static char *STR_RA_QUIT_MGZ_HELP=NULL;
+#define STR_RA_QUIT_MGZ_HELP_DEFAULT			"Where Quit RetroArch goes in ManaGunZ's own cores: back where the game was started, always the XMB, or always ManaGunZ. The L1+L2+R1+R2 combo always goes to ManaGunZ."
+static char *STR_RA_PAD_HELP=NULL;
+#define STR_RA_PAD_HELP_DEFAULT			"On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs."
+static char *STR_ALWAYS_SAVED_LIST_HELP=NULL;
+#define STR_ALWAYS_SAVED_LIST_HELP_DEFAULT			"At startup, the saved game list is used without asking, even when the connected drives have changed."
+static char *STR_WM_LASTGAME_HELP=NULL;
+#define STR_WM_LASTGAME_HELP_DEFAULT			"webMAN MOD remounts the last game mounted here every time the PS3 starts (hold L2+R2 at startup to skip it)."
+static char *STR_QUIET_START=NULL;
+#define STR_QUIET_START_DEFAULT						"Show startup warnings"
 #define STR_XMB_JUMP						"XMB : jump to the mounted game"
-#define STR_NTFS_SPACE						"File manager : NTFS free space (slow)"
+static char *STR_NTFS_SPACE=NULL;
+#define STR_NTFS_SPACE_DEFAULT						"File manager : NTFS free space (slow)"
 #define STR_MAME_CHECK						"MAME ROMs check (MAME 2003-Plus, FBNeo, MAME 2003, MAME 2000)"
-#define STR_CLEAR_EXPORTS					"Clear exports from drives"
-#define STR_DEL_PKGS						"Delete package files"
+static char *STR_CLEAR_EXPORTS=NULL;
+#define STR_CLEAR_EXPORTS_DEFAULT					"Clear exports from drives"
+static char *STR_DEL_PKGS=NULL;
+#define STR_DEL_PKGS_DEFAULT						"Delete package files"
 #define STR_ROMS_BAD						"Review/Move/Delete ROMS that didn't run"
-#define STR_SAFE_REMOVE						"Safely remove drives"
-#define STR_HDD_SPEED						"Test the internal drive's speed"
-#define STR_FRAG_LIST						"Fragmented games list"
-#define STR_PC_SCANNER						"Put the ManaGunZ PC tool on drives"
-#define STR_NTFS_MAPS						"Remap defragmented NTFS / exFAT drives"
-#define STR_HDD_COPIES						"Select PS2 ISOs to clear from internal HDD"
-#define STR_HDD_KEEP						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
+static char *STR_SAFE_REMOVE=NULL;
+#define STR_SAFE_REMOVE_DEFAULT						"Safely remove drives"
+static char *STR_HDD_SPEED=NULL;
+#define STR_HDD_SPEED_DEFAULT						"Test the internal drive's speed"
+static char *STR_FRAG_LIST=NULL;
+#define STR_FRAG_LIST_DEFAULT						"Fragmented games list"
+static char *STR_PC_SCANNER=NULL;
+#define STR_PC_SCANNER_DEFAULT						"Put the ManaGunZ PC tool on drives"
+static char *STR_NTFS_MAPS=NULL;
+#define STR_NTFS_MAPS_DEFAULT						"Remap defragmented NTFS / exFAT drives"
+static char *STR_HDD_COPIES=NULL;
+#define STR_HDD_COPIES_DEFAULT						"Select PS2 ISOs to clear from internal HDD"
+static char *STR_HDD_KEEP=NULL;
+#define STR_HDD_KEEP_DEFAULT						"PS2 / PSP copies kept on HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
 void hdd_isos_request();
 int get_hdd_keep();
@@ -1854,32 +1954,49 @@ static char fm_paste_dir[512] = "";
 static char **undo_src = NULL, **undo_dst = NULL;
 static int undo_n = 0;
 static u8 undo_cut = NO;
-#define STR_DIRECT_ALL						"Direct boot : PS3, PS2, PS1 games"
-#define STR_AUTO_SCAN						"Scan drives when plugged in"
+static char *STR_DIRECT_ALL=NULL;
+#define STR_DIRECT_ALL_DEFAULT						"Direct boot : PS3, PS2, PS1 games"
+static char *STR_AUTO_SCAN=NULL;
+#define STR_AUTO_SCAN_DEFAULT						"Scan drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
 #define STR_XMB_BIGCOVER					"XMB : big cover on the right"
-#define STR_JUMP_LAST						"Start at last selected game in MGZmod at launch"
-#define STR_RA_43							"RetroArch : SD 4:3 output"
-#define STR_RA_PAD							"RetroArch : PS3 pad setup (left stick as D-pad)"
-#define STR_RA_QUIT_MGZ						"RetroArch : After quitting a game"
+static char *STR_JUMP_LAST=NULL;
+#define STR_JUMP_LAST_DEFAULT						"Start at last selected game in MGZmod at launch"
+static char *STR_RA_43=NULL;
+#define STR_RA_43_DEFAULT							"RetroArch : SD 4:3 output"
+static char *STR_RA_PAD=NULL;
+#define STR_RA_PAD_DEFAULT							"RetroArch : PS3 pad setup (left stick as D-pad)"
+static char *STR_RA_QUIT_MGZ=NULL;
+#define STR_RA_QUIT_MGZ_DEFAULT						"RetroArch : After quitting a game"
 #define STR_PIC0_BG							"XMB pictures : make them in the background"
-#define STR_RA_COMBO						"RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod"
-#define STR_BG_LOG							"Activity log (top right of the game list)"
+static char *STR_RA_COMBO=NULL;
+#define STR_RA_COMBO_DEFAULT						"RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod"
+static char *STR_BG_LOG=NULL;
+#define STR_BG_LOG_DEFAULT							"Activity log (top right of the game list)"
 #define STR_FLOW_ZOOM						"Coverflow (3D) : zoomed in (L3)"
 #define STR_ROM_NOCOPY						"ROMS : play from USB drives without copying"
-#define STR_FAN35							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
-#define STR_BOOT_GAMECOL					"XMB : Game column at startup"
-#define STR_XMB_MOUNT_JUMP					"XMB: Jump to mounted game upon initial mount"
-#define STR_ALWAYS_SAVED_LIST				"Always use the saved game list"
+static char *STR_FAN35=NULL;
+#define STR_FAN35_DEFAULT							"webMAN fan : dynamic, 35%% max" // (%% : the menu draws it with DrawFormatString)
+static char *STR_BOOT_GAMECOL=NULL;
+#define STR_BOOT_GAMECOL_DEFAULT					"XMB : Game column at startup"
+static char *STR_XMB_MOUNT_JUMP=NULL;
+#define STR_XMB_MOUNT_JUMP_DEFAULT					"XMB: Jump to mounted game upon initial mount"
+static char *STR_ALWAYS_SAVED_LIST=NULL;
+#define STR_ALWAYS_SAVED_LIST_DEFAULT				"Always use the saved game list"
 #define STR_WM_CHECK						"Check mount last game (webMAN)"
 #define STR_RECHECK_COVERS					"Check covers again"
-#define STR_FLOW3D_WIDTH					"3D box width"
-#define STR_RESTORE_GAMELIST				"Restore the previous game list"
+static char *STR_FLOW3D_WIDTH=NULL;
+#define STR_FLOW3D_WIDTH_DEFAULT					"3D box width"
+static char *STR_RESTORE_GAMELIST=NULL;
+#define STR_RESTORE_GAMELIST_DEFAULT				"Restore the previous game list"
 #define STR_COVERS_LIST						"Make a covers download list"
-#define STR_BIOS_PLACE						"ROMS : place the BIOS files"
-#define STR_BIOS_CHOOSE						"ROMS : choose the BIOS for each system"
-#define STR_XMB_SHORTCUTS					"XMB shortcuts"
+static char *STR_BIOS_PLACE=NULL;
+#define STR_BIOS_PLACE_DEFAULT						"ROMS : place the BIOS files"
+static char *STR_BIOS_CHOOSE=NULL;
+#define STR_BIOS_CHOOSE_DEFAULT						"ROMS : choose the BIOS for each system"
+static char *STR_XMB_SHORTCUTS=NULL;
+#define STR_XMB_SHORTCUTS_DEFAULT					"XMB shortcuts"
 void XMB_shortcuts();
 void settings_scan_games();
 #define FLOW3D_WIDTH_MIN	60
@@ -1887,7 +2004,8 @@ void settings_scan_games();
 #define FLOW3D_WIDTH_N		17	// 60, 65 ... 140
 int get_flow3d_width();
 void set_flow3d_width(int v);
-#define STR_WM_LASTGAME						"Mount the last game at startup (webMAN)"
+static char *STR_WM_LASTGAME=NULL;
+#define STR_WM_LASTGAME_DEFAULT						"Mount the last game at startup (webMAN)"
 static char *STR_GAME_PATHS_DESC=NULL;
 #define STR_GAME_PATHS_DESC_DEFAULT			"Configure the name of directories where ManaGunZ will find your backups."
 static char *STR_XMB_PRIO=NULL;
@@ -8191,6 +8309,86 @@ void update_lang()
 	LANG(STR_DUMP_ERK, "STR_DUMP_ERK", STR_DUMP_ERK_DEFAULT);
 	LANG(STR_DUMP_3DUMP, "STR_DUMP_3DUMP", STR_DUMP_3DUMP_DEFAULT);
 	LANG(STR_SYSTEM_TOOLS, "STR_SYSTEM_TOOLS", STR_SYSTEM_TOOLS_DEFAULT);
+	LANG(STR_SCAN_NEW_GAMES, "STR_SCAN_NEW_GAMES", STR_SCAN_NEW_GAMES_DEFAULT);
+	LANG(STR_AUTO_COVERS, "STR_AUTO_COVERS", STR_AUTO_COVERS_DEFAULT);
+	LANG(STR_JUMP_MOUNTED, "STR_JUMP_MOUNTED", STR_JUMP_MOUNTED_DEFAULT);
+	LANG(STR_RECENT_N, "STR_RECENT_N", STR_RECENT_N_DEFAULT);
+	LANG(STR_RECENT_CLEAR, "STR_RECENT_CLEAR", STR_RECENT_CLEAR_DEFAULT);
+	LANG(STR_SEC_GAMES, "STR_SEC_GAMES", STR_SEC_GAMES_DEFAULT);
+	LANG(STR_SEC_COVERS, "STR_SEC_COVERS", STR_SEC_COVERS_DEFAULT);
+	LANG(STR_SEC_RETROARCH, "STR_SEC_RETROARCH", STR_SEC_RETROARCH_DEFAULT);
+	LANG(STR_SEC_XMB, "STR_SEC_XMB", STR_SEC_XMB_DEFAULT);
+	LANG(STR_SEC_RECENT, "STR_SEC_RECENT", STR_SEC_RECENT_DEFAULT);
+	LANG(STR_SEC_DRIVES, "STR_SEC_DRIVES", STR_SEC_DRIVES_DEFAULT);
+	LANG(STR_QUIET_START, "STR_QUIET_START", STR_QUIET_START_DEFAULT);
+	LANG(STR_NTFS_SPACE, "STR_NTFS_SPACE", STR_NTFS_SPACE_DEFAULT);
+	LANG(STR_CLEAR_EXPORTS, "STR_CLEAR_EXPORTS", STR_CLEAR_EXPORTS_DEFAULT);
+	LANG(STR_DEL_PKGS, "STR_DEL_PKGS", STR_DEL_PKGS_DEFAULT);
+	LANG(STR_SAFE_REMOVE, "STR_SAFE_REMOVE", STR_SAFE_REMOVE_DEFAULT);
+	LANG(STR_HDD_SPEED, "STR_HDD_SPEED", STR_HDD_SPEED_DEFAULT);
+	LANG(STR_FRAG_LIST, "STR_FRAG_LIST", STR_FRAG_LIST_DEFAULT);
+	LANG(STR_PC_SCANNER, "STR_PC_SCANNER", STR_PC_SCANNER_DEFAULT);
+	LANG(STR_NTFS_MAPS, "STR_NTFS_MAPS", STR_NTFS_MAPS_DEFAULT);
+	LANG(STR_HDD_COPIES, "STR_HDD_COPIES", STR_HDD_COPIES_DEFAULT);
+	LANG(STR_HDD_KEEP, "STR_HDD_KEEP", STR_HDD_KEEP_DEFAULT);
+	LANG(STR_DIRECT_ALL, "STR_DIRECT_ALL", STR_DIRECT_ALL_DEFAULT);
+	LANG(STR_AUTO_SCAN, "STR_AUTO_SCAN", STR_AUTO_SCAN_DEFAULT);
+	LANG(STR_JUMP_LAST, "STR_JUMP_LAST", STR_JUMP_LAST_DEFAULT);
+	LANG(STR_RA_43, "STR_RA_43", STR_RA_43_DEFAULT);
+	LANG(STR_RA_PAD, "STR_RA_PAD", STR_RA_PAD_DEFAULT);
+	LANG(STR_RA_QUIT_MGZ, "STR_RA_QUIT_MGZ", STR_RA_QUIT_MGZ_DEFAULT);
+	LANG(STR_RA_COMBO, "STR_RA_COMBO", STR_RA_COMBO_DEFAULT);
+	LANG(STR_BG_LOG, "STR_BG_LOG", STR_BG_LOG_DEFAULT);
+	LANG(STR_FAN35, "STR_FAN35", STR_FAN35_DEFAULT);
+	LANG(STR_BOOT_GAMECOL, "STR_BOOT_GAMECOL", STR_BOOT_GAMECOL_DEFAULT);
+	LANG(STR_XMB_MOUNT_JUMP, "STR_XMB_MOUNT_JUMP", STR_XMB_MOUNT_JUMP_DEFAULT);
+	LANG(STR_ALWAYS_SAVED_LIST, "STR_ALWAYS_SAVED_LIST", STR_ALWAYS_SAVED_LIST_DEFAULT);
+	LANG(STR_FLOW3D_WIDTH, "STR_FLOW3D_WIDTH", STR_FLOW3D_WIDTH_DEFAULT);
+	LANG(STR_RESTORE_GAMELIST, "STR_RESTORE_GAMELIST", STR_RESTORE_GAMELIST_DEFAULT);
+	LANG(STR_BIOS_PLACE, "STR_BIOS_PLACE", STR_BIOS_PLACE_DEFAULT);
+	LANG(STR_BIOS_CHOOSE, "STR_BIOS_CHOOSE", STR_BIOS_CHOOSE_DEFAULT);
+	LANG(STR_XMB_SHORTCUTS, "STR_XMB_SHORTCUTS", STR_XMB_SHORTCUTS_DEFAULT);
+	LANG(STR_WM_LASTGAME, "STR_WM_LASTGAME", STR_WM_LASTGAME_DEFAULT);
+	LANG(STR_FLOW3D_WIDTH_HELP, "STR_FLOW3D_WIDTH_HELP", STR_FLOW3D_WIDTH_HELP_DEFAULT);
+	LANG(STR_BIOS_CHOOSE_HELP, "STR_BIOS_CHOOSE_HELP", STR_BIOS_CHOOSE_HELP_DEFAULT);
+	LANG(STR_BIOS_PLACE_HELP, "STR_BIOS_PLACE_HELP", STR_BIOS_PLACE_HELP_DEFAULT);
+	LANG(STR_XMB_SHORTCUTS_HELP, "STR_XMB_SHORTCUTS_HELP", STR_XMB_SHORTCUTS_HELP_DEFAULT);
+	LANG(STR_RESTORE_GAMELIST_HELP, "STR_RESTORE_GAMELIST_HELP", STR_RESTORE_GAMELIST_HELP_DEFAULT);
+	LANG(STR_SCAN_NEW_GAMES_HELP, "STR_SCAN_NEW_GAMES_HELP", STR_SCAN_NEW_GAMES_HELP_DEFAULT);
+	LANG(STR_AUTO_COVERS_HELP, "STR_AUTO_COVERS_HELP", STR_AUTO_COVERS_HELP_DEFAULT);
+	LANG(STR_JUMP_MOUNTED_HELP, "STR_JUMP_MOUNTED_HELP", STR_JUMP_MOUNTED_HELP_DEFAULT);
+	LANG(STR_RECENT_CLEAR_HELP, "STR_RECENT_CLEAR_HELP", STR_RECENT_CLEAR_HELP_DEFAULT);
+	LANG(STR_HDD_SPEED_HELP, "STR_HDD_SPEED_HELP", STR_HDD_SPEED_HELP_DEFAULT);
+	LANG(STR_SAFE_REMOVE_HELP, "STR_SAFE_REMOVE_HELP", STR_SAFE_REMOVE_HELP_DEFAULT);
+	LANG(STR_HDD_KEEP_HELP, "STR_HDD_KEEP_HELP", STR_HDD_KEEP_HELP_DEFAULT);
+	LANG(STR_HDD_COPIES_HELP, "STR_HDD_COPIES_HELP", STR_HDD_COPIES_HELP_DEFAULT);
+	LANG(STR_NTFS_MAPS_HELP, "STR_NTFS_MAPS_HELP", STR_NTFS_MAPS_HELP_DEFAULT);
+	LANG(STR_PC_SCANNER_HELP, "STR_PC_SCANNER_HELP", STR_PC_SCANNER_HELP_DEFAULT);
+	LANG(STR_FRAG_LIST_HELP, "STR_FRAG_LIST_HELP", STR_FRAG_LIST_HELP_DEFAULT);
+	LANG(STR_CLEAR_EXPORTS_HELP, "STR_CLEAR_EXPORTS_HELP", STR_CLEAR_EXPORTS_HELP_DEFAULT);
+	LANG(STR_NTFS_SPACE_HELP, "STR_NTFS_SPACE_HELP", STR_NTFS_SPACE_HELP_DEFAULT);
+	LANG(STR_AUTO_SCAN_HELP, "STR_AUTO_SCAN_HELP", STR_AUTO_SCAN_HELP_DEFAULT);
+	LANG(STR_DIRECT_ALL_HELP, "STR_DIRECT_ALL_HELP", STR_DIRECT_ALL_HELP_DEFAULT);
+	LANG(STR_QUIET_START_HELP, "STR_QUIET_START_HELP", STR_QUIET_START_HELP_DEFAULT);
+	LANG(STR_RECENT_N_HELP, "STR_RECENT_N_HELP", STR_RECENT_N_HELP_DEFAULT);
+	LANG(STR_JUMP_LAST_HELP, "STR_JUMP_LAST_HELP", STR_JUMP_LAST_HELP_DEFAULT);
+	LANG(STR_RA_43_HELP, "STR_RA_43_HELP", STR_RA_43_HELP_DEFAULT);
+	LANG(STR_XMB_MOUNT_JUMP_HELP, "STR_XMB_MOUNT_JUMP_HELP", STR_XMB_MOUNT_JUMP_HELP_DEFAULT);
+	LANG(STR_BOOT_GAMECOL_HELP, "STR_BOOT_GAMECOL_HELP", STR_BOOT_GAMECOL_HELP_DEFAULT);
+	LANG(STR_FAN35_HELP, "STR_FAN35_HELP", STR_FAN35_HELP_DEFAULT);
+	LANG(STR_BG_LOG_HELP, "STR_BG_LOG_HELP", STR_BG_LOG_HELP_DEFAULT);
+	LANG(STR_RA_COMBO_HELP, "STR_RA_COMBO_HELP", STR_RA_COMBO_HELP_DEFAULT);
+	LANG(STR_RA_QUIT_MGZ_HELP, "STR_RA_QUIT_MGZ_HELP", STR_RA_QUIT_MGZ_HELP_DEFAULT);
+	LANG(STR_RA_PAD_HELP, "STR_RA_PAD_HELP", STR_RA_PAD_HELP_DEFAULT);
+	LANG(STR_ALWAYS_SAVED_LIST_HELP, "STR_ALWAYS_SAVED_LIST_HELP", STR_ALWAYS_SAVED_LIST_HELP_DEFAULT);
+	LANG(STR_WM_LASTGAME_HELP, "STR_WM_LASTGAME_HELP", STR_WM_LASTGAME_HELP_DEFAULT);
+	LANG(STR_MGZ_RAQ0, "STR_MGZ_RAQ0", STR_MGZ_RAQ0_DEFAULT);
+	LANG(STR_MGZ_RAQ1, "STR_MGZ_RAQ1", STR_MGZ_RAQ1_DEFAULT);
+	LANG(STR_MGZ_RAQ2, "STR_MGZ_RAQ2", STR_MGZ_RAQ2_DEFAULT);
+	LANG(STR_MGZ_REC0, "STR_MGZ_REC0", STR_MGZ_REC0_DEFAULT);
+	LANG(STR_MGZ_UNLIM, "STR_MGZ_UNLIM", STR_MGZ_UNLIM_DEFAULT);
+	RA_QUIT_NAMES[0] = STR_MGZ_RAQ0; RA_QUIT_NAMES[1] = STR_MGZ_RAQ1; RA_QUIT_NAMES[2] = STR_MGZ_RAQ2;
+	RECENT_LABELS[0] = STR_MGZ_REC0; RECENT_LABELS[6] = STR_MGZ_UNLIM;
 
 	
 
@@ -33671,7 +33869,6 @@ static void ra_quit_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/set
 #define RA_QUIT_WHERE	0
 #define RA_QUIT_XMB		1
 #define RA_QUIT_MGZ		2
-static const char *RA_QUIT_NAMES[3] = {"Back where the game was started", "Always the XMB", "Always ManaGunZ Mod"};
 static u8 get_ra_quit_mode_read()
 {
 	char p[128];
@@ -34282,7 +34479,6 @@ static char *recent_line[RECENT_KEEP];
 static int recent_n = -1;			// -1 : not loaded
 static int flow_rec_n = -1;		// the coverflow's Recently played (flow_rec_build) : -1 to make again
 static const int RECENT_CHOICES[7] = {0, 5, 10, 15, 20, 25, RECENT_KEEP};
-static const char *RECENT_LABELS[7] = {"0 (off)", "5", "10", "15", "20", "25", "Unlimited"};
 // Two lists : ManaGunZ's (recent.txt : its Recently played) and the XMB's (recent_xmb.txt : webMAN's
 // Recently played folders, made from recent.txt the first time). A game played goes in both ; each one's
 // Clear recently played (Settings : ManaGunZ's, the XMB's item : the XMB's) only clears its own.
@@ -49986,22 +50182,22 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, STR_GAME_PATHS_DESC);
 	} else
 	if(item_is(STR_FLOW3D_WIDTH)) {
-		DrawStringWrap(x, y, 780, 20, "Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).");
+		DrawStringWrap(x, y, 780, 20, STR_FLOW3D_WIDTH_HELP);
 	} else
 	if(item_is(STR_COVERS_LIST)) {
 		DrawStringWrap(x, y, 780, 20, "Writes a list of your games with links to their covers, to open on a PC.");
 	} else
 	if(item_is(STR_BIOS_CHOOSE)) {
-		DrawStringWrap(x, y, 780, 20, "For each system that uses a BIOS: pick which BIOS file its games use, from the BIOS folders on your drives (any file name, the right size). Standard puts back the one placed first.");
+		DrawStringWrap(x, y, 780, 20, STR_BIOS_CHOOSE_HELP);
 	} else
 	if(item_is(STR_BIOS_PLACE)) {
-		DrawStringWrap(x, y, 780, 20, "Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. MSX : blueMSX's Machines and Databases folders in there too. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5. Not the whole drive. Nothing is downloaded.");
+		DrawStringWrap(x, y, 780, 20, STR_BIOS_PLACE_HELP);
 	} else
 	if(item_is(STR_XMB_SHORTCUTS)) {
-		DrawStringWrap(x, y, 780, 20, "Adds your games to the XMB: as webMAN folders, or as a small shortcut pkg per game.");
+		DrawStringWrap(x, y, 780, 20, STR_XMB_SHORTCUTS_HELP);
 	} else
 	if(item_is(STR_RESTORE_GAMELIST)) {
-		DrawStringWrap(x, y, 780, 20, "WARNING: replaces the game list with the previous saved one. Use it if games went missing (e.g. a drive wasn't ready during a scan).");
+		DrawStringWrap(x, y, 780, 20, STR_RESTORE_GAMELIST_HELP);
 	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		DrawStringWrap(x, y, 780, 20, "Looks for every game's cover files again (use it after adding or deleting covers yourself).");
@@ -50010,41 +50206,40 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Shows what webMAN MOD needs to mount the last game at startup, and what's missing.");
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
-		DrawStringWrap(x, y, 780, 20, STR_PC_TOOL_REC " Scans only changed game paths (Added/Deleted title paths), or rescans everything.");
+		DrawStringWrap(x, y, 780, 20, STR_SCAN_NEW_GAMES_HELP);
 	} else
 	if(item_is(STR_AUTO_COVERS)) {
-		DrawStringWrap(x, y, 780, 20, "On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers.");
+		DrawStringWrap(x, y, 780, 20, STR_AUTO_COVERS_HELP);
 	} else
 	if(item_is(STR_JUMP_MOUNTED)) {
-		DrawStringWrap(x, y, 780, 20, "On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. "
-			"WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).");
+		DrawStringWrap(x, y, 780, 20, STR_JUMP_MOUNTED_HELP);
 	} else
 	if(item_is(STR_RECENT_CLEAR)) {
-		DrawStringWrap(x, y, 780, 20, "Choose what to remove from ManaGunZ's Recently mounted: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently mounted has its own Clear item. No game files are deleted.");
+		DrawStringWrap(x, y, 780, 20, STR_RECENT_CLEAR_HELP);
 	} else
 	if(item_is(STR_MAME_CHECK)) {
 		DrawStringWrap(x, y, 780, 20, "Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.");
 	} else
 	if(item_is(STR_HDD_SPEED)) {
-		DrawStringWrap(x, y, 780, 20, "Writes and reads a 50 MB test file on the internal drive, and creates, looks up and deletes 50 small files, then shows the speeds next to a healthy PS3's. Slow results usually mean a loose drive connection.");
+		DrawStringWrap(x, y, 780, 20, STR_HDD_SPEED_HELP);
 	} else
 	if(item_is(STR_SAFE_REMOVE)) {
-		DrawStringWrap(x, y, 780, 20, "Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.");
+		DrawStringWrap(x, y, 780, 20, STR_SAFE_REMOVE_HELP);
 	} else
 	if(item_is(STR_HDD_KEEP)) {
-		DrawStringWrap(x, y, 780, 20, "How many PS2 / PSP copies ManaGunZ keeps on the internal HDD (Unlimited, or 1 to 127). Beyond that, its oldest copies are deleted. Your own ISOs are never counted or deleted.");
+		DrawStringWrap(x, y, 780, 20, STR_HDD_KEEP_HELP);
 	} else
 	if(item_is(STR_HDD_COPIES)) {
-		DrawStringWrap(x, y, 780, 20, "Lists the PS2 ISOs on the internal HDD (copied there to play them): tick the ones to clear, or clear them all. Your games on the USB drives stay. Also on the XMB: Games MGZmod > Select PS2 ISOs to clear from internal HDD.");
+		DrawStringWrap(x, y, 780, 20, STR_HDD_COPIES_HELP);
 	} else
 	if(item_is(STR_NTFS_MAPS)) {
-		DrawStringWrap(x, y, 780, 20, "After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.");
+		DrawStringWrap(x, y, 780, 20, STR_NTFS_MAPS_HELP);
 	} else
 	if(item_is(STR_PC_SCANNER)) {
-		DrawStringWrap(x, y, 780, 20, "Copies the ManaGunZ PC tool (Windows / Linux) to the drives you pick. On a PC it creates the games list for ManaGunZ Mod and makes a covers .pkg, both much faster than on the PS3.");
+		DrawStringWrap(x, y, 780, 20, STR_PC_SCANNER_HELP);
 	} else
 	if(item_is(STR_FRAG_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive; on a PC they copy each game into fewer pieces.");
+		DrawStringWrap(x, y, 780, 20, STR_FRAG_LIST_HELP);
 	} else
 	if(item_is(STR_ROMS_BAD)) {
 		DrawStringWrap(x, y, 780, 20, "ROMs that didn't run in any core (ManaGunZ finds out or asks after a ROM is started). Review them, move them to ROMS_not_working on their drive, or delete them.");
@@ -50053,73 +50248,73 @@ void Draw_HELP()
 		DrawStringWrap(x, y, 780, 20, "Lists the package files on the PS3 (" PKG_DIR ", the ones Install Package Files shows) and deletes the ones you tick.");
 	} else
 	if(item_is(STR_CLEAR_EXPORTS)) {
-		DrawStringWrap(x, y, 780, 20, "Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time.");
+		DrawStringWrap(x, y, 780, 20, STR_CLEAR_EXPORTS_HELP);
 	} else
 	if(item_is(STR_MAME_HIDE)) {
 		DrawStringWrap(x, y, 780, 20, "On: arcade ROMs the MAME check found won't run in MAME 2003-Plus, FBNeo, MAME 2003 or MAME 2000 are hidden from the game list. Off: they're shown.");
 	} else
 	if(item_is(STR_NTFS_SPACE)) {
-		DrawStringWrap(x, y, 780, 20, "On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.");
+		DrawStringWrap(x, y, 780, 20, STR_NTFS_SPACE_HELP);
 	} else
 	if(item_is(STR_AUTO_SCAN)) {
-		DrawStringWrap(x, y, 780, 20, "On: when you plug in a drive, its games are added to the list right away, and an unplugged drive's games are removed. Off: a plugged-in drive is only mounted; its games are added the next time you use Scan games.");
+		DrawStringWrap(x, y, 780, 20, STR_AUTO_SCAN_HELP);
 	} else
 	if(item_is(STR_DIRECT_ALL)) {
-		DrawStringWrap(x, y, 780, 20, "On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB.");
+		DrawStringWrap(x, y, 780, 20, STR_DIRECT_ALL_HELP);
 	} else
 	if(item_is(STR_XMB_JUMP)) {
 		DrawStringWrap(x, y, 780, 20, "On: after mounting a PS3, PS2 or PS1 game from ManaGunZ, the XMB selects its disc icon in the Game column (nothing is opened or started).");
 	} else
 	if(item_is(STR_QUIET_START)) {
-		DrawStringWrap(x, y, 780, 20, "On: at startup, warns if the last game wasn't remounted or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off: only written to flow.log.");
+		DrawStringWrap(x, y, 780, 20, STR_QUIET_START_HELP);
 	} else
 	if(item_is(STR_RECENT_N)) {
-		DrawStringWrap(x, y, 780, 20, "How many recently mounted games are shown : the XMB view's column, the coverflow's Recently mounted filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.");
+		DrawStringWrap(x, y, 780, 20, STR_RECENT_N_HELP);
 	} else
 	if(item_is(STR_JUMP_LAST)) {
-		DrawStringWrap(x, y, 780, 20, "On: when ManaGunZ starts, the game that was selected when you left it is selected again (in the XMB view, in its column). Nothing saved yet : the last game played.");
+		DrawStringWrap(x, y, 780, 20, STR_JUMP_LAST_HELP);
 	} else
 	if(item_is(STR_RA_43)) {
-		DrawStringWrap(x, y, 780, 20, "On: RetroArch's picture is 4:3 (for SD TVs: composite / component 480i). Off: 16:9. Applies to both RetroArch configs (ManaGunZ's and RetroArch's own).");
+		DrawStringWrap(x, y, 780, 20, STR_RA_43_HELP);
 	} else
 	if(item_is(STR_ROM_NOCOPY)) {
 		DrawStringWrap(x, y, 780, 20, "On: ROMs on USB drives load straight from the drive. Off: they're copied to the HDD first from drives RetroArch can't read (4K sectors). NTFS: always copied. Archives: unpacked.");
 	} else
 	if(item_is(STR_XMB_MOUNT_JUMP)) {
-		DrawStringWrap(x, y, 780, 20, "On: mounting a game from the webMAN folders moves the XMB to it once (the disc spot; PSP: the launcher). ROMs: the PS3 itself always moves to the PLAYSTATION 3 spot, nothing more is added. Run the webMAN folders again after changing it.");
+		DrawStringWrap(x, y, 780, 20, STR_XMB_MOUNT_JUMP_HELP);
 	} else
 	if(item_is(STR_BOOT_GAMECOL)) {
-		DrawStringWrap(x, y, 780, 20, "On: when the PS3 starts, the XMB goes to the Game column as soon as it appears (the PS3 itself starts wherever the XMB was left, e.g. the Network column). Off: left where the PS3 starts it.");
+		DrawStringWrap(x, y, 780, 20, STR_BOOT_GAMECOL_HELP);
 	} else
 	if(item_is(STR_FAN35)) {
-		DrawStringWrap(x, y, 780, 20, "On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%.");
+		DrawStringWrap(x, y, 780, 20, STR_FAN35_HELP);
 	} else
 	if(item_is(STR_FLOW_ZOOM)) {
 		DrawStringWrap(x, y, 780, 20, "On: the 3D coverflow shows the selected game zoomed in, from startup too. L3 in the coverflow toggles it and remembers the choice.");
 	} else
 	if(item_is(STR_BG_LOG)) {
-		DrawStringWrap(x, y, 780, 20, "On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run).");
+		DrawStringWrap(x, y, 780, 20, STR_BG_LOG_HELP);
 	} else
 	if(item_is(STR_RA_COMBO)) {
-		DrawStringWrap(x, y, 780, 20, "On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.");
+		DrawStringWrap(x, y, 780, 20, STR_RA_COMBO_HELP);
 	} else
 	if(item_is(STR_PIC0_BG)) {
 		DrawStringWrap(x, y, 780, 20, "On: while ManaGunZ is open, the ROMs' big XMB pictures (next to the game on the XMB) are made in the background, one every few seconds. Off: only Download covers or the PC tool make them.");
 	} else
 	if(item_is(STR_RA_QUIT_MGZ)) {
-		DrawStringWrap(x, y, 780, 20, "Where Quit RetroArch goes in ManaGunZ's own cores: back where the game was started, always the XMB, or always ManaGunZ. The L1+L2+R1+R2 combo always goes to ManaGunZ.");
+		DrawStringWrap(x, y, 780, 20, STR_RA_QUIT_MGZ_HELP);
 	} else
 	if(item_is(STR_RA_PAD)) {
-		DrawStringWrap(x, y, 780, 20, "On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.");
+		DrawStringWrap(x, y, 780, 20, STR_RA_PAD_HELP);
 	} else
 	if(item_is(STR_ALWAYS_SAVED_LIST)) {
-		DrawStringWrap(x, y, 780, 20, "At startup, the saved game list is used without asking, even when the connected drives have changed.");
+		DrawStringWrap(x, y, 780, 20, STR_ALWAYS_SAVED_LIST_HELP);
 	} else
 	if(item_is(STR_RESCAN_FOLDERS)) {
 		DrawStringWrap(x, y, 780, 20, "Type game folder names (e.g. PS2ISO, PSAGAMES): only those folders are scanned again.");
 	} else
 	if(item_is(STR_WM_LASTGAME)) {
-		DrawStringWrap(x, y, 780, 20, "webMAN MOD remounts the last game mounted here every time the PS3 starts (hold L2+R2 at startup to skip it).");
+		DrawStringWrap(x, y, 780, 20, STR_WM_LASTGAME_HELP);
 	} else
 	if(item_is(STR_UPD_MGZ)) {
 		DrawStringWrap(x, y, 780, 20, STR_UPD_MGZ_DESC);
@@ -57486,7 +57681,7 @@ static void init_SETTINGS_items()
 	
 	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
 	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
-	add_item_value_MENU("Unlimited");
+	add_item_value_MENU(STR_MGZ_UNLIM);
 	for(i = 1; i <= 127; i++) { char v[8]; sprintf(v, "%d", i); add_item_value_MENU(v); }
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_hdd_keep();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
