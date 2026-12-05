@@ -518,7 +518,7 @@ func runGUI() {
 		// the tab closed with "Leave" while the games list was being made : it stops, what's read is kept (its cache)
 		if r.URL.Query().Get("stop") == "1" {
 			job.Lock()
-			if job.running && job.kind == "scan" {
+			if job.running && (job.kind == "scan" || job.kind == "frag" || job.kind == "fraglist") { // (fragmented games : the copy being made deleted, its original kept)
 				atomic.StoreInt32(&stopReq, 1)
 			}
 			job.Unlock()
@@ -547,7 +547,7 @@ func runGUI() {
 	mux.HandleFunc("/quit", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok")
 		job.Lock()
-		if job.running && job.kind == "scan" {
+		if job.running && (job.kind == "scan" || job.kind == "frag" || job.kind == "fraglist") { // (fragmented games : the copy being made deleted, its original kept)
 			atomic.StoreInt32(&stopReq, 1)
 		}
 		job.Unlock()
@@ -749,7 +749,6 @@ fetch('/drives').then(r=>r.json()).then(ds=>{
   l.appendChild(c);l.appendChild(document.createTextNode(' '+d.path+'  '+(d.label||'')+'  ('+d.size+')'+(d.games?'  : game folders':'  : no game folders')+(d.own?'  : this program is on it':'')));
   e.appendChild(l);});
 });
-});
 $('go').onclick=()=>start(mode);
 $('mameonly').onclick=()=>start('mame');
 $('fragfix').onclick=()=>start('frag');
@@ -758,7 +757,7 @@ async function start(mode){
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
  fd.append('titles',$('ctitles').checked?'1':'0');
- else if(mode==='scan'||mode==='mame'||mode==='frag'||mode==='fraglist'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
+ if(mode==='scan'||mode==='mame'||mode==='frag'||mode==='fraglist'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
@@ -792,9 +791,11 @@ async function poll(){
  lg.textContent=(s.log||[]).join('\n'); if(atEnd) lg.scrollTop=lg.scrollHeight;
  running=!!s.running;
  const cn=$('closenote');
- if(s.running){ cn.style.display='block'; cn.textContent = s.kind==='scan'
-   ? 'Closing this tab stops the games list : the games read so far are kept for the next run (nothing is put on the drives).'
-   : 'Closing this tab : the covers pkg is finished first, then the program ends.'; }
+ if(s.running){ cn.style.display='block'; cn.textContent =
+   s.kind==='scan' ? 'Closing this tab stops making the games list. The games read so far are remembered, so the next run is faster.'
+   : (s.kind==='frag'||s.kind==='fraglist') ? 'Closing this tab stops safely: games already fixed stay fixed, and the game being copied keeps its original (the unfinished copy is deleted).'
+   : s.kind==='mame' ? 'Closing this tab: the program finishes checking the MAME ROMs first, then closes.'
+   : 'Closing this tab: the program finishes making the covers pkg first (so you don\'t get a broken one), then closes.'; }
  else cn.style.display='none';
  if(s.finished && !s.running){
   clearInterval(polling); polling=null; $('go').disabled=false;
