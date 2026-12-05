@@ -85,6 +85,7 @@ The full history is in the git log (162 commits since 1.40). This page sums it u
   - games are grouped by how they run on the PS3 PSP emulator (Playable, Minor issues, Not rated, Major issues, Unplayable), from the psdevwiki list;
   - selecting one mounts it and opens the PSP Launcher folder (no auto-start).
 - **ROMS:** a folder per system, with RetroArch's icons. webMAN starts the ROMs through RetroArch.
+  - mounting a ROM moves the XMB only once, to the PLAYSTATION 3 spot (glass icon and the game's title), and the disc spot shows the new game instead of the previous one. On a firmware without the PLAYSTATION 3 spot, the XMB goes to the disc spot instead (not tested).
 - **Icons:** each folder's icon is a collage of its covers, made on the PS3.
 - **"Jump to mounted game XMB listing":** takes the XMB straight to the mounted game's entry in these folders, for every console and ROMs.
 - **Shortcut pkgs:** small pkgs for chosen games, each starting its game from the XMB (more than 250 at once works).

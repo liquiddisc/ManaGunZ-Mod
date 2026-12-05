@@ -40437,6 +40437,25 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// PLAYSTATION 3 one)
 					char mc[1500], pre[1400];
 					rom_media_copies(i, mc, sizeof(mc));
+					// (user 12-04 : the disc spot kept the last game's title) webMAN's mount sends the XMB its disc eject / insert only
+					// when no disc is in (cobra_map_game) : the last ROM's disc still was, the XMB never read the new title. Sent here
+					// after the mount : tested, both spots right, one move (PLAYSTATION 3 spot), the game starts
+					{ int ml = strlen(mc); snprintf(mc + ml, sizeof(mc) - ml, ";/wait.ps3?2;/xmb.ps3$eject;/wait.ps3?2;/xmb.ps3$insert"); }
+					// (user 12-04) a firmware without the PLAYSTATION 3 spot (the XMB's app_home item : seg_gamedebug in its
+					// category_game.xml, how webMAN tells) : webMAN moves nowhere and the insert alone didn't move the XMB on
+					// Evilnat : the disc spot selected instead, the one move. Not stripped by xmb_strip_jump (its wait in the middle).
+					// Untested : Evilnat has the spot
+					{
+						static int app_home_xmb = -1;
+						if(app_home_xmb < 0) {
+							int cl = 0; char *cx = LoadFile("/dev_flash/vsh/resource/explore/xmb/category_game.xml", &cl);
+							app_home_xmb = (cx && cl > 100) ? (memmem(cx, cl, "seg_gamedebug", 13) != NULL) : 1; // (not read : as if there)
+							FREE(cx);
+							flow_log("XMB : PLAYSTATION 3 spot (app_home) %s", app_home_xmb ? "there" : "not there : ROM entries select the disc spot");
+						}
+						if(!app_home_xmb) { int ml = strlen(mc); snprintf(mc + ml, sizeof(mc) - ml,
+							";/wait.ps3?1;/xmb.ps3$close_all_list;/wait.ps3?1;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device"); }
+					}
 					rom_icon_pre(pre, sizeof(pre));
 					// (user 12-03 : the disc spot showed the last game's title) webMAN writes the title after the disc is in, the XMB
 					// had read the old one : the game's title written into the launcher's PARAM.SFO first (TITLE at 0x378, 128 bytes,
