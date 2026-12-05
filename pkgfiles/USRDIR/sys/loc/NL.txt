@@ -412,6 +412,9 @@ STR_RA_COMBO				{RetroArch: L1+L2+R1+R2 stopt met ManaGunZ Mod}
 STR_BG_LOG				{Activiteitenlog (rechtsboven in de spellijst)}
 STR_FAN35				{webMAN ventilator: dynamisch, 35%% max}
 STR_BOOT_GAMECOL				{XMB: Spelkolom bij opstarten}
+STR_BOOT_GC0				{Uit}
+STR_BOOT_GC1				{Aan}
+STR_BOOT_GC2				{Zodra de schijven gekoppeld zijn}
 STR_XMB_MOUNT_JUMP				{XMB: Spring naar aangekoppeld spel bij de eerste mount}
 STR_ALWAYS_SAVED_LIST				{Gebruik altijd de opgeslagen spellenlijst}
 STR_FLOW3D_WIDTH				{3D-vakbreedte}
@@ -445,7 +448,7 @@ STR_RECENT_N_HELP				{Hoeveel recent gemounte games worden getoond: de kolom van
 STR_JUMP_LAST_HELP				{Aan: wanneer ManaGunZ wordt gestart, wordt het spel dat werd geselecteerd wanneer u het verliet opnieuw geselecteerd (in de XMB-weergave, in de kolom). Nog niets opgeslagen: het laatste spel gespeeld.}
 STR_RA_43_HELP				{Aan: RetroArch's foto is 4:3 (voor SD TV's: composiet / component 480i). Uit: 16:9. Geldt voor beide RetroArch configuraties (ManaGunZ's en RetroArch's eigen).}
 STR_XMB_MOUNT_JUMP_HELP				{Aan: het aankoppelen van een spel uit de webMAN-mappen verplaatst de XMB er eenmaal naar (de schijfspot; PSP: de launcher). ROMs: de PS3 zelf beweegt altijd naar de PLAYSTATION 3 spot, er wordt niets meer toegevoegd. Start de webMAN-mappen opnieuw na het wijzigen ervan.}
-STR_BOOT_GAMECOL_HELP				{Aan: wanneer de PS3 begint, gaat de XMB naar de Spelkolom zodra deze verschijnt (de PS3 zelf begint waar de XMB is overgebleven, bijvoorbeeld de Netwerkkolom). Uit: links waar de PS3 begint.}
+STR_BOOT_GAMECOL_HELP				{Aan: het XMB gaat bij het opstarten naar de Game-kolom. Zodra de schijven gekoppeld zijn: één sprong na trage schijven (bv. NTFS achter een hub), geen tweede sprong, wel iets later. Uit: geen sprong.}
 STR_FAN35_HELP				{Aan: webMAN's dynamische ventilator, gehouden tussen 20% en 35% (ook in games; webMAN 1.47.48 is gepatcht in het geheugen bij elke start; de oververhitte waarschuwing blijft). Uit: webMAN's eigen 25% tot 80%.}
 STR_BG_LOG_HELP				{Aan: toont de kleine activiteit log in de rechterbovenhoek van de game lijst (Load covers, Checking covers...). Uit: verborgen (de taken lopen nog steeds).}
 STR_RA_COMBO_HELP				{Aan: in een arcade of 32X spel, houd L1+L2+R1+R2 voor een seconde op te slaan en ga terug naar ManaGunZ Mod. Uit: de knoppen doen niets extra.}

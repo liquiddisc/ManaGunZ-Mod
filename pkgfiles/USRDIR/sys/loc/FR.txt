@@ -411,6 +411,9 @@ STR_RA_COMBO				{RetroArch : L1+L2+R1+R2 quitte ManaGunZ Mod}
 STR_BG_LOG				{Journal des activités (en haut à droite de la liste des jeux)}
 STR_FAN35				{Ventilateur webMAN : dynamique, 35%% max}
 STR_BOOT_GAMECOL				{XMB : Colonne de jeu au démarrage}
+STR_BOOT_GC0				{Off}
+STR_BOOT_GC1				{On}
+STR_BOOT_GC2				{Une fois les disques montés}
 STR_XMB_MOUNT_JUMP				{XMB: Aller au jeu monté lors du montage initial}
 STR_ALWAYS_SAVED_LIST				{Toujours utiliser la liste des jeux enregistrés}
 STR_FLOW3D_WIDTH				{3D box width}
@@ -444,7 +447,7 @@ STR_RECENT_N_HELP				{Combien de jeux récemment montés sont montrés : la colo
 STR_JUMP_LAST_HELP				{On: quand ManaGunZ démarre, le jeu qui a été sélectionné lorsque vous avez quitté est sélectionné à nouveau (dans la vue XMB, dans sa colonne). Rien encore sauvé : le dernier jeu joué.}
 STR_RA_43_HELP				{On: L'image de RetroArch est 4:3 (pour les téléviseurs SD: composite / composant 480i). Arrêt: 16:9. S'applique aux configs RetroArch (les propres ManaGunZ et RetroArch).}
 STR_XMB_MOUNT_JUMP_HELP				{On: monter un jeu à partir des dossiers webMAN déplace le XMB vers lui une fois (le spot disque; PSP: le lanceur). ROMs : le PS3 se déplace toujours vers le point PLAYSTATION 3, rien de plus n'est ajouté. Exécutez de nouveau les dossiers webMAN après l'avoir modifié.}
-STR_BOOT_GAMECOL_HELP				{On : quand le PS3 démarre, le XMB se rend dans la colonne de jeu dès qu'il apparaît (le PS3 lui-même commence là où le XMB était laissé, par exemple la colonne Réseau). Off: gauche où le PS3 commence.}
+STR_BOOT_GAMECOL_HELP				{On : le XMB va à la colonne de jeu au démarrage. Une fois les disques montés : un seul saut après les disques lents (ex. NTFS derrière un hub), pas de second saut, mais un peu plus tard. Off : pas de saut.}
 STR_FAN35_HELP				{On: le ventilateur dynamique de webMAN, tenu entre 20% et 35% (en jeux aussi; webMAN 1.47.48 est patché en mémoire à chaque départ; son avertissement de surchauffe reste). Off: webMAN possède 25 à 80 %.}
 STR_BG_LOG_HELP				{On: montre le petit journal d'activité en haut à droite de la liste des jeux (Couvertures de chargement, Couvertures de vérification...). Off: caché (les tâches sont toujours en cours).}
 STR_RA_COMBO_HELP				{On: dans un jeu d'arcade ou 32X, maintenez L1+L2+R1+R2 pendant une seconde pour enregistrer et retourner à ManaGunZ Mod. Off: les boutons ne font rien de plus.}

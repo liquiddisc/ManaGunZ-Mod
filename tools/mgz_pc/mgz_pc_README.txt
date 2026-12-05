@@ -77,6 +77,33 @@ From a terminal (Windows : mgz_windows.exe instead of mgz_linux) :
   -no2d / -no3d no 2D covers (fronts) / no 3D covers (PS3 boxes)
   -j 8          downloads at the same time
 
+Make XMB pictures for ROMs
+--------------------------
+The big picture next to a ROM on the PS3's XMB (webMAN XMB folders) is made from its cover. The PS3 takes about
+2.5 seconds for each one (hours for thousands of ROMs) ; this tab makes them on the PC and sends them to the PS3 over
+the network. ManaGunZ Mod writes the list of the missing ones when it makes the webMAN XMB folders, so make the folders
+once first. The pictures show on the XMB right away (no need to make the folders again). The PS3 must be on, with
+webMAN or ManaGunZ Mod running.
+  mgz_linux pictures [-ps3 IP] [-j 4]
+
 Covers come from gamecovers.free.fr, GameTDB, xlenore and libretro-thumbnails.
 Games without a disc ID (homebrew...) are skipped : ManaGunZ keeps their covers next to the game.
 Build : go build (Linux) ; GOOS=windows GOARCH=amd64 go build (Windows), CGO_ENABLED=0.
+
+
+Fragmented games
+================
+
+In the "Create games list for ManaGunZ" tab, under the drives : "Fix fragmented games".
+A game split in many pieces on a drive can fail to mount or stutter on the PS3 (NTFS drives especially).
+
+1. Plug the drives into the PC, tick them, press "Fix fragmented games" ("Only list them" : just the list).
+2. It counts each game's pieces (PS3ISO, PS2ISO, PSXISO, PSPISO, their sub-folders too) and copies the ones in over
+   100 pieces into fewer, the most split first. Each copy is read back and compared with the original before it
+   takes its place ; a copy that isn't better is deleted and the game left as it was. Never two copies at the end.
+3. It needs free space on the drive : at least the biggest game + 1 GB (more free space : fewer pieces).
+   It can take hours (a whole game is copied each time). Stop keeps the original of the game being copied.
+4. Back on the PS3 : ManaGunZ > XMB shortcuts > webMAN XMB folders (the NTFS games' maps made again).
+
+A game that couldn't be made better (a full drive) isn't tried again : the drive's ManaGunZ_pc_fragmented_tried.txt
+lists them ; delete it to try them all again. Windows and Linux, nothing to install, no administrator needed.

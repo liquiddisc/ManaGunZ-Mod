@@ -411,6 +411,9 @@ STR_RA_COMBO				{RetroArch:L1+L2+R1+R2退出至ManaGunZ Mod}
 STR_BG_LOG				{活动日志( 游戏列表右上角)}
 STR_FAN35				{webMAN 风扇: 动态, 35%% 最大}
 STR_BOOT_GAMECOL				{XMB: 游戏栏目启动时}
+STR_BOOT_GC0				{关}
+STR_BOOT_GC1				{开}
+STR_BOOT_GC2				{硬盘挂载后}
 STR_XMB_MOUNT_JUMP				{XMB: 在初始挂载时跳入挂载游戏}
 STR_ALWAYS_SAVED_LIST				{总是使用已保存的游戏列表}
 STR_FLOW3D_WIDTH				{三维框宽度}
@@ -444,7 +447,7 @@ STR_RECENT_N_HELP				{显示的最近挂载的游戏有: XMB 视图的一栏,封
 STR_JUMP_LAST_HELP				{在: ManaGunZ 开始时,您离开时选择的游戏再次被选中(在 XMB 视图中,在其列中). 还没有保存到 : 上一场游戏。}
 STR_RA_43_HELP				{上:RetroArch相片为4:3(为SD电视机:复合/组件为480i). off: 16: 9. 既适用于RetroArch配置(ManaGunZ的和RetroArch自己的).}
 STR_XMB_MOUNT_JUMP_HELP				{上: 从 webMAN 文件夹上挂起一个游戏, 将 XMB 移动到它一次( 盘点; PSP: 启动器) 。 ROMs:PS3本身总是移动到PLAYSTATION 3点,没有再添加了. 在更改后再次运行 webMAN 文件夹 。}
-STR_BOOT_GAMECOL_HELP				{上:PS3开始后,XMB一出现就立即去游戏栏(PS3本身就从XMB所剩之处开始,例如网络栏). 关闭:左侧PS3启动它的地方.}
+STR_BOOT_GAMECOL_HELP				{开：开机时 XMB 跳到游戏栏。硬盘挂载后：等慢速硬盘（如集线器上的 NTFS）挂载后只跳一次，不会跳两次，但稍晚一些。关：不跳转。}
 STR_FAN35_HELP				{上:webMAN的动态风扇,持有率在20%至35%之间(游戏中也是如此;webMAN1.47.48在每次开机时被补入内存;其过热警告会停留). 关闭:webMAN自己的25%到80%.}
 STR_BG_LOG_HELP				{上:显示游戏列表右上角的小活性日志(Loading covers, checking covers...). 关闭: 隐藏( 任务仍在运行) 。}
 STR_RA_COMBO_HELP				{上:在街机或32X游戏中,将L1+L2+R1+R2握住一秒钟以保存并回放到ManaGunZ Mod. 关闭:按钮不做额外的。}

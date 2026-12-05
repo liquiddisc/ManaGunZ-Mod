@@ -584,6 +584,26 @@ static float StringWidth(char *str)
 
 // DrawString on as many lines as needed to stay within max_w (cut at the spaces) ; line_h : the
 // space between the lines. Returns the y under the last line.
+// (user 12-05 : Settings' help at the screen's bottom) the lines DrawStringWrap would draw, nothing drawn
+int CountStringWrap(float max_w, char *str)
+{
+    char line[512];
+    char *s = str; int lines = 0;
+    while(*s) {
+        int n = 0, cut = -1;
+        while(s[n] && s[n] != '\n' && n < (int) sizeof(line) - 1) {
+            line[n] = s[n]; line[n + 1] = 0;
+            if(s[n] == ' ') cut = n;
+            if(n > 0 && StringWidth(line) > max_w && cut > 0) { n = cut; break; }
+            n++;
+        }
+        lines++;
+        s += n;
+        while(*s == ' ' || *s == '\n') s++;
+    }
+    return lines;
+}
+
 float DrawStringWrap(float x, float y, float max_w, float line_h, char *str)
 {
     char line[512];

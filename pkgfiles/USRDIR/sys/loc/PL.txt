@@ -412,6 +412,9 @@ STR_RA_COMBO				{RetroArch: L1+L2+R1+R2 odchodzi do ManaGunZ Mod}
 STR_BG_LOG				{Dziennik aktywności (górna strona listy gier)}
 STR_FAN35				{Wentylator webMAN: dynamiczny, 35%% max}
 STR_BOOT_GAMECOL				{XMB: Kolumna gry przy starcie}
+STR_BOOT_GC0				{Wył.}
+STR_BOOT_GC1				{Wł.}
+STR_BOOT_GC2				{Po zamontowaniu dysków}
 STR_XMB_MOUNT_JUMP				{XMB: Przejdź do montowanej gry na początku montowania}
 STR_ALWAYS_SAVED_LIST				{Zawsze używaj zapisanej listy gier}
 STR_FLOW3D_WIDTH				{Szerokość pola 3D}
@@ -445,7 +448,7 @@ STR_RECENT_N_HELP				{Ile ostatnio zamontowanych gier jest pokazanych: kolumna w
 STR_JUMP_LAST_HELP				{Włączone: kiedy rozpoczyna się ManaGunZ, gra, która została wybrana po opuszczeniu gry, zostaje ponownie wybrana (w widoku XMB, w jego kolumnie). Nic jeszcze nie zostało zapisane: ostatnia gra rozegrana.}
 STR_RA_43_HELP				{Włączone: Obraz RetroArch jest 4: 3 (dla telewizorów SD: kompozyt / komponent 480i). Off: 16: 9. Dotyczy konfigów RetroArch (ManaGunZ i RetroArch).}
 STR_XMB_MOUNT_JUMP_HELP				{Na: montaż gry z folderów webMAN przesuwa XMB do niego raz (miejsce na dysku; PSP: wyrzutnia). ROMs: sam PS3 zawsze przenosi się do miejsca PLAYSTATION 3, nic więcej nie jest dodawane. Uruchom ponownie foldery webMAN po zmianie.}
-STR_BOOT_GAMECOL_HELP				{Włączone: kiedy zaczyna się PS3, XMB przechodzi do kolumny gry jak tylko się pojawi (sam PS3 zaczyna się tam, gdzie pozostał XMB, np. w kolumnie Network). Wyłączony: w lewo, gdzie zaczyna się PS3.}
+STR_BOOT_GAMECOL_HELP				{Wł.: XMB przechodzi do kolumny Gry przy starcie. Po zamontowaniu dysków: jeden skok po wolnych dyskach (np. NTFS za hubem), bez drugiego skoku, ale trochę później. Wył.: bez skoku.}
 STR_FAN35_HELP				{Włącza: dynamiczny wentylator webMAN, który mieści się w przedziale od 20% do 35% (w grach także; webMAN 1.47.48 jest naprawiany w pamięci na każdym starcie; jego ostrzeżenie o przegrzaniu pozostaje). Off: webMAN własne 25% do 80%.}
 STR_BG_LOG_HELP				{Na: pokazuje mały dziennik aktywności w prawym górnym rogu listy gier (Wczytywanie okładek, Sprawdzanie okładek...). Wyłącz: ukryte (zadania nadal działają).}
 STR_RA_COMBO_HELP				{Na: w grze zręcznościowej lub 32X, przytrzymaj L1+L2+R1+R2 na sekundę, aby zapisać i wrócić do ManaGunZ Mod. Wyłączone: przyciski nie robią nic ekstra.}

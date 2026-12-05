@@ -350,7 +350,7 @@ func runGUI() {
 		}
 		var run func() error
 		switch mode {
-		case "scan", "mame":
+		case "scan", "mame", "frag", "fraglist":
 			var roots []string
 			for _, d := range r.Form["drive"] {
 				if d = strings.TrimSpace(d); d != "" {
@@ -371,6 +371,12 @@ func runGUI() {
 				romsAsBefore = rab
 				if mode == "mame" {
 					mameOnlyRun(roots)
+					return nil
+				}
+				if mode == "frag" || mode == "fraglist" {
+					if n := fragRun(roots, mode == "frag"); n > 0 {
+						return fmt.Errorf("%d not fixed", n)
+					}
 					return nil
 				}
 				if n := scanRun(roots); n > 0 {
@@ -627,6 +633,11 @@ footer{display:flex;justify-content:flex-end}
   <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run and the duplicates to MAME_not_working at the drive's root</label></div>
   <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button></div>
  </div>
+ <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
+  <h3 style="margin:0 0 6px">Fragmented games</h3>
+  <div class="row sub">Games split in many pieces on a drive can fail to mount or stutter on the PS3 (NTFS especially). Counts each game's pieces on the selected drives (PS3ISO, PS2ISO, PSXISO, PSPISO), then copies the ones in over 100 pieces into fewer, the worst first : each copy is checked against the original before it takes its place. Can take hours (a whole game is copied) ; Stop keeps the original of the game being copied.</div>
+  <div class="row"><button class="small" id="fragfix">Fix fragmented games</button> <button class="small" id="fraglist">Only list them</button></div>
+ </div>
 </div>
 
 <div class="card hidden" id="t-pkg">
@@ -741,11 +752,13 @@ fetch('/drives').then(r=>r.json()).then(ds=>{
 });
 $('go').onclick=()=>start(mode);
 $('mameonly').onclick=()=>start('mame');
+$('fragfix').onclick=()=>start('frag');
+$('fraglist').onclick=()=>start('fraglist');
 async function start(mode){
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
  fd.append('titles',$('ctitles').checked?'1':'0');
- else if(mode==='scan'||mode==='mame'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
+ else if(mode==='scan'||mode==='mame'||mode==='frag'||mode==='fraglist'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
  else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));

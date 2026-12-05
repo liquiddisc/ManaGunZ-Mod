@@ -409,6 +409,9 @@ STR_RA_COMBO				{RetroArch : L1+L2+R1+R2 renuncia a ManaGunZ Mod}
 STR_BG_LOG				{Bitácora de actividad (a la derecha de la lista de juego)}
 STR_FAN35				{ventilador webMAN : dinámico, 35%% max}
 STR_BOOT_GAMECOL				{XMB : Columna del juego al inicio}
+STR_BOOT_GC0				{No}
+STR_BOOT_GC1				{Sí}
+STR_BOOT_GC2				{Cuando los discos estén montados}
 STR_XMB_MOUNT_JUMP				{XMB: Saltar al juego montado sobre el montaje inicial}
 STR_ALWAYS_SAVED_LIST				{Utilice siempre la lista de juego guardada}
 STR_FLOW3D_WIDTH				{Ancho de caja 3D}
@@ -442,7 +445,7 @@ STR_RECENT_N_HELP				{¿Cuántos juegos recientemente montados se muestran : la 
 STR_JUMP_LAST_HELP				{En: cuando comienza ManaGunZ, el juego que fue seleccionado cuando lo dejaste se selecciona de nuevo (en la vista XMB, en su columna). Nada guardado todavía : el último juego jugado.}
 STR_RA_43_HELP				{En: la imagen de RetroArch es 4:3 (para TV SD: composite / componente 480i). Off: 16:9. Aplica a ambos configs RetroArch (ManaGunZ y RetroArch's propios).}
 STR_XMB_MOUNT_JUMP_HELP				{En: montar un juego de las carpetas webMAN mueve el XMB una vez (el spot de disco; PSP: el lanzador). ROMs: el PS3 se mueve siempre al punto PLAYSTATION 3, nada más se añade. Ejecute las carpetas webMAN de nuevo después de cambiarlo.}
-STR_BOOT_GAMECOL_HELP				{En: cuando el PS3 comienza, el XMB va a la columna Juego tan pronto como aparezca (el PS3 en sí comienza donde se dejó el XMB, por ejemplo, la columna Red). Fuera: a la izquierda donde el PS3 comienza.}
+STR_BOOT_GAMECOL_HELP				{Sí: el XMB va a la columna de juegos al arrancar. Cuando los discos estén montados: un solo salto tras montarse los discos lentos (p. ej. NTFS tras un hub), sin segundo salto, pero algo más tarde. No: sin salto.}
 STR_FAN35_HELP				{Sobre: El ventilador dinámico de webMAN, sostenido entre el 20% y el 35% (también en juegos; webMAN 1.47.48 se remplaza en memoria en cada inicio; su advertencia de sobrecalentamiento permanece). Fuera: el propio webMAN del 25% al 80%.}
 STR_BG_LOG_HELP				{En: muestra el pequeño registro de actividad en la parte superior derecha de la lista de juego (Cubiertas de carga, Cubiertas...). Off: ocultos (las tareas todavía funcionan).}
 STR_RA_COMBO_HELP				{En: en un juego de arcade o 32X, mantenga L1+L2+R1+R2 por un segundo para guardar y volver a ManaGunZ Mod. Los botones no hacen nada extra.}

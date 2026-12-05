@@ -411,6 +411,9 @@ STR_RA_COMBO				{RetroArch: L1+L2+R1+R2 kilép a ManaGunZ Mod-re}
 STR_BG_LOG				{Tevékenységi napló (a játéklista jobb felső része)}
 STR_FAN35				{webMAN ventilátor: dinamikus, 35%% max}
 STR_BOOT_GAMECOL				{XMB: Játék oszlop indításkor}
+STR_BOOT_GC0				{Ki}
+STR_BOOT_GC1				{Be}
+STR_BOOT_GC2				{Ha a meghajtók csatlakoztak}
 STR_XMB_MOUNT_JUMP				{XMB: Ugrás a rögzített játékra a kezdeti mount-on}
 STR_ALWAYS_SAVED_LIST				{Mindig használja a mentett játéklistát}
 STR_FLOW3D_WIDTH				{3D doboz szélessége}
@@ -444,7 +447,7 @@ STR_RECENT_N_HELP				{Hány nemrég szerelt játék látható: a XMB nézet oszl
 STR_JUMP_LAST_HELP				{On: amikor a ManaGunZ elindul, a játék, amit akkor választottak ki, amikor elhagytad, újra be van jelölve (a XMB nézetben, az oszlopában). Még semmi megtakarított: az utolsó játék játszott.}
 STR_RA_43_HELP				{On: RetroArch kép 4: 3 (SD TV: kompozit / komponens 480i). Ki: 16: 9. Mind a RetroArch konfig (ManaGunZ és RetroArch saját).}
 STR_XMB_MOUNT_JUMP_HELP				{On: a webMAN mappák egy játéka egyszer mozgatja a XMB-et (a lemez helye; a PSP: a kilövő). ROMs: maga a PS3 mindig a PLAYSTATION 3 helyre lép, nincs több hozzáadás. Futtasd újra a webMAN mappákat, miután megváltoztattad.}
-STR_BOOT_GAMECOL_HELP				{On: Amikor a PS3 indul, a XMB megy a játék oszlop, amint megjelenik (a PS3 maga kezdődik, ahol a XMB maradt, pl. a Network oszlop). Balra, ahol a PS3 elindítja.}
+STR_BOOT_GAMECOL_HELP				{Be: induláskor az XMB a Játék oszlopra ugrik. Ha a meghajtók csatlakoztak: egy ugrás a lassú meghajtók (pl. hubon lévő NTFS) után, második ugrás nélkül, de kicsit később. Ki: nincs ugrás.}
 STR_FAN35_HELP				{A webMAN dinamikus ventilátora 20% és 35% között van (a játékokban is; a webMAN 1.47.48-at minden indításkor befoltozzák a memóriában; a túlmelegedés figyelmeztető jele marad). A webMAN saját 25-80% -a.}
 STR_BG_LOG_HELP				{On: mutatja a kis tevékenység napló a jobb felső jobb oldalán a játék (rakodó borítók, ellenőrzési borítók...). Off: rejtett (a feladatok még mindig fut).}
 STR_RA_COMBO_HELP				{On: egy játékteremben vagy 32X játékban tartsa a L1+L2+R1+R2-et egy másodpercre, hogy megmentse, és menjen vissza a ManaGunZ Mod-re. A gombok nem tesznek semmit.}

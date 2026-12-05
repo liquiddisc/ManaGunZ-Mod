@@ -409,6 +409,9 @@ STR_RA_COMBO				{RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod}
 STR_BG_LOG				{Activity log (top right of the game list)}
 STR_FAN35				{webMAN fan : dynamic, 35%% max}
 STR_BOOT_GAMECOL				{XMB : Game column at startup}
+STR_BOOT_GC0				{Off}
+STR_BOOT_GC1				{On}
+STR_BOOT_GC2				{Once the drives are mounted}
 STR_XMB_MOUNT_JUMP				{XMB: Jump to mounted game upon initial mount}
 STR_ALWAYS_SAVED_LIST				{Always use the saved game list}
 STR_FLOW3D_WIDTH				{3D box width}
@@ -442,7 +445,7 @@ STR_RECENT_N_HELP				{How many recently mounted games are shown : the XMB view's
 STR_JUMP_LAST_HELP				{On: when ManaGunZ starts, the game that was selected when you left it is selected again (in the XMB view, in its column). Nothing saved yet : the last game played.}
 STR_RA_43_HELP				{On: RetroArch's picture is 4:3 (for SD TVs: composite / component 480i). Off: 16:9. Applies to both RetroArch configs (ManaGunZ's and RetroArch's own).}
 STR_XMB_MOUNT_JUMP_HELP				{On: mounting a game from the webMAN folders moves the XMB to it once (the disc spot; PSP: the launcher). ROMs: the PS3 itself always moves to the PLAYSTATION 3 spot, nothing more is added. Run the webMAN folders again after changing it.}
-STR_BOOT_GAMECOL_HELP				{On: when the PS3 starts, the XMB goes to the Game column as soon as it appears (the PS3 itself starts wherever the XMB was left, e.g. the Network column). Off: left where the PS3 starts it.}
+STR_BOOT_GAMECOL_HELP				{On: the XMB goes to the Game column at startup. Once the drives are mounted: one jump after slow drives (e.g. NTFS behind a hub) are mounted, no second jump, but a bit later. Off: no jump.}
 STR_FAN35_HELP				{On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%.}
 STR_BG_LOG_HELP				{On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run).}
 STR_RA_COMBO_HELP				{On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.}

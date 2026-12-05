@@ -411,6 +411,9 @@ STR_RA_COMBO				{RetroArch: L1+L2+R1+R2 slutar med ManaGunZ Mod}
 STR_BG_LOG				{Aktivitetslogg (till höger om spellistan)}
 STR_FAN35				{webMAN fan : dynamisk, 35%% max}
 STR_BOOT_GAMECOL				{XMB: Spelkolumn vid start}
+STR_BOOT_GC0				{Av}
+STR_BOOT_GC1				{På}
+STR_BOOT_GC2				{När enheterna är monterade}
 STR_XMB_MOUNT_JUMP				{XMB: Hoppa till monterat spel vid första monteringen}
 STR_ALWAYS_SAVED_LIST				{Använd alltid den sparade spellistan}
 STR_FLOW3D_WIDTH				{3D box bredd}
@@ -444,7 +447,7 @@ STR_RECENT_N_HELP				{Hur många nyligen monterade spel visas: XMB-vyns kolumn, 
 STR_JUMP_LAST_HELP				{När ManaGunZ startar väljs spelet när du lämnade det igen (i XMB-vyn i kolumnen). Inget sparat än: det sista spelet spelade.}
 STR_RA_43_HELP				{På: RetroArch bild är 4:3 (för SD-TV: komposit / komponent 480i). Av: 16:9. Gäller både RetroArch-konfigs (ManaGunZ och RetroArch egna).}
 STR_XMB_MOUNT_JUMP_HELP				{På: montering av ett spel från webMAN-mapparna flyttar XMB till det en gång (skivapunkten; PSP: launcher). ROMs: PS3 själv flyttar alltid till PLAYSTATION 3 plats, ingenting mer läggs till. Kör webMAN-mapparna igen efter att ha ändrat den.}
-STR_BOOT_GAMECOL_HELP				{När PS3 startar går XMB till spelkolumnen så snart den visas ( PS3 själv börjar vart XMB var kvar, t.ex. nätverkskolumnen). Till vänster där PS3 startar den.}
+STR_BOOT_GAMECOL_HELP				{På: XMB går till Spel-kolumnen vid start. När enheterna är monterade: ett hopp efter långsamma enheter (t.ex. NTFS bakom en hubb), inget andra hopp, men lite senare. Av: inget hopp.}
 STR_FAN35_HELP				{På: webMANs dynamiska fan, som hålls mellan 20% och 35% (i spel också; webMAN 1.47.48 är lappad i minnet vid varje start; dess överhettningsvarning stannar). Av: webMAN egna 25% till 80%.}
 STR_BG_LOG_HELP				{På: visar den lilla aktivitetsloggen i toppen höger om spellistan (Loading covers, Checking covers...). Av: dold (de uppgifter som fortfarande körs).}
 STR_RA_COMBO_HELP				{På: i en arkad eller 32X spel, håll L1+L2+R1+R2 för en sekund för att spara och gå tillbaka till ManaGunZ Mod. Av: knapparna gör ingenting extra.}
