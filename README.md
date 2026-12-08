@@ -1,5 +1,5 @@
 # ManaGunZ Mod
-
+ 
 A fork of [Zarh's ManaGunZ](https://github.com/Zarh/ManaGunZ) v1.40 for the PS3, made for big libraries: thousands of PS1, PS2, PS3 and PSP games across several USB drives, plus tens of thousands of ROMs.
 
 ## Download
