@@ -29,7 +29,7 @@ The webMAN MOD XMB folders made by ManaGunZ Mod (captured from a PS3):
 
 ## Built-in RetroArch cores
 
-29 libretro cores built for the PS3 (PSL1GHT) come inside the pkg (`USRDIR/cores`). ManaGunZ starts them itself, so no RetroArch install is needed for these systems.
+29 libretro cores built for the PS3 (PSL1GHT) come inside the pkg (`USRDIR/cores`). ManaGunZ starts them itself, so no RetroArch install is needed for these systems. I have not tested it but it should also read NTFS drives and launch ROMS from there.
 
 | System | Core |
 |---|---|
