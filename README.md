@@ -8,11 +8,12 @@ Get the latest `.pkg` from the [Releases](../../releases) page and install it wi
 
 ## What it adds
 
-- A saved game list (no full scan at every start), fast scans for new games, and drives that come up in any order.
+- A saved game list (no full scan at every start), fast scans for new games, and drives that come up in any order so you can switch USB ports and not have to rescan.
 - Cover flow, 3D flow and cover improvements.
 - webMAN MOD XMB folders ("Games MGZmod"): every game and ROM on the XMB, by console, with covers.
 - ROMs started with ManaGunZ's own bundled RetroArch cores (NES, SNES, Genesis / 32X, GB / GBC / GBA, PC Engine, arcade and more).
 - A PC tool for Windows and Linux (`mgz_windows.exe` / `mgz_linux`, included in the pkg; ManaGunZ can put it on your drives): makes the games list on the PC so the PS3 doesn't have to scan, downloads missing covers and ROM title screens into one pkg, finds MAME ROMs that won't run, and finds and fixes fragmented games (games split into many pieces on a drive, which can fail to mount or stutter). Afterwards ManaGunZ's "Remap defragmented NTFS / exFAT drives" setting remaps the fixed games in seconds, nothing copied.
+- Faster file explorer.
 
 The full list is in [CHANGELOG-ManaGunZ-mod.md](CHANGELOG-ManaGunZ-mod.md).
 
