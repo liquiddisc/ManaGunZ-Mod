@@ -1128,7 +1128,7 @@ func scanRun(roots []string) int {
 	if coversDir != "" {
 		step("the covers : from the lists saved in " + coversDir)
 		hddPics = savedCovers(coversDir)
-		hddMGZ = "MANAGUNZ0"
+		hddMGZ = "MANAGUNZM"
 	}
 	step(fmt.Sprintf("reading the games on %d drive(s)", len(roots)))
 	type list struct {
@@ -1331,7 +1331,7 @@ func havePics(root string, g scanGame) int {
 
 // -covers : the names in ManaGunZ's covers/ and covers/3D/ (curl --list-only), read before the PS3 was turned off
 func savedCovers(dir string) map[string]bool {
-	m := "/dev_hdd0/game/MANAGUNZ0/USRDIR/"
+	m := "/dev_hdd0/game/MANAGUNZM/USRDIR/"
 	all := map[string]bool{}
 	for _, x := range [][2]string{{"covers_2d.txt", m + "covers/"}, {"covers_3d.txt", m + "covers/3D/"}} {
 		b, err := os.ReadFile(filepath.Join(dir, x[0]))

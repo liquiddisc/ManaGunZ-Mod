@@ -41,12 +41,14 @@ PKGFILES	:=	$(PKGFILES2)
 MACHDEP		+= -DFILEMANAGER
 TARGET		:=	FileManager
 TITLE		:=	File Manager v$(VERSION)
+OUTNAME		:=	$(TARGET)_v$(VERSION)
 APPID		:=	FILEMANAG
 else
 PKGFILES	:=	$(PKGFILES1)
 TARGET		:=	ManaGunZ
 TITLE		:=	$(TARGET) Mod
-APPID		:=	MANAGUNZ0
+OUTNAME		:=	$(TARGET)_Mod
+APPID		:=	MANAGUNZM
 endif
 CONTENTID	:=	EP0001-$(APPID)_00-0000000000000000
 
@@ -80,7 +82,7 @@ LIBDIRS	:= $(PORTLIBS)
 ifneq ($(BUILD),$(notdir $(CURDIR)))
 #---------------------------------------------------------------------------------
 
-export OUTPUT	:=	$(CURDIR)/$(TARGET)_v$(VERSION)
+export OUTPUT	:=	$(CURDIR)/$(OUTNAME)
 
 export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
 					$(foreach dir,$(DATA),$(CURDIR)/$(dir))
@@ -136,7 +138,7 @@ export INCLUDE	:=	-I$(PORTLIBS)/include/freetype2 \
 export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib) \
 					$(LIBPSL1GHT_LIB)
 
-export OUTPUT	:=	$(CURDIR)/$(TARGET)_v$(VERSION)
+export OUTPUT	:=	$(CURDIR)/$(OUTNAME)
 .PHONY: $(BUILD) clean
 
 #---------------------------------------------------------------------------------

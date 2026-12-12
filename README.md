@@ -1,6 +1,6 @@
 # ManaGunZ Mod
- 
-A fork of [Zarh's ManaGunZ](https://github.com/Zarh/ManaGunZ) v1.40 for the PS3, made for big libraries: thousands of PS1, PS2, PS3 and PSP games across several USB drives, plus tens of thousands of ROMs.
+
+A fork of [Zarh's ManaGunZ](https://github.com/Zarh/ManaGunZ) for the PS3, made for big libraries: thousands of PS1, PS2, PS3 and PSP games across several USB drives, plus tens of thousands of ROMs.
 
 ## Download
 
@@ -61,6 +61,28 @@ The webMAN MOD XMB folders made by ManaGunZ Mod (captured from a PS3):
 | Doom | PrBoom |
 
 Some systems need BIOS files (your own); ManaGunZ reports which ones are missing.
+
+## BIOS files
+
+Some systems need a BIOS file to start their games. They aren't included (they're copyrighted): use a copy from your own console. Put them in a folder named `BIOS` at the root of a USB drive, then run **Settings > ROMS : place the BIOS files**. They're recognised by their contents, so the file names can differ. **Settings > ROMS : BIOS files needed** shows this list on the PS3, with which ones are already there.
+
+| System | Games folder | File(s) | Size |
+|---|---|---|---|
+| ColecoVision | ROMS/COLECO | colecovision.rom | 8 KB |
+| Atari 5200 | ROMS/ATARI5200 | 5200.rom | 2 KB |
+| Atari 800 / XL / XE | ROMS/ATARI800 | ATARIXL.ROM + ATARIBAS.ROM | 16 KB + 8 KB |
+| Atari Lynx | ROMS/LYNX | lynxboot.img | 512 bytes |
+| Intellivision | ROMS/INTV | exec.bin + grom.bin | 8 KB + 2 KB |
+| Magnavox Odyssey2 | ROMS/ODYSSEY | o2rom.bin | 1 KB |
+| Famicom Disk System | ROMS/FDS | disksys.rom | 8 KB |
+| PC Engine CD | ROMS/PCECD | syscard3.pce | 256 KB |
+| Sega CD / Mega-CD | ROMS/SEGACD | bios_CD_U.bin, bios_CD_E.bin or bios_CD_J.bin (your games' region) | 128 KB each |
+| Neo Geo | ROMS/NEOGEO | neogeo.zip | MAME / FBNeo set |
+| Amiga (optional) | ROMS/AMIGA | kick34005.A500, kick40068.A1200 | 256 KB, 512 KB |
+
+Systems not listed need no BIOS.
+
+The full checklist with every accepted MD5 is in [`pkgfiles/USRDIR/sys/pc/ManaGunZ_BIOS_checklist.txt`](pkgfiles/USRDIR/sys/pc/ManaGunZ_BIOS_checklist.txt), shipped next to the PC tool (`tools/make_bios_checklist.py` makes it from `sys/bios_list.txt`).
 
 ## Needs
 

@@ -4,7 +4,7 @@
 // (ManaGunZ Mod > Settings > Download covers, then "Save a list of the missing covers for a PC ?" : at the root of
 // the USB drives). The covers are downloaded on the PC (gamecovers.free.fr, GameTDB, xlenore, libretro-thumbnails),
 // made the size ManaGunZ uses and packed in the pkg : installed on the PS3 (Package Manager), they go into
-// /dev_hdd0/game/MANAGUNZ0/USRDIR/covers. The downloaded pictures are deleted after (unless -keep).
+// /dev_hdd0/game/MANAGUNZM/USRDIR/covers. The downloaded pictures are deleted after (unless -keep).
 package main
 
 import (
@@ -21,6 +21,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"os"
@@ -37,7 +38,7 @@ import (
 
 type game struct {
 	title, system, id string
-	has2D, has3D      string // yes / no / ?
+	has2D, has3D      string   // yes / no / ?
 	crcs              []uint32 // a ROM's checksums from ManaGunZ Mod's list ("crc:XXXXXXXX[,YYYYYYYY]")
 	pic0              string   // a ROM's XMB picture to make ("pic0:<name>.png" : ManaGunZ Mod hasn't got it)
 }
@@ -316,6 +317,23 @@ func findROMKinds(g game, kinds []string) (image.Image, string) {
 	if on := officialName(g, repo); on != "" && on != g.title {
 		names = append([]string{on}, names...)
 	}
+	// (no checksum : its title's words matched to libretro's game list : GoodTools' "(U) [!]" names -> "(USA)")
+	if nm := nameMatch(g.title, repo); nm != "" && nm != g.title {
+		names = append(names[:1:1], append([]string{nm}, names[1:]...)...)
+	}
+	// (user 12-11) a MAME / FBNeo game known only by its zip's name : libretro's full name (its parent's for a clone)
+	if (repo == "MAME" || repo == "FBNeo_-_Arcade_Games") && isShortName(g.title) {
+		names = append(arcadeNames(g.title), names...)
+	}
+	// an Amiga TOSEC / WHDLoad name : versions, disk numbers and run-together words taken apart, then matched
+	if repo == "Commodore_-_Amiga" {
+		if c := amigaClean(g.title); c != "" && c != g.title {
+			if nm := nameMatch(c, repo); nm != "" {
+				names = append([]string{nm}, names...)
+			}
+			names = append(names, c)
+		}
+	}
 	// "Game (USA) (Rev 1)" : also "Game (USA)", then "Game"
 	if i := strings.LastIndex(g.title, " ("); i > 0 {
 		names = append(names, g.title[:i])
@@ -458,7 +476,7 @@ func saveJPEG(img image.Image, path string) error {
 
 // ---------------------------------------------------------------- pkg (PSL1GHT pkg.py's debug package)
 
-const contentID = "EP0001-MANAGUNZ0_00-0000000000000000"
+const contentID = "EP0001-MANAGUNZM_00-0000000000000000"
 
 var paramSFO, _ = base64.StdEncoding.DecodeString(
 	"AFBTRgEBAADkAAAAbAEAAA0AAAAAAAQCBgAAAAgAAAAAAAAACAAEBAQAAAAEAAAACAAAABIABAQEAAAABAAAAAwAAAAbAAQCAwAA" +
@@ -626,11 +644,31 @@ func writePkg(items []pkgItem, out string) (uint64, error) {
 	padEnc := crypt(metaSHA, 0, make([]byte, 0x30))
 	padEnc2 := crypt(headSHA, 0, padEnc)
 
-	f, err := os.Create(out)
+	// (user 12-11) written as <name>.part, renamed when complete : Quit during it leaves no broken pkg
+	part := out + ".part"
+	f, err := os.Create(part)
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
+	pkgPartMu.Lock()
+	pkgPart = part
+	pkgPartMu.Unlock()
+	ok := false
+	defer func() {
+		f.Close()
+		pkgPartMu.Lock()
+		pkgPart = ""
+		pkgPartMu.Unlock()
+		if ok {
+			os.Remove(out)
+			if os.Rename(part, out) != nil {
+				ok = false
+			}
+		}
+		if !ok {
+			os.Remove(part)
+		}
+	}()
 	for _, b := range [][]byte{head, headSHA, padEnc2, meta.Bytes(), metaSHA, padEnc} {
 		f.Write(b)
 	}
@@ -648,9 +686,21 @@ func writePkg(items []pkgItem, out string) (uint64, error) {
 		f.Write(crypt(qaDigest, ctr, d))
 		ctr += uint64(len(d) / 16)
 	}
-	f.Write(make([]byte, 0x60))
+	if _, err := f.Write(make([]byte, 0x60)); err != nil {
+		return 0, err
+	}
+	if err := f.Close(); err != nil {
+		return 0, err
+	}
+	ok = true
 	return dataSize + 0x1A0, nil
 }
+
+// the pkg being written (its .part), deleted by Quit
+var (
+	pkgPartMu sync.Mutex
+	pkgPart   string
+)
 
 // ---------------------------------------------------------------- main
 
@@ -669,7 +719,6 @@ type options struct {
 	noTitles               bool // no ROM title screens (their big XMB pictures)
 	clean                  bool // the downloaded pictures deleted once the pkg is made
 	icons                  bool // the XMB icons (covers/xmbfit) of this pkg's covers made and put in it
-	iconsPS3               bool // also the icons of the covers already on the PS3 (read over FTP)
 	ps3                    string
 	jobs                   int
 }
@@ -679,8 +728,9 @@ const coversPkgName = "MGZModCovers.pkg"
 
 type result struct {
 	got2, got3, gotPic, notFound, noID int
-	missing                    []string
-	files                      []string // this run's covers, relative to coversDir (<ID>.JPG, 3D/<ID>.jpg)
+	missing                            []string
+	files                              []string // this run's covers, relative to coversDir (<ID>.JPG, 3D/<ID>.jpg)
+	foundKeys                          []string // this run's covers found : "<kind>:<ID>" (remembered once in a pkg)
 }
 
 func (r result) print() {
@@ -714,10 +764,70 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 			work = append(work, job{g, 4})
 		}
 	}
+	// (user 12-11 : "remember what covers were missing") the covers an earlier run found and packed : not looked for
+	// again, whatever list is used (an old list still has them "missing") ; only the ones still missing are tried
+	if !opt.all {
+		prev := foundLoad()
+		left, skipped := work[:0], 0
+		for _, j := range work {
+			if prev[foundKey(j.kind, j.g.id)] {
+				skipped++
+				continue
+			}
+			left = append(left, j)
+		}
+		if skipped > 0 {
+			logf("%d covers found by an earlier run (already in a pkg) : not looked for again\n", skipped)
+		}
+		work = left
+	}
+	// (user 12-09 : the time left was far off) the ones already downloaded (a run before) taken out first : counted as
+	// instant they made the speed look much faster than the real downloads ; the rest in a shuffled order : the list's
+	// order put whole slow groups (ROM title screens : several sites tried each) at the end
+	{
+		left := work[:0]
+		for _, j := range work {
+			var rel string
+			if j.kind == 4 {
+				rel = "pic0/" + j.g.pic0
+			} else if j.kind == 2 {
+				rel = covSub(j.g.id) + "/" + j.g.id + ".JPG"
+			} else {
+				rel = "3D/" + j.g.id + ".jpg"
+			}
+			if st, err := os.Stat(filepath.Join(coversDir, filepath.FromSlash(rel))); err == nil && st.Size() > 0 {
+				if j.kind == 4 {
+					r.gotPic++
+				} else if j.kind == 2 {
+					r.got2++
+				} else {
+					r.got3++
+				}
+				r.files = append(r.files, rel)
+				r.foundKeys = append(r.foundKeys, foundKey(j.kind, j.g.id))
+				continue
+			}
+			left = append(left, j)
+		}
+		if n := len(work) - len(left); n > 0 {
+			logf("%d covers already downloaded (a run before)\n", n)
+		}
+		work = left
+		rnd := rand.New(rand.NewSource(1))
+		rnd.Shuffle(len(work), func(a, b int) { work[a], work[b] = work[b], work[a] })
+	}
 	if len(work) == 0 {
 		return r
 	}
 	logf("%d covers to look for ...\n", len(work))
+	// one name for the whole step (two names, one per kind, restarted the time-left count at each change)
+	stage := "Downloading covers"
+	for _, j := range work {
+		if j.kind == 4 {
+			stage = "Downloading covers and title screens"
+			break
+		}
+	}
 
 	var mu sync.Mutex
 	done := 0
@@ -742,7 +852,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 				if st, err := os.Stat(path); err == nil && st.Size() > 0 {
 					mu.Lock()
 					done++
-					setProgress("Downloading covers", done, len(work))
+					setProgress(stage, done, len(work))
 					if j.kind == 4 {
 						r.gotPic++
 					} else if j.kind == 2 {
@@ -751,6 +861,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 						r.got3++
 					}
 					r.files = append(r.files, rel)
+					r.foundKeys = append(r.foundKeys, foundKey(j.kind, j.g.id))
 					if done%100 == 0 || done == len(work) {
 						logf("[%d/%d] (already downloaded)\n", done, len(work))
 					}
@@ -767,10 +878,11 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 					}
 					mu.Lock()
 					done++
-					setProgress("Downloading covers and title screens", done, len(work))
+					setProgress(stage, done, len(work))
 					if img != nil && err == nil && os.MkdirAll(filepath.Dir(path), 0755) == nil && os.WriteFile(path, pb, 0644) == nil {
 						r.gotPic++
 						r.files = append(r.files, rel)
+						r.foundKeys = append(r.foundKeys, foundKey(j.kind, j.g.id))
 						logf("[%d/%d] title screen  %s  (%s)\n", done, len(work), j.g.title, src)
 					} else {
 						r.notFound++
@@ -796,7 +908,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 				}
 				mu.Lock()
 				done++
-				setProgress("Downloading covers", done, len(work))
+				setProgress(stage, done, len(work))
 				if img != nil && saveJPEG(img, path) == nil {
 					if j.kind == 2 {
 						r.got2++
@@ -804,6 +916,7 @@ func downloadCovers(games []game, coversDir string, opt options) result {
 						r.got3++
 					}
 					r.files = append(r.files, rel)
+					r.foundKeys = append(r.foundKeys, foundKey(j.kind, j.g.id))
 					logf("[%d/%d] %dD  %s  (%s)\n", done, len(work), j.kind, j.g.title, src)
 				} else {
 					r.notFound++
@@ -859,7 +972,6 @@ func main() {
 	usePkg := flag.Bool("pkg", false, "from a covers list file (ManaGunZ_covers_list.txt), no network")
 	keep := flag.Bool("keep", false, "keep the downloaded pictures (<pkg name>/covers) after the pkg is made")
 	noIcons := flag.Bool("noicons", false, "no XMB icons (covers/xmbfit) in the pkg")
-	iconsPS3 := flag.Bool("iconsps3", false, "also the XMB icons of the covers already on the PS3 (read over FTP)")
 	noWait = flag.Bool("nowait", false, "don't wait for Enter at the end")
 	check := flag.Bool("check", false, "only read ManaGunZ Mod's list from the PS3 (nothing downloaded)")
 	flag.Usage = func() {
@@ -886,7 +998,7 @@ func main() {
 		}
 	}
 	flag.CommandLine.Parse(append(opts, pos...))
-	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check, clean: !*keep, icons: !*noIcons, iconsPS3: *iconsPS3, ps3: *ps3IP}
+	opt := options{all: *all, no2d: *no2d, no3d: *no3d, jobs: *jobs, check: *check, clean: !*keep, icons: !*noIcons, ps3: *ps3IP}
 	listPath := flag.Arg(0)
 
 	logln("ManaGunZ Mod covers\n===================")
@@ -1050,12 +1162,17 @@ func pkgRun(listPath, out string, opt options) error {
 	if opt.icons {
 		setProgress("Making the XMB icons", 0, 0)
 		if n := makeIcons(games, coversDir); n > 0 {
-			logf("%d XMB icons made (webMAN XMB folders : PS2 / PSP / PS3, covers/xmbfit) : the PS3 won't have to make them\n", n)
+			logf("%d XMB icons made (ManaGunZ Mod XMB folders : PS2 / PSP / PS3, covers/xmbfit) : the PS3 won't have to make them\n", n)
 		}
 	}
-	if opt.iconsPS3 {
-		logln("\nThe XMB icons of the covers already on the PS3 :")
-		if n := iconsFromPS3(opt.ps3, games, coversDir, filepath.Join(outDir, "from_ps3")); n > 0 {
+	if opt.icons {
+		logln("\nThe XMB icons the PS3 hasn't got :")
+		n := iconsFromList(listPath, coversDir, filepath.Join(outDir, "icons_work"), opt.jobs)
+		if n < 0 {
+			// (12-11 user : the PC makes them, never read over FTP) no icons list : every game with a cover
+			n = iconsForCovered(games, coversDir, filepath.Join(outDir, "icons_work"), opt.jobs)
+		}
+		if n > 0 {
 			logf("  %d icons made, in the pkg\n", n)
 		}
 	}
@@ -1087,6 +1204,7 @@ func pkgRun(listPath, out string, opt options) error {
 		var size uint64
 		size, err = writePkg(items, out)
 		if err == nil {
+			foundSave(r.foundKeys)
 			pics := 0
 			for _, it := range items {
 				if it.src != "" {
@@ -1096,8 +1214,12 @@ func pkgRun(listPath, out string, opt options) error {
 			logf("\n%s : %d covers, %.1f MB\n", out, pics, float64(size)/1048576)
 			logln("\nOn the PS3 : Package Manager > Install Package Files (it lists the pkgs at a FAT32 USB drive's root\n" +
 				"and in the PS3's /dev_hdd0/packages).\n" +
-				"The covers go into ManaGunZ Mod's folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers ; ManaGunZ Mod itself\n" +
-				"isn't changed), with the list saying which covers are there : they show the next time it starts.")
+				"The covers go into ManaGunZ Mod's folder (/dev_hdd0/game/MANAGUNZM/USRDIR/covers ; ManaGunZ Mod itself\n" +
+				"isn't changed), with the list saying which covers are there.\n\n" +
+				"After installing it : start ManaGunZ Mod once (a message says what it did). In ManaGunZ Mod the covers show\n" +
+				"straight away. On the XMB : ManaGunZ Mod XMB folders already built : it puts the new icons on them by itself,\n" +
+				"quit ManaGunZ Mod to see them. Never built : Settings > XMB & webMAN > XMB games-list, then quit\n" +
+				"ManaGunZ Mod (games added since : run XMB games-list again).")
 		}
 	}
 	if err != nil {

@@ -308,10 +308,23 @@ int MGZ_fputs(char *str, MGZ_FILE* mgz_file)
 	return f_puts(str, &mgz_file->fp);
 }
 
+// (12-11 user : the XMB's Recently launched folders made "in the background while the game loads" : bundle mode : each
+// buffered file put in one bundle file instead ("MGZB" ; path's length u32, path, data's length u32, data ; big-endian),
+// written later by ManaGunZ's RetroArch (frontend platform_ps3.c, while the game runs) or by ManaGunZ's next start
+int MGZ_bundle_fd = -1;
+static void bundle_put(int fd, const char *b, int n) { while(n > 0) { int r = ps3ntfs_write(fd, b, n); if(r <= 0) break; b += r; n -= r; } }
 int MGZ_fclose(MGZ_FILE* mgz_file)
 {	
 	int ret = -1;
 	
+	if(mgz_file->cpath && MGZ_bundle_fd >= 0) {
+		u32 pl = strlen(mgz_file->cpath), dl = mgz_file->wlen;
+		bundle_put(MGZ_bundle_fd, (char *) &pl, 4); bundle_put(MGZ_bundle_fd, mgz_file->cpath, pl);
+		bundle_put(MGZ_bundle_fd, (char *) &dl, 4); bundle_put(MGZ_bundle_fd, mgz_file->wbuf, dl);
+		wbc_same++;
+		FREE(mgz_file->wbuf); FREE(mgz_file->cpath); FREE(mgz_file);
+		return 0;
+	}
 	if(mgz_file->cpath) {
 		// the file there : the same size and bytes -> left as it is
 		// (no seek : read to the end, one byte more than ours to see it's not longer)

@@ -1,0 +1,29 @@
+7decb2b4ae37b7456c5b71dfa1a48b63 164848 Databases/colecodb.xml
+5d4f9b7d75f27d0dd73519d2b841fc49 852796 Databases/msxcaswavdb.xml
+c0a94965701431e0df29949189e424dd 930986 Databases/msxromdb.xml
+56fc758eefd477ed1e16b3183a9779d2 163577 Databases/msxsysromdb.xml
+282464a735992058a1d59fdb1d2732ad 85803 Databases/segadb.xml
+2c66f5911e5b42b8ebe113403548eee7 8192 Machines/COL - ColecoVision/coleco.rom
+8ed74c95dcaad0d714e1734c82159119 347 Machines/COL - ColecoVision/config.ini
+510c643fa932b346ea8b87ea4f965618 773 Machines/MSX2+/config.ini
+c616cfad5eba7ac99b03bc2d40ac669b 649 Machines/MSX2/config.ini
+98501fb5bd45bb5995f1f1ddb4fe520c 408 Machines/MSX/config.ini
+ec49cd59730306b476444c046d9e25fd 941 Machines/MSXturboR/config.ini
+eb7e878418f3e484fa522a53223f8a21 287 Machines/SEGA - SG-1000/config.ini
+acf53887c2d2783dc059a9b442c86b90 262144 Machines/Shared Roms/KANJI.rom
+42af93619160ef2116416f74a6cb12f2 2097152 Machines/Shared Roms/MOONSOUND.rom
+2183c2aff17cf4297bdb496de78c2e8a 16384 Machines/Shared Roms/MSX2EXT.rom
+7c8243c71d8f143b2531f01afa6a05dc 16384 Machines/Shared Roms/MSX2PEXT.rom
+f877f32e6d8687474ac5ee83e40de23b 16384 Machines/Shared Roms/MSX2PMUS.rom
+847cc025ffae665487940ff2639540e5 32768 Machines/Shared Roms/MSX2P.rom
+ec3a01c91f24fbddcbcab0ad301bc9ef 32768 Machines/Shared Roms/MSX2.rom
+56bf5b02fed377b7bb9d91f914965431 65536 Machines/Shared Roms/MSXDOS23.ROM
+9dfdebfaa6b547222a40aab8bb2e29f8 32768 Machines/Shared Roms/MSXKANJI.rom
+364a1a579fe5cb8dba54519bcfcdac0d 32768 Machines/Shared Roms/MSX.rom
+824b1c4475a3bd3b91c5ae81ea940aa2 16384 Machines/Shared Roms/MSXTREXT.ROM
+c688a229f834f95f8c64df7d33188cd8 16384 Machines/Shared Roms/MSXTRMUS.ROM
+2cba0d812ec445cfe63ffa2cac8d42c2 16384 Machines/Shared Roms/MSXTROPT.ROM
+fd9513736823e470965949f2a3ec6a43 32768 Machines/Shared Roms/MSXTR.ROM
+00aa02b6077de40a0b51d71a3c3e1d5f 16384 Machines/Shared Roms/PANASONICDISK.rom
+01dd1d72ed9bb6afe8a9b441c198a1cd 16384 Machines/Shared Roms/PHILIPSDISK.rom
+0b6120f289336538bc564548109f97c6 16384 Machines/Shared Roms/XBASIC2.rom

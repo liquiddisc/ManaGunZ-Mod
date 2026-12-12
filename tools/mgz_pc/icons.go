@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
+	"sync"
 )
 
-func iconSystem(system string) bool { return system == "PS2" || system == "PSP" || system == "PS3" }
+func iconSystem(system string) bool {
+	return system == "PS1" || system == "PS2" || system == "PSP" || system == "PS3"
+}
 
 // make_icon_fit_sz(img, dst, 260, 300, PS3 ? 237 : 0, PS3 ? 300 : 0) : the cover fitted in 260x300 at its own shape,
 // centred, opaque, the rest transparent ; a PS3 cover (stored 260x300) narrowed to a Blu-ray case's 237x300
@@ -86,87 +88,106 @@ func makeIcons(games []game, coversDir string) int {
 	return n
 }
 
-// the covers already on the PS3 without an icon (its covers/xmbfit) : read over FTP, their icons made in coversDir/xmbfit
-// (the covers themselves aren't put in the pkg : they're on the PS3)
-func iconsFromPS3(ps3Addr string, games []game, coversDir, work string) int {
-	p := findManaGunZ(ps3Addr)
-	if p == nil {
-		logln("  No PS3 answered on the network : the icons of the covers already on the PS3 not made.")
-		return 0
-	}
-	home := "/dev_hdd0/game/" + p.mgz + "/USRDIR/covers"
-	f, err := ftpDial(p.addr, 5*time.Second)
+
+var _ = jpeg.Decode // (the covers are JPEGs : their decoder registered)
+
+// (user 12-09 : no FTP needed) ManaGunZ Mod's webMAN folders job lists the PS1 / PS2 / PS3 / PSP games left without their
+// XMB icon (ManaGunZ_xmb_icons_list.txt, exported with the covers list, next to it) : their covers downloaded here and made
+// into icons for the pkg (the covers themselves aren't put in it : the PS3 has them). -1 : no such list.
+func iconsFromList(listPath string, coversDir, work string, jobs int) int {
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(listPath), "ManaGunZ_xmb_icons_list.txt"))
 	if err != nil {
-		logln("  Can't connect :", err)
-		return 0
-	}
-	defer func() {
-		if f != nil {
-			f.close()
-		}
-	}()
-	logln("  Reading the PS3's covers and icons folders ...")
-	have := map[string]bool{}
-	for n := range f.coverNames(home) {
-		have[strings.ToUpper(n)] = true
-	}
-	icons := map[string]bool{}
-	for n := range f.coverNames(home + "/xmbfit") {
-		icons[strings.ToUpper(n)] = true
+		return -1
 	}
 	var todo []game
 	seen := map[string]bool{}
-	for _, g := range games {
+	for _, g := range parseList(data) {
 		id := strings.ToUpper(g.id)
 		if !iconSystem(g.system) || !usableID(g.id) || seen[id] {
 			continue
 		}
 		seen[id] = true
-		if !have[id+".JPG"] || icons[id+".PNG"] {
+		if _, err := os.Stat(filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG")); err == nil {
+			continue // (made from a cover downloaded in this run)
+		}
+		todo = append(todo, g)
+	}
+	logf("  %d games without their XMB icon on the PS3 (ManaGunZ_xmb_icons_list.txt) : their covers downloaded, icons made here\n", len(todo))
+	return iconsForGames(todo, coversDir, work, jobs)
+}
+
+// (12-11 user : no FTP) no icons list (the XMB folders never built on the PS3) : every PS1 / PS2 / PS3 / PSP game whose cover
+// ManaGunZ Mod has gets its XMB icon made here, from its cover downloaded (the PS3 doesn't make them when the folders are built)
+func iconsForCovered(games []game, coversDir, work string, jobs int) int {
+	var todo []game
+	seen := map[string]bool{}
+	for _, g := range games {
+		id := strings.ToUpper(g.id)
+		if g.has2D != "yes" || !iconSystem(g.system) || !usableID(g.id) || seen[id] {
 			continue
 		}
+		seen[id] = true
 		if _, err := os.Stat(filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG")); err == nil {
 			continue
 		}
 		todo = append(todo, g)
 	}
-	logf("  %d covers on the PS3 without an icon : read and made into icons here\n", len(todo))
-	made := 0
-	os.MkdirAll(work, 0755)
-	for i, g := range todo {
-		id := strings.ToUpper(g.id)
-		data, err := f.retr(home + "/" + covSub(id) + "/" + id + ".JPG") // (its sub-folder, else the main folder)
-		if err != nil || len(data) == 0 {
-			if d2, e2 := f.retr(home + "/" + id + ".JPG"); e2 == nil && len(d2) > 0 {
-				data, err = d2, nil
-			}
-		}
-		if err != nil { // (the connection dropped : again, once)
-			f.close()
-			if f, err = ftpDial(p.addr, 10*time.Second); err != nil {
-				f = nil
-				logln("  Lost the connection to the PS3 :", made, "icons made")
-				break
-			}
-			if data, err = f.retr(home + "/" + id + ".JPG"); err != nil {
-				continue
-			}
-		}
-		tmp := filepath.Join(work, id+".JPG")
-		if os.WriteFile(tmp, data, 0644) != nil {
-			continue
-		}
-		if makeXMBIcon(tmp, filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG"), g.system == "PS3") == nil {
-			made++
-		}
-		os.Remove(tmp)
-		setProgress("XMB icons of the covers on the PS3", i+1, len(todo))
-		if (i+1)%500 == 0 {
-			logf("  %d / %d\n", i+1, len(todo))
-		}
+	logf("  No list of the games without an XMB icon (the XMB folders not built yet) : %d games with a cover get theirs made here\n", len(todo))
+	return iconsForGames(todo, coversDir, work, jobs)
+}
+
+func iconsForGames(todo []game, coversDir, work string, jobs int) int {
+	if len(todo) == 0 {
+		return 0
 	}
+	os.MkdirAll(work, 0755)
+	if jobs < 1 {
+		jobs = 4
+	}
+	var mu sync.Mutex
+	made, done := 0, 0
+	ch := make(chan game)
+	var wg sync.WaitGroup
+	for w := 0; w < jobs; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for g := range ch {
+				id := strings.ToUpper(g.id)
+				ok := false
+				// a cover this run downloaded : used ; else looked for on the covers sites
+				cover := filepath.Join(coversDir, covSub(id), id+".JPG")
+				if _, err := os.Stat(cover); err != nil {
+					cover = ""
+					if img, _ := find2D(g); img != nil {
+						sz := size2D[g.system]
+						tmp := filepath.Join(work, id+".JPG")
+						if saveJPEG(resize(img, sz[0], sz[1]), tmp) == nil {
+							cover = tmp
+						}
+					}
+				}
+				if cover != "" && makeXMBIcon(cover, filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG"), g.system == "PS3") == nil {
+					ok = true
+				}
+				if cover != "" && strings.HasPrefix(cover, work) {
+					os.Remove(cover)
+				}
+				mu.Lock()
+				done++
+				if ok {
+					made++
+				}
+				setProgress("Making the XMB icons the PS3 hasn't got", done, len(todo))
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, g := range todo {
+		ch <- g
+	}
+	close(ch)
+	wg.Wait()
 	os.RemoveAll(work)
 	return made
 }
-
-var _ = jpeg.Decode // (the covers are JPEGs : their decoder registered)

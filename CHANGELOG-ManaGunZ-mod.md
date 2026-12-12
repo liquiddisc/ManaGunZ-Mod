@@ -1,9 +1,9 @@
-# ManaGunZ mod: changes from ManaGunZ 1.40
+# ManaGunZ Mod: changes from Zarh's ManaGunZ
 
-ManaGunZ mod is a fork of [Zarh's ManaGunZ](https://github.com/Zarh/ManaGunZ) **v1.40** (commit `f87bb3a`).
+ManaGunZ mod is a fork of [Zarh's ManaGunZ](https://github.com/Zarh/ManaGunZ) (its last release, commit `f87bb3a`).
 It keeps everything ManaGunZ does and adds the following, built for big libraries: thousands of PS1, PS2, PS3 and PSP games across several USB drives, plus tens of thousands of RetroArch ROMs. It is tested on a PS3 with Evilnat 4.93 CFW and webMAN MOD 1.47.48.
 
-The full history is in the git log (162 commits since 1.40). This page sums it up by area.
+The full history is in the git log (162 commits since the fork). This page sums it up by area.
 
 ---
 
@@ -138,7 +138,7 @@ These are built but not yet confirmed on real hardware:
 
 ## Building
 
-As for ManaGunZ 1.40 (PSL1GHT toolchain), with `-lcurl -lpolarssl` from the PS3 portlibs. `make pkg` builds `ManaGunZ_v1.40.pkg`.
+As for Zarh's ManaGunZ (PSL1GHT toolchain), with `-lcurl -lpolarssl` from the PS3 portlibs. `make pkg` builds `ManaGunZ_Mod.pkg`.
 
 The PC covers tool is built with Go: `cd tools/mgz_covers_pkg && go build`.
 

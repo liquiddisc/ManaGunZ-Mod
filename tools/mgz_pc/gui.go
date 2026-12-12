@@ -341,7 +341,7 @@ func runGUI() {
 		}
 		r.ParseMultipartForm(64 << 20)
 		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1",
-			clean: r.FormValue("clean") == "1", icons: r.FormValue("icons") == "1", iconsPS3: r.FormValue("iconsps3") == "1",
+			clean: r.FormValue("clean") == "1", icons: r.FormValue("icons") == "1",
 			ps3: strings.TrimSpace(r.FormValue("ip")), noTitles: r.FormValue("titles") == "0"}
 		mode := r.FormValue("mode")
 		if mode == "pkg" && opt.no2d && opt.no3d && opt.noTitles {
@@ -610,6 +610,11 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 .result.bad{display:block;border:1px solid var(--bad);color:var(--bad)}
 .hidden{display:none}
 footer{display:flex;justify-content:flex-end}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99}
+.modal .box{background:#fff;color:#111;border-radius:10px;padding:24px 28px;max-width:560px;box-shadow:0 8px 30px rgba(0,0,0,.4);text-align:center;font-size:16px}
+.modal .box h2{margin:0 0 12px}
+.modal .box .where{font-family:monospace;word-break:break-all;background:#f1f1f1;padding:8px;border-radius:6px;margin:10px 0}
+.modal .box button{margin:14px 6px 0;padding:8px 26px;font-size:16px}
 </style></head><body><main>
 <h1>ManaGunZ PC tool</h1>
 <p class="sub">Does ManaGunZ Mod's slow work on the PC.</p>
@@ -642,7 +647,8 @@ footer{display:flex;justify-content:flex-end}
 
 <div class="card hidden" id="t-pkg">
  <h2>Download covers and title screens</h2>
- <p>Downloads the missing covers, and for ROMs their title screen (the big picture next to them on the XMB ; their box when there's no title screen), and makes one pkg of them, using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads them and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : the covers and title screens go in ManaGunZ Mod's folder, they appear at its next start.</p>
+ <p><b>Each run only gets the covers still missing :</b> the covers found by an earlier run (already in a pkg you made) are remembered and never downloaded again, so just run it again to try for the rest.</p>
+ <p>Downloads the missing covers, and for ROMs their title screen (the big picture next to them on the XMB ; their box when there's no title screen), and makes one pkg of them, using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads them and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : the covers and title screens go in ManaGunZ Mod's folder. Start ManaGunZ Mod once after installing it : the covers show in ManaGunZ Mod, and the icons of its XMB folders are updated by itself (folders never built : Settings &gt; XMB &amp; webMAN &gt; XMB games-list).</p>
  <label>The covers list</label>
  <div class="row" style="margin-top:4px">
   <label><input type="radio" name="src" value="drives" checked> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
@@ -668,8 +674,7 @@ footer{display:flex;justify-content:flex-end}
   <label><input type="checkbox" id="ctitles" checked> ROM title screens (the big XMB pictures)</label>
   <label><input type="checkbox" id="call"> Also games that already have one</label>
   <label><input type="checkbox" id="clean" checked> Delete the downloaded pictures once the pkg is made</label>
-  <label><input type="checkbox" id="icons" checked> Put the XMB icons in the pkg (webMAN XMB folders : made here, the PS3 doesn't have to make them)</label>
-  <label><input type="checkbox" id="iconsps3"> Also make the XMB icons of the covers already on the PS3 (reads them over FTP : the PS3 on)</label>
+  <label><input type="checkbox" id="icons" checked> Put the XMB icons in the pkg (ManaGunZ Mod XMB folders : made here, the PS3 doesn't have to make them)</label>
  </div>
 </div>
 
@@ -758,7 +763,7 @@ async function start(mode){
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
  fd.append('titles',$('ctitles').checked?'1':'0');
  if(mode==='scan'||mode==='mame'||mode==='frag'||mode==='fraglist'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
- else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); fd.append('iconsps3',$('iconsps3').checked?'1':'0');
+ else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); 
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
   if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); } }
@@ -773,13 +778,28 @@ function etaText(s){
  const st=(s.stage||'').split(' : ')[0]; // (the step, not the game shown after it)
  if(st!==etaStage || !etaS.length || s.done<etaS[etaS.length-1].d){ etaS=[]; etaStage=st; }
  if(!etaS.length || now-etaS[etaS.length-1].t>=2000) etaS.push({t:now,d:s.done});
- while(etaS.length>2 && now-etaS[0].t>60000) etaS.shift();
- const o=etaS[0], dt=(now-o.t)/1000, dd=s.done-o.d;
- if(etaS.length<3 || dt<6 || dd<=0 || s.done>=s.total) return '';
- const left=(s.total-s.done)*dt/dd;
+ // (user 12-09 : far off) the whole step's average speed (the order is shuffled : steady), the last minute's only a part of it
+ const f=etaS[0];
+ const r0=etaS.filter(e=>now-e.t<=60000)[0]||f;
+ const dtA=(now-f.t)/1000, ddA=s.done-f.d, dtR=(now-r0.t)/1000, ddR=s.done-r0.d;
+ if(etaS.length<4 || dtA<15 || ddA<=0 || s.done>=s.total) return '';
+ const rate=(dtR>=20 && ddR>0) ? 0.7*ddA/dtA+0.3*ddR/dtR : ddA/dtA;
+ const left=(s.total-s.done)/rate;
  if(left<60) return '  -  under a minute left';
  const m=Math.round(left/60);
  return m>=90 ? '  -  about '+Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min left' : '  -  about '+m+' min left';
+}
+// (user 12-11) the run finished : the window greyed out, a box saying where the pkg is, OK closes it
+function doneBox(pkg){
+ if(document.getElementById('donebox')) return;
+ const onPs3=pkg.startsWith('ps3:'), path=onPs3?pkg.slice(4):pkg;
+ const dsk=/[\\/]Desktop[\\/][^\\/]*$/i.test(path);
+ const usb=!dsk && /^(\/run\/media\/|\/media\/|[D-Zd-z]:)/.test(path);
+ const m=document.createElement('div'); m.className='modal'; m.id='donebox';
+ m.innerHTML='<div class="box"><h2>Task complete</h2>'+(onPs3?'The covers pkg is on the PS3 :':'The covers pkg is '+(dsk?'on your Desktop :':usb?'on your USB drive :':'in this folder :'))
+  +'<div class="where">'+esc(path)+'</div>'+(onPs3?'On the PS3 : Package Manager &gt; Install Package Files.':usb?'Plug the drive into the PS3, then : Package Manager &gt; Install Package Files.':'Copy it to a FAT32 USB drive\'s root, then on the PS3 : Package Manager &gt; Install Package Files.')
+  +'<div style="color:#c00;font-weight:bold;margin-top:12px">Build the XMB games-list in ManaGunZ Mod\'s Settings to list them in the XMB.</div>'+(onPs3?'':'<button onclick="fetch(\'/open\')">Open the folder</button>')+'<button id="donok">OK</button></div>';
+ document.body.appendChild(m); document.getElementById('donok').onclick=()=>m.remove();
 }
 function show(k,t){const e=$('result');e.className='result '+k;e.innerHTML=t;}
 async function poll(){
@@ -799,8 +819,9 @@ async function poll(){
  else cn.style.display='none';
  if(s.finished && !s.running){
   clearInterval(polling); polling=null; $('go').disabled=false;
-  if(s.pkg && s.pkg.startsWith('ps3:')) show('ok','Done : the pkg is on the PS3 at <b>'+s.pkg.slice(4)+'</b><br>On the PS3 : Package Manager &gt; Install Package Files : it\'s listed there. Delete it there once installed.');
-  else if(s.pkg) show('ok','Done : <b>'+s.pkg.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b><br>On the PS3 (the pkg at a FAT32 USB drive\'s root) : Package Manager &gt; Install Package Files. <button class="small" onclick="fetch(\'/open\')">Open the folder</button>');
+  if(s.pkg && s.pkg.startsWith('ps3:')) show('ok','Done : the pkg is on the PS3 at <b>'+s.pkg.slice(4)+'</b><br>On the PS3 : Package Manager &gt; Install Package Files : it\'s listed there. Delete it there once installed.<br><br><b>Then :</b> start ManaGunZ Mod once (a message says what it did). In ManaGunZ Mod the covers show straight away. On the XMB : if the ManaGunZ Mod XMB games-list are already made, it puts the new icons on them by itself : quit ManaGunZ Mod to see them. Never made, or games added since : Settings &gt; XMB &amp; webMAN &gt; XMB games-list, then quit ManaGunZ Mod.');
+  else if(s.pkg) show('ok','Done : <b>'+s.pkg.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b><br>On the PS3 (the pkg at a FAT32 USB drive\'s root) : Package Manager &gt; Install Package Files. <button class="small" onclick="fetch(\'/open\')">Open the folder</button><br><br><b>Then :</b> start ManaGunZ Mod once (a message says what it did). In ManaGunZ Mod the covers show straight away. On the XMB : if the ManaGunZ Mod XMB games-list are already made, it puts the new icons on them by itself : quit ManaGunZ Mod to see them. Never made, or games added since : Settings &gt; XMB &amp; webMAN &gt; XMB games-list, then quit ManaGunZ Mod.');
+  if(s.pkg) doneBox(s.pkg);
   else if(s.failed) show('bad','Not done : see the messages below.');
   else show('ok','Finished : see the messages below.');
  }

@@ -37,7 +37,7 @@ endif
 MACHDEP		+= -DPS3_GEKKO
 
 TITLE		:=	ManaGunZ
-APPID		:=	MANAGUNZ0
+APPID		:=	MANAGUNZM
 CONTENTID	:=	EP0001-$(APPID)_00-0000000000000000
 
 SCETOOL_FLAGS	+=	--self-ctrl-flags 4000000000000000000000000000000000000000000000000000000000000002
@@ -55,7 +55,7 @@ LDFLAGS		=	$(MACHDEP) -Wl,-Map,$(notdir $@).map
 #---------------------------------------------------------------------------------
 # any extra libraries we wish to link with the project
 #---------------------------------------------------------------------------------
-LIBS	:=  -lxml2 ../lib/libiconv.a ../lib/libntfs_ext.a ../lib/libcobra.a ../lib/libgtfconv.a ../lib/libapputil.a \
+LIBS	:=  -lxml2 ../lib/libiconv.a ../lib/libntfs_ext.a ../lib/libcobra.a ../lib/libgtfconv.a ../lib/libapputil.a ../lib/libgameexec.a \
 			../lib/libMagickWand.a ../lib/libMagickCore.a ../lib/libcrypto.a \
 			../lib/libfatfs.a ../lib/libgif.a ../lib/libtarga.a ../lib/libwebp.a \
 			../lib/libunrar.a ../lib/libun7zip.a ../lib/libuntar.a -lcurl -lpolarssl \

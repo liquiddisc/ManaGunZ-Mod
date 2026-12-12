@@ -27,7 +27,7 @@ int get_ini_line (FILE * fp, char *buf, char **out1, char **out2);
 FILE *fopen_local (char *fn, char *mode)
 {
   char path[512];
-  sprintf(path, "/dev_hdd0/game/MANAGUNZ0/USRDIR/sys/RCO/%s", fn);
+  sprintf(path, "/dev_hdd0/game/MANAGUNZM/USRDIR/sys/RCO/%s", fn);
   return fopen (path, mode);
 }
 

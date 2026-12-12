@@ -8,6 +8,7 @@
 #include <sys/file.h>
 #include <sys/thread.h>
 #include "ttf_render.h"
+#include <string.h>
 
 /******************************************************************************************************************************************************/
 /* TTF functions to load and convert fonts                                                                                                             */
@@ -577,6 +578,9 @@ int display_ttf_line(int line, int posx, int posy, char *string, u32 color, u32 
 		}
 		
         posx+= cx;
+        // (user 12-11 : "All" looked like "Al" : two thin letters side by side ran together in this font) a small gap
+        // between them (the widths measured the same way : the wrapping stays right)
+        if(ttf_char > 32 && ttf_char < 128 && strchr("lIi1|!", (int) ttf_char) && *ustring && strchr("lIi1|!", (int) *ustring)) posx += (sw >= 12) ? sw / 8 : 1;
     }
 
     Y_ttf = (float) posy + sh;

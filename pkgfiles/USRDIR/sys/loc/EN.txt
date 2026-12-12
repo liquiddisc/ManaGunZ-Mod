@@ -140,7 +140,7 @@ STR_CHECK_IRD				{Check files (IRD)}
 STR_CHECK_DESC				{Check if the files of your backups aren't modified.}
 STR_DL_UPDATE				{Download Update}
 STR_DL_UPDATE_DESC			{Download your backup's updates to /dev_hdd0/packages.}
-STR_OPEN_WINDOW				{Open New Window}
+STR_OPEN_WINDOW				{Open Window}
 STR_DUMP_LV1				{Dump lv1}
 STR_DUMP_LV2				{Dump lv2}
 STR_DUMP_FLASH				{Dump flash}
@@ -378,8 +378,9 @@ STR_DUMP_ERK				{Dump eid root key}
 STR_DUMP_3DUMP				{Dump 3Dump.bin}
 STR_SYSTEM_TOOLS			{System tools}
 STR_SCAN_NEW_GAMES				{Scan games}
+STR_SCAN_COVERS				{Scan games and cover list for PC tool}
 STR_AUTO_COVERS				{Download covers of new games}
-STR_JUMP_MOUNTED				{PSP : jump to the launcher after mounting}
+STR_JUMP_MOUNTED				{PSP : jump to the PSP launcher after mounting}
 STR_RECENT_N				{Recently mounted games}
 STR_RECENT_CLEAR				{Clear recently mounted...}
 STR_SEC_GAMES				{Games & scans}
@@ -390,21 +391,22 @@ STR_SEC_RECENT				{Recently mounted}
 STR_SEC_DRIVES				{Drives & HDD copies}
 STR_QUIET_START				{Show startup warnings}
 STR_NTFS_SPACE				{File manager : NTFS free space (slow)}
-STR_CLEAR_EXPORTS				{Clear exports from drives}
+STR_CLEAR_EXPORTS				{Erase PC tool files from external drives}
 STR_DEL_PKGS				{Delete package files}
 STR_SAFE_REMOVE				{Safely remove drives}
 STR_HDD_SPEED				{Test the internal drive's speed}
 STR_FRAG_LIST				{Fragmented games list}
 STR_PC_SCANNER				{Put the ManaGunZ PC tool on drives}
 STR_NTFS_MAPS				{Remap defragmented NTFS / exFAT drives}
-STR_HDD_COPIES				{Select PS2 ISOs to clear from internal HDD}
-STR_HDD_KEEP				{PS2 / PSP copies kept on HDD}
-STR_DIRECT_ALL				{Direct boot : PS3, PS2, PS1 games}
+STR_HDD_COPIES				{Select games to clear from internal HDD}
+STR_HDD_KEEP				{Set limited allotment possible for games copied to the internal HDD}
+STR_DIRECT_ALL				{Direct boot ROMS}
 STR_AUTO_SCAN				{Scan drives when plugged in}
 STR_JUMP_LAST				{Start at last selected game in MGZmod at launch}
 STR_RA_43				{RetroArch : SD 4:3 output}
+STR_ROM_240P				{ROMS : True 240p timing on CRT during RetroArch games (AV Multi Out)}
 STR_RA_PAD				{RetroArch : PS3 pad setup (left stick as D-pad)}
-STR_RA_QUIT_MGZ				{RetroArch : After quitting a game}
+STR_RA_QUIT_MGZ				{RetroArch ROMS : Return to ManaGunZ Mod or XMB}
 STR_RA_COMBO				{RetroArch : L1+L2+R1+R2 quits to ManaGunZ Mod}
 STR_BG_LOG				{Activity log (top right of the game list)}
 STR_FAN35				{webMAN fan : dynamic, 35%% max}
@@ -416,44 +418,50 @@ STR_XMB_MOUNT_JUMP				{XMB: Jump to mounted game upon initial mount}
 STR_ALWAYS_SAVED_LIST				{Always use the saved game list}
 STR_FLOW3D_WIDTH				{3D box width}
 STR_RESTORE_GAMELIST				{Restore the previous game list}
-STR_BIOS_PLACE				{ROMS : place the BIOS files}
+STR_BIOS_PLACE				{ROMS : Copy BIOS files from USB drive, root folder "BIOS", to correct RetroArch internal folder}
+STR_BIOS_BACKUP				{ROMS : back up the BIOS files to a USB drive}
+STR_BIOS_BACKUP_HELP				{Copies every BIOS file ManaGunZ holds (its RetroArch system folder, and RetroArch CE's) to a FAT32 USB drive, in BIOS/ManaGunZ_backup_<date>, with a list of their names, sizes and MD5s. To put them back later: ROMS : place the BIOS files (it looks in that BIOS folder). For your own archive: don't share them.}
+STR_BIOS_SHEET				{ROMS : BIOS files helper chart export to USB drive}
+STR_BIOS_SHEET_HELP				{The list of the BIOS files each system needs (their exact names and sizes), and which ones ManaGunZ already has. Systems not listed need none. Most BIOS files aren't included with ManaGunZ (they're copyrighted) : use a copy from your own console. Included : Doom's prboom.wad and the free C-BIOS for MSX cartridge games.}
 STR_BIOS_CHOOSE				{ROMS : choose the BIOS for each system}
-STR_XMB_SHORTCUTS				{XMB shortcuts}
+STR_XMB_SHORTCUTS				{XMB games-list}
 STR_WM_LASTGAME				{Mount the last game at startup (webMAN)}
 STR_FLOW3D_WIDTH_HELP				{Makes the 3D boxes narrower or wider, if they look stretched on your TV (100 % = normal).}
 STR_BIOS_CHOOSE_HELP				{For each system that uses a BIOS: pick which BIOS file its games use, from the BIOS folders on your drives (any file name, the right size). Standard puts back the one placed first.}
 STR_BIOS_PLACE_HELP				{Put your BIOS files in a BIOS folder at the root of a drive (or ROMS/BIOS, or a BIOS folder inside a top folder), any names and sub-folders. MSX : blueMSX's Machines and Databases folders in there too. Also looked at : system folders, and BIOS-named files in ROMS/<system>. Checked by MD5. Not the whole drive. Nothing is downloaded.}
-STR_XMB_SHORTCUTS_HELP				{Adds your games to the XMB: as webMAN folders, or as a small shortcut pkg per game.}
+STR_XMB_SHORTCUTS_HELP				{Adds your games to the XMB: as ManaGunZ Mod XMB folders next to webMAN Games, or as a small shortcut pkg per game.}
 STR_RESTORE_GAMELIST_HELP				{WARNING: replaces the game list with the previous saved one. Use it if games went missing (e.g. a drive wasn't ready during a scan).}
-STR_SCAN_NEW_GAMES_HELP				{Highly recommended: PC tool (Windows / Linux) is extremely quick for this operation. Scans only changed game paths (Added/Deleted title paths), or rescans everything.}
+STR_SCAN_COVERS_HELP				{Scan games first, then the games still missing a cover are listed. Plug in a FAT32 USB drive when asked : the list and the ManaGunZ PC tool (Windows and Linux) go on it. O cancels each step. On the PC : open the drive, start mgz_windows.exe (Linux : mgz_linux), tab Make a covers .pkg.}
+STR_SCAN_NEW_GAMES_HELP				{Scans only changed game paths (Added/Deleted title paths), or rescans everything. Also matches your MAME ROMs with their cores (in the background) ; a MAME ROM not matched yet is looked up when it's started. The new games' covers are looked for right after.}
 STR_AUTO_COVERS_HELP				{On: when a scan adds games, their covers are downloaded. Off: covers are only downloaded when you choose Download covers.}
-STR_JUMP_MOUNTED_HELP				{On : back on the XMB (and after a restart), the PSP launcher is selected, not started. Off : no jump. WARNING : only with the XMB's Game column sorted by format (Square on the Game column : Sort By > Format).}
+STR_JUMP_MOUNTED_HELP {On : after a PSP game is mounted from ManaGunZ, the XMB goes to the folder with its launcher near the top of the Game column, selected, not started (needs "PSP launcher first in the Game column" on). Off : no jump for PSP games only ; the other jumps still work.}
 STR_RECENT_CLEAR_HELP				{Choose what to remove from ManaGunZ's Recently mounted: PS3, PS2, PS1, PSP or ROMS (per system). The XMB's Recently mounted has its own Clear item. No game files are deleted.}
 STR_HDD_SPEED_HELP				{Writes and reads a 50 MB test file on the internal drive, and creates, looks up and deletes 50 small files, then shows the speeds next to a healthy PS3's. Slow results usually mean a loose drive connection.}
 STR_SAFE_REMOVE_HELP				{Finishes writing any pending data to the NTFS and exFAT drives, then unmounts them so they can be unplugged safely. They are mounted again when you plug them back in.}
-STR_HDD_KEEP_HELP				{How many PS2 / PSP copies ManaGunZ keeps on the internal HDD (Unlimited, or 1 to 127). Beyond that, its oldest copies are deleted. Your own ISOs are never counted or deleted.}
-STR_HDD_COPIES_HELP				{Lists the PS2 ISOs on the internal HDD (copied there to play them): tick the ones to clear, or clear them all. Your games on the USB drives stay. Also on the XMB: Games MGZmod > Select PS2 ISOs to clear from internal HDD.}
+STR_HDD_KEEP_HELP				{How many games ManaGunZ keeps copied on the internal HDD (Unlimited, or 1 to 127). Beyond that, its oldest copies are deleted. Copied there to play them : PS2 ISOs from any USB drive (FAT32, NTFS, exFAT) and PSP ISOs from NTFS / exFAT drives. Your own ISOs on the internal HDD are never counted or deleted. (ROMs from NTFS / exFAT drives are copied to a temporary folder instead, replaced as you play.)}
+STR_HDD_COPIES_HELP				{Lists the games copied to the internal HDD to play them (PS2 ISOs, PSP ISOs from NTFS / exFAT drives, ROM copies) and the PS3 / PS2 / PSP ISOs you put there yourself. Tick the ones to clear, or clear them all. Your games on the USB drives stay. Also on the XMB: Games MGZmod > Select games to clear from internal HDD.}
 STR_NTFS_MAPS_HELP				{After a Windows defragment or the PC fix for fragmented games, NTFS / exFAT games' pieces move and XMB mounts fail. This makes their maps again (quick, nothing copied). FAT32 drives need none.}
 STR_PC_SCANNER_HELP				{Copies the ManaGunZ PC tool (Windows / Linux) to the drives you pick. On a PC it creates the games list for ManaGunZ Mod and makes a covers .pkg, both much faster than on the PS3.}
 STR_FRAG_LIST_HELP				{Finds NTFS / exFAT games split into many pieces (black screens, slow loading). Writes a list and PC fix scripts to each drive. Easier: the PC tool (mgz_windows.exe / mgz_linux) > Fix fragmented games.}
 STR_CLEAR_EXPORTS_HELP				{Deletes the lists ManaGunZ exported (covers download lists, missing MAME games) from every connected drive and the HDD. Drives not connected are cleaned next time.}
 STR_NTFS_SPACE_HELP				{On: the NTFS drives' free space is read in the background (about 25 s for a 12 TB drive; the drive is busy meanwhile). Off: only their size is shown, free space shows '?'.}
 STR_AUTO_SCAN_HELP				{On: when you plug in a drive, its games are added to the list right away, and an unplugged drive's games are removed. Off: a plugged-in drive is only mounted; its games are added the next time you use Scan games.}
-STR_DIRECT_ALL_HELP				{On: a PS3, PS2 or PS1 game mounted from ManaGunZ starts by itself, a second after the XMB appears. PSP games still start from the PSP Launcher on the XMB.}
+STR_DIRECT_ALL_HELP				{Only ROMs (RetroArch games) start by themselves. On: a ROM started from ManaGunZ starts straight away in RetroArch. Off: the ROM is mounted on the XMB's ROM disc and the XMB shows it. PS3, PS2, PS1 and PSP games are never started by this setting : they are only mounted, start them from the XMB (a PS3 game's own Direct boot option, in its game menu, still starts it).}
 STR_QUIET_START_HELP				{On: at startup, warns if the last game wasn't remounted or ManaGunZ didn't finish starting last time (usually a drive that didn't answer). Off: only written to flow.log.}
 STR_RECENT_N_HELP				{How many recently mounted games are shown : the XMB view's column, the coverflow's Recently mounted filter and the XMB's folders until their 'Games kept per console' is set. 0 : none.}
 STR_JUMP_LAST_HELP				{On: when ManaGunZ starts, the game that was selected when you left it is selected again (in the XMB view, in its column). Nothing saved yet : the last game played.}
 STR_RA_43_HELP				{On: RetroArch's picture is 4:3 (for SD TVs: composite / component 480i). Off: 16:9. Applies to both RetroArch configs (ManaGunZ's and RetroArch's own).}
+STR_ROM_240P_HELP				{On: while a ROM plays, the PS3's 480i (576i) on AV Multi Out (SCART, composite, component) is sent as 240p (288p), as the old consoles did, for a CRT TV. Back to normal when ManaGunZ Mod is back (a game quit to the XMB goes through ManaGunZ Mod for it), or at the next restart. Needs Evilnat 4.93 CEX + Cobra and the PS3 set to 480i / 576i on AV Multi; HDMI : nothing changes. EXPERIMENTAL : no picture ? Restart the PS3. Based on Gabarsolon's CRT Toolset research. During a game : hold Select + L2 + R2 for 1 second to switch 240p off, and again to switch it back on.}
 STR_XMB_MOUNT_JUMP_HELP				{On: mounting a game from the webMAN folders moves the XMB to it once (the disc spot; PSP: the launcher). ROMs: the PS3 itself always moves to the PLAYSTATION 3 spot, nothing more is added. Run the webMAN folders again after changing it.}
 STR_BOOT_GAMECOL_HELP				{On: the XMB goes to the Game column at startup. Once the drives are mounted: one jump after slow drives (e.g. NTFS behind a hub) are mounted, no second jump, but a bit later. Off: no jump.}
-STR_FAN35_HELP				{On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%.}
+STR_FAN35_HELP				{On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%. WARNING : only for the slim and super slim PS3s. A fat PS3 (CECHA to CECHQ) runs much hotter : with the fan held at 35% it can overheat and fail (the YLOD). Fat PS3 owners : leave this off.}
 STR_BG_LOG_HELP				{On: shows the small activity log in the top right of the game list (Loading covers, Checking covers...). Off: hidden (the tasks still run).}
 STR_RA_COMBO_HELP				{On: in an arcade or 32X game, hold L1+L2+R1+R2 for a second to save and go back to ManaGunZ Mod. Off: the buttons do nothing extra.}
-STR_RA_QUIT_MGZ_HELP				{Where Quit RetroArch goes in ManaGunZ's own cores: back where the game was started, always the XMB, or always ManaGunZ. The L1+L2+R1+R2 combo always goes to ManaGunZ.}
+STR_RA_QUIT_MGZ_HELP				{Only for ROMs played in RetroArch (PS1, PS2, PS3 and PSP games always go back to the XMB): where Quit RetroArch goes in ManaGunZ's own cores: back where the game was started, always the XMB, or always ManaGunZ. The L1+L2+R1+R2 combo (held 1 second) always goes to ManaGunZ. PS > Quit Game always goes to the XMB.}
 STR_RA_PAD_HELP				{On: in every core, the PS3 pad is set up automatically and the left stick works as the D-pad. Off: D-pad only. Applies to both RetroArch configs.}
 STR_ALWAYS_SAVED_LIST_HELP				{At startup, the saved game list is used without asking, even when the connected drives have changed.}
 STR_WM_LASTGAME_HELP				{webMAN MOD remounts the last game mounted here every time the PS3 starts (hold L2+R2 at startup to skip it).}
-STR_MGZ_RAQ0				{Back where the game was started}
+STR_MGZ_RAQ0				{Return to origin XMB / ManaGunZ Mod}
 STR_MGZ_RAQ1				{Always the XMB}
 STR_MGZ_RAQ2				{Always ManaGunZ Mod}
 STR_MGZ_REC0				{0 (off)}
@@ -686,7 +694,7 @@ MGZ_0C4E4554				{On: ROMs on USB drives load straight from the drive. Off: they'
 MGZ_9E983B75				{On: after mounting a PS3, PS2 or PS1 game from ManaGunZ, the XMB selects its disc icon in the Game column (nothing is opened or started).}
 MGZ_F5170E80				{On: arcade ROMs the MAME check found won't run in MAME 2003-Plus, FBNeo, MAME 2003 or MAME 2000 are hidden from the game list. Off: they're shown.}
 MGZ_61ECF94B				{ROMs that didn't run in any core (ManaGunZ finds out or asks after a ROM is started). Review them, move them to ROMS_not_working on their drive, or delete them.}
-MGZ_5AEF4FC5				{Checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them.}
+MGZ_591AE6DF				{Matches your MAME ROMs with their cores : checks your arcade zips against the MAME 2003-Plus, FBNeo, MAME 2003 and MAME 2000 sets, then offers to delete the ones that won't run in any of them. It also runs by itself in the background after a games scan, and a MAME ROM not matched yet is looked up when it's started.}
 MGZ_AB815DFE				{Shows what webMAN MOD needs to mount the last game at startup, and what's missing.}
 MGZ_3E097CC5				{Looks for every game's cover files again (use it after adding or deleting covers yourself).}
 MGZ_B7429957				{Writes a list of your games with links to their covers, to open on a PC.}
@@ -970,3 +978,15 @@ MGZ_FF75DD69				{GIM_BLOCK_IMAGE not found}
 MGZ_8CD8C725				{* block offset 0x%X, block.id 0x%X}
 MGZ_EDAA7A1E				{Search GIM_BLOCK_IMAGE}
 MGZ_2662BCE7				{Reading the names in %s : %d so far  (once, then every look-up is instant)}
+MGZ_31B42F40				{WARNING : this is only for the slim and super slim PS3s.\n\nA fat PS3 (CECHA to CECHQ) runs much hotter : with the fan held at 35% it can overheat and fail (the YLOD).\n\nSwitch it on anyway ?}
+STR_PSPL_HIDE				{Hide the PSP launcher until a PSP game is mounted}
+STR_PSPL_HIDE_HELP				{On: ManaGunZ Mod's PSP launcher isn't in the XMB's Game column until a PSP game is mounted (from ManaGunZ Mod or the XMB games-list). Once you've played and you're back on the XMB, it's hidden again. Off: the PSP launchers are always in the Game column. Note: the XMB only shows the launcher again after a PS3 restart, so leave this off unless you restart before playing.}
+MGZ_39161DE7				{Select games to clear from internal HDD}
+MGZ_C0D30811				{Looking for the USB drives...}
+MGZ_54BA748F				{Mounting the NTFS drives...}
+MGZ_6DF07F80				{USB drive %d : %s}
+MGZ_6B7B11D4				{FAT32 / exFAT}
+MGZ_03F2F96A				{Jump to the mounted game on the XMB}
+MGZ_24A4308C				{Recently mounted folders : %d / 7 files%s}
+MGZ_9423FFFB				{Games not running? Try repairing the drive on a PC (on Windows, chkdsk /f).}
+MGZ_B3D9DE4B				{Also try the drive options above.}

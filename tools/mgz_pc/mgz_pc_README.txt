@@ -1,6 +1,9 @@
 ManaGunZ PC tool (mgz_windows.exe / mgz_linux) : ManaGunZ Mod's slow work, done on a PC
 ====================================================================================
 
+EACH RUN ONLY GETS THE COVERS STILL MISSING : the covers found by an earlier run (already in a pkg you
+made) are remembered and never downloaded again, so just run it again to try for the rest.
+
 Double-click the program (mgz_windows.exe on Windows ; mgz_linux on Linux, or ./mgz_linux in a terminal) : its window
 opens in your web browser. It has two tabs :
 
@@ -57,15 +60,20 @@ Pick where to put MGZModCovers.pkg, then press "Make the covers .pkg" :
 It downloads the missing covers, makes them the size ManaGunZ uses and packs them in the pkg. With "Delete the
 downloaded pictures once the pkg is made" ticked (the default) only the pkg is left.
 
-XMB icons : "Put the XMB icons in the pkg" (ticked by default) also makes each PS2 / PSP / PS3 cover's icon for the
-webMAN XMB folders (covers/xmbfit) and puts it in the pkg : the PS3 doesn't have to make them (it was the slow part of
-Settings > XMB shortcuts > webMAN XMB folders). "Also make the XMB icons of the covers already on the PS3" (optional,
-the PS3 on) reads ManaGunZ Mod's covers over FTP and makes the icons the PS3 doesn't have yet, all in the same pkg.
-In a terminal : -noicons, -iconsps3.
+XMB icons : "Put the XMB icons in the pkg" (ticked by default) makes the XMB icon of each PS1 / PS2 / PSP / PS3 game for
+the ManaGunZ Mod XMB folders (covers/xmbfit) here on the PC, and puts them in the pkg : the PS3 doesn't have to make them
+(the slow part of building the folders). It covers the new covers, and the games whose cover is already on the PS3 but
+without an icon (ManaGunZ Mod's list of them, read with the covers list ; no list yet : every game with a cover) : their
+covers downloaded again here, nothing read from the PS3 but the lists. In a terminal : -noicons (no icons).
 
 On the PS3 : Package Manager > Install Package Files, pick MGZModCovers.pkg. It puts the covers in ManaGunZ Mod's
-folder (/dev_hdd0/game/MANAGUNZ0/USRDIR/covers) with the list saying which are there : they appear the next time
-ManaGunZ Mod starts. Then delete the pkg.
+folder (/dev_hdd0/game/MANAGUNZM/USRDIR/covers) with the list saying which are there. Then delete the pkg.
+Then start ManaGunZ Mod once : a message says what it did.
+  - In ManaGunZ Mod : the covers show straight away. Nothing to do.
+  - On the XMB (the ManaGunZ Mod XMB folders) :
+      folders already built : ManaGunZ Mod puts the new icons on them by itself ; quit ManaGunZ Mod to see them.
+      never built, or games added since : Settings > XMB & webMAN > Build ManaGunZ Mod XMB folders alongside
+      webMAN Games, then quit ManaGunZ Mod.
 
 From a terminal (Windows : mgz_windows.exe instead of mgz_linux) :
   mgz_linux                     the window
@@ -79,9 +87,9 @@ From a terminal (Windows : mgz_windows.exe instead of mgz_linux) :
 
 Make XMB pictures for ROMs
 --------------------------
-The big picture next to a ROM on the PS3's XMB (webMAN XMB folders) is made from its cover. The PS3 takes about
+The big picture next to a ROM on the PS3's XMB (the ManaGunZ Mod XMB folders) is made from its cover. The PS3 takes about
 2.5 seconds for each one (hours for thousands of ROMs) ; this tab makes them on the PC and sends them to the PS3 over
-the network. ManaGunZ Mod writes the list of the missing ones when it makes the webMAN XMB folders, so make the folders
+the network. ManaGunZ Mod writes the list of the missing ones when it builds the ManaGunZ Mod XMB folders, so build the folders
 once first. The pictures show on the XMB right away (no need to make the folders again). The PS3 must be on, with
 webMAN or ManaGunZ Mod running.
   mgz_linux pictures [-ps3 IP] [-j 4]
@@ -109,3 +117,10 @@ A game split in many pieces on a drive can fail to mount or stutter on the PS3 (
 
 A game that couldn't be made better (a full drive) isn't tried again : the drive's ManaGunZ_pc_fragmented_tried.txt
 lists them ; delete it to try them all again. Windows and Linux, nothing to install, no administrator needed.
+
+BIOS checklist
+==============
+ManaGunZ_BIOS_checklist.txt (next to this program) : the BIOS files the systems ManaGunZ Mod plays need, with their
+names, sizes and MD5s, then every BIOS file ManaGunZ recognises. Check your files' MD5 (Windows : certutil -hashfile
+<file> MD5 ; Linux : md5sum <file>), put them in a folder named BIOS at the root of a USB drive, then on the PS3 :
+Settings > ROMS : place the BIOS files. BIOS files aren't included (copyrighted) : use a copy from your own console.

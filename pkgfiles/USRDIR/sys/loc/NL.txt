@@ -382,7 +382,7 @@ STR_SYSTEM_TOOLS			{Systeemhulpmiddelen}
 STR_SELECT_ALL				{Alles selecteren}
 STR_SCAN_NEW_GAMES				{Scan games}
 STR_AUTO_COVERS				{Download covers van nieuwe games}
-STR_JUMP_MOUNTED				{PSP: springen naar de launcher na montage}
+STR_JUMP_MOUNTED				{PSP: springen naar de PSP launcher na montage}
 STR_RECENT_N				{Recent gemonteerde games}
 STR_RECENT_CLEAR				{Onlangs geïnstalleerd...}
 STR_SEC_GAMES				{Games & scant}
@@ -393,21 +393,22 @@ STR_SEC_RECENT				{Recent aangekoppeld}
 STR_SEC_DRIVES				{Drives & HDD-kopieën}
 STR_QUIET_START				{Opstartwaarschuwingen tonen}
 STR_NTFS_SPACE				{Bestandsbeheer: NTFS vrije ruimte (langzaam)}
-STR_CLEAR_EXPORTS				{Duidelijke uitvoer van aandrijvingen}
+STR_CLEAR_EXPORTS				{Pc-tool-bestanden van externe schijven wissen}
 STR_DEL_PKGS				{Pakketbestanden verwijderen}
 STR_SAFE_REMOVE				{Drives veilig verwijderen}
 STR_HDD_SPEED				{De snelheid van de interne aandrijving testen}
 STR_FRAG_LIST				{Fragmented games lijst}
 STR_PC_SCANNER				{Zet de ManaGunZ PC tool op schijven}
 STR_NTFS_MAPS				{Remap gedefragmenteerde NTFS / exFAT schijven}
-STR_HDD_COPIES				{Selecteer PS2 ISO's te wissen van interne HDD}
-STR_HDD_KEEP				{PS2 / PSP kopieën bewaard op HDD}
-STR_DIRECT_ALL				{Directe boot: PS3, PS2, PS1 spellen}
+STR_HDD_COPIES				{Spellen kiezen om van de interne HDD te wissen}
+STR_HDD_KEEP				{Mogelijke limiet voor spellen die naar de interne HDD zijn gekopieerd}
+STR_DIRECT_ALL				{Direct starten van ROMS}
 STR_AUTO_SCAN				{Scan drives bij inpluggen}
 STR_JUMP_LAST				{Laatste geselecteerde game starten in MGZmod bij opstarten}
 STR_RA_43				{RetroArch: SD 4:3 uitgang}
+STR_ROM_240P				{ROMS : echte 240p-timing op CRT tijdens RetroArch-spellen (AV Multi Out)}
 STR_RA_PAD				{RetroArch: PS3 pad setup (linker stick als D-pad)}
-STR_RA_QUIT_MGZ				{RetroArch: Na het stoppen van een spel}
+STR_RA_QUIT_MGZ				{RetroArch ROMS : Terug naar ManaGunZ Mod of XMB}
 STR_RA_COMBO				{RetroArch: L1+L2+R1+R2 stopt met ManaGunZ Mod}
 STR_BG_LOG				{Activiteitenlog (rechtsboven in de spellijst)}
 STR_FAN35				{webMAN ventilator: dynamisch, 35%% max}
@@ -419,44 +420,45 @@ STR_XMB_MOUNT_JUMP				{XMB: Spring naar aangekoppeld spel bij de eerste mount}
 STR_ALWAYS_SAVED_LIST				{Gebruik altijd de opgeslagen spellenlijst}
 STR_FLOW3D_WIDTH				{3D-vakbreedte}
 STR_RESTORE_GAMELIST				{De vorige gamelijst herstellen}
-STR_BIOS_PLACE				{ROMS: plaats de BIOS bestanden}
+STR_BIOS_PLACE				{ROMS : BIOS-bestanden van USB-schijf, hoofdmap "BIOS", naar de juiste interne RetroArch-map kopiëren}
 STR_BIOS_CHOOSE				{ROMS: kies de BIOS voor elk systeem}
-STR_XMB_SHORTCUTS				{XMB-sneltoetsen}
+STR_XMB_SHORTCUTS				{XMB-spellijsten}
 STR_WM_LASTGAME				{Mount het laatste spel bij opstarten (webMAN)}
 STR_FLOW3D_WIDTH_HELP				{Maakt de 3D-boxen smaller of breder, als ze er gespannen uit zien op uw TV (100 % = normaal).}
 STR_BIOS_CHOOSE_HELP				{Voor elk systeem dat een BIOS gebruikt: kies welk BIOS-bestand zijn spellen gebruikt, uit de BIOS-mappen op uw schijven (elke bestandsnaam, de juiste grootte). Standaard zet de eerste terug.}
 STR_BIOS_PLACE_HELP				{Plaats uw BIOS-bestanden in een BIOS-map aan de root van een schijf (of ROMS/BIOS, of een BIOS-map in een bovenste map), namen en submappen. MSX : BlueMSX's machines en databases mappen er ook in. Ook gekeken naar: systeemmappen, en BIOS-genoemde bestanden in ROMS/<system>. Gecontroleerd door MD5. Niet de hele rit. Er wordt niets gedownload.}
-STR_XMB_SHORTCUTS_HELP				{Voegt je games toe aan de XMB: als webMAN mappen, of als een kleine snelkoppeling pkg per spel.}
+STR_XMB_SHORTCUTS_HELP				{Voegt je games toe aan de XMB: als ManaGunZ Mod XMB mappen naast webMAN Games, of als een kleine snelkoppeling pkg per spel.}
 STR_RESTORE_GAMELIST_HELP				{WAARSCHUWING: vervangt de spellijst door de vorige opgeslagen lijst. Gebruik het als games ontbreken (bijv. een schijf was niet klaar tijdens een scan).}
-STR_SCAN_NEW_GAMES_HELP				{Hoog aanbevolen: PC tool (Windows / Linux) is zeer snel voor deze operatie. Scannen alleen andere spelpaden (Toegevoegd/Deleted titelpaden), of herscant alles.}
+STR_SCAN_NEW_GAMES_HELP				{Scannen alleen andere spelpaden (Toegevoegd/Deleted titelpaden), of herscant alles. Koppelt ook je MAME-ROMs aan hun cores (op de achtergrond) ; een MAME-ROM die nog niet gekoppeld is, wordt bij het starten opgezocht. De hoezen van de nieuwe spellen worden direct daarna gezocht.}
 STR_AUTO_COVERS_HELP				{Aan: wanneer een scan spellen toevoegt, worden hun covers gedownload. Off: covers worden alleen gedownload wanneer u kiest Download covers.}
-STR_JUMP_MOUNTED_HELP				{Aan: terug op de XMB (en na een herstart) wordt de PSP-starter geselecteerd, niet gestart. Geen sprong. WAARSCHUWING: alleen met de XMB's Spelkolom gesorteerd op formaat (Square op de Spelkolom: Sorteer op > Formaat).}
+STR_JUMP_MOUNTED_HELP				{Aan: nadat een PSP spel is gekoppeld (van ManaGunZ, webMAN Games of de ManaGunZ Mod XMB mappen), gaat de XMB naar de PSP launcher, geselecteerd, niet gestart. PSP Remasters en PSP Minis moeten worden geïnstalleerd, en de Game-kolom van XMB moet worden besteld op formaat (Square op de Spelkolom: Sort By > Format), of de sprong landt op het verkeerde item. Uit: geen sprong voor alleen PSP games; de andere sprongen werken nog steeds.}
 STR_RECENT_CLEAR_HELP				{Kies wat u moet verwijderen uit ManaGunZ's Onlangs gemonteerd: PS3, PS2, PS1, PSP of ROMS (per systeem). De XMB's Recent gemount heeft een eigen Clear item. Geen spelbestanden worden verwijderd.}
 STR_HDD_SPEED_HELP				{Schrijft en leest een 50 MB testbestand op de interne schijf, en maakt, kijkt en verwijdert 50 kleine bestanden, dan toont de snelheden naast een gezonde PS3's. Langzame resultaten betekenen meestal een losse schijfverbinding.}
 STR_SAFE_REMOVE_HELP				{Voltooit het schrijven van alle hangende gegevens naar de NTFS en exFAT drives, dan ontkoppelt ze zodat ze veilig kunnen worden losgekoppeld. Ze worden weer gemonteerd als je ze weer insteekt.}
-STR_HDD_KEEP_HELP				{Hoeveel PS2 / PSP kopieën ManaGunZ houdt op de interne HDD (onbeperkt, of 1 tot 127). Verder worden de oudste exemplaren verwijderd. Uw eigen ISO's worden nooit geteld of verwijderd.}
-STR_HDD_COPIES_HELP				{Toont de PS2 ISO's op de interne HDD (hier gekopieerd om ze af te spelen): vink de ISO's aan om te wissen, of verwijder ze allemaal. Je games op de USB drives blijven. Ook op de XMB: Games MGZmod > Selecteer PS2 ISO's te wissen van interne HDD.}
+STR_HDD_KEEP_HELP				{Hoeveel gekopieerde spellen ManaGunZ op de interne HDD houdt (Onbeperkt, of 1 tot 127). Daarboven worden de oudste kopieën gewist. Daarheen gekopieerd om ze te spelen : PS2-ISO's van elke USB-schijf (FAT32, NTFS, exFAT) en PSP-ISO's van NTFS / exFAT-schijven. Je eigen ISO's op de interne HDD worden nooit meegeteld of gewist. (ROMs van NTFS / exFAT-schijven worden naar een tijdelijke map gekopieerd, die tijdens het spelen wordt vervangen.)}
+STR_HDD_COPIES_HELP				{Toont de spellen die naar de interne HDD zijn gekopieerd om ze te spelen (PS2-ISO's, PSP-ISO's van NTFS / exFAT-schijven, ROM-kopieën) en de PS3 / PS2 / PSP-ISO's die je er zelf op hebt gezet. Vink aan wat weg moet, of wis alles. Je spellen op de USB-schijven blijven. Ook in het XMB: Games MGZmod > Spellen kiezen om van de interne HDD te wissen.}
 STR_NTFS_MAPS_HELP				{Na een Windows-defragmentatie of de PC-fix voor gefragmenteerde spellen, bewegen NTFS / exFAT-spellen's stukken en XMB-mounts niet. Dit maakt hun kaarten weer (snel, niets gekopieerd). FAT32 drives hebben geen nodig.}
 STR_PC_SCANNER_HELP				{Kopieert de ManaGunZ PC tool (Windows / Linux) naar de schijven die u kiest. Op een PC maakt het de games lijst voor ManaGunZ Mod en maakt een cover .pkg, beide veel sneller dan op de PS3.}
 STR_FRAG_LIST_HELP				{Zoekt NTFS / exFAT-games die in veel stukken liggen (zwarte schermen, traag laden). Schrijft een lijst en pc-herstelscripts op elke schijf. Makkelijker: de pc-tool (mgz_windows.exe / mgz_linux) > Fix fragmented games.}
 STR_CLEAR_EXPORTS_HELP				{Verwijdert de lijsten ManaGunZ geëxporteerd (verbergt downloadlijsten, ontbrekende MAME spellen) van elke aangesloten schijf en de HDD. Drives die niet verbonden zijn worden de volgende keer schoongemaakt.}
 STR_NTFS_SPACE_HELP				{Aan: de vrije ruimte van de NTFS drives wordt op de achtergrond gelezen (ongeveer 25 s voor een 12 TB drive; de drive is ondertussen druk). Uit: alleen hun grootte wordt getoond, vrije ruimte toont '?'.}
 STR_AUTO_SCAN_HELP				{Aan: wanneer u een schijf aankoppelt, worden de spellen meteen aan de lijst toegevoegd en worden de spellen van een unplugged drive verwijderd. Uit: een plugged-in drive is alleen gemonteerd; de spellen worden toegevoegd de volgende keer dat u Scan games gebruikt.}
-STR_DIRECT_ALL_HELP				{Aan: een PS3, PS2 of PS1 game gemonteerd vanaf ManaGunZ begint vanzelf, een seconde nadat de XMB verschijnt. PSP spellen starten nog steeds vanaf de PSP Launcher op de XMB.}
+STR_DIRECT_ALL_HELP				{Alleen ROMs (RetroArch-spellen) starten vanzelf. Aan: een ROM die vanuit ManaGunZ wordt gestart, start direct in RetroArch. Uit: de ROM wordt op de ROM-schijf van het XMB gekoppeld en het XMB toont hem. PS3-, PS2-, PS1- en PSP-spellen worden nooit door deze instelling gestart : ze worden alleen gekoppeld, start ze vanuit het XMB (de eigen Direct starten-optie van een PS3-spel, in zijn menu, start het nog steeds).}
 STR_QUIET_START_HELP				{Aan: bij het opstarten, waarschuwt als de laatste game niet is hergemonteerd of ManaGunZ de vorige keer niet klaar is (meestal een schijf die geen antwoord gaf). Uit: alleen geschreven naar flow.log.}
 STR_RECENT_N_HELP				{Hoeveel recent gemounte games worden getoond: de kolom van de XMB-weergave, het onlangs geïnstalleerde filter van de coverflow en de mappen van de XMB totdat hun 'Games bewaard per console' is ingesteld. Geen.}
 STR_JUMP_LAST_HELP				{Aan: wanneer ManaGunZ wordt gestart, wordt het spel dat werd geselecteerd wanneer u het verliet opnieuw geselecteerd (in de XMB-weergave, in de kolom). Nog niets opgeslagen: het laatste spel gespeeld.}
 STR_RA_43_HELP				{Aan: RetroArch's foto is 4:3 (voor SD TV's: composiet / component 480i). Uit: 16:9. Geldt voor beide RetroArch configuraties (ManaGunZ's en RetroArch's eigen).}
+STR_ROM_240P_HELP				{Op: terwijl een ROM speelt, de PS3 480i (576i) op AV Multi Out (SCART, composiet, component) wordt verzonden als 240p (288p), zoals de oude consoles deden, voor een CRT TV. Terug naar normaal wanneer ManaGunZ Mod terug is (een spel stopt met de XMB gaat door ManaGunZ Mod ervoor), of bij de volgende herstart. Heeft Evilnat 4.93 CEX + Cobra nodig en de PS3 ingesteld op 480i / 576i op AV Multi; HDMI: er verandert niets. EXPERIMENTEEL: geen foto ? Herstart de PS3. Gebaseerd op Gabarsolon's CRT Toolset onderzoek. Tijdens een spel: houd Select + L2 + R2 1 seconde ingedrukt om 240p uit te zetten, en nog eens om het weer aan te zetten.}
 STR_XMB_MOUNT_JUMP_HELP				{Aan: het aankoppelen van een spel uit de webMAN-mappen verplaatst de XMB er eenmaal naar (de schijfspot; PSP: de launcher). ROMs: de PS3 zelf beweegt altijd naar de PLAYSTATION 3 spot, er wordt niets meer toegevoegd. Start de webMAN-mappen opnieuw na het wijzigen ervan.}
 STR_BOOT_GAMECOL_HELP				{Aan: het XMB gaat bij het opstarten naar de Game-kolom. Zodra de schijven gekoppeld zijn: één sprong na trage schijven (bv. NTFS achter een hub), geen tweede sprong, wel iets later. Uit: geen sprong.}
-STR_FAN35_HELP				{Aan: webMAN's dynamische ventilator, gehouden tussen 20% en 35% (ook in games; webMAN 1.47.48 is gepatcht in het geheugen bij elke start; de oververhitte waarschuwing blijft). Uit: webMAN's eigen 25% tot 80%.}
+STR_FAN35_HELP				{Aan: webMAN's dynamische ventilator, gehouden tussen 20% en 35% (ook in games; webMAN 1.47.48 is gepatcht in het geheugen bij elke start; de oververhitte waarschuwing blijft). Uit: webMAN's eigen 25% tot 80%. WAARSCHUWING : alleen voor de slim en super slim PS3. Een fat PS3 (CECHA tot CECHQ) wordt veel heter : met de ventilator op maximaal 35% kan hij oververhit raken en kapotgaan (de YLOD). Heb je een fat PS3 : laat dit uit.}
 STR_BG_LOG_HELP				{Aan: toont de kleine activiteit log in de rechterbovenhoek van de game lijst (Load covers, Checking covers...). Uit: verborgen (de taken lopen nog steeds).}
 STR_RA_COMBO_HELP				{Aan: in een arcade of 32X spel, houd L1+L2+R1+R2 voor een seconde op te slaan en ga terug naar ManaGunZ Mod. Uit: de knoppen doen niets extra.}
-STR_RA_QUIT_MGZ_HELP				{Waar Afsluiten RetroArch gaat in ManaGunZ eigen cores: terug waar het spel werd gestart, altijd de XMB, of altijd ManaGunZ. De L1+L2+R1+R2 combo gaat altijd naar ManaGunZ.}
+STR_RA_QUIT_MGZ_HELP				{Waar Afsluiten RetroArch gaat in ManaGunZ eigen cores: terug waar het spel werd gestart, altijd de XMB, of altijd ManaGunZ. De L1+L2+R1+R2 combo gaat altijd naar ManaGunZ. PS > Spel afsluiten gaat altijd naar de XMB.}
 STR_RA_PAD_HELP				{Aan: in elke kern wordt de PS3 pad automatisch ingesteld en de linker stick werkt als de D-pad. Uit: alleen D-pad. Geldt voor beide RetroArch configuraties.}
 STR_ALWAYS_SAVED_LIST_HELP				{Bij het opstarten, de opgeslagen gamelijst wordt gebruikt zonder te vragen, zelfs wanneer de aangesloten schijven zijn veranderd.}
 STR_WM_LASTGAME_HELP				{webMAN MOD hermonteert het laatste spel dat hier is aangekoppeld telkens als de PS3 start (houd L2+R2 bij opstarten om het over te slaan).}
-STR_MGZ_RAQ0				{Terug waar het spel werd gestart}
+STR_MGZ_RAQ0				{Terug naar oorsprong XMB / ManaGunZ Mod}
 STR_MGZ_RAQ1				{Altijd de XMB}
 STR_MGZ_RAQ2				{Altijd ManaGunZ Mod}
 STR_MGZ_REC0				{0 (uit)}
@@ -689,7 +691,7 @@ MGZ_0C4E4554				{Aan: ROMs op USB aandrijvingen laden direct vanaf de aandrijvin
 MGZ_9E983B75				{Aan: na het monteren van een PS3, PS2 of PS1 spel van ManaGunZ, selecteert de XMB zijn schijfpictogram in de kolom Spel (niets wordt geopend of gestart).}
 MGZ_F5170E80				{Aan: arcade ROMs de MAME check gevonden zal niet draaien in MAME 2003-Plus, FBNeo, MAME 2003 of MAME 2000 zijn verborgen uit de game lijst. Uit: ze worden getoond.}
 MGZ_61ECF94B				{ROMs die in geen enkele kern is uitgevoerd (ManaGunZ komt erachter of vraagt nadat een ROM is gestart). Bekijk ze, verplaats ze naar ROMS not working op hun schijf, of verwijder ze.}
-MGZ_5AEF4FC5				{Controleert uw arcade ritsen tegen de MAME 2003-Plus, FBNeo, MAME 2003 en MAME 2000 sets, dan biedt aan om degenen die niet zullen draaien in een van hen te verwijderen.}
+MGZ_591AE6DF				{Koppelt je MAME-ROMs aan hun cores : Controleert uw arcade ritsen tegen de MAME 2003-Plus, FBNeo, MAME 2003 en MAME 2000 sets, dan biedt aan om degenen die niet zullen draaien in een van hen te verwijderen. Het draait ook vanzelf op de achtergrond na een spellenscan, en een MAME-ROM die nog niet gekoppeld is, wordt bij het starten opgezocht.}
 MGZ_AB815DFE				{Toont wat webMAN MOD nodig heeft om het laatste spel te mounten bij het opstarten, en wat ontbreekt.}
 MGZ_3E097CC5				{Looks for every game's cover files again (gebruik het na het toevoegen of verwijderen van covers zelf).}
 MGZ_B7429957				{Schrijft een lijst van uw games met links naar hun covers, te openen op een PC.}
@@ -973,3 +975,17 @@ MGZ_FF75DD69				{GIM BLOCK IMAGE niet gevonden}
 MGZ_8CD8C725				{* blok offset 0x%X, block.id 0x%X}
 MGZ_EDAA7A1E				{GIM BLOCK IMAGE zoeken}
 MGZ_2662BCE7				{Het lezen van de namen in %s : %d tot nu toe (eens, dan elke look-up is instant)}
+MGZ_31B42F40				{WAARSCHUWING : alleen voor de slim en super slim PS3.\n\nEen fat PS3 (CECHA tot CECHQ) wordt veel heter : met de ventilator op maximaal 35% kan hij oververhit raken en kapotgaan (de YLOD).\n\nToch aanzetten ?}
+STR_SCAN_COVERS				{Spellen scannen en hoezenlijst voor de pc-tool}
+STR_BIOS_SHEET				{ROMS : hulptabel BIOS-bestanden, exporteren naar USB-schijf}
+STR_PSPL_HIDE				{PSP-launcher verbergen tot er een PSP-spel is gekoppeld}
+STR_PSPL_HIDE_HELP				{Aan: de PSP-launcher van ManaGunZ Mod staat pas in de Spel-kolom van het XMB als er een PSP-spel is gekoppeld (vanuit ManaGunZ Mod of de XMB-spellijsten). Na het spelen, terug in het XMB, wordt hij weer verborgen. Uit: de PSP-launchers staan altijd in de Spel-kolom. Let op: het XMB toont de launcher pas weer na een herstart van de PS3; laat dit uit, tenzij je herstart voordat je speelt.}
+MGZ_39161DE7				{Spellen kiezen om van de interne HDD te wissen}
+MGZ_C0D30811				{USB-schijven zoeken...}
+MGZ_54BA748F				{NTFS-schijven koppelen...}
+MGZ_6DF07F80				{USB-schijf %d : %s}
+MGZ_6B7B11D4				{FAT32 / exFAT}
+MGZ_03F2F96A				{Naar het gekoppelde spel in het XMB gaan}
+MGZ_24A4308C				{Recentelijk gemounte mappen: %d / 7 bestanden%s}
+MGZ_9423FFFB				{Werken games niet? Probeer de schijf op een pc te repareren (in Windows: chkdsk /f).}
+MGZ_B3D9DE4B				{Probeer ook de schijfopties hierboven.}

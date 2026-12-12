@@ -1,0 +1,825 @@
+ManaGunZ Mod : BIOS checklist
+==============================
+
+Some systems need a BIOS file to start their games. BIOS files aren't included with ManaGunZ Mod (they're
+copyrighted) : use a copy from your own console. Check each file's MD5 against this list (Windows :
+certutil -hashfile <file> MD5 ; Linux : md5sum <file>). The right MD5 is what matters, not the name.
+
+Where to put them : a folder named BIOS at the root of a USB drive. Then on the PS3 : ManaGunZ Mod > Settings >
+ROMS : place the BIOS files. ManaGunZ recognises each file by its MD5 and copies it under the name the emulator
+needs. Settings > ROMS : BIOS files needed shows which ones are already there.
+
+[ ] = tick it when you have the file.
+
+
+PART 1 : each console ManaGunZ Mod plays that uses BIOS files
+---------------------------------------------------------------
+MANDATORY : every file that console needs (a file two consoles share is listed under each). VARIANTS : other files
+that also work (another region, model or machine). "core options" : in the game, L3 + R3 (the RetroArch menu) >
+Quick Menu > Core Options, then restart the game. Consoles not listed need no BIOS.
+
+ColecoVision  -  games in ROMS/COLECO  -  core : Gearcoleco
+  Mandatory :
+    [ ] colecovision.rom                        8 KB        MD5 2c66f5911e5b42b8ebe113403548eee7
+  Variants (also work) :
+    [ ] Machines/COL - ColecoVision/coleco.rom  8 KB        MD5 2c66f5911e5b42b8ebe113403548eee7   (same file : only for the backup core (blueMSX))
+    [ ] Machines/COL - ColecoVision/config.ini  347 bytes   MD5 8ed74c95dcaad0d714e1734c82159119   (free, comes with blueMSX : backup core only)
+    [ ] Databases/colecodb.xml                  164848 bytes MD5 7decb2b4ae37b7456c5b71dfa1a48b63   (free, comes with blueMSX : backup core only)
+
+Atari 5200  -  games in ROMS/ATARI5200  -  core : Atari800
+  Mandatory :
+    [ ] 5200.rom                                2 KB        MD5 281f20ea4320404ec820fb7ec0693b38
+
+Atari 800 / XL / XE  -  games in ROMS/ATARI800  -  core : Atari800
+  Mandatory :
+    [ ] ATARIXL.ROM                             16 KB       MD5 06daac977823773a3eea3422fd26a703   (the 800XL's operating system)
+    [ ] ATARIBAS.ROM                            8 KB        MD5 0bac0c6a50104045d902df4503a4c30b   (Atari BASIC)
+
+Atari Lynx  -  games in ROMS/LYNX  -  core : Handy
+  Mandatory :
+    [ ] lynxboot.img                            512 bytes   MD5 fcd403db69f54290b51035d82f835e7b
+
+Intellivision  -  games in ROMS/INTV  -  core : FreeIntv
+  Mandatory :
+    [ ] exec.bin                                8 KB        MD5 62e761035cb657903761800f4437b8af
+    [ ] grom.bin                                2 KB        MD5 0cd5946c6473e42e8e4c2137785e427f
+
+Magnavox Odyssey2 / Videopac  -  games in ROMS/ODYSSEY  -  core : O2EM
+  Mandatory :
+    [ ] o2rom.bin                               1 KB        MD5 562d5ebf9e030a40d6fabfc2f33139fd
+  Variants (also work) :
+    [ ] c52.bin                                 1 KB        MD5 f1071cdb0b6b10dde94d3bc8a6146387   (French Videopac : pick it in the core options)
+    [ ] g7400.bin                               1 KB        MD5 c500ff71236068e0dc0d0603d265ae76   (Videopac+ G7400 : pick it in the core options)
+    [ ] jopac.bin                               1 KB        MD5 279008e4a0db2dc5f1c048853b033828   (French Jopac : pick it in the core options)
+
+Famicom Disk System  -  games in ROMS/FDS  -  core : FCEUmm
+  Mandatory :
+    [ ] disksys.rom                             8 KB        MD5 ca30b50f880eb660a320674ed365ef7a
+
+PC Engine CD / TurboGrafx-CD  -  games in ROMS/PCECD  -  core : Beetle PCE Fast
+  Mandatory :
+    [ ] syscard3.pce                            256 KB      MD5 38179df8f4ac870017db21ebcbf53114   (System Card 3 : runs CD and Super CD games)
+  Variants (also work) :
+    [ ] syscard3u.pce                           256 KB      MD5 0754f903b52e3b3342202bdafb13efa5   (US System Card 3 : pick it in the core options)
+    [ ] syscard2.pce                            256 KB      MD5 3cdd6614a918616bfc41c862e889dd79   (System Card 2 : older CD games only, core options)
+    [ ] syscard2u.pce                           256 KB      MD5 94279f315e8b52904f65ab3108542afe   (US System Card 2 : core options)
+    [ ] syscard1.pce                            256 KB      MD5 2b7ccb3d86baa18f6402c176f3065082   (System Card 1 : oldest CD games only, core options)
+    [ ] gexpress.pce                            32 KB       MD5 6d2cb14fc3e1f65ceb135633d1694122   (Games Express card : Games Express games, core options)
+
+Sega CD / Mega-CD  -  games in ROMS/SEGACD  -  core : Genesis Plus GX
+  (the one for your games' region : all three if your games are from all regions)
+  Mandatory :
+    [ ] bios_CD_U.bin                           128 KB      MD5 2efd74e3232ff260e371b99f84024f7f   (US games)
+    [ ] bios_CD_E.bin                           128 KB      MD5 e66fa1dc5820d254611fdcdba0662372   (European games)
+    [ ] bios_CD_J.bin                           128 KB      MD5 278a9397d192149e84e820ac621a8edd   (Japanese games)
+
+Neo Geo  -  games in ROMS/NEOGEO  -  core : FBNeo
+  Mandatory :
+    [ ] neogeo.zip                              1859335 bytes MD5 00dad01abdbf8ea9e79ad2fe11bdb182   (the zip as it is ; other recent versions of it work too)
+
+MSX / MSX2 / MSX2+ / turbo R  -  games in ROMS/MSX  -  core : blueMSX
+  (ManaGunZ Mod includes the free C-BIOS and the Databases : cartridge games run without these files. The real MSX ROMs below are needed for disk and tape games and run the most games : they come in the blueMSX core's download (system/bluemsx) ; put its Machines and Databases folders in the BIOS folder as they are)
+  Mandatory :
+    [ ] Machines/MSX/config.ini                 408 bytes   MD5 98501fb5bd45bb5995f1f1ddb4fe520c
+    [ ] Machines/MSX2/config.ini                649 bytes   MD5 c616cfad5eba7ac99b03bc2d40ac669b
+    [ ] Machines/MSX2+/config.ini               773 bytes   MD5 510c643fa932b346ea8b87ea4f965618
+    [ ] Machines/MSXturboR/config.ini           941 bytes   MD5 ec49cd59730306b476444c046d9e25fd
+    [ ] Machines/Shared Roms/MSX.rom            32 KB       MD5 364a1a579fe5cb8dba54519bcfcdac0d
+    [ ] Machines/Shared Roms/MSX2.rom           32 KB       MD5 ec3a01c91f24fbddcbcab0ad301bc9ef
+    [ ] Machines/Shared Roms/MSX2EXT.rom        16 KB       MD5 2183c2aff17cf4297bdb496de78c2e8a
+    [ ] Machines/Shared Roms/MSX2P.rom          32 KB       MD5 847cc025ffae665487940ff2639540e5
+    [ ] Machines/Shared Roms/MSX2PEXT.rom       16 KB       MD5 7c8243c71d8f143b2531f01afa6a05dc
+    [ ] Machines/Shared Roms/MSX2PMUS.rom       16 KB       MD5 f877f32e6d8687474ac5ee83e40de23b
+    [ ] Machines/Shared Roms/MSXTR.ROM          32 KB       MD5 fd9513736823e470965949f2a3ec6a43
+    [ ] Machines/Shared Roms/MSXTREXT.ROM       16 KB       MD5 824b1c4475a3bd3b91c5ae81ea940aa2
+    [ ] Machines/Shared Roms/MSXTRMUS.ROM       16 KB       MD5 c688a229f834f95f8c64df7d33188cd8
+    [ ] Machines/Shared Roms/MSXTROPT.ROM       16 KB       MD5 2cba0d812ec445cfe63ffa2cac8d42c2
+    [ ] Machines/Shared Roms/MSXDOS23.ROM       64 KB       MD5 56bf5b02fed377b7bb9d91f914965431
+    [ ] Machines/Shared Roms/KANJI.rom          256 KB      MD5 acf53887c2d2783dc059a9b442c86b90
+    [ ] Machines/Shared Roms/MSXKANJI.rom       32 KB       MD5 9dfdebfaa6b547222a40aab8bb2e29f8
+    [ ] Machines/Shared Roms/MOONSOUND.rom      2 MB        MD5 42af93619160ef2116416f74a6cb12f2
+    [ ] Machines/Shared Roms/PHILIPSDISK.rom    16 KB       MD5 01dd1d72ed9bb6afe8a9b441c198a1cd
+    [ ] Machines/Shared Roms/PANASONICDISK.rom  16 KB       MD5 00aa02b6077de40a0b51d71a3c3e1d5f
+    [ ] Machines/Shared Roms/XBASIC2.rom        16 KB       MD5 0b6120f289336538bc564548109f97c6
+    [ ] Databases/msxromdb.xml                  930986 bytes MD5 c0a94965701431e0df29949189e424dd
+    [ ] Databases/msxsysromdb.xml               163577 bytes MD5 56fc758eefd477ed1e16b3183a9779d2
+    [ ] Databases/msxcaswavdb.xml               852796 bytes MD5 5d4f9b7d75f27d0dd73519d2b841fc49   (for tapes)
+
+SG-1000  -  games in ROMS/SG1000  -  core : Genesis Plus GX
+  (no BIOS needed)
+  Mandatory :
+    none
+  Variants (also work) :
+    [ ] Machines/SEGA - SG-1000/config.ini      287 bytes   MD5 eb7e878418f3e484fa522a53223f8a21   (free, comes with blueMSX : only for the backup core)
+    [ ] Databases/segadb.xml                    85803 bytes MD5 282464a735992058a1d59fdb1d2732ad   (free, comes with blueMSX : backup core only)
+
+Doom  -  games in ROMS/PRBOOM  -  core : PrBoom
+  (free : already included with ManaGunZ Mod)
+  Mandatory :
+    [ ] prboom.wad                              143312 bytes MD5 72ae1b47820fcc93cc0df9c428d0face
+
+Amiga  -  games in ROMS/AMIGA  -  core : PUAE
+  (no file mandatory : the core has a free replacement Kickstart (some games won't run with it))
+  Mandatory :
+    none
+  Variants (also work) :
+    [ ] kick34005.A500                          256 KB      MD5 82a21c1890cae844b3df741f2762d48d   (Kickstart 1.3 : most A500 games (recommended))
+    [ ] kick33180.A500                          256 KB      MD5 85ad74194e87c08904327de1a9443b7a   (Kickstart 1.2 : very old games)
+    [ ] kick37175.A500                          512 KB      MD5 dc10d7bdd1b6f450773dfb558477c230   (Kickstart 2.04 : A500+ games)
+    [ ] kick37350.A600                          512 KB      MD5 465646c9b6729f77eea5314d1f057951   (Kickstart 2.05 : A600)
+    [ ] kick40063.A600                          512 KB      MD5 e40a5dfb3d017ba8779faba30cbd1c8e   (Kickstart 3.1 : A600)
+    [ ] kick39106.A1200                         512 KB      MD5 b7cc148386aa631136f510cd29e42fc3   (Kickstart 3.0 : A1200)
+    [ ] kick40068.A1200                         512 KB      MD5 646773759326fbac3b2311fd8c8793ee   (Kickstart 3.1 : A1200 / AGA games)
+    [ ] kick40068.A4000                         512 KB      MD5 9bdedde6a4f33555b4a270c8ca53297d   (Kickstart 3.1 : A4000)
+
+Game Boy Advance  -  games in ROMS/GBA  -  core : mGBA
+  (no file mandatory : the core has its own BIOS)
+  Mandatory :
+    none
+  Variants (also work) :
+    [ ] gba_bios.bin                            16 KB       MD5 a860e8c0b6d573d191e4ec7db1b1e4f6   (the real BIOS : the start-up logo, a few games run better)
+
+Pokemon Mini  -  games in ROMS/POKEMINI  -  core : PokeMini
+  (no file mandatory : the core has a free BIOS)
+  Mandatory :
+    none
+  Variants (also work) :
+    [ ] bios.min                                4 KB        MD5 1e4fb124a3a886865acb574f388c803d   (the real BIOS)
+
+
+PART 2 : every BIOS file ManaGunZ Mod recognises (libretro's list)
+------------------------------------------------------------------
+For other emulators (cores) and systems. Most of these systems can't run on a PS3 : only needed if you know a
+core you use reads them.
+
+3DO Company, The - 3DO
+  [ ] 3do_arcade_saot.bin                       512 KB      8970fc987ab89a7f64da9f8a8c4333ff
+  [ ] goldstar.bin                              1 MB        8639fd5e549bd6238cfee79e3e749114
+  [ ] panafz1-kanji.bin                         933636 bytes  b8dc97f778a6245c58e064b0312e8281
+  [ ] panafz1.bin                               1 MB        f47264dd47fe30f73ab3c010015c155b
+  [ ] panafz10-norsa.bin                        1 MB        1477bda80dc33731a65468c1f5bcbee9
+  [ ] panafz10.bin                              1 MB        51f2f43ae2f3508a14d9f56597e2d3ce
+  [ ] panafz10e-anvil-norsa.bin                 1 MB        cf11bbb5a16d7af9875cca9de9a15e09
+  [ ] panafz10e-anvil.bin                       1 MB        a48e6746bd7edec0f40cff078f0bb19f
+  [ ] panafz10ja-anvil-kanji.bin                1 MB        428577250f43edc902ea239c50d2240d
+  [ ] panafz1j-kanji.bin                        1 MB        c23fb5d5e6bb1c240d02cf968972be37
+  [ ] panafz1j-norsa.bin                        1 MB        f6c71de7470d16abe4f71b1444883dc8
+  [ ] panafz1j.bin                              1 MB        a496cfdded3da562759be3561317b605
+  [ ] sanyotry.bin                              1 MB        35fa1a1ebaaeea286dc5cd15487c13ea
+
+Amstrad - CPC
+  [ ] ep128emu/roms/cpc464.rom                  32 KB       a993f85b88ac4350cf4d41554e87fe4f
+  [ ] ep128emu/roms/cpc6128.rom                 32 KB       b96280dc6c95a48857b4b8eb931533ae
+  [ ] ep128emu/roms/cpc664.rom                  32 KB       5a384a2310f472c7857888371c00ed66
+  [ ] ep128emu/roms/cpc_amsdos.rom              16 KB       25629dfe870d097469c217b95fdc1c95
+
+Arcade
+  [ ] neogeo.zip                                1859335 bytes  00dad01abdbf8ea9e79ad2fe11bdb182
+  [ ] fbneo/bubsys.zip                          7950 bytes  f81298afd68a1a24a49a1a2d9f087964
+  [ ] fbneo/cchip.zip                           2700 bytes  df6f8a3d83c028a5cb9f2f2be60773f3
+  [ ] fbneo/decocass.zip                        16107 bytes  b7e1189b341bf6a8e270017c096d21b0
+  [ ] fbneo/isgsm.zip                           10207 bytes  4a56d56e2219c5e2b006b66a4263c01c
+  [ ] fbneo/midssio.zip                         163 bytes   5904b0de768d1d506e766aa7e18994c1
+  [ ] fbneo/neogeo.zip                          1859335 bytes  00dad01abdbf8ea9e79ad2fe11bdb182
+  [ ] fbneo/nmk004.zip                          3556 bytes  bfacf1a68792d5348f93cf724d2f1dda
+  [ ] fbneo/pgm.zip                             2094636 bytes  87cc944eef4c671aa2629a8ba48a08e0
+  [ ] fbneo/skns.zip                            924762 bytes  3f956c4e7008804cb47cbde49bd5b908
+  [ ] fbneo/ym2608.zip                          7609 bytes  79ae0d2bb1901b7e606b6dc339b79a97
+  [ ] aes.zip                                   850591 bytes  9d2ff2333e23910cf56f7f785609d36a
+  [ ] fbneo/channelf.zip                        2705 bytes  2f2f8de3827ae1faf2495e497ca95232
+  [ ] fbneo/coleco.zip                          28014 bytes  94915714a814a84f7c292e6db71f3ad2
+  [ ] fbneo/fdsbios.zip                         5758 bytes  c26bf1744cb7f6ffe441f463870321f8
+  [ ] fbneo/hiscore.dat                         324575 bytes  37fc4e050b53a1ef2c2e7f3042553025
+  [ ] fbneo/msx.zip                             193854 bytes  25a8912d7bf3cdad9beaa6d5cc14ea38
+  [ ] fbneo/namcoc69.zip                        7771 bytes  ad9af7a9560cad74f1644328213748f6
+  [ ] fbneo/namcoc70.zip                        7822 bytes  aa569a303793510b2b4173480148de4b
+  [ ] fbneo/namcoc75.zip                        8709 bytes  17516c33298e52424ffb58afc2ad208c
+  [ ] fbneo/neocdz.zip                          214681 bytes  62d56b126e78f3d82faa4ee8a92c3e82
+  [ ] fbneo/ngp.zip                             74758 bytes  5bc25f80395a68790a69b7eb3e57b897
+  [ ] fbneo/spec128.zip                         25489 bytes  1a524bfa489cec90c941e6587d553a56
+  [ ] fbneo/spectrum.zip                        12432 bytes  4698414be3369fff17bf6d3111734c6c
+  [ ] fbneo/spec1282a.zip                       41653 bytes  b2fed9c6a9e54af7d90b6f2b3516fcf9
+
+Atari - 400-800
+  [ ] ATARIBAS.ROM                              8 KB        0bac0c6a50104045d902df4503a4c30b
+  [ ] ATARIOSA.ROM                              10 KB       eb1f32f5d9f382db1bbfb8d7f9cb343a
+  [ ] ATARIOSB.ROM                              10 KB       a3e8d617c95d08031fe1b20d541434b2
+  [ ] ATARIXL.ROM                               16 KB       06daac977823773a3eea3422fd26a703
+  [ ] BB01R4_OS.ROM                             16 KB       b7a2a04677d34f069eeb643d5238bf86
+  [ ] XEGAME.ROM                                8 KB        d7eb37aec6960cba36bc500e0e5d00bc
+
+Atari - 5200
+  [ ] 5200.rom                                  2 KB        281f20ea4320404ec820fb7ec0693b38
+
+Atari - 7800
+  [ ] 7800 BIOS (E).rom                         16 KB       397bb566584be7b9764e7a68974c4263
+  [ ] 7800 BIOS (U).rom                         4 KB        0763f1ffb006ddbe32e52d497ee848ae
+
+Atari - Lynx
+  [ ] lynxboot.img                              512 bytes   fcd403db69f54290b51035d82f835e7b
+
+Atari - ST
+  [ ] tos.img                                   192 KB      c1c57ce48e8ee4135885cee9e63a68a2
+
+Coleco - ColecoVision
+  [ ] colecovision.rom                          8 KB        2c66f5911e5b42b8ebe113403548eee7
+  [ ] BIOS.col                                  8 KB        2c66f5911e5b42b8ebe113403548eee7
+  [ ] bioscv.rom                                2 KB        3b1ef759d8e3fb4071582efd33dd05f9
+  [ ] coleco.rom                                8 KB        2c66f5911e5b42b8ebe113403548eee7
+
+Commodore - Amiga
+  [ ] kick33180.A500                            256 KB      85ad74194e87c08904327de1a9443b7a
+  [ ] kick34005.CDTV                            256 KB      89da1838a24460e4b93f4f0c5d92d48d
+  [ ] kick40060.CD32                            512 KB      5f8924d013dd57a89cf349f4cdedc6b1
+  [ ] kick34005.A500                            256 KB      82a21c1890cae844b3df741f2762d48d
+  [ ] kick40063.A600                            512 KB      e40a5dfb3d017ba8779faba30cbd1c8e
+  [ ] kick40068.A1200                           512 KB      646773759326fbac3b2311fd8c8793ee
+  [ ] kick37175.A500                            512 KB      dc10d7bdd1b6f450773dfb558477c230
+  [ ] kick37350.A600                            512 KB      465646c9b6729f77eea5314d1f057951
+  [ ] kick39106.A1200                           512 KB      b7cc148386aa631136f510cd29e42fc3
+  [ ] kick39106.A4000                           512 KB      9b8bdd5a3fd32c2a5a6f5b1aefc799a5
+  [ ] kick40068.A4000                           512 KB      9bdedde6a4f33555b4a270c8ca53297d
+  [ ] kick40060.CD32.ext                        512 KB      bb72565701b1b6faece07d68ea5da639
+
+Commodore - C128
+  [ ] vice/JiffyDOS_1541-II.bin                 16 KB       1b1e985ea5325a1f46eb7fd9681707bf
+  [ ] vice/JiffyDOS_1571_repl310654.bin         32 KB       41c6cc528e9515ffd0ed9b180f8467c0
+  [ ] vice/JiffyDOS_1581.bin                    32 KB       20b6885c6dc2d42c38754a365b043d71
+  [ ] vice/JiffyDOS_C128.bin                    16 KB       cbbd1bbcb5e4fd8046b6030ab71fc021
+  [ ] vice/JiffyDOS_C64.bin                     8 KB        be09394f0576cf81fa8bacf634daf9a2
+
+Dinothawr
+  [ ] Dinothawr.zip                             5763199 bytes  a2e891e330d146c4046c2b622fc31462
+
+DOS
+  [ ] MT32_CONTROL.ROM                          64 KB       5626206284b22c2734f3e9efefcd2675
+  [ ] MT32_PCM.ROM                              512 KB      89e42e386e82e0cacb4a2704a03706ca
+  [ ] CM32L_CONTROL.ROM                         64 KB       bfff32b6144c1d706109accb6e6b1113
+  [ ] CM32L_PCM.ROM                             1 MB        08cdcfa0ed93e9cb16afa76e6ac5f0a4
+  [ ] bass.dll                                  144696 bytes  7253a9fabc089044b3b8e9156b07d6f9
+  [ ] bassmidi.dll                              73600 bytes  0b00a4ab6b68960efa49272d416b040d
+  [ ] libbass.dylib                             874240 bytes  19addeb0da536c753797ed59b44d5ba3
+  [ ] libbass.so                                248952 bytes  255fb8ab523b179320f08f44db36a9fa
+  [ ] libbassmidi.dylib                         519808 bytes  ea143b23779d01152633442abb1e0c67
+  [ ] libbassmidi.so                            142080 bytes  3a48c08c224c32f2f4829b960e95f73b
+
+Elektronika - BK-0010/BK-0011(M)
+  [ ] bk/B11M_BOS.ROM                           8 KB        fe4627d1e3a1535874085050733263e7
+  [ ] bk/B11M_EXT.ROM                           8 KB        dc52f365d56fa1951f5d35b1101b9e3f
+  [ ] bk/BAS11M_0.ROM                           16 KB       946f6f23ded03c0e26187f0b3ca75993
+  [ ] bk/BAS11M_1.ROM                           8 KB        1e6637f32aa7d1de03510030cac40bcf
+  [ ] bk/DISK_327.ROM                           4 KB        5015228eeeb238e65da8edcd1b6dfac7
+  [ ] bk/BASIC10.ROM                            24 KB       3fa774326d75410a065659aea80252f0
+  [ ] bk/FOCAL10.ROM                            24 KB       5737f972e8638831ab71e9139abae052
+  [ ] bk/MONIT10.ROM                            8 KB        95f8c41c6abf7640e35a6a03cecebd01
+
+Enterprise - 64/128
+  [ ] zt18hfnt.rom                              32 KB       3082dc488d32f30a612761b99074199b
+  [ ] ep128emu/roms/basic20.rom                 16 KB       8e18edce4a7acb2c33cc0ab18f988482
+  [ ] ep128emu/roms/basic21.rom                 16 KB       e972fe42b398c9ff1d93ff014786aec6
+  [ ] ep128emu/roms/brd.rom                     16 KB       6af0402906944fd134004b85097c8524
+  [ ] ep128emu/roms/epd19hft.rom                32 KB       12cfc9c7e48c8a16c2e09edbd926d467
+  [ ] ep128emu/roms/epfileio.rom                16 KB       a68ebcbc73a4d2178d755b7755bf18fe
+  [ ] ep128emu/roms/exdos13.rom                 32 KB       ddff70c014d1958dc75378b6c9aab6f8
+  [ ] ep128emu/roms/exos20.rom                  32 KB       5ad3baaad3b5156d6b60b34229a676fb
+  [ ] ep128emu/roms/exos21.rom                  32 KB       f36f24cbb87745fbd2714e4df881db09
+  [ ] ep128emu/roms/exos24uk.rom                64 KB       55af78f877a21ca45eb2df68a74fcc60
+  [ ] ep128emu/roms/hun.rom                     16 KB       22167938f142c222f40992839aa21a06
+  [ ] ep128emu/roms/zt19uk.rom                  32 KB       228540b6be83ae2acd7569c8ff0f91d0
+  [ ] ep128emu/roms/zt19hfnt.rom                32 KB       653daaf7b9b29c2c4e577f489580f247
+
+EPOCH/YENO Super Cassette Vision
+  [ ] upd7801g.s01                              4 KB        635a978fd40db9a18ee44eff449fc126
+
+Fairchild Channel F
+  [ ] sl31253.bin                               1 KB        ac9804d4c0e9d07e33472e3726ed15c3
+  [ ] sl31254.bin                               1 KB        da98f4bb3242ab80d76629021bb27585
+  [ ] sl90025.bin                               1 KB        95d339631d867c8f1d15a5f2ec26069d
+
+Galaksija
+  [ ] galaksija/CHRGEN.BIN                      2 KB        ecae5c55d75a2fe0871d0ebd95663628
+  [ ] galaksija/ROM1.BIN                        4 KB        c7ce14d6a81062db862f3ce5afedcfb6
+  [ ] galaksija/ROM2.BIN                        8 KB        b406d05922dac2eaf3c2e68157b1b468
+
+Id Software - Doom
+  [ ] prboom.wad                                143312 bytes  72ae1b47820fcc93cc0df9c428d0face
+
+J2ME
+  [ ] freej2me-lr.jar                           552042 bytes  ccd92e7156ce2f0ce14c88ffb68a16eb
+  [ ] freej2me-sdl.jar                          552043 bytes  4da74084fc1b1bd3d776ed8d3ee648de
+  [ ] freej2me.jar                              552039 bytes  29a92d0867da2917275b7c6c805d256f
+  [ ] squirreljme-0.3.0-fast.jar                15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme-0.3.0-slow-test.jar           15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme-0.3.0-slow.jar                15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme-0.3.0.jar                     15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme-fast.jar                      15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme-slow-test.jar                 15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme-slow.jar                      15181774 bytes  8e98b0c8e5c96c191a8b2a9d29d0454b
+  [ ] squirreljme.jar                           4700395 bytes  cf849d4b36cd8b7782de7887d318182a
+
+MacII
+  [ ] MacII.ROM                                 256 KB      66223be1497460f1e60885eeb35e03cc
+
+Magnavox - Odyssey2
+  [ ] o2rom.bin                                 1 KB        562d5ebf9e030a40d6fabfc2f33139fd
+  [ ] c52.bin                                   1 KB        f1071cdb0b6b10dde94d3bc8a6146387
+  [ ] g7400.bin                                 1 KB        c500ff71236068e0dc0d0603d265ae76
+  [ ] jopac.bin                                 1 KB        279008e4a0db2dc5f1c048853b033828
+
+Mattel - Intellivision
+  [ ] exec.bin                                  8 KB        62e761035cb657903761800f4437b8af
+  [ ] grom.bin                                  2 KB        0cd5946c6473e42e8e4c2137785e427f
+
+Microsoft - MSX
+  [ ] CARTS.SHA                                 33152 bytes  74b0f217fa0e2b8bb5a2f8e2ecc69da3
+  [ ] CYRILLIC.FNT                              2 KB        85b38e4128bbc300e675f55b278683a8
+  [ ] DISK.ROM                                  16 KB       80dcd1ad1a4cf65d64b7ba10504e8190
+  [ ] FMPAC.ROM                                 64 KB       6f69cc8b5ed761b03afd78000dfb0e19
+  [ ] FMPAC16.ROM                               16 KB       af8537262df8df267072f359399a7635
+  [ ] ITALIC.FNT                                2 KB        c83e50e9f33b8dd893c414691822740d
+  [ ] KANJI.ROM                                 128 KB      febe8782b466d7c3b16de6d104826b34
+  [ ] MSX.ROM                                   32 KB       aa95aea2563cd5ec0a0919b44cc17d47
+  [ ] MSX2.ROM                                  32 KB       ec3a01c91f24fbddcbcab0ad301bc9ef
+  [ ] MSX2EXT.ROM                               16 KB       2183c2aff17cf4297bdb496de78c2e8a
+  [ ] MSX2P.ROM                                 32 KB       6d8c0ca64e726c82a4b726e9b01cdf1e
+  [ ] MSX2PEXT.ROM                              16 KB       7c8243c71d8f143b2531f01afa6a05dc
+  [ ] MSXDOS2.ROM                               64 KB       6418d091cd6907bbcf940324339e43bb
+  [ ] PAINTER.ROM                               64 KB       403cdea1cbd2bb24fae506941f8f655e
+  [ ] RS232.ROM                                 16640 bytes  279efd1eae0d358eecd4edc7d9adedf3
+  [ ] Databases/msxromdb.xml                    930986 bytes  c0a94965701431e0df29949189e424dd
+  [ ] Machines/Shared Roms/MSX.rom              32 KB       364a1a579fe5cb8dba54519bcfcdac0d
+
+NEC - PC Engine - TurboGrafx 16 - SuperGrafx
+  [ ] gecard.pce                                32 KB       6d2cb14fc3e1f65ceb135633d1694122
+  [ ] gexpress.pce                              32 KB       6d2cb14fc3e1f65ceb135633d1694122
+  [ ] syscard1.pce                              256 KB      2b7ccb3d86baa18f6402c176f3065082
+  [ ] syscard2.pce                              256 KB      3cdd6614a918616bfc41c862e889dd79
+  [ ] syscard2u.pce                             256 KB      94279f315e8b52904f65ab3108542afe
+  [ ] syscard3.pce                              256 KB      38179df8f4ac870017db21ebcbf53114
+  [ ] syscard3u.pce                             256 KB      0754f903b52e3b3342202bdafb13efa5
+
+NEC - PC-98
+  [ ] np2kai/2608_BD.WAV                        19192 bytes  d94546e70f17fd899be8df3544ab6cbb
+  [ ] np2kai/2608_HH.WAV                        36722 bytes  08c54a0c1f774a5538a848a6665a34b4
+  [ ] np2kai/2608_RIM.WAV                       5288 bytes  465ea0768b27da404aec45dfc501404b
+  [ ] np2kai/2608_SD.WAV                        15558 bytes  d71004351c8bbfdad53b18222c061d49
+  [ ] np2kai/2608_TOM.WAV                       23092 bytes  96a4ead13f364734f79b0c58af2f0e1f
+  [ ] np2kai/2608_TOP.WAV                       57016 bytes  593cff6597ab9380d822b8f824fd2c28
+  [ ] np2kai/FONT.ROM                           282 KB      38d32748ae49d1815b0614970849fd40
+  [ ] np2kai/bios.rom                           96 KB       cd237e16e7e77c06bb58540e9e9fca68
+  [ ] np2kai/font.bmp                           524350 bytes  7da1e5b7c482d4108d22a5b09631d967
+  [ ] np2kai/itf.rom                            32 KB       72ea51443070f0e9212bfc9b793ee28e
+  [ ] np2kai/sound.rom                          16 KB       524473c1a5a03b17e21d86a0408ff827
+
+NEC - PC-8801
+  [ ] quasi88/n88_0.rom                         8 KB        e28fe3f520bea594350ea8fb00395370
+  [ ] quasi88/n88_1.rom                         8 KB        a8e298da7ac947669bcb1ff25cee0a83
+  [ ] quasi88/n88_2.rom                         8 KB        9d03154fd9abfc28c4e6d4dc705e6e23
+  [ ] quasi88/n88_3.rom                         8 KB        e1791f8154f1cdf22b576a1a365b6e1f
+  [ ] quasi88/n88jisho.rom                      512 KB      2e548679423370262f36cbde38a22789
+  [ ] quasi88/disk.rom                          2 KB        793f86784e5608352a5d7f03f03e0858
+  [ ] quasi88/n88.rom                           32 KB       4f984e04a99d56c4cfe36115415d6eb8
+  [ ] quasi88/n88n.rom                          32 KB       2ff07b8769367321128e03924af668a0
+  [ ] quasi88/n88knj1.rom                       128 KB      d81c6d5d7ad1a4bbbd6ae22a01257603
+  [ ] quasi88/n88knj2.rom                       128 KB      898a3b7b6c3326e8b2069765bca2b944
+
+NEC - PC-FX
+  [ ] fx-scsi.rom                               512 KB      430e9745f9235c515bc8e652d6ca3004
+  [ ] pcfx.rom                                  1 MB        08e36edbea28a017f79f8d4f7ff9b6d7
+  [ ] pcfxbios.bin                              1 MB        08e36edbea28a017f79f8d4f7ff9b6d7
+  [ ] pcfxga.rom                                1 MB        5885bc9a64bf80d4530b9b9b978ff587
+  [ ] pcfxv101.bin                              1 MB        e2fb7c7220e3a7838c2dd7e401a7f3d8
+
+Nintendo - Famicom Disk System
+  [ ] disksys.rom                               8 KB        ca30b50f880eb660a320674ed365ef7a
+  [ ] gamegenie.nes                             24592 bytes  7f98d77d7a094ad7d069b74bd553ec98
+
+Nintendo - Gameboy
+  [ ] dmg_boot.bin                              256 bytes   32fbbd84168d3482956eb3c5051637f5
+  [ ] gb_bios.bin                               256 bytes   32fbbd84168d3482956eb3c5051637f5
+  [ ] dmg_rom.bin                               256 bytes   32fbbd84168d3482956eb3c5051637f5
+
+Nintendo - Game Boy Advance
+  [ ] gba_bios.bin                              16 KB       a860e8c0b6d573d191e4ec7db1b1e4f6
+
+Nintendo - Gameboy Color
+  [ ] cgb_boot.bin                              2304 bytes  dbfce9db9deaa2567f6a84fde55f9680
+  [ ] gbc_bios.bin                              2304 bytes  dbfce9db9deaa2567f6a84fde55f9680
+  [ ] cgb_bios.bin                              2304 bytes  dbfce9db9deaa2567f6a84fde55f9680
+
+Nintendo - GameCube
+  [ ] gc-dvd-20010608.bin                       128 KB      561532ad496f644897952d2cef5bb431
+  [ ] gc-dvd-20010831.bin                       128 KB      b953eb1a8fc9922b3f7051c1cdc451f1
+  [ ] gc-dvd-20020402.bin                       128 KB      413154dd0e2c824c9b18b807fd03ec4e
+  [ ] gc-dvd-20020823.bin                       128 KB      c03f6bbaf644eb9b3ee261dbe199eb42
+  [ ] gc-ntsc-10.bin                            2 MB        fc924a7c879b661abc37cec4f018fdf3
+  [ ] gc-ntsc-11.bin                            2 MB        019e39822a9ca3029124f74dd4d55ac4
+  [ ] gc-ntsc-12.bin                            2 MB        b17148254a5799684c7d783206504926
+  [ ] gc-pal-10.bin                             2 MB        0cdda509e2da83c85bfe423dd87346cc
+  [ ] gc-pal-11.bin                             2 MB        339848a0b7c2124cf155276c1e79cbd0
+  [ ] gc-pal-12.bin                             2 MB        db92574caab77a7ec99d4605fd6f2450
+  [ ] dolphin-emu/Sys/GC/EUR/IPL.bin            2 MB        db92574caab77a7ec99d4605fd6f2450
+  [ ] dolphin-emu/Sys/GC/JAP/IPL.bin            2 MB        b17148254a5799684c7d783206504926
+  [ ] dolphin-emu/Sys/GC/USA/IPL.bin            2 MB        b17148254a5799684c7d783206504926
+  [ ] dolphin-emu/Sys/codehandler.bin           2880 bytes  1f118b8735fcf40c20b38c3184eebfd9
+
+Nintendo - Nintendo 64DD
+  [ ] 64DD_IPL.bin                              4 MB        8d3d9f294b6e174bc7b1d2fd1c727530
+  [ ] Mupen64plus/IPL.n64                       4 MB        8d3d9f294b6e174bc7b1d2fd1c727530
+
+Nintendo - Nintendo DS
+  [ ] bios7.bin                                 16 KB       df692a80a5b1bc90728bc3dfc76cd948
+  [ ] bios9.bin                                 4 KB        a392174eb3e572fed6447e956bde4b25
+  [ ] firmware.bin                              256 KB      e45033d9b0fa6b0de071292bba7c9d13
+  [ ] nds7.bin                                  16 KB       df692a80a5b1bc90728bc3dfc76cd948
+  [ ] nds9.bin                                  4 KB        a392174eb3e572fed6447e956bde4b25
+
+Nintendo - Nintendo DSi
+  [ ] dsi_bios7.bin                             64 KB       559dae4ea78eb9d67702c56c1d791e81
+  [ ] dsi_bios9.bin                             64 KB       87b665fce118f76251271c3732532777
+
+Nintendo - Nintendo Entertainment System
+  [ ] NstDatabase.xml                           1009534 bytes  7bfe8c0540ed4bd6a0f1e2a0f0118ced
+
+Nintendo - Pokemon Mini
+  [ ] bios.min                                  4 KB        1e4fb124a3a886865acb574f388c803d
+
+Nintendo - Satellaview
+  [ ] BS-X.bin                                  1 MB        fed4d8242cfbed61343d53d48432aced
+  [ ] BS-X (En).bin                             1 MB        33b62505da6ca4525e3839db4e1a7bca
+  [ ] BS-X (En) (DRM-Free).bin                  1 MB        4ed9648505ab33a4daec93707b16caba
+
+Nintendo - SuFami Turbo
+  [ ] STBIOS.bin                                256 KB      d3a44ba7d42a74d3ac58cb9c14c6a5ca
+
+Nintendo - Super Game Boy
+  [ ] SGB1.sfc                                  256 KB      b15ddb15721c657d82c5bab6db982ee9
+  [ ] SGB2.sfc                                  512 KB      8ecd73eb4edf7ed7e81aef1be80031d5
+  [ ] sgb1.program.rom                          256 KB      b15ddb15721c657d82c5bab6db982ee9
+  [ ] sgb2.program.rom                          512 KB      8ecd73eb4edf7ed7e81aef1be80031d5
+  [ ] sgb2_bios.bin                             256 bytes   e0430bca9925fb9882148fd2dc2418c1
+  [ ] sgb_bios.bin                              256 bytes   d574d4f9c12f305074798f54c091a8b4
+  [ ] SGB1.sfc/sgb1.boot.rom                    256 bytes   d574d4f9c12f305074798f54c091a8b4
+  [ ] SGB2.sfc/sgb2.boot.rom                    256 bytes   e0430bca9925fb9882148fd2dc2418c1
+  [ ] sgb_boot.bin                              256 bytes   d574d4f9c12f305074798f54c091a8b4
+  [ ] sgb.boot.rom                              256 bytes   d574d4f9c12f305074798f54c091a8b4
+  [ ] sgb2_boot.bin                             256 bytes   e0430bca9925fb9882148fd2dc2418c1
+  [ ] SGB1.sfc/program.rom                      256 KB      b15ddb15721c657d82c5bab6db982ee9
+  [ ] SGB2.sfc/program.rom                      512 KB      8ecd73eb4edf7ed7e81aef1be80031d5
+
+Nintendo - Super Nintendo Entertainment System
+  [ ] cx4.data.rom                              3 KB        037ac4296b6b6a5c47c440188d3c72e3
+  [ ] dsp1.data.rom                             2 KB        3d81b45fa0c2aa8b852dfb1ece7c0971
+  [ ] dsp1.program.rom                          6 KB        ae209fbe789fbf11a48aea5ab1197321
+  [ ] dsp1b.data.rom                            2 KB        1e3f568634a7d8284020dddc0ae905bc
+  [ ] dsp1b.program.rom                         6 KB        d10f446888e097cbf500f3f663cf4f6d
+  [ ] dsp2.data.rom                             2 KB        e9417e29223b139c3c4b635a2a3b8744
+  [ ] dsp2.program.rom                          6 KB        aa6e5922a3ed5ded54f24247c11143c5
+  [ ] dsp3.data.rom                             2 KB        0a81210c0a940b997dd9843281008ee6
+  [ ] dsp3.program.rom                          6 KB        d99ca4562818d49cee1f242705bba6f8
+  [ ] dsp4.data.rom                             2 KB        ee4990879eb68e3cbca239c5bc20303d
+  [ ] dsp4.program.rom                          6 KB        a151023b948b90ffc23a5b594bb6fef2
+  [ ] st010.data.rom                            4 KB        254d70762b6f59f99c27c395aba7d07d
+  [ ] st010.program.rom                         48 KB       1d70019179a59a566a0bb5d3f2845544
+  [ ] st011.data.rom                            4 KB        10bd3f4aa949737ab9836512c35bcc29
+  [ ] st011.program.rom                         48 KB       95222ebf1c0c2990bcf25db43743f032
+  [ ] st018.data.rom                            32 KB       49c898b60d0f15e90d0ba780dd12f366
+  [ ] st018.program.rom                         128 KB      dda40ccd57390c96e49d30a041f9a9e7
+
+Phillips - Videopac+
+  [ ] c52.bin                                   1 KB        f1071cdb0b6b10dde94d3bc8a6146387
+  [ ] g7400.bin                                 1 KB        c500ff71236068e0dc0d0603d265ae76
+  [ ] jopac.bin                                 1 KB        279008e4a0db2dc5f1c048853b033828
+
+Philips - CD-i
+  [ ] cdimono1.zip                              661670 bytes  801c529739b83e1490b897f2d3ffbb3a
+  [ ] same_cdi/bios/cdibios.zip                 472798 bytes  709acce6e9c4043b851ea7429b8e7eff
+  [ ] same_cdi/bios/cdimono1.zip                660996 bytes  c59f92647701428bc453976740eb75cf
+  [ ] same_cdi/bios/cdimono2.zip                244291 bytes  97aa5f47030cd9fdb679d4fafbb0e332
+
+Palm OS
+  [ ] bootloader-dbvz.rom                       512 bytes   9da101cd2317830649a31f8fa46debec
+  [ ] palmos40-en-m500.rom                      2304 KB     abed11421f47bbf3f654af618e0c6a8a
+  [ ] palmos41-en-m515.rom                      4 MB        83cb1d1c76e568b916dc2e7c0bf669f6
+  [ ] palmos52-en-t3.rom                        16 MB       a46861541c63b20aba7bf172b0d853e1
+  [ ] palmos60-en-t3.rom                        16 MB       c2fae3ff41cc4f94be0fdaed1523ea99
+
+Sega - Dreamcast
+  [ ] dc/dc_boot.bin                            2 MB        e10c53c2f8b90bab96ead2d368858623
+  [ ] dc/boot.bin                               2 MB        e10c53c2f8b90bab96ead2d368858623
+  [ ] dc/flash.bin                              128 KB      0a93f7940c455905bea6e392dfde92a4
+
+Sega - Dreamcast-based Arcade
+  [ ] dc/airlbios.zip                           715730 bytes  7a11bfe0cc72886d032e386db68f890c
+  [ ] dc/awbios.zip                             42296 bytes  85254fbe320ca82a768ec2c26bb08def
+  [ ] dc/f355bios.zip                           1394278 bytes  547f3d12aed389058ca06148f1cca0ed
+  [ ] dc/f355dlx.zip                            2328436 bytes  1028615bcac4c31634a3364ce5c04044
+  [ ] dc/hod2bios.zip                           1479106 bytes  f4011d3116500354edf7302a90402711
+  [ ] dc/naomi.zip                              9321533 bytes  526eda1e2a7920c92c88178789d71d84
+  [ ] dc/naomi2.zip                             7022501 bytes  c50072cbab75673e1b1a6b94355e6fa8
+
+Sega - Game Gear
+  [ ] bios.gg                                   1 KB        672e104c3be3a238301aceffc3b23fd6
+
+Sega - Master System - Mark III
+  [ ] bios.sms                                  8 KB        840481177270d5642a14ca71ee72844c
+  [ ] bios_E.sms                                8 KB        840481177270d5642a14ca71ee72844c
+  [ ] bios_J.sms                                8 KB        24a519c53f67b00640d0048ef7089105
+  [ ] bios_U.sms                                8 KB        840481177270d5642a14ca71ee72844c
+
+Sega - Mega CD - Sega CD
+  [ ] bios_CD_E.bin                             128 KB      e66fa1dc5820d254611fdcdba0662372
+  [ ] bios_CD_J.bin                             128 KB      278a9397d192149e84e820ac621a8edd
+  [ ] bios_CD_U.bin                             128 KB      2efd74e3232ff260e371b99f84024f7f
+
+Sega - Mega Drive - Genesis
+  [ ] areplay.bin                               32 KB       a0028b3043f9d59ceeb03da5b073b30d
+  [ ] bios_MD.bin                               2 KB        d3293ebaaa7f4eb2a6766b68a0fb4609
+  [ ] ggenie.bin                                32 KB       e8af7fe115a75c849f6aab3701e7799b
+  [ ] rom.db                                    17742 bytes  ff4a3572475236e859e3e9ac5c87d1f1
+  [ ] sk.bin                                    2 MB        4ea493ea4e9f6c9ebfccbdb15110367e
+  [ ] sk2chip.bin                               256 KB      b4e76e416b887f4e7413ba76fa735f16
+
+Sega - Saturn
+  [ ] hisaturn.bin                              512 KB      3ea3202e2634cb47cb90f3a05c015010
+  [ ] mpr-17933.bin                             512 KB      3240872c70984b6cbfda1586cab68dbe
+  [ ] mpr-18100.bin                             512 KB      cb2cebc1b6e573b7c44523d037edcd45
+  [ ] mpr-18811-mx.ic1                          2 MB        255113ba943c92a54facd25a10fd780c
+  [ ] mpr-19367-mx.ic1                          2 MB        1cd19988d1d72a3e7caa0b73234c96b4
+  [ ] saturn_bios.bin                           512 KB      af5828fdff51384f99b3c4926be27762
+  [ ] sega1003.bin                              512 KB      74570fed4d44b2682b560c8cd44b8b6a
+  [ ] sega_100.bin                              512 KB      af5828fdff51384f99b3c4926be27762
+  [ ] sega_100a.bin                             512 KB      f273555d7d91e8a5a6bfd9bcf066331c
+  [ ] sega_101.bin                              512 KB      85ec9ca47d8f6807718151cbcca8b964
+  [ ] vsaturn.bin                               512 KB      ac4e4b6522e200c0d23d371a8cecbfd3
+  [ ] kronos/saturn_bios.bin                    512 KB      af5828fdff51384f99b3c4926be27762
+  [ ] kronos/stvbios.zip                        2956357 bytes  0e92c1e02862dfeb4cdef7f4414b14a9
+
+Sharp - X1
+  [ ] xmil/IPLROM.X1                            4 KB        eeeea1cd29c6e0e8b094790ae969bfa7
+  [ ] xmil/IPLROM.X1T                           2 KB        851e4a5936f17d13f8c39a980cf00d77
+
+Sharp - X68000
+  [ ] iplromco.dat                              128 KB      cc78d4f4900f622bd6de1aed7f52592f
+  [ ] iplromxv.dat                              128 KB      0617321daa182c3f3d6f41fd02fb3275
+  [ ] keropi/cgrom.dat                          768 KB      cb0a5cfcf7247a7eab74bb2716260269
+  [ ] keropi/iplrom.dat                         128 KB      7fd4caabac1d9169e289f0f7bbf71d8e
+  [ ] keropi/iplrom30.dat                       128 KB      f373003710ab4322642f527f567e020a
+
+Sinclair - ZX Spectrum
+  [ ] 128-0.rom                                 16 KB       b4d2692115a9f2924df92a3cbfb358fb
+  [ ] 128-1.rom                                 16 KB       6e09e5d3c4aef166601669feaaadc01c
+  [ ] 128-spanish-0.rom                         16 KB       c1231a70b8129311216acb7479b031d5
+  [ ] 128-spanish-1.rom                         16 KB       4f341936594cbcab75cfa62ce96e3682
+  [ ] 48.rom                                    16 KB       4c42a2f075212361c3117015b107ff68
+  [ ] disciple.rom                              8 KB        78e61a2a02121873c1756b21fd1398b1
+  [ ] disk_plus3.szx                            1568 bytes  e6db6b9f6ad15012851115a7bc4b31d8
+  [ ] if1-1.rom                                 8 KB        5c11c61a2dd2ca4bf39328d9ff42d289
+  [ ] if1-2.rom                                 8 KB        31b704ae925305e74f50699271fddd9a
+  [ ] plus2-0.rom                               16 KB       4ed7af4636308b8a48d7a35e6c5b546b
+  [ ] plus2-1.rom                               16 KB       b3db95931cc844efaeb82db9c171b9f3
+  [ ] plus3-0.rom                               16 KB       9833b8b73384dd5fa3678377ff00a2bb
+  [ ] plus3-1.rom                               16 KB       0f711ceb5ab801b4701989982e0f334c
+  [ ] plus3-2.rom                               16 KB       3b6dd659d5e4ec97f0e2f7878152c987
+  [ ] plus3-3.rom                               16 KB       a148bcc575e51389e84fdf5d555c3196
+  [ ] plus3e-0.rom                              16 KB       bc123f625e245c225f92ef05933ed134
+  [ ] plus3e-1.rom                              16 KB       617364264c587d20c9fc4746c29679f2
+  [ ] plus3e-2.rom                              16 KB       c363e95dcd0a90e6e7f847e6e47e0179
+  [ ] plus3e-3.rom                              16 KB       a148bcc575e51389e84fdf5d555c3196
+  [ ] plusd.rom                                 8 KB        42e5de16fb5e50082bb954ec7ce45851
+  [ ] se-0.rom                                  16 KB       fb3f86eb1e5a695d9c50c124e7cfb875
+  [ ] se-1.rom                                  16 KB       88de4a3129086f34bb9ca559acc51e6c
+  [ ] speccyboot-1.4.rom                        8 KB        c54aa8f374b0971f51546c29d5d1eba1
+  [ ] tape_128.szx                              1464 bytes  8942b43b73ed4eb7f32bd1741709a4dc
+  [ ] tape_16.szx                               591 bytes   fec97eb9ea1b017cae84de78508feb4a
+  [ ] tape_2048.szx                             720 bytes   116f732bbae4e49d625aaf2f311474d0
+  [ ] tape_2068.szx                             1799 bytes  0b0f267b95d556318bb652af2e8dc25c
+  [ ] tape_48.szx                               708 bytes   ee2ae810711594db3a134a7432baabff
+  [ ] tape_pentagon.szx                         1479 bytes  bd7698603bd9079d337cdedfb04942d9
+  [ ] tape_plus2.szx                            1571 bytes  166d4aa1a5aa4fbd99cc963b4e7c19cc
+  [ ] tape_plus2a.szx                           1617 bytes  445d4817d5557bb363a216fbd6eeaa84
+  [ ] tape_plus3.szx                            1856 bytes  0dc8828ac1db2e0efa915ac55191e96f
+  [ ] tape_plus3e.szx                           1970 bytes  bf07537f028bbcb3309464bd30da779c
+  [ ] tape_scorpion.szx                         3500 bytes  c10e677d3deb5a445689d3a599880745
+  [ ] tape_se.szx                               2146 bytes  2518f9334bef8c44804a4185085579b5
+  [ ] tape_ts2068.szx                           1840 bytes  1d360c09d370bb52a9a44b30cc7c59e6
+  [ ] tc2048.rom                                16 KB       9dd7ecf784a6c04265c073c236f5fadb
+  [ ] tc2068-0.rom                              16 KB       55d462fccc6c536037404ef4ced08bec
+  [ ] tc2068-1.rom                              8 KB        575d203c6e15e679fba0b73f854ec7a2
+  [ ] ep128emu/roms/zx128.rom                   32 KB       85fede415f4294cc777517d7eada482e
+  [ ] ep128emu/roms/zx48.rom                    16 KB       4c42a2f075212361c3117015b107ff68
+  [ ] fuse/128p-0.rom                           16 KB       a249565f03b98d004ee7f019570069cd
+  [ ] fuse/128p-1.rom                           16 KB       6e09e5d3c4aef166601669feaaadc01c
+  [ ] fuse/256s-0.rom                           16 KB       b9fda5b6a747ff037365b0e2d8c4379a
+  [ ] fuse/256s-1.rom                           16 KB       643861ad34831b255bf2eb64e8b6ecb8
+  [ ] fuse/256s-2.rom                           16 KB       d8ad507b1c915a9acfe0d73957082926
+  [ ] fuse/256s-3.rom                           16 KB       ce0723f9bc02f4948c15d3b3230ae831
+  [ ] fuse/gluck.rom                            16 KB       d5869034604dbfd2c1d54170e874fd0a
+  [ ] fuse/trdos.rom                            16 KB       0da70a5d2a0e733398e005b96b7e4ba6
+
+SNK - NeoGeo CD
+  [ ] neocd/000-lo.lo                           128 KB      fc7599f3f871578fe9a0453662d1c966
+  [ ] neocd/front-sp1.bin                       512 KB      5c2366f25ff92d71788468ca492ebeca
+  [ ] neocd/neocd.bin                           512 KB      f39572af7584cb5b3f70ae8cc848aba2
+  [ ] neocd/neocd_f.rom                         512 KB      8834880c33164ccbe6476b559f3e37de
+  [ ] neocd/neocd_sf.rom                        512 KB      043d76d5f0ef836500700c34faef774d
+  [ ] neocd/neocd_st.rom                        512 KB      f6325a33c6d63ea4b9162a3fa8c32727
+  [ ] neocd/neocd_sz.rom                        512 KB      971ee8a36fb72da57aed01758f0a37f5
+  [ ] neocd/neocd_t.rom                         512 KB      de3cf45d227ad44645b22aa83b49f450
+  [ ] neocd/neocd_z.rom                         512 KB      11526d58d4c524daef7d5d677dc6b004
+  [ ] neocd/top-sp1.bin                         512 KB      122aee210324c72e8a11116e6ef9c0d0
+  [ ] neocd/uni-bioscd.rom                      512 KB      08ca8b2dba6662e8024f9e789711c6fc
+  [ ] neocdz.zip                                953078 bytes  66bf2aeb1b870eac603925601e48af82
+  [ ] neocd/ng-lo.rom                           64 KB       e255264d85d5765013b1b2fa8109dd53
+
+Sony - PlayStation
+  [ ] scph1000.bin                              512 KB      239665b1a3dade1b5a52c06338011044
+  [ ] scph1001.bin                              512 KB      924e392ed05558ffdb115408c263dccf
+  [ ] scph1002.bin                              512 KB      54847e693405ffeb0359c6287434cbef
+  [ ] scph100.bin                               512 KB      8abc1b549a4a80954addc48ef02c4521
+  [ ] scph101.bin                               512 KB      6e3735ff4c7dc899ee98981385f6f3d0
+  [ ] scph102A.bin                              512 KB      b10f5e0e3d9eb60e5159690680b1e774
+  [ ] scph102B.bin                              512 KB      de93caec13d1a141a40a79f5c86168d6
+  [ ] scph102C.bin                              512 KB      de93caec13d1a141a40a79f5c86168d6
+  [ ] scph3000.bin                              512 KB      849515939161e62f6b866f6853006780
+  [ ] scph3500.bin                              512 KB      cba733ceeff5aef5c32254f1d617fa62
+  [ ] scph5000.bin                              512 KB      eb201d2d98251a598af467d4347bb62f
+  [ ] scph5500.bin                              512 KB      8dd7d5296a650fac7319bce665a6a53c
+  [ ] scph5501.bin                              512 KB      490f666e1afb15b7362b406ed1cea246
+  [ ] scph5502.bin                              512 KB      32736f17079d0b2b7024407c39bd3050
+  [ ] scph5552.bin                              512 KB      32736f17079d0b2b7024407c39bd3050
+  [ ] scph7001.bin                              512 KB      1e68c231d0896b7eadcad1d7d8e76129
+  [ ] scph7002.bin                              512 KB      b9d9a0286c33dc6b7237bb13cd46fdee
+  [ ] scph7003.bin                              512 KB      490f666e1afb15b7362b406ed1cea246
+  [ ] scph7502.bin                              512 KB      b9d9a0286c33dc6b7237bb13cd46fdee
+  [ ] scph9002(7502).bin                        512 KB      b9d9a0286c33dc6b7237bb13cd46fdee
+  [ ] psxonpsp660.bin                           512 KB      c53ca5908936d412331790f4426c6c33
+  [ ] ps1_rom.bin                               512 KB      81bbe60ba7a3d1cea1d48c14cbcc647b
+
+Sony - PlayStation 2
+  [ ] pcsx2/bios/ps2-0100jd-20000117.bin        4 MB        32f2e4d5ff5ee11072a6bc45530f5765
+  [ ] pcsx2/bios/ps2-0100j-20000117.bin         4 MB        acf4730ceb38ac9d8c7d8e21f2614600
+  [ ] pcsx2/bios/ps2-0101jd-20000217.bin        4 MB        acf9968c8f596d2b15f42272082513d1
+  [ ] pcsx2/bios/ps2-0101j-20000217.bin         4 MB        b1459d7446c69e3e97e6ace3ae23dd1c
+  [ ] pcsx2/bios/ps2-0101xd-20000224.bin        4 MB        d3f1853a16c2ec18f3cd1ae655213308
+  [ ] pcsx2/bios/ps2-0110ad-20000727.bin        4 MB        63e6fd9b3c72e0d7b920e80cf76645cd
+  [ ] pcsx2/bios/ps2-0110a-20000727.bin         4 MB        a20c97c02210f16678ca3010127caf36
+  [ ] pcsx2/bios/ps2-0120a-20000902.bin         4 MB        8db2fbbac7413bf3e7154c1e0715e565
+  [ ] pcsx2/bios/ps2-0120ed-20000902.bin        4 MB        91c87cb2f2eb6ce529a2360f80ce2457
+  [ ] pcsx2/bios/ps2-0120ed-20000902-20030110.bin  4 MB        3016b3dd42148a67e2c048595ca4d7ce
+  [ ] pcsx2/bios/ps2-0120e-20000902.bin         4 MB        b7fa11e87d51752a98b38e3e691cbf17
+  [ ] pcsx2/bios/ps2-0120j-20001027-185015.bin  4 MB        f63bc530bd7ad7c026fcd6f7bd0d9525
+  [ ] pcsx2/bios/ps2-0120j-20001027-191435.bin  4 MB        cee06bd68c333fc5768244eae77e4495
+  [ ] pcsx2/bios/ps2-0150ad-20001228-20030520.bin  4 MB        0bf988e9c7aaa4c051805b0fa6eb3387
+  [ ] pcsx2/bios/ps2-0150a-20001228.bin         4 MB        8accc3c49ac45f5ae2c5db0adc854633
+  [ ] pcsx2/bios/ps2-0150ed-20001228-20030520.bin  4 MB        6f9a6feb749f0533aaae2cc45090b0ed
+  [ ] pcsx2/bios/ps2-0150e-20001228.bin         4 MB        838544f12de9b0abc90811279ee223c8
+  [ ] pcsx2/bios/ps2-0150jd-20010118.bin        4 MB        bb6bbc850458fff08af30e969ffd0175
+  [ ] pcsx2/bios/ps2-0150j-20010118.bin         4 MB        815ac991d8bc3b364696bead3457de7d
+  [ ] pcsx2/bios/ps2-0160a-20010427.bin         4 MB        b107b5710042abe887c0f6175f6e94bb
+  [ ] pcsx2/bios/ps2-0160j-20010427.bin         4 MB        ab55cceea548303c22c72570cfd4dd71
+  [ ] pcsx2/bios/ps2-0160a-20010704.bin         4 MB        18bcaadb9ff74ed3add26cdf709fff2e
+  [ ] pcsx2/bios/ps2-0160e-20010704.bin         4 MB        491209dd815ceee9de02dbbc408c06d6
+  [ ] pcsx2/bios/ps2-0160a-20011004.bin         4 MB        7200a03d51cacc4c14fcdfdbc4898431
+  [ ] pcsx2/bios/ps2-0160e-20011004.bin         4 MB        8359638e857c8bc18c3c18ac17d9cc3c
+  [ ] pcsx2/bios/ps2-0160h-20010730.bin         4 MB        352d2ff9b3f68be7e6fa7e6dd8389346
+  [ ] pcsx2/bios/ps2-0160a-20020207.bin         4 MB        d5ce2c7d119f563ce04bc04dbc3a323e
+  [ ] pcsx2/bios/ps2-0160e-20020319.bin         4 MB        0d2228e6fd4fb639c9c39d077a9ec10c
+  [ ] pcsx2/bios/ps2-0160j-20020426.bin         4 MB        72da56fccb8fcd77bba16d1b6f479914
+  [ ] pcsx2/bios/ps2-0160e-20020426.bin         4 MB        5b1f47fbeb277c6be2fccdd6344ff2fd
+  [ ] pcsx2/bios/ps2-0160h-20020426.bin         4 MB        315a4003535dfda689752cb25f24785c
+  [ ] pcsx2/bios/ps2-0170j-20030206.bin         4 MB        312ad4816c232a9606e56f946bc0678a
+  [ ] pcsx2/bios/ps2-0170ed-20030227.bin        4 MB        666018ffec65c5c7e04796081295c6c7
+  [ ] pcsx2/bios/ps2-0170e-20030227.bin         4 MB        6e69920fa6eef8522a1d688a11e41bc6
+  [ ] pcsx2/bios/ps2-0170ad-20030325.bin        4 MB        eb960de68f0c0f7f9fa083e9f79d0360
+  [ ] pcsx2/bios/ps2-0170a-20030325.bin         4 MB        8aa12ce243210128c5074552d3b86251
+  [ ] pcsx2/bios/ps2-0180cd-20030224.bin        4 MB        240d4c5ddd4b54069bdc4a3cd2faf99d
+  [ ] pcsx2/bios/ps2-0180j-20031028.bin         4 MB        1c6cd089e6c83da618fbf2a081eb4888
+  [ ] pcsx2/bios/ps2-0190j-20030623.bin         4 MB        463d87789c555a4a7604e97d7db545d1
+  [ ] pcsx2/bios/ps2-0190a-20030623.bin         4 MB        35461cecaa51712b300b2d6798825048
+  [ ] pcsx2/bios/ps2-0190e-20030623.bin         4 MB        bd6415094e1ce9e05daabe85de807666
+  [ ] pcsx2/bios/ps2-0190h-20030623.bin         4 MB        2e70ad008d4ec8549aada8002fdf42fb
+  [ ] pcsx2/bios/ps2-0190r-20030623.bin         4 MB        b53d51edc7fc086685e31b811dc32aad
+  [ ] pcsx2/bios/ps2-0190c-20030623.bin         4 MB        1b6e631b536247756287b916f9396872
+  [ ] pcsx2/bios/ps2-0190j-20030822.bin         4 MB        00da1b177096cfd2532c8fa22b43e667
+  [ ] pcsx2/bios/ps2-0190e-20030822.bin         4 MB        afde410bd026c16be605a1ae4bd651fd
+  [ ] pcsx2/bios/ps2-0190a-20040329.bin         4 MB        81f4336c1de607dd0865011c0447052e
+  [ ] pcsx2/bios/ps2-0200j-20040614.bin         4 MB        0eee5d1c779aa50e94edd168b4ebf42e
+  [ ] pcsx2/bios/ps2-0200a-20040614.bin         4 MB        d333558cc14561c1fdc334c75d5f37b7
+  [ ] pcsx2/bios/ps2-0200e-20040614.bin         4 MB        dc752f160044f2ed5fc1f4964db2a095
+  [ ] pcsx2/bios/ps2-0200ed-20040614.bin        4 MB        63ead1d74893bf7f36880af81f68a82d
+  [ ] pcsx2/bios/ps2-0200h-20040614.bin         4 MB        3e3e030c0f600442fa05b94f87a1e238
+  [ ] pcsx2/bios/ps2-0210j-20040917.bin         4 MB        1ad977bb539fc9448a08ab276a836bbc
+  [ ] pcsx2/bios/ps2-0220j-20050620.bin         4 MB        eb4f40fcf4911ede39c1bbfe91e7a89a
+  [ ] pcsx2/bios/ps2-0220ad-20050620.bin        4 MB        9959ad7a8685cad66206e7752ca23f8b
+  [ ] pcsx2/bios/ps2-0220a-20050620.bin         4 MB        929a14baca1776b00869f983aa6e14d2
+  [ ] pcsx2/bios/ps2-0220e-20050620.bin         4 MB        573f7d4a430c32b3cc0fd0c41e104bbd
+  [ ] pcsx2/bios/ps2-0220h-20050620.bin         4 MB        df63a604e8bff5b0599bd1a6c2721bd0
+  [ ] pcsx2/bios/ps2-0220j-20060210.bin         4 MB        5b1ba4bb914406fae75ab8e38901684d
+  [ ] pcsx2/bios/ps2-0220a-20060210.bin         4 MB        cb801b7920a7d536ba07b6534d2433ca
+  [ ] pcsx2/bios/ps2-0220e-20060210.bin         4 MB        af60e6d1a939019d55e5b330d24b1c25
+  [ ] pcsx2/bios/ps2-0220h-20060210.bin         4 MB        549a66d0c698635ca9fa3ab012da7129
+  [ ] pcsx2/bios/ps2-0220j-20060905.bin         4 MB        5de9d0d730ff1e7ad122806335332524
+  [ ] pcsx2/bios/ps2-0220ad-20060905.bin        4 MB        21fe4cad111f7dc0f9af29477057f88d
+  [ ] pcsx2/bios/ps2-0220a-20060905.bin         4 MB        40c11c063b3b9409aa5e4058e984e30c
+  [ ] pcsx2/bios/ps2-0220e-20060905.bin         4 MB        80bbb237a6af9c611df43b16b930b683
+  [ ] pcsx2/bios/ps2-0220h-20060905.bin         4 MB        c37bce95d32b2be480f87dd32704e664
+  [ ] pcsx2/bios/ps2-0230j-20080220.bin         4 MB        80ac46fa7e77b8ab4366e86948e54f83
+  [ ] pcsx2/bios/ps2-0230a-20080220.bin         4 MB        21038400dc633070a78ad53090c53017
+  [ ] pcsx2/bios/ps2-0230e-20080220.bin         4 MB        dc69f0643a3030aaa4797501b483d6c4
+  [ ] pcsx2/bios/ps2-0230h-20080220.bin         4 MB        30d56e79d89fbddf10938fa67fe3f34e
+  [ ] pcsx2/bios/ps2-0250e-20100415.bin         4 MB        93ea3bcee4252627919175ff1b16a1d9
+  [ ] pcsx2/bios/ps2-0250j-20100415.bin         4 MB        d3e81e95db25f5a86a7b7474550a2155
+  [ ] pcsx2/resources/GameIndex.yaml            1737799 bytes  526291c9c9bae8b184b0e5f4bfa94eb9
+
+Sony - PlayStation Portable
+  [ ] PPSSPP/ppge_atlas.zim                     666530 bytes  866855cc330b9b95cc69135fb7b41d38
+
+Texas Instruments TI-83
+  [ ] ti83se.rom                                2 MB        c6ff8204c5c81b7be34614dbbd690c8b
+  [ ] ti83plus.rom                              512 KB      8011181f810b5ec4e9d6a03f0e14257a
+  [ ] ti83.rom                                  256 KB      d4448d09bbfde687c04f9e3310e023ab
+
+Videoton - TV Computer
+  [ ] ep128emu/roms/tvc22_ext.rom               8 KB        5ce95a26ceed5bec73995d83568da9cf
+  [ ] ep128emu/roms/tvc22_sys.rom               16 KB       8c54285f541930cde766069942bad0f2
+  [ ] ep128emu/roms/tvc_dos12d.rom              16 KB       88dc7876d584f90e4106f91444ab23b7
+  [ ] ep128emu/roms/tvcfileio.rom               8 KB        a2cf86ba8e7fc58b242137fe59036832
+
+Vircon32
+  [ ] Vircon32Bios.v32                          1073060 bytes  73f04397cbb2dafcf2047b19a856153a
+
+Wolfenstein 3D
+  [ ] ecwolf.pk3                                178755 bytes  c011b428819eea4a80b455c245a5a04d
+
+ScummVM
+  [ ] scummvm.zip                               9523360 bytes  a17e0e0150155400d8cced329563d9c8
+  [ ] scummvm/extra/Roland_SC-55.sf2            3283278 bytes  dbb97c34404b753724a66fe0108a32e1
+  [ ] scummvm/extra/access.dat                  409472 bytes  f1925ac548f9551d9d8f648dbc92c897
+  [ ] scummvm/extra/achievements.dat            249239 bytes  73cf5bd61896442a990e363f284a0bc2
+  [ ] scummvm/extra/cryo.dat                    12499 bytes  fc5886ea5388f20eae299bb408da5bcc
+  [ ] scummvm/extra/cryomni3d.dat               34576 bytes  474e9a57b74c368acc8d19e8d63e3288
+  [ ] scummvm/extra/drascula.dat                259619 bytes  2647b6dff6d117b217dd9896cd25b34e
+  [ ] scummvm/extra/encoding.dat                179670 bytes  f2e88b2faec499a4914c3a0bcffc7db1
+  [ ] scummvm/extra/fonts.dat                   1996401 bytes  65025f90c134e4538efd306e36341aa1
+  [ ] scummvm/extra/freescape.dat               55245 bytes  30ca162d03b65f46997fa43e1093839e
+  [ ] scummvm/extra/grim-patch.lab              9341 bytes  32b777b824f02b1e1259903740964058
+  [ ] scummvm/extra/hadesch_translations.dat    431 bytes   7857da7e56a11e0749fb45100c323b3c
+  [ ] scummvm/extra/hugo.dat                    189584 bytes  0856a20f18b3319c92b710ef80d886cd
+  [ ] scummvm/extra/kyra.dat                    1696846 bytes  21a57f79886e46f410cfb50186ed8d77
+  [ ] scummvm/extra/lure.dat                    637824 bytes  75a83c781ac7024fc9c1b6f7ecc5b936
+  [ ] scummvm/extra/macgui.dat                  65656 bytes  d97f2965013b343dd3d4fdbbc7192f15
+  [ ] scummvm/extra/macventure.dat              4167 bytes  d855abc95d2b7c03b748631c08603ebb
+  [ ] scummvm/extra/mm.dat                      266845 bytes  fc20f5064386a19d39bd5f9df0a542fa
+  [ ] scummvm/extra/monkey4-patch.m4b           2990 bytes  9eb7b7e7cc7dad1fe08be6e73d749abe
+  [ ] scummvm/extra/mort.dat                    76302 bytes  3cfb16d7bab4d77606b3b1274b8ae870
+  [ ] scummvm/extra/myst3.dat                   358287 bytes  54e9056211f2fff255b6f66a3fe39a8d
+  [ ] scummvm/extra/nancy.dat                   251046 bytes  e482c84f583783b4b9dea5374aa232da
+  [ ] scummvm/extra/neverhood.dat               23804 bytes  dfaab12ffb265646f31f51b6904246d1
+  [ ] scummvm/extra/queen.tbl                   1084522 bytes  4f5b513b52c4ef6fb1c46e984760a3b7
+  [ ] scummvm/extra/sky.cpt                     419427 bytes  9d00157b1cebd6368cbf88135c098f40
+  [ ] scummvm/extra/supernova.dat               420725 bytes  f6af52d51152447f43cf3cf9a50bc144
+  [ ] scummvm/extra/teenagent.dat               141090 bytes  aaaf8792af40c80122d7dbecaf1dee20
+  [ ] scummvm/extra/titanic.dat                 3197968 bytes  4b2fb71201dc3795cff45df6200a1918
+  [ ] scummvm/extra/tony.dat                    24584 bytes  891022a4e2917bb54b5cdc9a46f5b3df
+  [ ] scummvm/extra/toon.dat                    17986 bytes  730f63ea46169f56bb4f9fa0637baef0
+  [ ] scummvm/extra/ultima.dat                  15979622 bytes  420ef1f96eee6dc15395330f28923be2
+  [ ] scummvm/extra/vkeybd_default.zip          184946 bytes  bf51a61f07625ea20e891058afaa892c
+  [ ] scummvm/extra/wintermute.zip              4057 bytes  46ab65cb137a4fc8710a8f3b9455e50e
+  [ ] scummvm/theme/gui-icons.dat               3300128 bytes  17150a7a6ed5c4d5c0384b95c5fce479
+  [ ] scummvm/theme/residualvm.zip              90553 bytes  9cbffee094a6bfa1765e2f6ba15a268e
+  [ ] scummvm/theme/scummclassic.zip            15872 bytes  57aaebd10238ffe3863192254629aaa9
+  [ ] scummvm/theme/scummmodern.zip             283299 bytes  b470c7205246a0bb4718ca0a27d25055
+  [ ] scummvm/theme/scummremastered.zip         283227 bytes  15600f0b0274f2ab4dd0c181e4ae3e95
+  [ ] scummvm/theme/shaders.dat                 657234 bytes  f073f17187d0bfa3e7ebb7f328847969
+  [ ] scummvm/theme/translations.dat            3191299 bytes  1ca707498f9024c292ca745c5727a751
+
+Microsoft - MSX (blueMSX machine files)
+  [ ] Databases/colecodb.xml                    164848 bytes  7decb2b4ae37b7456c5b71dfa1a48b63
+  [ ] Databases/msxcaswavdb.xml                 852796 bytes  5d4f9b7d75f27d0dd73519d2b841fc49
+  [ ] Databases/msxsysromdb.xml                 163577 bytes  56fc758eefd477ed1e16b3183a9779d2
+  [ ] Databases/segadb.xml                      85803 bytes  282464a735992058a1d59fdb1d2732ad
+  [ ] Machines/COL - ColecoVision/coleco.rom    8 KB        2c66f5911e5b42b8ebe113403548eee7
+  [ ] Machines/COL - ColecoVision/config.ini    347 bytes   8ed74c95dcaad0d714e1734c82159119
+  [ ] Machines/MSX2+/config.ini                 773 bytes   510c643fa932b346ea8b87ea4f965618
+  [ ] Machines/MSX2/config.ini                  649 bytes   c616cfad5eba7ac99b03bc2d40ac669b
+  [ ] Machines/MSX/config.ini                   408 bytes   98501fb5bd45bb5995f1f1ddb4fe520c
+  [ ] Machines/MSXturboR/config.ini             941 bytes   ec49cd59730306b476444c046d9e25fd
+  [ ] Machines/SEGA - SG-1000/config.ini        287 bytes   eb7e878418f3e484fa522a53223f8a21
+  [ ] Machines/Shared Roms/KANJI.rom            256 KB      acf53887c2d2783dc059a9b442c86b90
+  [ ] Machines/Shared Roms/MOONSOUND.rom        2 MB        42af93619160ef2116416f74a6cb12f2
+  [ ] Machines/Shared Roms/MSX2EXT.rom          16 KB       2183c2aff17cf4297bdb496de78c2e8a
+  [ ] Machines/Shared Roms/MSX2PEXT.rom         16 KB       7c8243c71d8f143b2531f01afa6a05dc
+  [ ] Machines/Shared Roms/MSX2PMUS.rom         16 KB       f877f32e6d8687474ac5ee83e40de23b
+  [ ] Machines/Shared Roms/MSX2P.rom            32 KB       847cc025ffae665487940ff2639540e5
+  [ ] Machines/Shared Roms/MSX2.rom             32 KB       ec3a01c91f24fbddcbcab0ad301bc9ef
+  [ ] Machines/Shared Roms/MSXDOS23.ROM         64 KB       56bf5b02fed377b7bb9d91f914965431
+  [ ] Machines/Shared Roms/MSXKANJI.rom         32 KB       9dfdebfaa6b547222a40aab8bb2e29f8
+  [ ] Machines/Shared Roms/MSXTREXT.ROM         16 KB       824b1c4475a3bd3b91c5ae81ea940aa2
+  [ ] Machines/Shared Roms/MSXTRMUS.ROM         16 KB       c688a229f834f95f8c64df7d33188cd8
+  [ ] Machines/Shared Roms/MSXTROPT.ROM         16 KB       2cba0d812ec445cfe63ffa2cac8d42c2
+  [ ] Machines/Shared Roms/MSXTR.ROM            32 KB       fd9513736823e470965949f2a3ec6a43
+  [ ] Machines/Shared Roms/PANASONICDISK.rom    16 KB       00aa02b6077de40a0b51d71a3c3e1d5f
+  [ ] Machines/Shared Roms/PHILIPSDISK.rom      16 KB       01dd1d72ed9bb6afe8a9b441c198a1cd
+  [ ] Machines/Shared Roms/XBASIC2.rom          16 KB       0b6120f289336538bc564548109f97c6
+

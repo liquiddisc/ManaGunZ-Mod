@@ -343,7 +343,17 @@ func checkPS3(addr string) *ps3 {
 		return nil
 	}
 	p := &ps3{addr: addr}
-	sort.Slice(games, func(a, b int) bool { return games[a] == "MANAGUNZ0" && games[b] != "MANAGUNZ0" })
+	// ManaGunZ Mod's own folder first (MANAGUNZM ; an older Mod in MANAGUNZ0, the original ManaGunZ's folder, after it)
+	rank := func(g string) int {
+		switch g {
+		case "MANAGUNZM":
+			return 0
+		case "MANAGUNZ0":
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(games, func(a, b int) bool { return rank(games[a]) < rank(games[b]) })
 	for _, g := range games {
 		if len(g) != 9 {
 			continue
@@ -443,6 +453,15 @@ func fetchCoversList(ps3Addr, listPath string) bool {
 		return false
 	}
 	logf("  ManaGunZ Mod's covers list : %d games\n", len(parseList(data)))
+	// (12-11) the games left without their XMB icon (ManaGunZ_xmb_icons_list.txt, made when the XMB folders are built) : next
+	// to the list, the icons made here from covers downloaded (none read over FTP) ; none on the PS3 : an old one taken away
+	iconsList := filepath.Join(filepath.Dir(listPath), "ManaGunZ_xmb_icons_list.txt")
+	if il, ierr := f.retr(home + "/setting/ManaGunZ_xmb_icons_list.txt"); ierr == nil && len(il) > 0 {
+		os.MkdirAll(filepath.Dir(listPath), 0755)
+		os.WriteFile(iconsList, il, 0644)
+	} else {
+		os.Remove(iconsList)
+	}
 	// what's really in the covers folders (the list's yes / no can be old) : a cover there isn't downloaded again
 	setProgress("Reading which covers are on the PS3", 0, 0)
 	logln("  Reading which covers are already on the PS3 ...")

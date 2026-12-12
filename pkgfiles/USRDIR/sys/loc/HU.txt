@@ -381,7 +381,7 @@ STR_DUMP_3DUMP				{3Dump.bin mentése}
 STR_SYSTEM_TOOLS			{Rendszereszközök}
 STR_SCAN_NEW_GAMES				{Keresés}
 STR_AUTO_COVERS				{Új játékok borítói letöltése}
-STR_JUMP_MOUNTED				{PSP: szerelés után ugorj a kilövőhöz}
+STR_JUMP_MOUNTED				{PSP: szerelés után ugorj a PSP indítóhoz}
 STR_RECENT_N				{Nemrég szerelt játékok}
 STR_RECENT_CLEAR				{Tiszta, nemrég szerelt...}
 STR_SEC_GAMES				{Játékok & scans}
@@ -392,21 +392,22 @@ STR_SEC_RECENT				{Nemrég szerelt}
 STR_SEC_DRIVES				{Drives & HDD másolatok}
 STR_QUIET_START				{Indító figyelmeztetések megjelenítése}
 STR_NTFS_SPACE				{Fájlkezelő: NTFS szabad tér (lassú)}
-STR_CLEAR_EXPORTS				{A meghajtókból származó export törlése}
+STR_CLEAR_EXPORTS				{PC-eszköz fájljainak törlése a külső meghajtókról}
 STR_DEL_PKGS				{Csomagfájlok törlése}
 STR_SAFE_REMOVE				{A meghajtók biztonságos eltávolítása}
 STR_HDD_SPEED				{A belső hajtómű sebességének vizsgálata}
 STR_FRAG_LIST				{Törött játékok listája}
 STR_PC_SCANNER				{Tegye a ManaGunZ PC tool meghajtókra}
 STR_NTFS_MAPS				{Törölt NTFS / exFAT meghajtók törlése}
-STR_HDD_COPIES				{Válassza ki a PS2 ISO-kat a belső HDD-ből való törléshez}
-STR_HDD_KEEP				{PS2 / PSP másolatok a HDD-en}
-STR_DIRECT_ALL				{Közvetlen boot: PS3, PS2, PS1 játékok}
+STR_HDD_COPIES				{Törlendő játékok kiválasztása a belső HDD-ről}
+STR_HDD_KEEP				{Lehetséges korlát a belső HDD-re másolt játékokra}
+STR_DIRECT_ALL				{ROMS közvetlen indítása}
 STR_AUTO_SCAN				{Beillesztéskor a meghajtók keresése}
 STR_JUMP_LAST				{Indítás a MGZmod-en, a legutóbbi kijelölt játékban}
 STR_RA_43				{RetroArch: SD 4: 3 kimenet}
+STR_ROM_240P				{ROMS : valódi 240p időzítés CRT-n a RetroArch játékok alatt (AV Multi Out)}
 STR_RA_PAD				{RetroArch: PS3 pad beállítása (bal pálca D-pad-ben)}
-STR_RA_QUIT_MGZ				{RetroArch: Miután kilépett egy játék}
+STR_RA_QUIT_MGZ				{RetroArch ROMS : Vissza a ManaGunZ Modba vagy az XMB-be}
 STR_RA_COMBO				{RetroArch: L1+L2+R1+R2 kilép a ManaGunZ Mod-re}
 STR_BG_LOG				{Tevékenységi napló (a játéklista jobb felső része)}
 STR_FAN35				{webMAN ventilátor: dinamikus, 35%% max}
@@ -418,44 +419,45 @@ STR_XMB_MOUNT_JUMP				{XMB: Ugrás a rögzített játékra a kezdeti mount-on}
 STR_ALWAYS_SAVED_LIST				{Mindig használja a mentett játéklistát}
 STR_FLOW3D_WIDTH				{3D doboz szélessége}
 STR_RESTORE_GAMELIST				{Az előző játéklista visszaállítása}
-STR_BIOS_PLACE				{ROMS: helyezze el a BIOS fájlokat}
+STR_BIOS_PLACE				{ROMS : BIOS-fájlok másolása az USB-meghajtó "BIOS" gyökérmappájából a megfelelő belső RetroArch-mappába}
 STR_BIOS_CHOOSE				{ROMS: válassza ki a BIOS-et minden rendszerhez}
-STR_XMB_SHORTCUTS				{XMB rövidítések}
+STR_XMB_SHORTCUTS				{XMB játéklisták}
 STR_WM_LASTGAME				{Mount az utolsó játék indításakor (webMAN)}
 STR_FLOW3D_WIDTH_HELP				{Így a 3D-s dobozok keskenyebbek vagy szélesebbek, ha úgy néz ki, kinyújtott a TV (100% = normális).}
 STR_BIOS_CHOOSE_HELP				{Minden rendszer, amely használ egy BIOS: válassza ki, melyik BIOS fájlt a játékok, a BIOS mappák a meghajtók (bármely fájlnév, a megfelelő méret). A szabvány az elsőt helyezi vissza.}
 STR_BIOS_PLACE_HELP				{Helyezze a BIOS fájlokat egy BIOS mappába a meghajtó gyökerére (vagy ROMS/BIOS, vagy egy BIOS mappába a felső mappába), bármilyen nevet és alkönyvtárat. MSX: BlueMSX gépei és adatbázisai is benne vannak. Szintén megnéztük: rendszermappák, és BIOS- nevű fájlok ROMS / < rendszer >. Ellenőrizte az MD5. Nem az egészet. Semmi sincs letöltve.}
-STR_XMB_SHORTCUTS_HELP				{A játékok hozzáadása a XMB: mint webMAN mappák, vagy egy kis rövidebb pkg játék.}
+STR_XMB_SHORTCUTS_HELP				{A XMB: ManaGunZ Mod XMB mappák mellett webMAN Games, vagy egy kis rövidebb pkg játék.}
 STR_RESTORE_GAMELIST_HELP				{FIGYELEM: a játék lista helyébe az előző mentett. Használja, ha a játék eltűnt (például a meghajtó nem volt kész a szkennelés során).}
-STR_SCAN_NEW_GAMES_HELP				{Nagyon ajánlott: A PC tool (Windows / Linux) rendkívül gyors ehhez a művelethez. A szkennerek csak a játék útvonalait (Added/Deleted címpályák) változtatták meg, vagy a rescans mindent.}
+STR_SCAN_NEW_GAMES_HELP				{A szkennerek csak a játék útvonalait (Added/Deleted címpályák) változtatták meg, vagy a rescans mindent. A MAME ROM-okat is párosítja a magjaikkal (a háttérben) ; egy még nem párosított MAME ROM indításkor kerül kikeresésre. Az új játékok borítóit közvetlenül utána keresi meg.}
 STR_AUTO_COVERS_HELP				{On: amikor egy scan hozzáadott játékok, a borítók le vannak töltve. Off: a borítók csak akkor tölthetők le, ha a Download borítókat választja.}
-STR_JUMP_MOUNTED_HELP				{On: vissza a XMB (és egy újraindítás után), a PSP indító van kiválasztva, nem indul. Nincs ugrás. FIGYELEM: csak a XMB játék oszlopa szerint válogatott formátum (Square a játék oszlopban: Rendezés By > Format).}
+STR_JUMP_MOUNTED_HELP				{On: Miután egy PSP játék van szerelve (ManaGunZ, webMAN Games vagy a ManaGunZ Mod XMB mappák), a XMB megy a PSP indító, kiválasztott, nem indul. PSP Remasters és PSP Minis kell telepíteni, és a XMB játék oszlop kell rendelni formátumban (Square a játék oszlop: Sort By > Format), vagy az ugrás landol a rossz elemet. Off: nincs ugrás PSP játékok csak; a többi ugrás még mindig működik.}
 STR_RECENT_CLEAR_HELP				{Válassza ki, mit kell eltávolítani a ManaGunZ nemrég szerelt: PS3, PS2, PS1, PSP vagy ROMS (rendszerenként). A XMB nemrégen szerelt saját Clear elem. Nem töröltek játékfájlokat.}
 STR_HDD_SPEED_HELP				{Írni és olvasni egy 50 MB teszt fájlt a belső meghajtó, és létrehoz, néz fel, és törli 50 kis fájlokat, majd mutatja a sebességet mellett egy egészséges PS3. A lassú eredmények általában laza meghajtó kapcsolatot jelentenek.}
 STR_SAFE_REMOVE_HELP				{Befejezi a függőben lévő adatok írását a NTFS és exFAT meghajtókra, majd kibontja azokat, hogy biztonságosan ki lehessen húzni őket. Újra fel vannak szerelve, amikor bedugod őket.}
-STR_HDD_KEEP_HELP				{Hány PS2 / PSP példányt tart a ManaGunZ a belső HDD (Korlátlan, vagy 1-127). Ezen túlmenően a legrégebbi példányokat töröljük. A saját ISO-idat nem számolják vagy törölik.}
-STR_HDD_COPIES_HELP				{Listázza a PS2 ISO-kat a belső HDD-en (lemásolta őket): jelölje be azokat, hogy törölje, vagy törölje mindet. A játékok a USB meghajtók marad. Szintén a XMB: Játékok MGZmod > Válassza ki a PS2 ISO, hogy törölje a belső HDD.}
+STR_HDD_KEEP_HELP				{Hány másolt játékot tart meg a ManaGunZ a belső HDD-n (Korlátlan, vagy 1–127). Ezen felül a legrégebbi másolatok törlődnek. Oda másolódnak a játékhoz : PS2 ISO-k bármely USB-meghajtóról (FAT32, NTFS, exFAT) és PSP ISO-k NTFS / exFAT meghajtókról. A saját ISO-id a belső HDD-n soha nem számítanak bele és nem törlődnek. (Az NTFS / exFAT meghajtókon lévő ROM-ok egy ideiglenes mappába másolódnak, amely játék közben cserélődik.)}
+STR_HDD_COPIES_HELP				{Megmutatja a belső HDD-re játékhoz másolt játékokat (PS2 ISO-k, NTFS / exFAT meghajtókról származó PSP ISO-k, ROM-másolatok) és az általad odatett PS3 / PS2 / PSP ISO-kat. Jelöld be a törlendőket, vagy töröld mindet. Az USB-meghajtókon lévő játékaid megmaradnak. Az XMB-ben is: Games MGZmod > Törlendő játékok kiválasztása a belső HDD-ről.}
 STR_NTFS_MAPS_HELP				{Miután a Windows defragment vagy a PC fix töredezett játékok, NTFS / exFAT játékok darab mozog, és XMB szerelvények nem sikerül. Ez teszi a térképek újra (gyors, semmi másolt). A FAT32 meghajtóknak nem kell.}
 STR_PC_SCANNER_HELP				{Lemásolja a ManaGunZ PC tool (Windows / Linux) meghajtókat, amiket választ. Egy PC-en létrehozza a ManaGunZ Mod játékok listáját, és egy .pkg-ot készít, mindkettő sokkal gyorsabb, mint a PS3-en.}
 STR_FRAG_LIST_HELP				{Megkeresi a sok darabra szétesett NTFS / exFAT játékokat (fekete képernyő, lassú betöltés). Listát és PC-s javítószkripteket ír minden meghajtóra. Egyszerűbb: a PC-eszköz (mgz_windows.exe / mgz_linux) > Fix fragmented games.}
 STR_CLEAR_EXPORTS_HELP				{Törli a ManaGunZ exportált listákat (beleértve a letöltési listákat, hiányzó MAME játékok) minden csatlakoztatott meghajtó és a HDD. A nem csatlakoztatott meghajtókat legközelebb tisztítják.}
 STR_NTFS_SPACE_HELP				{On: A NTFS meghajtók szabad helyét a háttérben olvassuk (körülbelül 25 s egy 12 TB meghajtó; a meghajtó elfoglalt időközben). Ki: csak a mérete látható, szabad tér show '? ".}
 STR_AUTO_SCAN_HELP				{On: Amikor dugja egy meghajtó, a játékok hozzá vannak adva a listához azonnal, és egy unplugged meghajtó játékok eltávolítása. Off: a plugged- in meghajtó csak szerelt; a játékok hozzáadódik a következő alkalommal Scan játékok.}
-STR_DIRECT_ALL_HELP				{On: PS3, PS2 vagy PS1 játék szerelt ManaGunZ kezdődik önmagában, egy másodperccel azután, hogy a XMB megjelenik. PSP játékok még mindig a PSP indító a XMB.}
+STR_DIRECT_ALL_HELP				{Csak a ROM-ok (RetroArch játékok) indulnak el maguktól. Be: a ManaGunZ-ből indított ROM azonnal elindul a RetroArch-ban. Ki: a ROM az XMB ROM-lemezére kerül csatolásra, és az XMB megmutatja. A PS3, PS2, PS1 és PSP játékokat ez a beállítás soha nem indítja el : csak csatolásra kerülnek, indítsd őket az XMB-ből (egy PS3 játék saját Közvetlen indítás opciója, a menüjében, továbbra is elindítja).}
 STR_QUIET_START_HELP				{On: startup, figyelmeztet, ha az utolsó játék nem került újra, vagy ManaGunZ nem fejezte be a legutóbbi alkalommal (általában egy meghajtó, amely nem válaszol). Ki: csak a flow.log-nek írt.}
 STR_RECENT_N_HELP				{Hány nemrég szerelt játék látható: a XMB nézet oszlopa, a cover flow nemrég szerelt szűrő és a XMB mappák, amíg a 'Játékok tartott konzol' be van állítva. 0: nincs.}
 STR_JUMP_LAST_HELP				{On: amikor a ManaGunZ elindul, a játék, amit akkor választottak ki, amikor elhagytad, újra be van jelölve (a XMB nézetben, az oszlopában). Még semmi megtakarított: az utolsó játék játszott.}
 STR_RA_43_HELP				{On: RetroArch kép 4: 3 (SD TV: kompozit / komponens 480i). Ki: 16: 9. Mind a RetroArch konfig (ManaGunZ és RetroArch saját).}
+STR_ROM_240P_HELP				{On: while a ROM plays, the PS3's 480i (576i) on AV Multi Out (SCART, composite, component) is sent as 240p (288p), as the old consoles did, for a CRT TV. Back to normal when ManaGunZ Mod is back (a game quit to the XMB goes through ManaGunZ Mod for it), or at the next restart. Needs Evilnat 4.93 CEX + Cobra and the PS3 set to 480i / 576i on AV Multi; HDMI : nothing changes. EXPERIMENTAL : no picture ? Restart the PS3. Based on Gabarsolon's CRT Toolset research. Játék közben: tartsd lenyomva a Select + L2 + R2 gombot 1 másodpercig a 240p kikapcsolásához, majd újra a visszakapcsolásához.}
 STR_XMB_MOUNT_JUMP_HELP				{On: a webMAN mappák egy játéka egyszer mozgatja a XMB-et (a lemez helye; a PSP: a kilövő). ROMs: maga a PS3 mindig a PLAYSTATION 3 helyre lép, nincs több hozzáadás. Futtasd újra a webMAN mappákat, miután megváltoztattad.}
 STR_BOOT_GAMECOL_HELP				{Be: induláskor az XMB a Játék oszlopra ugrik. Ha a meghajtók csatlakoztak: egy ugrás a lassú meghajtók (pl. hubon lévő NTFS) után, második ugrás nélkül, de kicsit később. Ki: nincs ugrás.}
-STR_FAN35_HELP				{A webMAN dinamikus ventilátora 20% és 35% között van (a játékokban is; a webMAN 1.47.48-at minden indításkor befoltozzák a memóriában; a túlmelegedés figyelmeztető jele marad). A webMAN saját 25-80% -a.}
+STR_FAN35_HELP				{A webMAN dinamikus ventilátora 20% és 35% között van (a játékokban is; a webMAN 1.47.48-at minden indításkor befoltozzák a memóriában; a túlmelegedés figyelmeztető jele marad). A webMAN saját 25-80% -a. FIGYELEM : csak slim és super slim PS3-hoz. A fat PS3 (CECHA–CECHQ) sokkal jobban melegszik : 35%-ra korlátozott ventilátorral túlmelegedhet és tönkremehet (YLOD). Fat PS3 tulajdonosok : hagyják kikapcsolva.}
 STR_BG_LOG_HELP				{On: mutatja a kis tevékenység napló a jobb felső jobb oldalán a játék (rakodó borítók, ellenőrzési borítók...). Off: rejtett (a feladatok még mindig fut).}
 STR_RA_COMBO_HELP				{On: egy játékteremben vagy 32X játékban tartsa a L1+L2+R1+R2-et egy másodpercre, hogy megmentse, és menjen vissza a ManaGunZ Mod-re. A gombok nem tesznek semmit.}
-STR_RA_QUIT_MGZ_HELP				{Ahol a kilépés RetroArch a ManaGunZ saját magjába kerül: vissza, ahol a játék kezdődött, mindig XMB, vagy mindig ManaGunZ. A L1+L2+R1+R2 kombináció mindig a ManaGunZ-re megy.}
+STR_RA_QUIT_MGZ_HELP				{Ahol a kilépés RetroArch a ManaGunZ saját magjába kerül: vissza, ahol a játék kezdődött, mindig XMB, vagy mindig ManaGunZ. A L1+L2+R1+R2 kombináció mindig a ManaGunZ-re megy. PS > Kilépés a játékból mindig az XMB-re visz.}
 STR_RA_PAD_HELP				{On: minden magban a PS3 pad automatikusan be van állítva, és a bal bot D-pad-ként működik. Csak D-pad. Mindkét RetroArch konfigra vonatkozik.}
 STR_ALWAYS_SAVED_LIST_HELP				{A startup-nál a mentett játéklistát kérés nélkül használjuk, még akkor is, ha a csatlakoztatott meghajtók megváltoztak.}
 STR_WM_LASTGAME_HELP				{A webMAN MOD minden egyes PS3 indításánál itt tölti az utolsó játékot (az L2 + R2-t a kezdéskor, hogy kihagyja).}
-STR_MGZ_RAQ0				{Vissza, ahol a játék kezdődött}
+STR_MGZ_RAQ0				{Vissza a kiindulóponthoz XMB / ManaGunZ Mod}
 STR_MGZ_RAQ1				{Mindig XMB}
 STR_MGZ_RAQ2				{Mindig ManaGunZ Mod}
 STR_MGZ_REC0				{0 (off)}
@@ -688,7 +690,7 @@ MGZ_0C4E4554				{On: ROMs a USB meghajtók terhelés egyenesen a meghajtó. Kika
 MGZ_9E983B75				{On: Miután a PS3, PS2 vagy PS1 játék a ManaGunZ, a XMB kiválasztja a lemez ikon a játék oszlopban (semmit nem nyit vagy indul).}
 MGZ_F5170E80				{On: arcade ROMs A MAME ellenőrzés talált nem fut a MAME 2003-Plus, FBNeo, MAME 2003 vagy MAME 2000 a játék listájáról. Ki van kapcsolva.}
 MGZ_61ECF94B				{ROMs, amely nem fut a mag (ManaGunZ megtudja, vagy megkérdezi, miután a ROM elindult). Felülvizsgálják, áthelyezik őket a ROMS _ not _ working on their drive, vagy törlik őket.}
-MGZ_5AEF4FC5				{Ellenőrzi az arcade zips ellen a MAME 2003-Plus, FBNeo, MAME 2003 és MAME 2000 szettek, majd felajánlja, hogy törölje azokat, amelyek nem fut egyikben sem.}
+MGZ_591AE6DF				{Párosítja a MAME ROM-okat a magjaikkal : Ellenőrzi az arcade zips ellen a MAME 2003-Plus, FBNeo, MAME 2003 és MAME 2000 szettek, majd felajánlja, hogy törölje azokat, amelyek nem fut egyikben sem. A játékkeresés után magától is lefut a háttérben, és egy még nem párosított MAME ROM indításkor kerül kikeresésre.}
 MGZ_AB815DFE				{Megmutatja, hogy mire van szüksége a webMAN MOD-nek, hogy feltegye az utolsó játékot a startupra, és mi hiányzik.}
 MGZ_3E097CC5				{Keresés minden játék borító fájlokat újra (használja, miután hozzáadta vagy törlése fedi magát).}
 MGZ_B7429957				{Írni egy listát a játékok linkek a borítók, hogy nyissa meg a PC.}
@@ -972,3 +974,17 @@ MGZ_FF75DD69				{GIM _ BLOCK _ IMAGE nem található}
 MGZ_8CD8C725				{* block offset 0x%X, block.id 0x%X}
 MGZ_EDAA7A1E				{Keresés GIM _ BLOCK _ Image}
 MGZ_2662BCE7				{A nevek beolvasása a %s: %d-ben eddig (egyszer, aztán minden pillantás azonnali)}
+MGZ_31B42F40				{FIGYELEM : csak slim és super slim PS3-hoz.\n\nA fat PS3 (CECHA–CECHQ) sokkal jobban melegszik : 35%-ra korlátozott ventilátorral túlmelegedhet és tönkremehet (YLOD).\n\nMégis bekapcsolja ?}
+STR_SCAN_COVERS				{Játékok keresése és borítólista a PC-eszközhöz}
+STR_BIOS_SHEET				{ROMS : BIOS-fájlok segédtáblázata, exportálás USB-meghajtóra}
+STR_PSPL_HIDE				{PSP-indító elrejtése, amíg nincs PSP játék csatolva}
+STR_PSPL_HIDE_HELP				{Be: a ManaGunZ Mod PSP-indítója csak akkor jelenik meg az XMB Játék oszlopában, ha egy PSP játék csatolva van (a ManaGunZ Modból vagy az XMB játéklistákból). Játék után, az XMB-be visszatérve, újra elrejtődik. Ki: a PSP-indítók mindig a Játék oszlopban vannak. Megjegyzés: az XMB csak a PS3 újraindítása után mutatja újra az indítót; hagyd kikapcsolva, hacsak nem indítod újra játék előtt.}
+MGZ_39161DE7				{Törlendő játékok kiválasztása a belső HDD-ről}
+MGZ_C0D30811				{USB-meghajtók keresése...}
+MGZ_54BA748F				{NTFS-meghajtók csatolása...}
+MGZ_6DF07F80				{USB-meghajtó %d : %s}
+MGZ_6B7B11D4				{FAT32 / exFAT}
+MGZ_03F2F96A				{Ugrás a csatolt játékhoz az XMB-ben}
+MGZ_24A4308C				{Nemrég szerelt mappák: %d / 7 fájl%s}
+MGZ_9423FFFB				{Nem indulnak a játékok? Próbáld megjavítani a meghajtót egy PC-n (Windowson: chkdsk /f).}
+MGZ_B3D9DE4B				{Próbáld ki a fenti meghajtó-beállításokat is.}
