@@ -384,7 +384,7 @@ STR_AUTO_COVERS				{Ladda ner covers av nya spel}
 STR_JUMP_MOUNTED				{PSP: hoppa till PSP-startaren efter montering}
 STR_RECENT_N				{Nyligen monterade spel}
 STR_RECENT_CLEAR				{Clear nyligen monterad...}
-STR_SEC_GAMES				{Spel & skannar}
+STR_SEC_GAMES				{Skanna spel/omslag & PC-verktyg}
 STR_SEC_COVERS				{Täcker & XMB bilder}
 STR_SEC_RETROARCH				{RetroArch & ROMS}
 STR_SEC_XMB				{XMB & webMAN}

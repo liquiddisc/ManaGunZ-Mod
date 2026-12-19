@@ -88,7 +88,6 @@ func makeIcons(games []game, coversDir string) int {
 	return n
 }
 
-
 var _ = jpeg.Decode // (the covers are JPEGs : their decoder registered)
 
 // (user 12-09 : no FTP needed) ManaGunZ Mod's webMAN folders job lists the PS1 / PS2 / PS3 / PSP games left without their
@@ -190,4 +189,16 @@ func iconsForGames(todo []game, coversDir, work string, jobs int) int {
 	wg.Wait()
 	os.RemoveAll(work)
 	return made
+}
+
+// ManaGunZ Mod's sub-folder for a 2D cover or an XMB icon : "c" + the low 2 hex digits of the ID's FNV-1a (upper case),
+// as cov_bucket on the PS3 (256 folders) ; covers/c3F/<ID>.JPG, covers/xmbfit/c3F/<ID>.PNG
+func covSub(id string) string {
+	h := uint32(2166136261)
+	for _, c := range []byte(strings.ToUpper(id)) {
+		h ^= uint32(c)
+		h *= 16777619
+	}
+	const hx = "0123456789ABCDEF"
+	return "c" + string([]byte{hx[(h>>4)&15], hx[h&15]})
 }

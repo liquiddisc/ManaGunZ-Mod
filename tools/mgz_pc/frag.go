@@ -267,6 +267,6 @@ func fragRun(roots []string, fix bool) int {
 			logln(msg)
 		}
 	}
-	logln("Done. Back on the PS3 (NTFS / exFAT drives) : ManaGunZ > Settings > \"Remap defragmented NTFS / exFAT drives\" : the fixed games' maps made again in seconds (nothing copied), else their XMB mounts fail.")
+	logln("Done. Back on the PS3 (NTFS / exFAT drives) : ManaGunZ Mod > Settings > Drives & HDD Cache > Rebuild NTFS / exFAT maps after defrag : the fixed games' maps made again in seconds (nothing copied), else their XMB mounts fail.")
 	return failed
 }

@@ -384,7 +384,7 @@ STR_AUTO_COVERS				{Скачать обложки новых игр}
 STR_JUMP_MOUNTED				{PSP: прыжок к пусковой установке PSP после установки}
 STR_RECENT_N				{Недавно установленные игры}
 STR_RECENT_CLEAR				{Недавно установленный...}
-STR_SEC_GAMES				{Игры & Сканирование}
+STR_SEC_GAMES				{Сканирование игр/обложек & ПК-инструмент}
 STR_SEC_COVERS				{Скриншоты из & XMB}
 STR_SEC_RETROARCH				{RetroArch & ROMS}
 STR_SEC_XMB				{XMB & webMANX}

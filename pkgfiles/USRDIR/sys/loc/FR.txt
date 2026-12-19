@@ -384,7 +384,7 @@ STR_AUTO_COVERS				{Télécharger les couvertures de nouveaux jeux}
 STR_JUMP_MOUNTED				{PSP : sauter au lanceur PSP après le montage}
 STR_RECENT_N				{Jeux récemment montés}
 STR_RECENT_CLEAR				{Clair récemment monté...}
-STR_SEC_GAMES				{Jeux & scans}
+STR_SEC_GAMES				{Analyse jeux/jaquettes & outil PC}
 STR_SEC_COVERS				{Couvre les images & XMB}
 STR_SEC_RETROARCH				{RetroArch & ROMS}
 STR_SEC_XMB				{XMB & webMAN}

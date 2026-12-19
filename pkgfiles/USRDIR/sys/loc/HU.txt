@@ -384,7 +384,7 @@ STR_AUTO_COVERS				{Új játékok borítói letöltése}
 STR_JUMP_MOUNTED				{PSP: szerelés után ugorj a PSP indítóhoz}
 STR_RECENT_N				{Nemrég szerelt játékok}
 STR_RECENT_CLEAR				{Tiszta, nemrég szerelt...}
-STR_SEC_GAMES				{Játékok & scans}
+STR_SEC_GAMES				{Játék/borító keresés & PC-eszköz}
 STR_SEC_COVERS				{Magában foglalja a & XMB képeket}
 STR_SEC_RETROARCH				{RetroArch & ROMS}
 STR_SEC_XMB				{XMB & webMAN}

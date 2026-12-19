@@ -22,10 +22,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"image"
-	"io"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -481,7 +480,7 @@ type scanner struct {
 	reused int
 	fpTodo []fpJob // the ROMs whose fingerprints are read (not in the last list)
 	listed int     // the ROM files listed so far (the window shows it)
-	total  int // the games to read (counted first, from the folders' names only : the window's progress bar)
+	total  int     // the games to read (counted first, from the folders' names only : the window's progress bar)
 	games  []scanGame
 	done   int
 	start  time.Time
@@ -622,46 +621,6 @@ func hasGameDirs(root string) bool {
 	return false
 }
 
-// the games walk() will find, by the names only (nothing read in them) : for the progress bar
-func countGames(abs string) int {
-	ents, err := os.ReadDir(abs)
-	if err != nil {
-		return 0
-	}
-	n := 0
-	for _, e := range ents {
-		name := e.Name()
-		a := filepath.Join(abs, name)
-		isDir := e.IsDir()
-		if e.Type()&os.ModeSymlink != 0 {
-			st, err := os.Stat(a)
-			if err != nil {
-				continue
-			}
-			isDir = st.IsDir()
-		}
-		if isDir {
-			if folderGame(a) != "" {
-				n++
-			} else {
-				n += countGames(a)
-			}
-			continue
-		}
-		if !maybeGame(name) {
-			continue
-		}
-		low := strings.ToLower(name)
-		for _, x := range []string{".iso", ".bin", ".mdf", ".img"} {
-			if strings.HasSuffix(low, x) || strings.HasSuffix(low, x+".0") || strings.HasSuffix(low, x+".66600") {
-				n++
-				break
-			}
-		}
-	}
-	return n
-}
-
 // ManaGunZ's get_ROMS : depth 0 is ROMS (its folders are the systems, BIOS / system left out, its own files not games),
 // folders down to depth 7 ; every file there listed ("ROM"), the PS3 keeps the games among them
 const romsMaxDepth = 7
@@ -748,10 +707,6 @@ func (s *scanner) romFingerprints() {
 	s.fpTodo = nil
 }
 
-// romsAsBefore : the window's tick box / -romsasbefore : the ROM files taken from the drive's last list as they are
-// (not listed again : no added / removed ROM looked for)
-var romsAsBefore = false
-
 func (s *scanner) romsFromCache(top string) int {
 	n := 0
 	for rel, c := range s.cache {
@@ -811,213 +766,6 @@ func (s *scanner) walkROMs(abs, rel string, depth int) {
 	}
 }
 
-// a drive's list (its file name in ManaGunZ's pc_scan folder, its contents)
-func scanDrive(root string) (string, []byte) {
-	logf("\n%s\n", root)
-	label, size := driveInfo(root)
-	// its name : the drive's label and size (a drive scanned again replaces its old list)
-	name := strings.Map(func(r rune) rune {
-		if r < 0x20 || strings.ContainsRune(`\/:*?"<>| `, r) || r > 0x7E {
-			return '_'
-		}
-		return r
-	}, label)
-	if name == "" {
-		name = "drive"
-	}
-	name = fmt.Sprintf("%s_%dGB.txt", name, size/1000000000)
-	s := &scanner{start: time.Now()}
-	if useCache {
-		s.cache = loadCache(name)
-		if len(s.cache) > 0 {
-			logf("  the last list of this drive : %d games (the ones not changed since aren't read again)\n", len(s.cache))
-		}
-	}
-	if guiMode {
-		setProgress("Counting the games on "+root, 0, 0)
-		for _, d := range scanDirs(root) {
-			if abs := findDir(root, d); abs != "" {
-				s.total += countGames(abs)
-			}
-		}
-		setProgress("Reading the games on "+root, 0, s.total)
-	}
-	for _, d := range scanDirs(root) {
-		abs := findDir(root, d)
-		if abs == "" {
-			continue
-		}
-		if guiMode {
-			logf("  %s ...\n", d)
-		} else {
-			fmt.Printf("\r  %-100s\r  %s ...\n", "", d)
-		}
-		s.walk(abs, d)
-	}
-	// the ROMs (ManaGunZ lists them on the internal drive and FAT32 drives only : RetroArch can't read NTFS / exFAT) :
-	// every file in their folders, ManaGunZ Mod sorts out which are games (its file types, tracks, BIOS) with the names
-	if driveFS(root) == "FAT32" {
-		for _, r := range []string{"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"} {
-			abs := findDir(root, r)
-			if abs == "" {
-				continue
-			}
-			if guiMode {
-				logf("  %s ...\n", r)
-				setProgress("Listing the files in "+r, 0, 0)
-			} else {
-				fmt.Printf("\r  %-100s\r  %s ...\n", "", r)
-			}
-			n0 := len(s.games)
-			if romsAsBefore && s.cache != nil && s.romsFromCache(r) > 0 {
-				logf("  %s : %d files (from the last list, not listed again)\n", r, len(s.games)-n0)
-				continue
-			}
-			s.walkROMs(abs, r, 0)
-			logf("  %s : %d files\n", r, len(s.games)-n0)
-		}
-		s.romFingerprints()
-		s.mameCheck(root)
-	}
-	if !guiMode {
-		fmt.Printf("\r  %-110s\r", "")
-	}
-	sort.Slice(s.games, func(i, j int) bool { return s.games[i].rel < s.games[j].rel })
-	if s.reused > 0 {
-		logf("  %d games unchanged since the last list (not read again)\n", s.reused)
-	}
-	var buf bytes.Buffer
-	picsKnown, pics2D, pics3D, picsNone := 0, 0, 0, 0
-	fmt.Fprintf(&buf, "MGZ_PC_SCAN 1\t%s\t%d games\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), len(s.games), label, name)
-	counts := map[string]int{}
-	for _, g := range s.games {
-		pics := ""
-		if g.kind == "ROM" {
-			// (7th : an arcade zip's core, "M<n>", ManaGunZ Mod's MAME_CORES order ; "M-1" : none)
-			mm := ""
-			if g.mame > -2 {
-				mm = fmt.Sprintf("M%d", g.mame)
-			}
-			fmt.Fprintf(&buf, "%s\t%d\tROM\t%s\t\t\t%s\n", g.rel, g.size, g.id, mm)
-			counts[g.kind]++
-			continue
-		}
-		if p := havePics(root, g); p >= 0 {
-			pics = strconv.Itoa(p)
-			picsKnown++
-			if p&pic2D != 0 {
-				pics2D++
-			}
-			if p&pic3D != 0 {
-				pics3D++
-			}
-			if p&(pic2D|pic3D) == 0 {
-				picsNone++
-			}
-		}
-		fmt.Fprintf(&buf, "%s\t%d\t%s\t%s\t%s\t%s\n", g.rel, g.size, g.kind, g.id, g.title, pics)
-		counts[g.kind]++
-	}
-	keys := []string{}
-	for k := range counts {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := []string{}
-	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s %d", k, counts[k]))
-	}
-	if n := counts["ROM"]; n > 0 {
-		logf("  %d games and %d ROM files in %s (%s)\n", len(s.games)-n, n, time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
-	} else {
-		logf("  %d games in %s (%s)\n", len(s.games), time.Since(s.start).Round(time.Second), strings.Join(parts, ", "))
-	}
-	if picsKnown > 0 {
-		logf("  covers : %d with a 2D cover, %d with a 3D one, %d with neither (ManaGunZ won't check these games' covers again)\n", pics2D, pics3D, picsNone)
-	} else {
-		logln("  covers : ManaGunZ Mod checks them itself")
-	}
-	if !stopping() {
-		saveCache(name, buf.Bytes())
-	} else {
-		// stopped : what's read now, and the last list's games not reached (else the next run read them all again)
-		var cb bytes.Buffer
-		seen := map[string]bool{}
-		fmt.Fprintf(&cb, "MGZ_PC_SCAN 1\t%s\tcache\t%s\t%s\n", time.Now().Format("2006-01-02 15:04:05"), label, name)
-		line := func(g scanGame) {
-			fmt.Fprintf(&cb, "%s\t%d\t%s\t%s\t%s\t\n", g.rel, g.size, g.kind, g.id, g.title)
-			seen[g.rel] = true
-		}
-		for _, g := range s.games {
-			if g.kind == "ROM" && g.id == "" { // (not read yet)
-				continue
-			}
-			line(g)
-		}
-		// (the last list's, read now when the box was off : the stop never loses what an earlier run saved)
-		old := s.cache
-		if old == nil {
-			old = loadCache(name)
-		}
-		for rel, c := range old {
-			if !seen[rel] {
-				line(c)
-			}
-		}
-		saveCache(name, cb.Bytes())
-	}
-	if stopping() {
-		logf("  Stopped : the %d games read so far are kept for the next run (nothing put on the drive)\n", len(s.games))
-		return name, nil
-	}
-	return name, buf.Bytes()
-}
-
-// -fresh / the window's tick box off : every game read again
-var useCache = true
-
-// the drives' last lists, kept on the PC (the user's cache folder : mgz_pc/lists)
-func cacheFile(name string) string {
-	d, err := os.UserCacheDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(d, "mgz_pc", "lists", name)
-}
-
-func loadCache(name string) map[string]scanGame {
-	p := cacheFile(name)
-	if p == "" {
-		return nil
-	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return nil
-	}
-	out := map[string]scanGame{}
-	for i, l := range strings.Split(string(b), "\n") {
-		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
-		if i == 0 || len(f) < 5 || (f[2] == "ROM" && !strings.HasPrefix(f[3], "H")) {
-			continue
-		}
-		sz, _ := strconv.ParseInt(f[1], 10, 64)
-		if sz <= 0 {
-			continue
-		}
-		out[f[0]] = scanGame{rel: f[0], size: sz, kind: f[2], id: f[3], title: f[4], pics: -1}
-	}
-	return out
-}
-
-func saveCache(name string, data []byte) {
-	p := cacheFile(name)
-	if p == "" {
-		return
-	}
-	os.MkdirAll(filepath.Dir(p), 0755)
-	os.WriteFile(p, data, 0644)
-}
-
 // ---------------------------------------------------------------- which drives
 
 // the root of the drive this program is on
@@ -1065,113 +813,6 @@ func allRoots() []string {
 // -covers : the PS3's covers folders' names saved before (covers_2d.txt, covers_3d.txt) : each game's covers
 // given with it (else ManaGunZ Mod checks them itself, as it always did)
 var coversDir string
-
-// the one-time list on a drive's root (ManaGunZ Mod moves it into its folder, then deletes it)
-const importName = "ManaGunZ_pc_scan_import.txt"
-
-func scanMain(args []string) {
-	logln("ManaGunZ PC tool : the games list for ManaGunZ Mod")
-	var roots []string
-	all := false
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch a {
-		case "-all", "--all":
-			all = true
-		case "-nonet": // (the scan never uses the network now : kept so old commands still work)
-		case "-romsasbefore":
-			romsAsBefore = true
-			continue
-		case "-mamemove":
-			moveMame = true
-			continue
-		case "-fresh":
-			useCache = false
-		case "-covers":
-			if i+1 < len(args) {
-				coversDir = args[i+1]
-				i++
-			}
-		case "-h", "-help", "--help":
-			logln("<program> scan [drive roots...] [-all] [-fresh] : puts each drive's games list on it for ManaGunZ Mod\n" +
-				"  -fresh : every game read again (else the ones unchanged since the last list are taken from it)")
-			return
-		default:
-			roots = append(roots, a)
-		}
-	}
-	if all {
-		roots = append(roots, allRoots()...)
-	}
-	if len(roots) == 0 {
-		roots = []string{ownRoot()}
-	}
-	if scanRun(roots) > 0 {
-		os.Exit(1)
-	}
-}
-
-// the drives' games read, each drive's list put once at its root ; how many things failed
-func scanRun(roots []string) int {
-	hddPics = nil
-	steps, n := 2, 0
-	if coversDir != "" {
-		steps = 3
-	}
-	step := func(what string) {
-		n++
-		logf("\n==== Step %d/%d : %s\n", n, steps, what)
-		if guiMode {
-			setProgress(fmt.Sprintf("Step %d/%d : %s", n, steps, what), 0, 0)
-		}
-	}
-	if coversDir != "" {
-		step("the covers : from the lists saved in " + coversDir)
-		hddPics = savedCovers(coversDir)
-		hddMGZ = "MANAGUNZM"
-	}
-	step(fmt.Sprintf("reading the games on %d drive(s)", len(roots)))
-	type list struct {
-		name, root string
-		data       []byte
-	}
-	var lists []list
-	for _, r := range roots {
-		if !hasGameDirs(r) {
-			logf("\n%s : no game folders (PS3ISO, PS2ISO, PSXISO, PSPISO, GAMES...) at its root, left alone\n", r)
-			continue
-		}
-		if guiMode {
-			setProgress(fmt.Sprintf("Step %d/%d : reading the games on %s", n, steps, r), 0, 0)
-		}
-		nm, d := scanDrive(r)
-		if stopping() {
-			logln("\nStopped (the window was closed) : no list put on the drives. The next run starts where this one stopped.")
-			return 1
-		}
-		lists = append(lists, list{nm, r, d})
-	}
-	step("putting the list on each drive for ManaGunZ Mod")
-	if len(lists) == 0 {
-		logln("\nNo games found : no list made.")
-		return 1
-	}
-	failed := 0
-	for _, l := range lists {
-		p := filepath.Join(l.root, importName)
-		if err := os.WriteFile(p, l.data, 0644); err != nil {
-			logf("  %s : not written (%v)\n", p, err)
-			failed++
-		} else {
-			logf("  %s : written\n", p)
-		}
-	}
-	if failed < len(lists) {
-		logln("\nDone. Connect the drive(s) to the PS3 and start ManaGunZ Mod : it applies the list when it starts\n" +
-			"(no slow scan of these games on the PS3), keeps it in its own folder and deletes the file from the drive.")
-	}
-	return failed
-}
 
 // ---------------------------------------------------------------- the window's drive list
 
@@ -1228,128 +869,9 @@ func pcDrives() []driveEntry {
 
 // ---------------------------------------------------------------- the covers (Have_GAMEPIC)
 
-var hddPics map[string]bool // the covers on the PS3's internal drive (nil : not seen)
-var hddMGZ string           // ManaGunZ's folder there
-
 const (
 	picICON0   = 1
 	pic2D      = 2
 	pic3D      = 4
 	picUnknown = 16
 )
-
-// Get_PICType : what a picture is, by its size
-func picType(w, h int) int {
-	switch {
-	case w == 320 && h == 176:
-		return picICON0
-	case w == 250 && h == 250, w == 450 && h == 450, w == 250 && h == 350, w == 260 && h == 300, w == 200 && h == 340:
-		return pic2D
-	case w == 600 && h == 450, w == 850 && h == 570, w == 950 && h == 520, w == 800 && h == 640:
-		return pic3D
-	}
-	if w <= h {
-		return pic2D
-	}
-	r := float64(w) / float64(h)
-	if d := r - 320.0/176.0; d < 0.02 && d > -0.02 {
-		return picICON0
-	}
-	return pic3D
-}
-
-// Get_PIC : a picture's kind (not a PNG / JPEG : unknown)
-func picKind(path string) int {
-	f, err := os.Open(path)
-	if err != nil {
-		return picUnknown
-	}
-	defer f.Close()
-	c, _, err := image.DecodeConfig(f)
-	if err != nil {
-		return picUnknown
-	}
-	return picType(c.Width, c.Height)
-}
-
-// Have_GAMEPIC for a game, -1 when the PS3's covers folders weren't seen
-func havePics(root string, g scanGame) int {
-	if hddPics == nil {
-		return -1
-	}
-	id := g.id
-	if id == "" {
-		id = "MGZ_ERROR.404"
-	}
-	ret := 0
-	if g.kind == "PS3ISO" || g.kind == "PS3JB" || g.kind == "PSPISO" { // (a PSP folder is a PS2 one to ManaGunZ)
-		ret |= picICON0
-	}
-	exts := []string{".jpg", ".JPG", ".png", ".PNG"}
-	t := ""
-	if g.kind == "PS1ISO" || g.kind == "PS1JB" {
-		t = "_FRONT"
-	}
-	m := "/dev_hdd0/game/" + hddMGZ + "/USRDIR/"
-	for _, e := range exts {
-		if hddPics[m+"covers/3D/"+id+t+e] {
-			ret |= pic3D
-			break
-		}
-	}
-	dirs := []string{m + "covers/", "/dev_hdd0/tmp/covers/", "/dev_hdd0/game/BLES80608/USRDIR/covers/"}
-	found := false
-	for _, d := range dirs {
-		for _, e := range exts {
-			if hddPics[d+id+e] {
-				found = true
-			}
-		}
-	}
-	if !found && g.kind != "PS3ISO" && g.kind != "PS3JB" {
-		for _, e := range exts {
-			if hddPics["/dev_hdd0/game/BLES80608/USRDIR/covers_retro/psx/"+id+"_COV"+e] {
-				found = true
-			}
-		}
-	}
-	if found {
-		ret |= pic2D
-	}
-	// a picture next to the game (its name, its last 4 characters off)
-	if len(g.rel) > 4 {
-		base := filepath.Join(root, filepath.FromSlash(g.rel[:len(g.rel)-4]))
-		for _, e := range exts {
-			if isFile(base + e) {
-				ret |= picKind(base + e)
-				break
-			}
-		}
-	}
-	return ret
-}
-
-// -covers : the names in ManaGunZ's covers/ and covers/3D/ (curl --list-only), read before the PS3 was turned off
-func savedCovers(dir string) map[string]bool {
-	m := "/dev_hdd0/game/MANAGUNZM/USRDIR/"
-	all := map[string]bool{}
-	for _, x := range [][2]string{{"covers_2d.txt", m + "covers/"}, {"covers_3d.txt", m + "covers/3D/"}} {
-		b, err := os.ReadFile(filepath.Join(dir, x[0]))
-		if err != nil {
-			logf("  %s : not read (%v)\n", x[0], err)
-			continue
-		}
-		n := 0
-		for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n") {
-			if l = strings.TrimSpace(l); l != "" {
-				all[x[1]+l] = true
-				n++
-			}
-		}
-		logf("  %s : %d covers\n", x[0], n)
-	}
-	if len(all) == 0 {
-		return nil
-	}
-	return all
-}

@@ -384,7 +384,7 @@ STR_AUTO_COVERS				{新游戏的下载封面}
 STR_JUMP_MOUNTED				{PSP:安装后跳入PSP发射器}
 STR_RECENT_N				{最近挂载的游戏}
 STR_RECENT_CLEAR				{清除最近挂载的...}
-STR_SEC_GAMES				{游戏 & 扫描}
+STR_SEC_GAMES				{游戏/封面扫描 & PC 工具}
 STR_SEC_COVERS				{覆盖 & XMB 图片}
 STR_SEC_RETROARCH				{RetroArch & ROMS}
 STR_SEC_XMB				{XMB & webMAN}

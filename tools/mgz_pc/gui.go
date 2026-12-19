@@ -1,7 +1,7 @@
 // The window : started with nothing (a double-click), the program shows a page in the web
 // browser (served by itself, on this PC only : 127.0.0.1). Nothing to install, the same on
-// Windows, Linux and macOS. Its two jobs : the games list for ManaGunZ Mod (left once on each drive),
-// and a covers pkg from ManaGunZ Mod's covers list (read from the PS3 over the network, or a list file).
+// Windows, Linux and macOS. Its jobs : checks of the games on the drives (MAME ROMs that won't run, fragmented
+// games) and a covers pkg from ManaGunZ Mod's covers list (a list file saved by the PS3).
 package main
 
 import (
@@ -147,7 +147,7 @@ func driveRootList(p string) bool {
 
 var job struct {
 	sync.Mutex
-	kind    string // "scan" (Create games list : stops when the tab is closed) or "pkg" (finished first)
+	kind    string // "frag" / "fraglist" / "mame" (the drives' checks) or "pkg" (finished first)
 	running bool
 	done    bool
 	failed  bool
@@ -169,17 +169,16 @@ func exeDir() string {
 }
 
 // where the covers pkg goes : the FAT32 drives connected (their root : the PS3's Package Manager > Install Package
-// Files lists the pkgs there), and the PS3 itself over the network (its packages folder, listed there too)
+// Files lists the pkgs there)
 func destChoices() []map[string]string {
 	var out []map[string]string
-	// (user : the desktop first, the PS3 over the network second, then the FAT32 drives)
+	// (user : the desktop first, then the FAT32 drives)
 	if home, err := os.UserHomeDir(); err == nil {
 		desk := filepath.Join(home, "Desktop")
 		if st, err := os.Stat(desk); err == nil && st.IsDir() {
 			out = append(out, map[string]string{"path": desk, "what": "the desktop"})
 		}
 	}
-	out = append(out, map[string]string{"path": "ps3", "what": "The PS3 over the network (FTP) : " + ps3Packages})
 	for _, d := range pcDrives() {
 		if driveFS(d.Path) != "FAT32" {
 			continue
@@ -342,15 +341,15 @@ func runGUI() {
 		r.ParseMultipartForm(64 << 20)
 		opt := options{jobs: 8, no2d: r.FormValue("2d") != "1", no3d: r.FormValue("3d") != "1", all: r.FormValue("all") == "1",
 			clean: r.FormValue("clean") == "1", icons: r.FormValue("icons") == "1",
-			ps3: strings.TrimSpace(r.FormValue("ip")), noTitles: r.FormValue("titles") == "0"}
+		}
 		mode := r.FormValue("mode")
-		if mode == "pkg" && opt.no2d && opt.no3d && opt.noTitles {
-			http.Error(w, "Pick covers or title screens.", 400)
+		if mode == "pkg" && opt.no2d && opt.no3d {
+			http.Error(w, "Pick 2D or 3D covers.", 400)
 			return
 		}
 		var run func() error
 		switch mode {
-		case "scan", "mame", "frag", "fraglist":
+		case "mame", "frag", "fraglist":
 			var roots []string
 			for _, d := range r.Form["drive"] {
 				if d = strings.TrimSpace(d); d != "" {
@@ -361,39 +360,21 @@ func runGUI() {
 				http.Error(w, "Tick the drives first.", 400)
 				return
 			}
-			cache := r.FormValue("cache") != "0"
 			mmove := r.FormValue("mamemove") == "1"
-			rab := r.FormValue("romsasbefore") == "1"
 			run = func() error {
 				coversDir = ""
-				useCache = cache
 				moveMame = mmove
-				romsAsBefore = rab
 				if mode == "mame" {
 					mameOnlyRun(roots)
 					return nil
 				}
-				if mode == "frag" || mode == "fraglist" {
-					if n := fragRun(roots, mode == "frag"); n > 0 {
-						return fmt.Errorf("%d not fixed", n)
-					}
-					return nil
-				}
-				if n := scanRun(roots); n > 0 {
-					return fmt.Errorf("%d failed", n)
+				if n := fragRun(roots, mode == "frag"); n > 0 {
+					return fmt.Errorf("%d not fixed", n)
 				}
 				return nil
 			}
-		case "pics":
-			ip := strings.TrimSpace(r.FormValue("ip"))
-			run = func() error { return picturesRun(ip, 4) }
 		case "pkg":
 			dest := strings.TrimSpace(r.FormValue("dest"))
-			toPS3 := dest == "ps3"
-			if toPS3 { // made in a folder of its own on the PC, sent, then deleted there
-				dest = filepath.Join(os.TempDir(), "mgz_pc_pkg")
-				os.MkdirAll(dest, 0755)
-			}
 			if dest == "" {
 				http.Error(w, "Pick where to put the pkg first.", 400)
 				return
@@ -414,7 +395,7 @@ func runGUI() {
 					}
 				}
 				if len(picked) == 0 {
-					http.Error(w, "Tick a drive's covers list first (none at the root of the drives connected to this PC : on the PS3, ManaGunZ Mod > Settings > Download covers, then answer \"Save a list of the missing covers for a PC ?\" ; or Browse to it).", 400)
+					http.Error(w, "Tick a drive's covers list first (none at the root of the drives connected to this PC. On the PS3 : ManaGunZ Mod > Settings > Games/Covers scan & PC tool > Scan/Download covers > Covers download list for PC tool ; or Browse to it).", 400)
 					return
 				}
 				if len(picked) == 1 {
@@ -446,32 +427,9 @@ func runGUI() {
 					return
 				}
 			}
-			ip := strings.TrimSpace(r.FormValue("ip"))
 			run = func() error {
-				if src == "ftp" {
-					logln("Reading ManaGunZ Mod's covers list from the PS3 (FTP) ...")
-					if !fetchCoversList(ip, workList) {
-						return fmt.Errorf("no list")
-					}
-					list = workList
-				}
 				logln("\nMaking", out)
 				err := pkgRun(list, out, opt)
-				if err == nil && toPS3 {
-					if !sendPkgToPS3(ip, out) {
-						// (not left in the system's temp folder : next to this program, where it can be found)
-						kept := keepPkgNearProgram(out)
-						job.Lock()
-						job.pkg = kept
-						job.Unlock()
-						return fmt.Errorf("not sent to the PS3 : the pkg is at %s (copy it to a USB drive, or try again)", kept)
-					}
-					os.Remove(out)
-					job.Lock()
-					job.pkg = "ps3:" + ps3Packages + "/" + coversPkgName
-					job.Unlock()
-					return nil
-				}
 				if err == nil {
 					job.Lock()
 					job.pkg = out
@@ -518,7 +476,7 @@ func runGUI() {
 		// the tab closed with "Leave" while the games list was being made : it stops, what's read is kept (its cache)
 		if r.URL.Query().Get("stop") == "1" {
 			job.Lock()
-			if job.running && (job.kind == "scan" || job.kind == "frag" || job.kind == "fraglist") { // (fragmented games : the copy being made deleted, its original kept)
+			if job.running && (job.kind == "frag" || job.kind == "fraglist") { // (fragmented games : the copy being made deleted, its original kept)
 				atomic.StoreInt32(&stopReq, 1)
 			}
 			job.Unlock()
@@ -547,7 +505,7 @@ func runGUI() {
 	mux.HandleFunc("/quit", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok")
 		job.Lock()
-		if job.running && (job.kind == "scan" || job.kind == "frag" || job.kind == "fraglist") { // (fragmented games : the copy being made deleted, its original kept)
+		if job.running && (job.kind == "frag" || job.kind == "fraglist") { // (fragmented games : the copy being made deleted, its original kept)
 			atomic.StoreInt32(&stopReq, 1)
 		}
 		job.Unlock()
@@ -576,7 +534,7 @@ func runGUI() {
 
 const pageHTML = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ManaGunZ PC tool</title>
+<title>ManaGunZ PC Tool</title>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--text:#1d1f23;--muted:#5d636e;--line:#d9dce1;--accent:#2f6fdb;--accent-text:#fff;--ok:#1e8a4c;--bad:#c23b32;--bar:#e6e8ec}
 @media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#202329;--text:#e9ebef;--muted:#a1a7b2;--line:#353a42;--accent:#5b8ff0;--accent-text:#0d1117;--ok:#4cc27e;--bad:#ef6b62;--bar:#2c3038}}
@@ -616,70 +574,68 @@ footer{display:flex;justify-content:flex-end}
 .modal .box .where{font-family:monospace;word-break:break-all;background:#f1f1f1;padding:8px;border-radius:6px;margin:10px 0}
 .modal .box button{margin:14px 6px 0;padding:8px 26px;font-size:16px}
 </style></head><body><main>
-<h1>ManaGunZ PC tool</h1>
-<p class="sub">Does ManaGunZ Mod's slow work on the PC.</p>
+<h1>ManaGunZ PC Tool</h1>
+<p class="sub">Handles ManaGunZ Mod's heavy lifting on your PC.</p>
 
 <div class="tabs">
- <button class="tab on" data-t="scan">Create games list for ManaGunZ</button>
- <button class="tab" data-t="pkg">Download covers and title screens</button>
+ <button class="tab on" data-t="pkg">Download covers</button>
+ <button class="tab" data-t="tools">MAME ROMs &amp; fragmented games</button>
 </div>
 
-<div class="card" id="t-scan">
- <h2>Create games list for ManaGunZ</h2>
- <p>Makes a list of the games on the selected drives that ManaGunZ Mod will use when it starts : connect the drives to the PS3 and launch ManaGunZ Mod, it applies the list (no slow scan of those games), keeps it in its own folder and deletes the list file from the drive.</p>
- <label>Drives</label>
+<div class="card hidden" id="t-tools">
+ <h2>MAME ROMs &amp; fragmented games</h2>
+ <p>Select the drives to scan, then choose a tool below.</p>
+ <h3 style="margin:18px 0 4px">Drives</h3>
  <div id="drives">Looking for the drives ...</div>
- <button class="small" id="gbrowse" type="button">Browse ...</button>
- <div class="row"><label><input type="checkbox" id="cache" checked> Read only changed game paths (Added/Deleted title paths) (Faster)</label></div>
- <div class="row"><label><input type="checkbox" id="romsasbefore"> ROMs only : use their last list as it is (doesn't look for added or removed ROM files, much faster ; PS3 / PS2 / PS1 / PSP games are still checked for changes)</label></div>
+ <button class="small" id="gbrowse" type="button">Browse...</button>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
   <h3 style="margin:0 0 6px">MAME ROMs</h3>
-  <div class="row sub">Checks the MAME zips on the selected drives against the arcade cores ManaGunZ Mod uses, then lists the ones that won't run and the duplicates in ROMS/MAME_check.txt. Doesn't make a games list.</div>
-  <div class="row"><label><input type="checkbox" id="mamemove"> Move the MAME ROMs that won't run and the duplicates to MAME_not_working at the drive's root</label></div>
-  <div class="row"><button class="small" id="mameonly">Find MAME ROMs that won't run</button></div>
+  <div class="row sub">Scans MAME .zip files on selected drives against ManaGunZ Mod's arcade cores, then logs duplicates and incompatible ROMs to ROMS/MAME_check.txt.</div>
+  <div class="row"><label><input type="checkbox" id="mamemove"> Move incompatible and duplicate ROMs to MAME_not_working at the drive's root</label></div>
+  <div class="row"><button class="small" id="mameonly">Check MAME ROMs</button></div>
  </div>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
   <h3 style="margin:0 0 6px">Fragmented games</h3>
-  <div class="row sub">Games split in many pieces on a drive can fail to mount or stutter on the PS3 (NTFS especially). Counts each game's pieces on the selected drives (PS3ISO, PS2ISO, PSXISO, PSPISO), then copies the ones in over 100 pieces into fewer, the worst first : each copy is checked against the original before it takes its place. Can take hours (a whole game is copied) ; Stop keeps the original of the game being copied. Afterwards, on the PS3 (NTFS / exFAT drives) : ManaGunZ &gt; Settings &gt; "Remap defragmented NTFS / exFAT drives" (takes seconds).</div>
-  <div class="row"><button class="small" id="fragfix">Fix fragmented games</button> <button class="small" id="fraglist">Only list them</button></div>
+  <div class="row sub">Heavily fragmented games (especially on NTFS drives) can stutter or fail to mount on PS3. This scans PS3ISO, PS2ISO, PSXISO, and PSPISO folders and rewrites any game split into more than 100 fragments, starting with the worst ones.</div>
+  <div class="row sub"><b>This can take hours.</b> Every copy is verified against the original before replacing it, and clicking Stop safely leaves the original file untouched. Afterward, run ManaGunZ Mod &gt; Settings &gt; Drives &amp; HDD Cache &gt; Rebuild NTFS / exFAT maps after defrag on your PS3 (takes seconds).</div>
+  <div class="row"><button class="small" id="fragfix">Fix fragmented games</button> <button class="small" id="fraglist">Scan only</button></div>
  </div>
 </div>
 
-<div class="card hidden" id="t-pkg">
- <h2>Download covers and title screens</h2>
+<div class="card" id="t-pkg">
+ <h2>Download covers</h2>
  <p><b>Each run only gets the covers still missing :</b> the covers found by an earlier run (already in a pkg you made) are remembered and never downloaded again, so just run it again to try for the rest.</p>
- <p>Downloads the missing covers, and for ROMs their title screen (the big picture next to them on the XMB ; their box when there's no title screen), and makes one pkg of them, using the ManaGunZ Mod covers list created from the PS3. Getting the list over FTP from here is faster than scanning on the PS3, but you can make it on the PS3 like so : ManaGunZ Mod &gt; Settings &gt; Download covers, then answer "Save a list of the missing covers for a PC ?" (the list is saved at the root of your USB drives). This tool then downloads them and puts MGZModCovers.pkg in the destination you choose. Install the pkg on the PS3 (Package Manager &gt; Install Package Files) : the covers and title screens go in ManaGunZ Mod's folder. Start ManaGunZ Mod once after installing it : the covers show in ManaGunZ Mod, and the icons of its XMB folders are updated by itself (folders never built : Settings &gt; XMB &amp; webMAN &gt; XMB games-list).</p>
- <label>The covers list</label>
+ <p><b>1. Load your covers list.</b> Make one on your PS3 : ManaGunZ Mod &gt; Settings &gt; Games/Covers scan &amp; PC tool &gt; Scan/Download covers &gt; Covers download list for PC tool (Games missing a cover, or All games). The list, ManaGunZ_covers_list.txt, is saved at the root of your USB drives : plug the drive into this PC and tick it below, or pick the file yourself.</p>
+ <p><b>2. Make the MGZModCovers.pkg:</b> Choose your list and save destination below.</p>
+ <p><b>3. Install it on the PS3:</b> Package Manager &gt; Install Package Files. The covers go in ManaGunZ Mod's folder.</p>
+ <p><b>4. Apply:</b> Launch ManaGunZ Mod once. Covers appear immediately, and XMB folder icons update automatically. (No XMB folders yet? Go to Settings &gt; XMB &amp; webMAN &gt; Build XMB games-list entries/shortcuts).</p>
+ <h3 style="margin:18px 0 4px">Covers list</h3>
  <div class="row" style="margin-top:4px">
-  <label><input type="radio" name="src" value="drives" checked> From the drives connected to this PC (the newest list ManaGunZ Mod saved at a drive's root, found by itself)</label>
-  <label><input type="radio" name="src" value="ftp"> From the PS3 over the network (FTP : the PS3 on, with webMAN or ManaGunZ Mod)</label>
-  <label><input type="radio" name="src" value="file"> Pick a covers list file</label>
+  <label><input type="radio" name="src" value="drives" checked> Auto-detect from connected USB drives (uses the newest list found at a drive's root)</label>
+   <label><input type="radio" name="src" value="file"> Choose a file manually</label>
  </div>
  <div id="src-drives">
   <div id="dlists">Looking for the lists ...</div>
-  <button class="small" id="dbrowse" type="button">Browse ...</button>
+  <button class="small" id="dbrowse" type="button">Browse...</button>
  </div>
  <div id="src-file" class="hidden">
-  <label for="file">The covers list file (ManaGunZ_covers_list.txt)</label>
+  <label for="file">Covers list file (ManaGunZ_covers_list.txt)</label>
   <input type="file" id="file" accept=".txt"> <span id="fileok"></span>
  </div>
- <label for="dest">Where to put MGZModCovers.pkg</label>
- <div style="display:flex;gap:8px"><select id="dest"><option value="">Looking for FAT32 drives ...</option></select><button class="small" id="browse" type="button">Browse ...</button></div>
- <p style="margin:6px 0 0;font-size:14px">The PS3's Package Manager &gt; Install Package Files lists the pkgs at the root of a FAT32 USB drive, so the list offers the FAT32 drives connected (the pkg goes at their root). "The PS3 over the network" sends it straight into the PS3's packages folder (/dev_hdd0/packages), listed there too. Browse puts it anywhere else (then copy it to a FAT32 drive's root yourself).</p>
- <label for="ip">PS3 address (optional, for FTP)</label>
- <input type="text" id="ip" placeholder="found by itself, or e.g. 192.168.1.20">
+ <h3 style="margin:18px 0 4px">Save MGZModCovers.pkg to</h3>
+ <div style="display:flex;gap:8px"><select id="dest"><option value="">Looking for FAT32 drives ...</option></select><button class="small" id="browse" type="button">Browse...</button></div>
+ <p style="margin:6px 0 0;font-size:14px">Connected FAT32 USB drives appear automatically so the .pkg saves directly to the drive's root for Package Manager. If you browse to another folder, copy the .pkg to the root of a FAT32 drive afterward.</p>
  <div class="row">
-  <label><input type="checkbox" id="c2" checked> 2D covers (fronts)</label>
+  <label><input type="checkbox" id="c2" checked> 2D covers (front box art)</label>
   <label><input type="checkbox" id="c3" checked> 3D covers (PS3 boxes)</label>
-  <label><input type="checkbox" id="ctitles" checked> ROM title screens (the big XMB pictures)</label>
-  <label><input type="checkbox" id="call"> Also games that already have one</label>
-  <label><input type="checkbox" id="clean" checked> Delete the downloaded pictures once the pkg is made</label>
-  <label><input type="checkbox" id="icons" checked> Put the XMB icons in the pkg (ManaGunZ Mod XMB folders : made here, the PS3 doesn't have to make them)</label>
+  <label><input type="checkbox" id="call"> Re-download existing covers</label>
+  <label><input type="checkbox" id="clean" checked> Delete downloaded images after creating the .pkg</label>
+  <label><input type="checkbox" id="icons" checked> Pre-build XMB folder icons (creates icons on PC so your PS3 doesn't have to)</label>
  </div>
 </div>
 
 <div class="card">
- <button class="go" id="go">Create the games list</button>
+ <button class="go" id="go">Download them and make the .pkg</button>
  <div class="bar"><div id="fill"></div></div>
  <div id="stage">Ready.</div>
  <div id="closenote" class="sub" style="display:none"></div>
@@ -689,12 +645,12 @@ footer{display:flex;justify-content:flex-end}
 <footer><button class="small" id="quit">Quit</button></footer>
 </main>
 <script>
-let mode='scan', polling=null;
+let mode='pkg', polling=null;
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
- mode=b.dataset.t; ['scan','pkg'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
- $('go').textContent = mode==='scan' ? 'Create the games list' : 'Download them and make the .pkg';
+ mode=b.dataset.t; ['tools','pkg'].forEach(t=>$('t-'+t).classList.toggle('hidden',mode!==t));
+ $('go').style.display = mode==='pkg' ? '' : 'none';
 });
 const src=()=>document.querySelector('input[name=src]:checked').value;
 document.querySelectorAll('input[name=src]').forEach(r=>r.onchange=()=>{
@@ -705,12 +661,12 @@ function addList(l,on){ const e=$('dlists'); if(e.dataset.empty){e.innerHTML='';
  if([...document.querySelectorAll('.dl')].some(c=>c.value===l.path)) return;
  const lb=document.createElement('label'); lb.style.fontWeight='400';
  const c=document.createElement('input'); c.type='checkbox'; c.className='dl'; c.value=l.path; c.checked=on;
- lb.appendChild(c); lb.appendChild(document.createTextNode(' '+l.path+'  ('+l.date+', '+l.games+' games, '+l.missing+' missing a cover)'));
- const ok=document.createElement('span'); ok.className='okmark'; ok.textContent=' \u2714 a valid covers list'; ok.style.display=(c.checked&&l.games>0)?'inline':'none';
+ lb.appendChild(c); lb.appendChild(document.createTextNode(' '+l.path+'  ('+l.date+' \u2022 '+Number(l.games).toLocaleString('en-US')+' games \u2022 '+Number(l.missing).toLocaleString('en-US')+' missing covers)'));
+ const ok=document.createElement('span'); ok.className='okmark'; ok.textContent=' \u2714 Valid list'; ok.style.display=(c.checked&&l.games>0)?'inline':'none';
  c.onchange=()=>{ ok.style.display=(c.checked&&l.games>0)?'inline':'none'; }; lb.appendChild(ok); e.appendChild(lb); }
 $('file').onchange=async()=>{ const f=$('file').files[0], m=$('fileok'); m.textContent=''; if(!f) return;
  const head=(await f.slice(0,200).text()).split('\n')[0];
- if(head.startsWith('title\tsystem\tid')){ m.className='okmark'; m.textContent=' \u2714 a valid covers list'; }
+ if(head.startsWith('title\tsystem\tid')){ m.className='okmark'; m.textContent=' \u2714 Valid list'; }
  else { m.className='badmark'; m.textContent=' \u2716 not a ManaGunZ covers list'; } };
 fetch('/lists').then(r=>r.json()).then(ls=>{ const e=$('dlists'); e.innerHTML='';
  const roots=(ls||[]).filter(l=>l.root);
@@ -720,7 +676,7 @@ async function browse(title){ const r=await fetch('/pickdir?title='+encodeURICom
  if(!r.ok){ show('bad','No folder picker : '+esc(p)); return ''; } return p; }
 $('dbrowse').onclick=async()=>{ const d=await browse('A drive or folder with ManaGunZ_covers_list.txt'); if(!d) return;
  const r=await fetch('/listat?dir='+encodeURIComponent(d)); if(!r.ok){ show('bad',esc(await r.text())); return; } addList(await r.json(),true); };
-$('gbrowse').onclick=async()=>{ const d=await browse('A drive (or folder) to make the games list of'); if(!d) return;
+$('gbrowse').onclick=async()=>{ const d=await browse('A drive (or folder) to check'); if(!d) return;
  if([...document.querySelectorAll('.drv')].some(c=>c.value===d)) return;
  const lb=document.createElement('label'); lb.style.fontWeight='400'; const c=document.createElement('input'); c.type='checkbox'; c.className='drv'; c.value=d; c.checked=true;
  lb.appendChild(c); lb.appendChild(document.createTextNode(' '+d+'  (picked)')); $('drives').appendChild(lb); };
@@ -751,7 +707,7 @@ fetch('/drives').then(r=>r.json()).then(ds=>{
  if(!ds||!ds.length){e.textContent='No drives found.';return;}
  ds.forEach(d=>{const l=document.createElement('label');l.style.fontWeight='400';
   const c=document.createElement('input');c.type='checkbox';c.className='drv';c.value=d.path;c.checked=d.games&&(d.own||!ds.some(x=>x.own&&x.games));
-  l.appendChild(c);l.appendChild(document.createTextNode(' '+d.path+'  '+(d.label||'')+'  ('+d.size+')'+(d.games?'  : game folders':'  : no game folders')+(d.own?'  : this program is on it':'')));
+  l.appendChild(c);l.appendChild(document.createTextNode(' '+d.path+(d.label?' \u2014 '+d.label:'')+' ('+d.size+')'+(d.games?'':' (no game folders found)')+(d.own?' (this program is on it)':'')));
   e.appendChild(l);});
 });
 $('go').onclick=()=>start(mode);
@@ -761,9 +717,9 @@ $('fraglist').onclick=()=>start('fraglist');
 async function start(mode){
  const fd=new FormData(); fd.append('mode',mode);
  fd.append('2d',$('c2').checked?'1':'0'); fd.append('3d',$('c3').checked?'1':'0'); fd.append('all',$('call').checked?'1':'0');
- fd.append('titles',$('ctitles').checked?'1':'0');
- if(mode==='scan'||mode==='mame'||mode==='frag'||mode==='fraglist'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('cache',$('cache').checked?'1':'0'); fd.append('mamemove',$('mamemove').checked?'1':'0'); fd.append('romsasbefore',$('romsasbefore').checked?'1':'0'); }
- else { fd.append('src',src()); fd.append('ip',$('ip').value); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); 
+ 
+ if(mode==='mame'||mode==='frag'||mode==='fraglist'){ document.querySelectorAll('.drv:checked').forEach(c=>fd.append('drive',c.value)); fd.append('mamemove',$('mamemove').checked?'1':'0'); }
+ else { fd.append('src',src()); fd.append('clean',$('clean').checked?'1':'0'); fd.append('icons',$('icons').checked?'1':'0'); 
   fd.append('dest',$('dest').value);
   if(src()==='drives') document.querySelectorAll('.dl:checked').forEach(c=>fd.append('dlist',c.value));
   if(src()==='file'){ if($('file').files.length) fd.append('file',$('file').files[0]); } }
@@ -792,13 +748,13 @@ function etaText(s){
 // (user 12-11) the run finished : the window greyed out, a box saying where the pkg is, OK closes it
 function doneBox(pkg){
  if(document.getElementById('donebox')) return;
- const onPs3=pkg.startsWith('ps3:'), path=onPs3?pkg.slice(4):pkg;
+ const onPs3=false, path=pkg;
  const dsk=/[\\/]Desktop[\\/][^\\/]*$/i.test(path);
  const usb=!dsk && /^(\/run\/media\/|\/media\/|[D-Zd-z]:)/.test(path);
  const m=document.createElement('div'); m.className='modal'; m.id='donebox';
  m.innerHTML='<div class="box"><h2>Task complete</h2>'+(onPs3?'The covers pkg is on the PS3 :':'The covers pkg is '+(dsk?'on your Desktop :':usb?'on your USB drive :':'in this folder :'))
   +'<div class="where">'+esc(path)+'</div>'+(onPs3?'On the PS3 : Package Manager &gt; Install Package Files.':usb?'Plug the drive into the PS3, then : Package Manager &gt; Install Package Files.':'Copy it to a FAT32 USB drive\'s root, then on the PS3 : Package Manager &gt; Install Package Files.')
-  +'<div style="color:#c00;font-weight:bold;margin-top:12px">Build the XMB games-list in ManaGunZ Mod\'s Settings to list them in the XMB.</div>'+(onPs3?'':'<button onclick="fetch(\'/open\')">Open the folder</button>')+'<button id="donok">OK</button></div>';
+  +'<div style="color:#c00;font-weight:bold;margin-top:12px">Run "Build XMB games-list entries/shortcuts" in ManaGunZ Mod\'s Settings to list them in the XMB.</div>'+(onPs3?'':'<button onclick="fetch(\'/open\')">Open the folder</button>')+'<button id="donok">OK</button></div>';
  document.body.appendChild(m); document.getElementById('donok').onclick=()=>m.remove();
 }
 function show(k,t){const e=$('result');e.className='result '+k;e.innerHTML=t;}
@@ -812,15 +768,14 @@ async function poll(){
  running=!!s.running;
  const cn=$('closenote');
  if(s.running){ cn.style.display='block'; cn.textContent =
-   s.kind==='scan' ? 'Closing this tab stops making the games list. The games read so far are remembered, so the next run is faster.'
-   : (s.kind==='frag'||s.kind==='fraglist') ? 'Closing this tab stops safely: games already fixed stay fixed, and the game being copied keeps its original (the unfinished copy is deleted).'
+   (s.kind==='frag'||s.kind==='fraglist') ? 'Closing this tab stops safely: games already fixed stay fixed, and the game being copied keeps its original (the unfinished copy is deleted).'
    : s.kind==='mame' ? 'Closing this tab: the program finishes checking the MAME ROMs first, then closes.'
    : 'Closing this tab: the program finishes making the covers pkg first (so you don\'t get a broken one), then closes.'; }
  else cn.style.display='none';
  if(s.finished && !s.running){
   clearInterval(polling); polling=null; $('go').disabled=false;
-  if(s.pkg && s.pkg.startsWith('ps3:')) show('ok','Done : the pkg is on the PS3 at <b>'+s.pkg.slice(4)+'</b><br>On the PS3 : Package Manager &gt; Install Package Files : it\'s listed there. Delete it there once installed.<br><br><b>Then :</b> start ManaGunZ Mod once (a message says what it did). In ManaGunZ Mod the covers show straight away. On the XMB : if the ManaGunZ Mod XMB games-list are already made, it puts the new icons on them by itself : quit ManaGunZ Mod to see them. Never made, or games added since : Settings &gt; XMB &amp; webMAN &gt; XMB games-list, then quit ManaGunZ Mod.');
-  else if(s.pkg) show('ok','Done : <b>'+s.pkg.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b><br>On the PS3 (the pkg at a FAT32 USB drive\'s root) : Package Manager &gt; Install Package Files. <button class="small" onclick="fetch(\'/open\')">Open the folder</button><br><br><b>Then :</b> start ManaGunZ Mod once (a message says what it did). In ManaGunZ Mod the covers show straight away. On the XMB : if the ManaGunZ Mod XMB games-list are already made, it puts the new icons on them by itself : quit ManaGunZ Mod to see them. Never made, or games added since : Settings &gt; XMB &amp; webMAN &gt; XMB games-list, then quit ManaGunZ Mod.');
+  if(false) {}
+  else if(s.pkg) show('ok','Done : <b>'+s.pkg.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b><br>On the PS3 (the pkg at a FAT32 USB drive\'s root) : Package Manager &gt; Install Package Files. <button class="small" onclick="fetch(\'/open\')">Open the folder</button><br><br><b>Then :</b> start ManaGunZ Mod once (a message says what it did). In ManaGunZ Mod the covers show straight away. On the XMB : if the ManaGunZ Mod XMB games-list are already made, it puts the new icons on them by itself : quit ManaGunZ Mod to see them. Never made, or games added since : Settings &gt; XMB &amp; webMAN &gt; Build XMB games-list entries/shortcuts, then quit ManaGunZ Mod.');
   if(s.pkg) doneBox(s.pkg);
   else if(s.failed) show('bad','Not done : see the messages below.');
   else show('ok','Finished : see the messages below.');
@@ -835,42 +790,6 @@ $('quit').onclick=()=>{
  if(running && !confirm($('closenote').textContent.replace('Closing this tab','Quitting')+'\n\nQuit now ?')) return;
  const was=running; running=false;
  fetch('/quit');
- document.body.innerHTML='<main><h1>ManaGunZ PC tool</h1><p class="sub">'+(was?'Stopping, then closed. ':'Closed. ')+'You can close this tab.</p></main>';
+ document.body.innerHTML='<main><h1>ManaGunZ PC Tool</h1><p class="sub">'+(was?'Stopping, then closed. ':'Closed. ')+'You can close this tab.</p></main>';
 };
 </script></body></html>`
-
-// a pkg made in the temp folder : moved next to this program (else to Downloads) ; its new place, or where it was
-func keepPkgNearProgram(pkg string) string {
-	var dirs []string
-	if exe, err := os.Executable(); err == nil {
-		dirs = append(dirs, filepath.Dir(exe))
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, filepath.Join(home, "Downloads"), home)
-	}
-	for _, d := range dirs {
-		dst := filepath.Join(d, filepath.Base(pkg))
-		if err := os.Rename(pkg, dst); err == nil {
-			logln("The pkg is kept at", dst)
-			return dst
-		}
-		// (another drive : copied, then the temp one deleted)
-		if in, err := os.Open(pkg); err == nil {
-			o, err := os.Create(dst)
-			if err == nil {
-				_, cerr := io.Copy(o, in)
-				o.Close()
-				in.Close()
-				if cerr == nil {
-					os.Remove(pkg)
-					logln("The pkg is kept at", dst)
-					return dst
-				}
-				os.Remove(dst)
-			} else {
-				in.Close()
-			}
-		}
-	}
-	return pkg
-}

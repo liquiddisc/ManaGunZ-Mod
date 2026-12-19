@@ -1,5 +1,5 @@
 // ManaGunZ Mod : a UMD-style icon, the look of a real one (own drawing, no logos) : a white case (round top, flat
-// bottom), the disc's colourful label across its front, a white centre ring. out : W x H ARGB (byte 0 = alpha)
+// bottom), the disc's silver label across its front, a white centre ring. out : W x H ARGB (byte 0 = alpha)
 static void umd2_draw(unsigned char *out, int W, int H)
 {
 	int x, y;
@@ -28,13 +28,15 @@ static void umd2_draw(unsigned char *out, int W, int H)
 			// a thin dark rim, then the label : deep blue to violet, warm swirls (no picture of any game)
 			if(rr > dr - 1.6f) { umd_px(o, (int) (200 * dc), 70, 74, 86); }
 			else {
+				// (user 12-16 : a normal coloured disc, not purple) silver, with the faint rainbow sheen of a real disc
 				float ang = atan2f(ry, rx), t = rr / dr;
-				float sw = 0.5f + 0.5f * sinf(ang * 3.0f + t * 7.0f);
-				float sw2 = 0.5f + 0.5f * sinf(ang * 5.0f - t * 11.0f + 1.3f);
-				int R = (int) (30 + 150 * sw * t + 60 * sw2 * (1 - t));
-				int G = (int) (40 + 60 * sw2 * t + 30 * sw);
-				int B = (int) (110 + 120 * (1 - sw) * t + 40 * sw2);
-				if(R > 255) R = 255; if(G > 255) G = 255; if(B > 255) B = 255;
+				float base = 196 + 26 * cosf(ang * 2.0f - 0.8f) * (0.4f + 0.6f * t) - 14 * t;
+				float sw = 0.5f + 0.5f * sinf(ang * 3.0f + t * 9.0f);
+				float rb = 0.16f * (0.3f + 0.7f * t); // (how much colour : just a tint)
+				int R = (int) (base + 60 * rb * sinf(ang * 3.0f + t * 9.0f));
+				int G = (int) (base + 60 * rb * sinf(ang * 3.0f + t * 9.0f + 2.1f));
+				int B = (int) (base + 60 * rb * sinf(ang * 3.0f + t * 9.0f + 4.2f)) + (int) (6 * sw);
+				if(R > 255) R = 255; if(G > 255) G = 255; if(B > 255) B = 255; if(R < 0) R = 0; if(G < 0) G = 0; if(B < 0) B = 0;
 				umd_px(o, (int) (255 * dc), R, G, B);
 				// the plastic's gloss across the disc
 				float gl = 0.5f + 0.5f * cosf(ang * 2.0f + 2.4f);
