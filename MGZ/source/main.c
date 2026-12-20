@@ -14880,7 +14880,7 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 			return FAILED;
 		}
 		
-		print_load((char*)file_stat.name);
+		if(i % 25 == 0) print_load((char*)file_stat.name);
 		
 		sprintf(FileOUT, "%s/%s", dstFolder, file_stat.name);
 		
@@ -14904,6 +14904,8 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 		
 		prog_bar2_value=0;
 		
+		if(path_info(FileOUT) == _FILE) continue;
+		{ char *sl = FileOUT + 1; while((sl = strchr(sl, '/'))) { *sl = 0; mkdir(FileOUT, 0777); *sl = '/'; sl++; } }
 		f = fopen(FileOUT, "wb");
 		if(f==NULL) {
 			zip_fclose(file_zip);
@@ -14913,7 +14915,7 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 
 		SetFilePerms(FileOUT);
 
-		int mem_size = 0x1000;
+		int mem_size = 0x10000;
 		char *mem = malloc(mem_size);
 
 		while(pos < file_stat.size) {
@@ -14922,6 +14924,7 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 				zip_fclose(file_zip);
 				zip_close(f_zip);
 				fclose(f);
+				sysLv2FsUnlink(FileOUT);
 				free(mem);
 				return FAILED;
 			}
@@ -34556,6 +34559,7 @@ static u8 uninst_gamemain_ours()
 static volatile int uw_state = 0, uw_all = 0, uw_ours = 0;
 static char **uw_name = NULL;
 #define UW_CAP 60000
+static void mgz_uninstall_ensure();
 static void mgz_uninstall_run()
 {
 	int cap = 32768, o = 0;
@@ -34565,7 +34569,10 @@ static void mgz_uninstall_run()
 	flow_log("no-traces clean-up script : listing");
 	snprintf(chk, sizeof(chk), "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
 	o = snprintf(b, cap, "; ManaGunZ Mod : what it made outside its own folder is removed when the app was deleted (nothing happens while it is installed)\n"
-		"if not exist %s\n", chk);
+		"if not exist %s\n"
+		"wait xmb\n"
+		"wait 8\n"
+		"popup ManaGunZ Mod cleanup started...\n", chk);
 	// the PSP launchers
 	{ const char *ids[2] = {"MGZM00001", "MGZP00001"}; int i; for(i = 0; i < 2; i++) { char p[96]; snprintf(p, sizeof(p), "/dev_hdd0/game/%s", ids[i]); if(path_info(p) == _DIRECTORY) uninst_del(&b, &o, &cap, p); } }
 	flow_log("no-traces : launchers listed");
@@ -34695,9 +34702,10 @@ static void mgz_uninstall_run()
 	// webMAN's boot script : ManaGunZ's whole file goes ; a file with lines of the user's own is left (its calls reach nothing)
 	if(path_info(MGZ_AUTOEXEC) == _FILE && uninst_file_has(MGZ_AUTOEXEC, MGZ_AUTOEXEC_MARK)) uninst_del(&b, &o, &cap, MGZ_AUTOEXEC);
 	flow_log("no-traces clean-up script : %d bytes listed", o);
+	if(path_info("/dev_hdd0/tmp/onxmb.bat") == _FILE && uninst_file_has("/dev_hdd0/tmp/onxmb.bat", "ManaGunZ")) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/onxmb.bat");
 	uninst_del(&b, &o, &cap, MGZ_UNINST_BAT);
-	{ char *t = realloc(b, o + 16); if(t) b = t; }
-	o += snprintf(b + o, 16, "end if\n");
+	{ char *t = realloc(b, o + 64); if(t) b = t; }
+	o += snprintf(b + o, 64, "popup ManaGunZ Mod cleanup finished\nend if\n");
 	char *old = NULL;
 	int osz = 0;
 	if(path_info(MGZ_UNINST_BAT) == _FILE) old = LoadFile(MGZ_UNINST_BAT, &osz);
@@ -34707,6 +34715,7 @@ static void mgz_uninstall_run()
 	}
 	FREE(old);
 	free(b);
+	mgz_uninstall_ensure();
 }
 // (run in a thread of its own : the start waits for nothing of it)
 static void mgz_uninstall_thread(void *arg)
@@ -64924,8 +64933,11 @@ static void mig_fix_dir(const char *dir, int depth)
 	if(v == NULL) return;
 	char s[512];
 	int vi;
+	int sfo_checked = 0, sfo_old = 0;
 	for(vi = 0; v[vi]; vi++) {
 		const char *nm = v[vi];
+		if(vi > 0 && vi % 100 == 0) usleep(2000);
+		if(vi > 0 && vi % 250 == 0) print_load("Checking ROM entries' SFO IDs... (%d)", vi);
 		if(nm[0] == '.') continue;
 		snprintf(s, sizeof(s), "%s/%s", dir, nm);
 		int pi = path_info(s);
@@ -64934,7 +64946,10 @@ static void mig_fix_dir(const char *dir, int depth)
 		// (and the ROM entries' <ID>.SFO in mgz_rom_sfo : made once, never written again by the folders job)
 		if(strcasecmp(nm, "PARAM.SFO") == 0 || (x && strcasecmp(x, ".SFO") == 0)) {
 			char id[64] = {0};
-			if(GetParamSFO("TITLE_ID", id, s) == SUCCESS && strncmp(id, MGZ_OLD_ID, 9) == 0) {
+			if(GetParamSFO("TITLE_ID", id, s) == SUCCESS) {
+				sfo_checked++;
+				if(strncmp(id, MGZ_OLD_ID, 9) == 0) {
+					sfo_old++;
 				// (its own copy first : webMAN's fcopy makes hard links, ManaGunZ's own PARAM.SFO could be the same file)
 				int n = 0;
 				char *m = LoadFile(s, &n);
@@ -64943,6 +64958,9 @@ static void mig_fix_dir(const char *dir, int depth)
 					if(SaveFile(s, m, n) == SUCCESS && SetParamSFO("TITLE_ID", MGZ_ID_DEFAULT, s) == SUCCESS) mig_fixed++;
 				}
 				FREE(m);
+				} else if(depth == 0 && sfo_checked >= 10 && sfo_old == 0) {
+					break;
+				}
 			}
 		} else if(x && (strcasecmp(x, ".bat") == 0 || strcasecmp(x, ".txt") == 0 || strcasecmp(x, ".xml") == 0)) mig_fix_text(s);
 	}
@@ -70709,18 +70727,7 @@ int main(int argc, char *argv[])
 	// screen all that time looked like a freeze : the PS3 was turned off in the middle)
 	u8 mig_todo = mgz_migrate_needed();
 	if(!mig_todo) mgz_old_copy_sweep();
-	// (12-10) moved before the ROM entries' <ID>.SFO were put right : once now
-	if(!mig_todo && strcmp(ManaGunZ_id, MGZ_ID_DEFAULT) == 0) {
-		char fm[128];
-		snprintf(fm, sizeof(fm), "/dev_hdd0/game/%s/USRDIR/setting/rom_sfo_id_fixed.txt", ManaGunZ_id);
-		if(path_info(fm) != _FILE) {
-			mig_fixed = 0;
-			mig_fix_dir("/dev_hdd0/tmp/mgz_rom_sfo", 0);
-			char t[48]; int l = snprintf(t, sizeof(t), "%d put right", mig_fixed);
-			SaveFile(fm, t, l);
-			boot_mark("ROM entries' SFO : the old folder's ID put right", t);
-		}
-	}
+
 	read_setting(); //it needs ManaGunZ_id
 	// (user 12-11 : the app wasn't first on the XMB any more after its PARAM.SFO was put right) Settings' "XMB priority"
 	// written into PARAM.SFO at each start, not only when it's changed
@@ -70737,12 +70744,38 @@ int main(int argc, char *argv[])
 
 	// started from a ROM disc : nothing shown (a moment of black, then the game : as if the disc started it)
 	if(!rom_disc_boot && !ra_return && !pkg_rom[0]) start_loading(); // it needs font and lang
+	{
+		char az[160], ud[128];
+		snprintf(ud, sizeof(ud), "/dev_hdd0/game/%s/USRDIR", ManaGunZ_id);
+		snprintf(az, sizeof(az), "%s/assets.zip", ud);
+		if(path_info(az) == _FILE) {
+			print_load("Unpacking RetroArch & PS2 config assets (first launch)...");
+			if(ExtractZip(az, ud) == SUCCESS) {
+				sysLv2FsUnlink(az);
+			}
+			prog_bar1_value = -1;
+			prog_bar2_value = -1;
+		}
+	}
 	if(mig_todo) {
 		print_load("Moving your settings, lists and covers from the older ManaGunZ Mod (MANAGUNZ0) : a few minutes, don't turn the PS3 off");
 		mgz_migrate_old_folder();
 		read_setting(); // (the moved settings)
 		load_lang();
 		print_load("Moving from the older ManaGunZ Mod : done (%d files moved)", mig_moved);
+	}
+	// (12-10 -> 12-20) moved under the loading screen so huge mgz_rom_sfo folders never freeze on a black screen
+	if(!mig_todo && strcmp(ManaGunZ_id, MGZ_ID_DEFAULT) == 0) {
+		char fm[128];
+		snprintf(fm, sizeof(fm), "/dev_hdd0/game/%s/USRDIR/setting/rom_sfo_id_fixed.txt", ManaGunZ_id);
+		if(path_info(fm) != _FILE) {
+			print_load("Checking ROM entries' SFO IDs...");
+			mig_fixed = 0;
+			if(path_info("/dev_hdd0/game/" MGZ_OLD_ID) == _DIRECTORY) mig_fix_dir("/dev_hdd0/tmp/mgz_rom_sfo", 0);
+			char t[48]; int l = snprintf(t, sizeof(t), "%d put right", mig_fixed);
+			SaveFile(fm, t, l);
+			boot_mark("ROM entries' SFO : the old folder's ID put right", t);
+		}
 	}
 	
 	startup_stage("USB drives (exFAT)");
