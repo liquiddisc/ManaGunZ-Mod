@@ -33,6 +33,8 @@ The webMAN MOD XMB folders made by ManaGunZ Mod (captured from a PS3):
 
 ## Built-in RetroArch cores
 
+**New in build 637:** Nintendo 64 (Salsa64), Commodore 64 (VICE x64), Channel F (FreeChaF), SuperGrafx (Beetle SuperGrafx), Vectrex (vecx), Cave Story (NXEngine), Quake (TyrQuake), Game & Watch (gw) and ZX81 (81).
+
 37 libretro cores built for the PS3 (PSL1GHT) and the Salsa64 Nintendo 64 emulator come inside the pkg (`USRDIR/cores`). ManaGunZ starts them itself, so no RetroArch install is needed for these systems. They read ROMs from FAT32, exFAT and NTFS drives, and the ROMs can be in subfolders of each system's folder. Amiga floppy disks and some zipped ROMs are copied to the internal HDD first.
 
 | System | Core |
