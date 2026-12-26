@@ -73,6 +73,7 @@ int MGZ_fflush(MGZ_FILE *mgz_file);
 #define fgetc 		MGZ_fgetc
 #define fgets 		MGZ_fgets
 #define fputs 		MGZ_fputs
+#define fprintf		fprintf_needs_snprintf_and_fputs // (stdio's, given our FILE, broke the memory : build 458 hung ; not to be linked)
 #define truncate 	MGZ_truncate
 //#define ferror		MGZ_ferror
 //#define feof			MGZ_feof

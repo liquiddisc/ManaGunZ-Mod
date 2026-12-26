@@ -1,0 +1,1087 @@
+diff --git a/common/alias_model.c b/common/alias_model.c
+index 16444ba..7e832f1 100644
+--- a/common/alias_model.c
++++ b/common/alias_model.c
+@@ -388,7 +388,8 @@ Mod_LoadAliasModel(const model_loader_t *loader, model_t *mod, void *buffer,
+     * integer overflow on a hostile or corrupt .mdl file.
+     * MAX_LBM_HEIGHT is also a sane width cap (textures don't
+     * need to be wider than they're tall in this engine). */
+-   if (pheader->skinwidth <= 0 || pheader->skinwidth > MAX_LBM_HEIGHT)
++   /* ManaGunZ Mod : X-Men - The Ravages of Apocalypse has skins up to 2120 wide ; id's own Quake only limits the height */
++   if (pheader->skinwidth <= 0 || pheader->skinwidth > 4096)
+       Mod_Error("model %s has invalid skinwidth %d", mod->name,
+             pheader->skinwidth);
+ 
+diff --git a/common/bspfile.h b/common/bspfile.h
+index f7d309d..826b3a6 100644
+--- a/common/bspfile.h
++++ b/common/bspfile.h
+@@ -60,6 +60,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ 
+ #define BSPVERSION	29
+ #define BSP2VERSION	(('B' << 24) | ('S' << 16) | ('P' << 8) | '2')
++/* ManaGunZ Mod : the other one, "BSP2" in the file (the above is "2PSB") : its nodes and leafs have their bounds as floats (Dimension of the Past) */
++#define BSP2VERSION_F	('B' | ('S' << 8) | ('P' << 16) | ('2' << 24))
+ 
+ typedef struct {
+     int32_t fileofs;
+@@ -165,6 +167,15 @@ typedef struct {
+     uint32_t numfaces;	/* counting both sides */
+ } bsp2_dnode_t;
+ 
++typedef struct {
++    int32_t planenum;
++    int32_t children[2];
++    float mins[3];
++    float maxs[3];
++    uint32_t firstface;
++    uint32_t numfaces;
++} bsp2f_dnode_t;
++
+ /*
+  * Note that children are interpreted as unsigned values now, so that we can
+  * handle > 32k clipnodes. Values > 0xFFF0 can be assumed to be CONTENTS
+@@ -269,4 +280,14 @@ typedef struct {
+     uint8_t ambient_level[NUM_AMBIENTS];
+ } bsp2_dleaf_t;
+ 
++typedef struct {
++    int32_t contents;
++    int32_t visofs;
++    float mins[3];
++    float maxs[3];
++    uint32_t firstmarksurface;
++    uint32_t nummarksurfaces;
++    uint8_t ambient_level[NUM_AMBIENTS];
++} bsp2f_dleaf_t;
++
+ #endif /* BSPFILE_H */
+diff --git a/common/cl_parse.c b/common/cl_parse.c
+index e5bb648..ce56251 100644
+--- a/common/cl_parse.c
++++ b/common/cl_parse.c
+@@ -1431,6 +1431,15 @@ CL_ParseServerMessage(void)
+             MSG_ReadShort(); /* time */
+             break;
+ 
++            /* ManaGunZ Mod : the 2021 re-release's own messages (its progs.dat writes them itself) : an achievement's name,
++             * the level's end, back to the lobby : nothing to do for them here */
++         case 52:
++            MSG_ReadString();
++            break;
++         case 54:
++         case 55:
++            break;
++
+          default:
+             Host_Error("%s: Illegible server message", __func__);
+       }
+diff --git a/common/common.c b/common/common.c
+index b796a73..83e8d09 100644
+--- a/common/common.c
++++ b/common/common.c
+@@ -1525,6 +1525,7 @@ const void *COM_BorrowFile(const char *path, unsigned align,
+ #endif
+ }
+ 
++void mgz_qlog(const char *fmt, ...);
+ static void *COM_LoadFile(const char *path, int usehunk, unsigned long *length)
+ {
+    RFILE *f = NULL;
+@@ -1589,6 +1590,7 @@ static void *COM_LoadFile(const char *path, int usehunk, unsigned long *length)
+ 
+    buf[len] = 0;
+ 
++   mgz_qlog("file %s : %d bytes, kind %d", path, len, usehunk); /* ManaGunZ Mod */
+    Draw_BeginDisc();
+    if (pakidx >= 0)
+    {
+diff --git a/common/cvar.c b/common/cvar.c
+index 5676df8..2b477eb 100644
+--- a/common/cvar.c
++++ b/common/cvar.c
+@@ -184,7 +184,7 @@ Cvar_Set(const char *var_name, const char *value)
+     var = Cvar_FindVar(var_name);
+     if (!var) {
+ 	/* there is an error in C code if this happens */
+-	Con_Printf("Cvar_Set: variable %s not found\n", var_name);
++	Con_DPrintf("Cvar_Set: variable %s not found\n", var_name);
+ 	return;
+     }
+ 
+diff --git a/common/host.c b/common/host.c
+index 2f1d5e0..d9c738e 100644
+--- a/common/host.c
++++ b/common/host.c
+@@ -282,6 +282,92 @@ Host_InitLocal(void)
+ }
+ 
+ 
++/* ManaGunZ Mod : one settings file for every Quake game (view, sound, look speed...), read after the game's own config.cfg.
++ * What belongs to one game (saved1..4, sys_quake2) and the buttons stay in config.cfg */
++char mgz_shared_cfg[MAX_OSPATH];
++int64_t rfread(void *buffer, size_t elem_size, size_t elem_count, RFILE *stream);
++int64_t rfwrite(void const *buffer, size_t elem_size, size_t elem_count, RFILE *stream);
++#ifndef cvar_entry
++#define cvar_entry(ptr) container_of(ptr, struct cvar_s, stree)
++#endif
++static char mgz_shared_last[8192];
++
++static qboolean mgz_shared_var(const cvar_t *var)
++{
++    static const char *const own[] = { "savedgamecfg", "saved1", "saved2", "saved3", "saved4", "sys_quake2", "_windowed_mouse" };
++    unsigned i;
++    if (!var->archive)
++	return false;
++    for (i = 0; i < sizeof(own) / sizeof(own[0]); i++)
++	if (!strcmp(var->name, own[i]))
++	    return false;
++    return true;
++}
++
++void Host_WriteShared(void)
++{
++    static char b[sizeof(mgz_shared_last)];
++    struct stree_node *n;
++    size_t l = 0;
++    RFILE *f;
++
++    if (!host_initialized || isDedicated || !mgz_shared_cfg[0])
++	return;
++    STree_ForEach_After_NullStr(&cvar_tree, n) {
++	cvar_t *var = cvar_entry(n);
++	const char *s;
++	if (!mgz_shared_var(var) || !var->string)
++	    continue;
++	if (l + strlen(var->name) + strlen(var->string) + 32 > sizeof(b))
++	    break;
++	l += snprintf(b + l, sizeof(b) - l, "%s ", var->name);
++	for (s = var->string; *s; s++)
++	    if ((unsigned char)*s >= 0x20)
++		b[l++] = *s;
++	b[l++] = '\n';
++    }
++    l += snprintf(b + l, sizeof(b) - l, "+mlook %d\n", in_mlook.state & 1);
++    if (!strcmp(b, mgz_shared_last))
++	return;
++    f = rfopen(mgz_shared_cfg, "w");
++    if (!f)
++	return;
++    if (rfwrite(b, 1, l, f) == (int64_t)l)
++	memcpy(mgz_shared_last, b, l + 1);
++    rfclose(f);
++}
++
++void Host_ReadShared(void)
++{
++    char *p, *e, *v;
++    int64_t l;
++    RFILE *f;
++
++    mgz_shared_last[0] = 0;
++    if (!mgz_shared_cfg[0] || !(f = rfopen(mgz_shared_cfg, "rb")))
++	return;
++    l = rfread(mgz_shared_last, 1, sizeof(mgz_shared_last) - 1, f);
++    rfclose(f);
++    if (l < 0)
++	l = 0;
++    mgz_shared_last[l] = 0;
++    for (p = mgz_shared_last; (e = strchr(p, '\n')); p = e + 1) {
++	*e = 0;
++	if ((v = strchr(p, ' '))) {
++	    *v++ = 0;
++	    if (!strcmp(p, "+mlook")) {
++		if ((atoi(v) & 1) != (in_mlook.state & 1))
++		    Cmd_ExecuteString(atoi(v) ? "+mlook" : "-mlook", src_command);
++	    } else {
++		cvar_t *var = Cvar_FindVar(p);
++		if (var && mgz_shared_var(var))
++		    Cvar_Set(p, v);
++	    }
++	}
++    }
++    mgz_shared_last[0] = 0;
++}
++
+ /*
+ ===============
+ Host_WriteConfiguration
+@@ -864,6 +950,7 @@ Host_Shutdown(void)
+     scr_disabled_for_loading = true;
+ 
+     Host_WriteConfiguration();
++    Host_WriteShared();
+ 
+     CDAudio_Shutdown();
+     NET_Shutdown();
+diff --git a/common/keys.c b/common/keys.c
+index bc091c2..08fbd58 100644
+--- a/common/keys.c
++++ b/common/keys.c
+@@ -637,6 +637,10 @@ Key_Unbind_f(void)
+     Key_SetBinding((knum_t)b, NULL);
+ }
+ 
++/* ManaGunZ Mod : a game's default.cfg begins with "unbindall" (X-Men, Malice...) : the pad's buttons went with it (libretro.c) */
++void mgz_pad_binds(void);
++
++
+ static void
+ Key_Unbindall_f(void)
+ {
+@@ -645,6 +649,8 @@ Key_Unbindall_f(void)
+     for (i = 0; i < K_LAST; i++)
+ 	if (keybindings[i])
+ 	    Key_SetBinding((knum_t)i, NULL);
++
++    mgz_pad_binds();
+ }
+ 
+ 
+diff --git a/common/libretro.c b/common/libretro.c
+index afddb9f..3a3c0e7 100644
+--- a/common/libretro.c
++++ b/common/libretro.c
+@@ -75,6 +75,7 @@ qboolean isDedicated;
+ #endif
+ 
+ #include "sbar.h"
++#include "progs.h"
+ 
+ #define SURFCACHE_SIZE 10485760
+ 
+@@ -217,35 +218,37 @@ gp_layout_t modern = {
+    },
+ };
+ 
++/* ManaGunZ Mod : R1 shoots, D-pad left / right change the weapon, the sticks move and look (IN_Move) ; Quake has no
++ * "open" button (doors open when touched or shot) and no second fire : Square jumps, as Cross */
+ gp_layout_t classic = {
+    {
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "D-Pad Left" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "D-Pad Up" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "D-Pad Down" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "D-Pad Right" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "Jump" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "Cycle Weapon" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "Freelook" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "Fire" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L,     "Strafe Left" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R,     "Strafe Right" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2,    "Look Up" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2,    "Look Down" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3,    "Move Down" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3,    "Swim Up" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT,"Toggle Run Mode" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "Previous Weapon" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "Move Forward" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "Move Back" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Next Weapon" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "Jump / Swim Up" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "Swim Down" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "Look Straight Ahead" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "Jump / Swim Up" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L,     "Run" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R,     "Fire" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2,    "Run" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2,    "Fire" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3,    "Toggle Run Mode" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3,    "Look Straight Ahead" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT,"Show Scores" },
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Menu" },
+       { 0 },
+    },
+    {
+-      {"JOY_LEFT",  "+left"},         {"JOY_RIGHT", "+right"},
++      {"JOY_LEFT",  "impulse 12"},    {"JOY_RIGHT", "impulse 10"},
+       {"JOY_DOWN",  "+back"},         {"JOY_UP",    "+forward"},
+-      {"JOY_B",     "+jump"} ,        {"JOY_A",     "impulse 10"},
+-      {"JOY_X",     "+klook"},        {"JOY_Y",     "+attack"},
+-      {"JOY_L",     "+moveleft"},     {"JOY_R",     "+moveright"},
+-      {"JOY_L2",    "+lookup"},       {"JOY_R2",    "+lookdown"},
+-      {"JOY_L3",    "+movedown"},     {"JOY_R3",    "+moveup"},
+-      {"JOY_SELECT","+togglewalk"},   {"JOY_START", "togglemenu"},
++      {"JOY_B",     "+jump"} ,        {"JOY_A",     "+movedown"},
++      {"JOY_X",     "centerview"},    {"JOY_Y",     "+jump"},
++      {"JOY_L",     "+speed"},        {"JOY_R",     "+attack"},
++      {"JOY_L2",    "+speed"},        {"JOY_R2",    "+attack"},
++      {"JOY_L3",    "+togglewalk"},   {"JOY_R3",    "centerview"},
++      {"JOY_SELECT","+showscores"},   {"JOY_START", "togglemenu"},
+       { 0 },
+    },
+ };
+@@ -386,7 +389,57 @@ retro_environment_t environ_cb;
+ static retro_input_poll_t poll_cb;
+ static retro_input_state_t input_cb;
+ 
+-void Sys_Printf(const char *fmt, ...) { }
++/* ManaGunZ Mod : when the file /dev_hdd0/tmp/mgz_quake_log is there, what the game does (files, messages) goes to
++ * /dev_hdd0/tmp/mgz_quake.txt line by line, on the disk at once : the last line says where a freeze was */
++#ifdef __PSL1GHT__
++#include <sys/file.h>
++#include <sys/stat.h>
++void mgz_qlog(const char *fmt, ...)
++{
++   static int fd = -2;
++   char b[600];
++   int l;
++   u64 w;
++   va_list ap;
++   if (fd == -2)
++   {
++      sysFSStat st;
++      fd = -1;
++      if (sysLv2FsStat("/dev_hdd0/tmp/mgz_quake_log", &st) == 0)
++         if (sysLv2FsOpen("/dev_hdd0/tmp/mgz_quake.txt", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, 0666, NULL, 0))
++            fd = -1;
++   }
++   if (fd < 0)
++      return;
++   va_start(ap, fmt);
++   l = vsnprintf(b, sizeof(b) - 2, fmt, ap);
++   va_end(ap);
++   if (l < 0)
++      return;
++   if (l > (int)sizeof(b) - 3)
++      l = sizeof(b) - 3;
++   if (l == 0 || b[l - 1] != '\n')
++      b[l++] = '\n';
++   sysLv2FsWrite(fd, b, l, &w);
++   sysLv2FsFsync(fd);
++}
++#else
++void mgz_qlog(const char *fmt, ...) { (void)fmt; }
++#endif
++
++extern char mgz_shared_cfg[];
++void Host_ReadShared(void);
++void Host_WriteShared(void);
++
++void Sys_Printf(const char *fmt, ...)
++{
++   char b[500];
++   va_list ap;
++   va_start(ap, fmt);
++   vsnprintf(b, sizeof(b), fmt, ap);
++   va_end(ap);
++   mgz_qlog("%s", b);
++}
+ void Sys_Quit(void) { Host_Shutdown(); }
+ 
+ void Sys_Init(void)
+@@ -414,6 +467,7 @@ void Sys_Error(const char *error, ...)
+    vsnprintf(buffer, sizeof(buffer), error, ap);
+    if (log_cb)
+       log_cb(RETRO_LOG_ERROR, "%s\n", buffer);
++   mgz_qlog("ERROR : %s", buffer);
+    va_end(ap);
+ 
+    /* Historical behaviour: log and return.  An earlier
+@@ -499,6 +553,13 @@ static void gp_layout_set_bind(gp_layout_t gp_layout)
+ }
+ 
+ 
++/* ManaGunZ Mod : called after every "unbindall" (keys.c) */
++void mgz_pad_binds(void)
++{
++   if (gp_layoutp)
++      gp_layout_set_bind(*gp_layoutp);
++}
++
+ void retro_set_controller_port_device(unsigned port, unsigned device)
+ {
+    if (port == 0)
+@@ -508,16 +569,19 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
+          case RETRO_DEVICE_JOYPAD:
+             quake_devices[port] = RETRO_DEVICE_JOYPAD;
+             environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, classic.desc);
++            gp_layoutp = &classic;
+             gp_layout_set_bind(classic);
+             break;
+          case RETRO_DEVICE_JOYPAD_ALT:
+             quake_devices[port] = RETRO_DEVICE_JOYPAD;
+             environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, classic_alt.desc);
++            gp_layoutp = &classic_alt;
+             gp_layout_set_bind(classic_alt);
+             break;
+          case RETRO_DEVICE_MODERN:
+             quake_devices[port] = RETRO_DEVICE_MODERN;
+             environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, modern.desc);
++            gp_layoutp = &modern;
+             gp_layout_set_bind(modern);
+             break;
+          case RETRO_DEVICE_KEYBOARD:
+@@ -1203,6 +1267,14 @@ void retro_run(void)
+ 
+    if (!did_flip)
+       video_cb(NULL, width, height, width << 1); /* dupe */
++   {
++      /* ManaGunZ Mod : the menu was closed, keep the settings for all the Quake games (written only when changed) */
++      static int was_menu;
++      int is_menu = (key_dest == key_menu);
++      if (was_menu && !is_menu)
++         Host_WriteShared();
++      was_menu = is_menu;
++   }
+    /* Light decay is per-frame, not audio.  Was
+     * historically bundled into audio_step because
+     * that was the "do this once per frame" hook,
+@@ -1294,6 +1366,13 @@ bool retro_load_game(const struct retro_game_info *info)
+ 		use_external_savedir = (strcmp(g_save_dir, g_rom_dir) != 0);
+ 	}
+ 
++   mgz_shared_cfg[0] = '\0';
++   if (use_external_savedir)
++      fill_pathname_join(mgz_shared_cfg, base_save_dir, "quake_all_games.cfg", MAX_OSPATH);
++
++   if (!environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &mgz_system_dir))
++      mgz_system_dir = NULL; /* ManaGunZ Mod : Loc_Get */
++
+    if (environ_cb(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumble))
+       log_cb(RETRO_LOG_INFO, "Rumble environment supported.\n");
+    else
+@@ -1446,6 +1525,8 @@ bool retro_load_game(const struct retro_game_info *info)
+        Cmd_ExecuteString("bind q \"impulse 12\"", src_command);
+    }
+ 
++   Host_ReadShared(); /* ManaGunZ Mod : the settings of all the Quake games */
++
+    Cmd_ExecuteString("bind AUX1 \"+moveright\"", src_command);
+    Cmd_ExecuteString("bind AUX2 \"+moveleft\"", src_command);
+    Cmd_ExecuteString("bind AUX3 \"+back\"", src_command);
+@@ -2065,6 +2146,12 @@ IN_Move(usercmd_t *cmd)
+             cl.viewangles[PITCH] = -70;
+       }
+    } else if (quake_devices[0] != RETRO_DEVICE_NONE && quake_devices[0] != RETRO_DEVICE_KEYBOARD) {
++      /* ManaGunZ Mod : "Run" and "Toggle Run Mode" for the stick too (CL_BaseMove had them for the buttons only) */
++      extern kbutton_t in_speed;
++      extern int walkstate;
++      float mgz_run  = (in_speed.state & 1) ? cl_movespeedkey.value : 1.0f;
++      float mgz_walk = (cl_forwardspeed.value > 200) ? 1.0f / walkstate : (float)walkstate;
++
+       /* Left stick move */
+       lsx = input_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+                RETRO_DEVICE_ID_ANALOG_X);
+@@ -2076,7 +2163,7 @@ IN_Move(usercmd_t *cmd)
+             lsx = lsx - analog_deadzone;
+          if (lsx < -analog_deadzone)
+             lsx = lsx + analog_deadzone;
+-         cmd->sidemove += cl_sidespeed.value * lsx / (ANALOG_RANGE - analog_deadzone);
++         cmd->sidemove += mgz_run * cl_sidespeed.value * lsx / (ANALOG_RANGE - analog_deadzone);
+       }
+ 
+       if (lsy > analog_deadzone || lsy < -analog_deadzone) {
+@@ -2084,7 +2171,7 @@ IN_Move(usercmd_t *cmd)
+             lsy = lsy - analog_deadzone;
+          if (lsy < -analog_deadzone)
+             lsy = lsy + analog_deadzone;
+-         cmd->forwardmove -= cl_forwardspeed.value * lsy / (ANALOG_RANGE - analog_deadzone);
++         cmd->forwardmove -= mgz_run * mgz_walk * cl_forwardspeed.value * lsy / (ANALOG_RANGE - analog_deadzone);
+       }
+ 
+       /* Right stick Look */
+@@ -2110,9 +2197,15 @@ IN_Move(usercmd_t *cmd)
+             rsy = rsy - analog_deadzone;
+          if (rsy < -analog_deadzone)
+             rsy = rsy + analog_deadzone;
+-         cl.viewangles[PITCH] -= (float)(sensitivity.value * rsy / (ANALOG_RANGE - analog_deadzone)) / (framerate / 60.0f);
++         /* ManaGunZ Mod : up looks up (it was the other way round) ; the game's own "Invert Mouse" turns the stick too */
++         cl.viewangles[PITCH] += (m_pitch.value < 0 ? -1.0f : 1.0f) * (float)(sensitivity.value * rsy / (ANALOG_RANGE - analog_deadzone)) / (framerate / 60.0f);
+       }
+ 
++      /* ManaGunZ Mod : "centerview" (Triangle, R3) was stopped at once by V_StopPitchDrift above : level here */
++      if (gp_layoutp == &classic && key_dest == key_game &&
++            (input_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X) || input_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3)))
++         cl.viewangles[PITCH] = 0;
++
+       if (cl.viewangles[PITCH] > 80)
+          cl.viewangles[PITCH] = 80;
+       if (cl.viewangles[PITCH] < -70)
+diff --git a/common/model.c b/common/model.c
+index 9303018..43072f4 100644
+--- a/common/model.c
++++ b/common/model.c
+@@ -1298,6 +1298,8 @@ Mod_LoadEdges_BSP29(lump_t *l)
+        * The renderer indexes vertexes[] without rebounds-checking,
+        * so a corrupt or malicious BSP can drive that read off
+        * the end of the hunk-allocated array.  Fail at load time. */
++      if (!i) /* ManaGunZ Mod : never used, junk in some maps (X-Men x2m4) */
++         out->v[0] = out->v[1] = 0;
+       if (out->v[0] >= (uint32_t)loadmodel->numvertexes ||
+           out->v[1] >= (uint32_t)loadmodel->numvertexes)
+          SV_Error("%s: bad vertex index (%u, %u; numvertexes=%i) in %s",
+@@ -1327,6 +1329,8 @@ Mod_LoadEdges_BSP2(lump_t *l)
+       out->v[0] = (uint32_t)LittleLong(in->v[0]);
+       out->v[1] = (uint32_t)LittleLong(in->v[1]);
+       /* See Mod_LoadEdges_BSP29 above. */
++      if (!i) /* ManaGunZ Mod : never used, junk in some maps (X-Men x2m4) */
++         out->v[0] = out->v[1] = 0;
+       if (out->v[0] >= (uint32_t)loadmodel->numvertexes ||
+           out->v[1] >= (uint32_t)loadmodel->numvertexes)
+          SV_Error("%s: bad vertex index (%u, %u; numvertexes=%i) in %s",
+@@ -1946,6 +1950,75 @@ static void Mod_LoadNodes_BSP2(lump_t *l)
+    Mod_SetParent(loadmodel->nodes, NULL);	/* sets nodes and leafs */
+ }
+ 
++/* ManaGunZ Mod : the same, bounds as floats (bspfile.h) */
++static void Mod_LoadNodes_BSP2F(lump_t *l)
++{
++   int i, count;
++   mnode_t *out;
++   bsp2f_dnode_t *in = (bsp2f_dnode_t *)(mod_base + l->fileofs);
++
++   if (l->filelen % sizeof(*in))
++      SV_Error("%s: funny lump size in %s", __func__, loadmodel->name);
++
++   count = l->filelen / sizeof(*in);
++   Mod_BoundLoaderCount(count, 0, sizeof(*out), __func__, loadmodel->name);
++   out   = (mnode_t*)Hunk_Alloc(count * sizeof(*out));
++
++   loadmodel->nodes    = out;
++   loadmodel->numnodes = count;
++
++   for (i = 0; i < count; i++, in++, out++)
++   {
++      int j, p;
++
++      for (j = 0; j < 3; j++)
++      {
++         out->mins[j] = (int)floor(LittleFloat(in->mins[j]));
++         out->maxs[j] = (int)ceil(LittleFloat(in->maxs[j]));
++      }
++
++      p = LittleLong(in->planenum);
++      /* Defensive: see Mod_LoadNodes_BSP29 above. */
++      if (p < 0 || p >= loadmodel->numplanes)
++         SV_Error("%s: bad node planenum %i (numplanes=%i) in %s",
++               __func__, p, loadmodel->numplanes, loadmodel->name);
++      out->plane = loadmodel->planes + p;
++
++      out->firstsurface = (uint32_t)LittleLong(in->firstface);
++      out->numsurfaces = (uint32_t)LittleLong(in->numfaces);
++      /* See Mod_LoadNodes_BSP29 above.  BSP2 widens these to
++       * uint32, so individually they can be up to 4G; the
++       * sum-overflow / past-end check still applies. */
++      if ((int)out->firstsurface > loadmodel->numsurfaces ||
++          (int)out->numsurfaces > loadmodel->numsurfaces - (int)out->firstsurface)
++         SV_Error("%s: bad node surface range (first=%u, num=%u; "
++                  "numsurfaces=%i) in %s",
++                  __func__, (unsigned)out->firstsurface,
++                  (unsigned)out->numsurfaces,
++                  loadmodel->numsurfaces, loadmodel->name);
++
++      for (j = 0; j < 2; j++)
++      {
++         p = LittleLong(in->children[j]);
++         if (p >= 0) {
++            if (p >= loadmodel->numnodes)
++               SV_Error("%s: bad node child index %i (numnodes=%i) in %s",
++                     __func__, p, loadmodel->numnodes, loadmodel->name);
++            out->children[j] = loadmodel->nodes + p;
++         } else {
++            int leafidx = -1 - p;
++            if (leafidx < 0 || leafidx >= loadmodel->numleafs)
++               SV_Error("%s: bad node leaf index %i (numleafs=%i) in %s",
++                     __func__, leafidx, loadmodel->numleafs,
++                     loadmodel->name);
++            out->children[j] = (mnode_t *)(loadmodel->leafs + leafidx);
++         }
++      }
++   }
++
++   Mod_SetParent(loadmodel->nodes, NULL);	/* sets nodes and leafs */
++}
++
+ /*
+ =================
+ Mod_LoadLeafs
+@@ -2016,8 +2089,8 @@ Mod_LoadLeafs_BSP29(lump_t *l)
+             out->compressed_vis = NULL;
+          else if (p < 0 || p >= loadmodel->visdatasize)
+          {
+-            SV_Error("%s: bad visofs %i (visdatasize=%i) in %s",
+-                     __func__, p, loadmodel->visdatasize, loadmodel->name);
++            Con_DPrintf("%s: bad visofs %i (visdatasize=%i) in %s",
++                     __func__, p, loadmodel->visdatasize, loadmodel->name); /* ManaGunZ Mod : not the end of the game : all is seen from there (X-Men x2m4) */
+             out->compressed_vis = NULL;
+          }
+          else
+@@ -2085,8 +2158,77 @@ Mod_LoadLeafs_BSP2(lump_t *l)
+             out->compressed_vis = NULL;
+          else if (p < 0 || p >= loadmodel->visdatasize)
+          {
+-            SV_Error("%s: bad visofs %i (visdatasize=%i) in %s",
+-                     __func__, p, loadmodel->visdatasize, loadmodel->name);
++            Con_DPrintf("%s: bad visofs %i (visdatasize=%i) in %s",
++                     __func__, p, loadmodel->visdatasize, loadmodel->name); /* ManaGunZ Mod : not the end of the game : all is seen from there (X-Men x2m4) */
++            out->compressed_vis = NULL;
++         }
++         else
++            out->compressed_vis = loadmodel->visdata + p;
++      }
++      out->efrags = NULL;
++
++      for (j = 0; j < 4; j++)
++         out->ambient_sound_level[j] = in->ambient_level[j];
++   }
++}
++
++static void
++Mod_LoadLeafs_BSP2F(lump_t *l)
++{
++   bsp2f_dleaf_t *in;
++   mleaf_t *out;
++   int i, j, count, p;
++
++   in = (bsp2f_dleaf_t *)(mod_base + l->fileofs);
++   if (l->filelen % sizeof(*in))
++      SV_Error("%s: funny lump size in %s", __func__, loadmodel->name);
++   count = l->filelen / sizeof(*in);
++   /* See Mod_LoadLeafs_BSP29 above. */
++   if (count < 0 || count > MAX_MAP_LEAFS)
++      SV_Error("%s: bad leaf count %i (max %i) in %s", __func__,
++               count, MAX_MAP_LEAFS, loadmodel->name);
++   out = (mleaf_t*)Hunk_Alloc(count * sizeof(*out));
++
++   loadmodel->leafs = out;
++   loadmodel->numleafs = count;
++
++   for (i = 0; i < count; i++, in++, out++) {
++      for (j = 0; j < 3; j++) {
++         out->mins[j] = (int)floor(LittleFloat(in->mins[j]));
++         out->maxs[j] = (int)ceil(LittleFloat(in->maxs[j]));
++      }
++
++      p = LittleLong(in->contents);
++      out->contents = p;
++
++      {
++         uint32_t fms = (uint32_t)LittleLong(in->firstmarksurface);
++         uint32_t nms = (uint32_t)LittleLong(in->nummarksurfaces);
++         /* See Mod_LoadLeafs_BSP29 above. */
++         if (fms > (uint32_t)loadmodel->nummarksurfaces ||
++             nms > (uint32_t)loadmodel->nummarksurfaces - fms)
++            SV_Error("%s: bad marksurface range (first=%u, num=%u; "
++                     "nummarksurfaces=%i) in %s",
++                     __func__, fms, nms, loadmodel->nummarksurfaces,
++                     loadmodel->name);
++         out->firstmarksurface = loadmodel->marksurfaces + fms;
++         out->nummarksurfaces = nms;
++      }
++
++      p = LittleLong(in->visofs);
++
++      if (p == -1)
++         out->compressed_vis = NULL;
++      else
++      {
++         /* A model with no visibility data at all (the item boxes)
++          * writes 0 here; that is no error. */
++         if (!loadmodel->visdatasize)
++            out->compressed_vis = NULL;
++         else if (p < 0 || p >= loadmodel->visdatasize)
++         {
++            Con_DPrintf("%s: bad visofs %i (visdatasize=%i) in %s",
++                     __func__, p, loadmodel->visdatasize, loadmodel->name); /* ManaGunZ Mod : not the end of the game : all is seen from there (X-Men x2m4) */
+             out->compressed_vis = NULL;
+          }
+          else
+@@ -2473,7 +2615,7 @@ static void Mod_LoadBrushModel(model_t *mod, void *buffer, unsigned long size)
+ #endif
+    }
+ 
+-   if (header->version != BSPVERSION && header->version != BSP2VERSION)
++   if (header->version != BSPVERSION && header->version != BSP2VERSION && header->version != BSP2VERSION_F)
+       SV_Error("%s: %s has wrong version number (%i should be %i or %i)",
+             __func__, mod->name, header->version, BSPVERSION, BSP2VERSION);
+ 
+@@ -2510,6 +2652,42 @@ static void Mod_LoadBrushModel(model_t *mod, void *buffer, unsigned long size)
+       }
+    }
+ 
++   /* ManaGunZ Mod : some maps (X-Men, Malice) have lumps at offsets that aren't a multiple of 4. The PS3's processor stops at
++    * a float read there : the map is laid out again with every lump at a proper place (freed at the next one) */
++   if (!mod_borrowed)
++   {
++      static byte *moved;
++      size_t need = (sizeof(dheader_t) + 15) & ~(size_t)15;
++      qboolean odd = false;
++
++      for (i = 0; i < HEADER_LUMPS; ++i)
++      {
++         if ((header->lumps[i].fileofs & 3) && header->lumps[i].filelen)
++            odd = true;
++         need += ((size_t)header->lumps[i].filelen + 15) & ~(size_t)15;
++      }
++      if (odd)
++      {
++         free(moved);
++         moved = (byte *)malloc(need);
++         if (!moved)
++            SV_Error("%s: not enough memory for %s", __func__, mod->name);
++         else
++         {
++            size_t at = (sizeof(dheader_t) + 15) & ~(size_t)15;
++            memcpy(moved, header, sizeof(dheader_t));
++            for (i = 0; i < HEADER_LUMPS; ++i)
++            {
++               memcpy(moved + at, (byte *)header + header->lumps[i].fileofs, header->lumps[i].filelen);
++               ((dheader_t *)moved)->lumps[i].fileofs = (int)at;
++               at += ((size_t)header->lumps[i].filelen + 15) & ~(size_t)15;
++            }
++            header   = (dheader_t *)moved;
++            mod_base = moved;
++         }
++      }
++   }
++
+    /* load into heap */
+    Mod_LoadVertexes(&header->lumps[LUMP_VERTEXES]);
+    if (header->version == BSPVERSION)
+@@ -2534,8 +2712,14 @@ static void Mod_LoadBrushModel(model_t *mod, void *buffer, unsigned long size)
+       Mod_LoadNodes_BSP29(&header->lumps[LUMP_NODES]);
+       Mod_LoadClipnodes_BSP29(&header->lumps[LUMP_CLIPNODES]);
+    } else {
+-      Mod_LoadLeafs_BSP2(&header->lumps[LUMP_LEAFS]);
+-      Mod_LoadNodes_BSP2(&header->lumps[LUMP_NODES]);
++      if (header->version == BSP2VERSION_F)
++         Mod_LoadLeafs_BSP2F(&header->lumps[LUMP_LEAFS]);
++      else
++         Mod_LoadLeafs_BSP2(&header->lumps[LUMP_LEAFS]);
++      if (header->version == BSP2VERSION_F)
++         Mod_LoadNodes_BSP2F(&header->lumps[LUMP_NODES]);
++      else
++         Mod_LoadNodes_BSP2(&header->lumps[LUMP_NODES]);
+       Mod_LoadClipnodes_BSP2(&header->lumps[LUMP_CLIPNODES]);
+    }
+    Mod_LoadEntities(&header->lumps[LUMP_ENTITIES]);
+diff --git a/common/pr_cmds.c b/common/pr_cmds.c
+index 10d572d..c6f2964 100644
+--- a/common/pr_cmds.c
++++ b/common/pr_cmds.c
+@@ -21,6 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #include <float.h>
+ 
+ #include <compat/strl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <streams/file_stream.h>
+ 
+ #include "cmd.h"
+ #include "console.h"
+@@ -70,14 +73,117 @@ SV_IsGibModelName(const char *name)
+ ===============================================================================
+ */
+ 
++/* ManaGunZ Mod : the text of a "$name" (the 2021 re-release's games), from its localization/loc_english.txt : in the game's
++ * folder, or quake_loc_english.txt in RetroArch's system folder. No file : the name made readable ("$qc_got_axe" : "got axe"). */
++const char *mgz_system_dir = NULL;
++const char *Loc_Get(const char *s)
++{
++    static char *text = NULL;
++    static int tried = 0;
++    static char buf[4][1024];
++    static int cur = 0;
++    char *out;
++    const char *p;
++    int l, n = 0;
++
++    if (!s || s[0] != '$' || !((s[1] >= 'a' && s[1] <= 'z') || (s[1] >= 'A' && s[1] <= 'Z')))
++	return s;
++    if (!tried)
++    {
++	RFILE *f = NULL;
++	char path[1024];
++	tried = 1;
++	snprintf(path, sizeof(path), "%s/localization/loc_english.txt", com_gamedir);
++	f = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++	if (!f)
++	{
++	    snprintf(path, sizeof(path), "%s/id1/localization/loc_english.txt", com_basedir);
++	    f = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++	}
++	if (!f && mgz_system_dir)
++	{
++	    snprintf(path, sizeof(path), "%s/quake_loc_english.txt", mgz_system_dir);
++	    f = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++	}
++	if (f)
++	{
++	    text = (char *)malloc(512 * 1024 + 1);
++	    if (text)
++	    {
++		int64_t r = filestream_read(f, text, 512 * 1024);
++		text[r > 0 ? r : 0] = 0;
++	    }
++	    filestream_close(f);
++	}
++    }
++    l = strcspn(s + 1, " \n\r\t");
++    out = buf[cur++ & 3];
++    for (p = text; p && *p; )
++    {
++	if (!strncmp(p, s + 1, l) && (p[l] == ' ' || p[l] == '=' || p[l] == '\t' || p[l] == '<'))
++	{
++	    p += l;
++	    while (*p && *p != '=' && *p != '\n')
++		p++;
++	    while (*p && *p != '"' && *p != '\n')
++		p++;
++	    if (*p != '"')
++		break;
++	    for (p++; *p && *p != '"' && *p != '\n' && n < 1000; p++)
++	    {
++		if (*p == '\\' && p[1] == 'n') { out[n++] = '\n'; p++; }
++		else if (*p == '\\' && p[1]) out[n++] = *++p;
++		else out[n++] = *p;
++	    }
++	    snprintf(out + n, 1024 - n, "%s", s + 1 + l);
++	    return out;
++	}
++	p = strchr(p, '\n');
++	if (p)
++	    p++;
++    }
++    p = memchr(s, '_', l + 1);
++    for (p = p ? p + 1 : s + 1; *p && n < 1000; p++)
++	out[n++] = *p == '_' ? ' ' : *p;
++    out[n] = 0;
++    return out;
++}
++
+ static const char *PF_VarString(int first)
+ {
+     static char out[512];
+     int i;
+     out[0] = 0;
++    /* ManaGunZ Mod : the 2021 re-release's texts are names ("$qc_got_item"), some with places for the next ones : {0} {1} */
++    if (first < pr_argc && *G_STRING(OFS_PARM0 + first * 3) == '$')
++    {
++	const char *f = Loc_Get(G_STRING(OFS_PARM0 + first * 3));
++	if (strchr(f, '{'))
++	{
++	    int n = 0;
++	    while (*f && n < (int)sizeof(out) - 1)
++	    {
++		if (f[0] == '{' && (f[1] == '}' || (f[1] >= '0' && f[1] <= '9' && f[2] == '}')))
++		{
++		    int k = first + 1 + (f[1] == '}' ? 0 : f[1] - '0');
++		    if (k < pr_argc)
++		    {
++			out[n] = 0;
++			strlcat(out, Loc_Get(G_STRING(OFS_PARM0 + k * 3)), sizeof(out));
++			n = strlen(out);
++		    }
++		    f += f[1] == '}' ? 2 : 3;
++		}
++		else
++		    out[n++] = *f++;
++	    }
++	    out[n] = 0;
++	    return out;
++	}
++    }
+     for (i = first; i < pr_argc; i++)
+     {
+-	const char *arg = G_STRING(OFS_PARM0 + i * 3);
++	const char *arg = Loc_Get(G_STRING(OFS_PARM0 + i * 3));
+ 	/* strlcat appends as much of arg as fits before the
+ 	 * sizeof(out)-1 boundary, returns the total length
+ 	 * the result would have been.  >= sizeof(out) means
+@@ -1259,8 +1365,12 @@ PF_lightstyle(void)
+      * encodes style as a single byte / char, so values >= 256
+      * would silently truncate when sent. */
+     if (style < 0 || style >= MAX_LIGHTSTYLES)
+-        PR_RunError("%s: bad style %d (max %d)", __func__,
+-                    style, MAX_LIGHTSTYLES);
++    {
++	/* ManaGunZ Mod : left out, not the end of the game : X-Men - The Ravages of Apocalypse sets number 255 at every level's
++	 * start (the original engine writes it past its table) */
++	Con_DPrintf("%s: bad style %d (max %d)\n", __func__, style, MAX_LIGHTSTYLES);
++	return;
++    }
+ 
+     /* val is a QC-controlled string of unbounded length.
+      * Stock Quake lightstyles are 4-char patterns ("amma"
+@@ -1679,6 +1789,27 @@ static void PF_Fixme(void)
+     PR_RunError("unimplemented bulitin");
+ }
+ 
++/* ManaGunZ Mod : void localsound(entity client, string sample) = #80 (the 2021 re-release) : a sound only that player hears */
++static void PF_localsound(void)
++{
++    int entnum = G_EDICTNUM(OFS_PARM0);
++    const char *sample = G_STRING(OFS_PARM1);
++    client_t *client;
++
++    if (entnum < 1 || entnum > svs.maxclients)
++	return;
++    client = &svs.clients[entnum - 1];
++    if (!client->active || strlen(sample) > 60 || strpbrk(sample, "\";\n"))
++	return;
++    MSG_WriteByte(&client->message, svc_stufftext);
++    MSG_WriteString(&client->message, va("play \"%s\"\n", sample));
++}
++
++static void PF_finaleFinished(void)
++{
++    G_FLOAT(OFS_RETURN) = 0;
++}
++
+ builtin_t pr_builtin[] = {
+     PF_Fixme,
+     PF_makevectors,	/* void(entity e) makevectors                    = #1; */
+@@ -1768,6 +1899,9 @@ builtin_t pr_builtin[] = {
+ 
+     PF_setspawnparms,
+ 
++    /* ManaGunZ Mod : #79 finaleFinished (a console's), #80 localsound : the 2021 re-release */
++    PF_finaleFinished,
++    PF_localsound,
+ };
+ 
+ builtin_t *pr_builtins = pr_builtin;
+diff --git a/common/pr_edict.c b/common/pr_edict.c
+index 9a84341..e28fcb9 100644
+--- a/common/pr_edict.c
++++ b/common/pr_edict.c
+@@ -1039,6 +1039,18 @@ static unsigned PR_VectorOperands(unsigned op)
+    return 0;
+ }
+ 
++/* ManaGunZ Mod : Quoth's progs.dat has its tables at offsets that aren't a multiple of 4. The PS3's processor stops at a
++ * float read or written at such an address (New Game froze) : those tables are copied to a proper place */
++static void *PR_AlignLump(void *p, size_t size)
++{
++   void *q;
++   if (((size_t)p & 3) == 0 || size == 0)
++      return p;
++   q = Hunk_Alloc(size);
++   memcpy(q, p, size);
++   return q;
++}
++
+ /*
+ ===============
+ PR_LoadProgs
+@@ -1132,6 +1144,11 @@ PR_LoadProgs(void)
+    pr_statements = (dstatement_t *)((byte *)progs + progs->ofs_statements);
+ 
+    pr_global_struct = (globalvars_t *)((byte *)progs + progs->ofs_globals);
++   pr_functions = (dfunction_t *)PR_AlignLump(pr_functions, progs->numfunctions * sizeof(dfunction_t));
++   pr_globaldefs = (ddef_t *)PR_AlignLump(pr_globaldefs, progs->numglobaldefs * sizeof(ddef_t));
++   pr_fielddefs = (ddef_t *)PR_AlignLump(pr_fielddefs, progs->numfielddefs * sizeof(ddef_t));
++   pr_statements = (dstatement_t *)PR_AlignLump(pr_statements, progs->numstatements * sizeof(dstatement_t));
++   pr_global_struct = (globalvars_t *)PR_AlignLump(pr_global_struct, progs->numglobals * sizeof(int32_t));
+    pr_globals = (float *)pr_global_struct;
+ 
+    pr_edict_size =
+@@ -1264,7 +1281,8 @@ PR_LoadProgs(void)
+                      "out of range (parm_start=%d locals=%d "
+                      "numglobals=%d)",
+                      i, fp->parm_start, fp->locals, ng);
+-         if (fp->numparms < 0 || fp->numparms > MAX_PARMS)
++         /* ManaGunZ Mod : a built-in made by another compiler has -1 - its count here (Abyss of Pandemonium, Quoth) : never used by the engine */
++         if (fp->numparms > MAX_PARMS || (fp->numparms < 0 && fp->first_statement >= 0))
+             SV_Error("progs.dat: function %i numparms %d out of "
+                      "range (max=%d)", i, fp->numparms, MAX_PARMS);
+          if (fp->s_name < 0 || fp->s_name >= ssz)
+diff --git a/common/progs.h b/common/progs.h
+index d780e15..fa412fc 100644
+--- a/common/progs.h
++++ b/common/progs.h
+@@ -162,4 +162,8 @@ int PR_SetString(const char *s);
+  */
+ void PF_changeyaw(void);
+ 
++/* ManaGunZ Mod (pr_cmds.c) */
++extern const char *mgz_system_dir;
++const char *Loc_Get(const char *s);
++
+ #endif /* PROGS_H */
+diff --git a/common/sprite_model.c b/common/sprite_model.c
+index 8ce0f80..017231e 100644
+--- a/common/sprite_model.c
++++ b/common/sprite_model.c
+@@ -30,6 +30,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #include "d_iface.h"
+ #include "render.h"
+ 
++/* ManaGunZ Mod : a float that may be at an odd address (the PS3's processor stops at one) */
++static float mgz_float(const void *p)
++{
++   float f;
++   memcpy(&f, p, sizeof(f));
++   return LittleFloat(f);
++}
++
+ /*
+ =================
+ Mod_LoadSpriteFrame
+@@ -138,7 +146,7 @@ static void * Mod_LoadSpriteGroup(void *pin, mspriteframe_t **ppframe,
+    pspritegroup->intervals = poutintervals;
+ 
+    for (i = 0; i < numframes; i++) {
+-      *poutintervals = LittleFloat(pin_intervals->interval);
++      *poutintervals = mgz_float(&pin_intervals->interval);
+       /* Sprite-group frame intervals share the same loader gap as
+        * MDL pose/skin intervals: 'interval <= 0.0' lets NaN/Inf
+        * through (NaN <= 0 is false, Inf > 0). Downstream
+diff --git a/common/sv_main.c b/common/sv_main.c
+index 22fcd5a..41409a8 100644
+--- a/common/sv_main.c
++++ b/common/sv_main.c
+@@ -386,7 +386,7 @@ static void SV_SendServerinfo(client_t *client)
+        * length matching what cl_parse uses for centerprint
+        * destinations.  Truncation is preferable to
+        * dropping the field entirely. */
+-      const char *title = PR_GetString(sv.edicts->v.message);
++      const char *title = Loc_Get(PR_GetString(sv.edicts->v.message));
+       char title_buf[80];
+       strlcpy(title_buf, title, sizeof(title_buf));
+       MSG_WriteString(&client->message, title_buf);
+@@ -1242,6 +1242,7 @@ SV_SpawnServer
+ This is called at the start of each level
+ ================
+ */
++void mgz_qlog(const char *fmt, ...); /* ManaGunZ Mod */
+ void SV_SpawnServer(char *server)
+ {
+    edict_t *ent;
+@@ -1286,6 +1287,7 @@ void SV_SpawnServer(char *server)
+    sv.protocol = sv_protocol;
+ 
+    /* load progs to get entity field count */
++   mgz_qlog("server : the game code");
+    PR_LoadProgs();
+ 
+    /* allocate server memory */
+@@ -1335,6 +1337,7 @@ void SV_SpawnServer(char *server)
+    /**/
+    /* clear world interaction links */
+    /**/
++   mgz_qlog("server : the world");
+    SV_ClearWorld();
+ 
+    sv.sound_precache[0] = pr_strings;
+@@ -1367,6 +1370,7 @@ void SV_SpawnServer(char *server)
+    /* serverflags are for cross level information (sigils) */
+    pr_global_struct->serverflags = svs.serverflags;
+ 
++   mgz_qlog("server : the things in the map");
+    ED_LoadFromFile(sv.worldmodel->entities);
+ 
+    sv.active = true;
+@@ -1377,10 +1381,12 @@ void SV_SpawnServer(char *server)
+    /* run two frames to allow everything to settle */
+    /* FIXME - don't do this when loading a saved game */
+    host_frametime = 0.1;
++   mgz_qlog("server : first moves");
+    SV_Physics();
+    SV_Physics();
+ 
+    /* create a baseline for more efficient communications */
++   mgz_qlog("server : the baseline");
+    SV_CreateBaseline();
+ 
+    /* send serverinfo to all connected clients */

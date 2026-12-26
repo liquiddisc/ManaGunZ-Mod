@@ -1,0 +1,219 @@
+diff --git a/src/libretro.cpp b/src/libretro.cpp
+index 92fcffd..d0cf576 100644
+--- a/src/libretro.cpp
++++ b/src/libretro.cpp
+@@ -104,6 +104,113 @@ static const struct retro_variable core_vars[] =
+   { NULL, NULL },
+ };
+ 
++/* ManaGunZ Mod : no two ZX81 games use the same keys, and a pad has few buttons. A BASIC game names its keys in its own
++ * program : IF INKEY$="M" is the bytes 41 14 0B 32 0B. Those go on the pad : the d-pad for the usual groups of directions,
++ * the buttons for the others in their order, and the free buttons get the keys asked for the most. SELECT : the keyboard. */
++static uint16_t mgz_keys[ 16 ];
++
++/* ManaGunZ Mod : more than half of the games were saved without the "start by itself" mark : they stop at 0/0 until RUN and
++ * NEW LINE are typed. The next line to run (NXTLIN, 0x4029) is then the end of the program (D_FILE, 0x400C) : put on its first
++ * line instead (0x407D). The .p file begins at 0x4009. true : there is something to change. */
++static bool mgz_autorun( uint8_t* d, size_t size, bool look_only = false )
++{
++  if ( size < 0x80 )
++    return false;
++  
++  unsigned dfile = d[ 0x400C - 0x4009 ] | d[ 0x400D - 0x4009 ] << 8;
++  unsigned next = d[ 0x4029 - 0x4009 ] | d[ 0x402A - 0x4009 ] << 8;
++  unsigned line = d[ 0x407D - 0x4009 ] << 8 | d[ 0x407E - 0x4009 ];
++  unsigned len = d[ 0x407F - 0x4009 ] | d[ 0x4080 - 0x4009 ] << 8;
++  
++  if ( next != dfile || dfile <= 0x407D + 4 || dfile - 0x4009 >= size || line > 9999 || 0x407D + 4 + len > dfile )
++    return false;
++  
++  if ( !look_only )
++  {
++    d[ 0x4029 - 0x4009 ] = 0x7D;
++    d[ 0x402A - 0x4009 ] = 0x40;
++  }
++  return true;
++}
++
++static void mgz_find_keys( const uint8_t* d, size_t size )
++{
++  static const uint8_t pool[] = { RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X,
++    RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_L3, RETRO_DEVICE_ID_JOYPAD_R3 };
++  /* left, right, up, down (0 : none) */
++  static const char dirs[][ 5 ] = { "JKIM", "OPQA", "ZMQA", "ZXQA", "ZMPL", "OP\0\0", "ZM\0\0", "ZX\0\0", "NM\0\0", "AS\0\0" };
++  static const char usual[] = "01SYNMPZR2";
++  char found[ 40 ], used[ 128 ];
++  int n = 0, np = 0;
++  
++  memset( found, 0, sizeof( found ) );
++  memset( used, 0, sizeof( used ) );
++  
++  for ( size_t i = 0; i + 4 < size && n < 36; i++ )
++  {
++    uint8_t c = 0;
++    
++    if ( d[ i ] == 0x41 && ( d[ i + 1 ] == 0x14 || d[ i + 1 ] == 0xdd || d[ i + 1 ] == 0x12 || d[ i + 1 ] == 0x13 || d[ i + 1 ] == 0xdb || d[ i + 1 ] == 0xdc ) && d[ i + 2 ] == 0x0b && d[ i + 4 ] == 0x0b )
++      c = d[ i + 3 ];
++    else if ( d[ i ] == 0x0b && d[ i + 2 ] == 0x0b && ( d[ i + 3 ] == 0x14 || d[ i + 3 ] == 0xdd ) && d[ i + 4 ] == 0x41 )
++      c = d[ i + 1 ];
++    
++    c = c >= 0x1c && c <= 0x25 ? '0' + c - 0x1c : c >= 0x26 && c <= 0x3f ? 'A' + c - 0x26 : 0;
++    
++    if ( c && !used[ c ] )
++    {
++      used[ c ] = 1;
++      found[ n++ ] = c;
++    }
++  }
++  
++  mgz_keys[ RETRO_DEVICE_ID_JOYPAD_LEFT ] = '5';
++  mgz_keys[ RETRO_DEVICE_ID_JOYPAD_DOWN ] = '6';
++  mgz_keys[ RETRO_DEVICE_ID_JOYPAD_UP ] = '7';
++  mgz_keys[ RETRO_DEVICE_ID_JOYPAD_RIGHT ] = '8';
++  mgz_keys[ RETRO_DEVICE_ID_JOYPAD_START ] = VK_RETURN;
++  mgz_keys[ RETRO_DEVICE_ID_JOYPAD_SELECT ] = 0;
++  
++  if ( !used[ '5' ] && !used[ '8' ] && !used[ '6' ] && !used[ '7' ] )
++  {
++    for ( unsigned i = 0; i < sizeof( dirs ) / sizeof( dirs[ 0 ] ); i++ )
++    {
++      const char* k = dirs[ i ];
++      
++      if ( used[ (int)k[ 0 ] ] && used[ (int)k[ 1 ] ] && ( !k[ 2 ] || ( used[ (int)k[ 2 ] ] && used[ (int)k[ 3 ] ] ) ) )
++      {
++        mgz_keys[ RETRO_DEVICE_ID_JOYPAD_LEFT ] = k[ 0 ];
++        mgz_keys[ RETRO_DEVICE_ID_JOYPAD_RIGHT ] = k[ 1 ];
++        if ( k[ 2 ] )
++        {
++          mgz_keys[ RETRO_DEVICE_ID_JOYPAD_UP ] = k[ 2 ];
++          mgz_keys[ RETRO_DEVICE_ID_JOYPAD_DOWN ] = k[ 3 ];
++        }
++        for ( int j = 0; j < 4; j++ ) if ( k[ j ] ) used[ (int)k[ j ] ] = 2;
++        break;
++      }
++    }
++  }
++  else
++  {
++    used[ '5' ] = used[ '6' ] = used[ '7' ] = used[ '8' ] = 2;
++  }
++  
++  for ( int i = 0; i < n && np < (int)sizeof( pool ); i++ )
++    if ( used[ (int)found[ i ] ] != 2 )
++    {
++      used[ (int)found[ i ] ] = 2;
++      mgz_keys[ pool[ np++ ] ] = found[ i ];
++    }
++  
++  for ( const char* u = usual; *u && np < (int)sizeof( pool ); u++ )
++    if ( used[ (int)*u ] != 2 )
++    {
++      used[ (int)*u ] = 2;
++      mgz_keys[ pool[ np++ ] ] = *u;
++    }
++}
++
+ #define UPDATE_RESET 1
+ #define UPDATE_AV    2
+  
+@@ -243,48 +350,29 @@ static int update_variables()
+     state.ms = option >= 0 ? strtoll( value, NULL, 10 ) : 500LL;
+   }
+   
++  /* ManaGunZ Mod : "auto" with no entry in the game list, and "default" : the keys this game asks for (mgz_find_keys) */
+   {
++    static const struct { const char* opt; unsigned id; } pads[] =
++    {
++      { "81_joypad_up", RETRO_DEVICE_ID_JOYPAD_UP }, { "81_joypad_down", RETRO_DEVICE_ID_JOYPAD_DOWN },
++      { "81_joypad_left", RETRO_DEVICE_ID_JOYPAD_LEFT }, { "81_joypad_right", RETRO_DEVICE_ID_JOYPAD_RIGHT },
++      { "81_joypad_a", RETRO_DEVICE_ID_JOYPAD_A }, { "81_joypad_b", RETRO_DEVICE_ID_JOYPAD_B },
++      { "81_joypad_x", RETRO_DEVICE_ID_JOYPAD_X }, { "81_joypad_y", RETRO_DEVICE_ID_JOYPAD_Y },
++      { "81_joypad_l", RETRO_DEVICE_ID_JOYPAD_L }, { "81_joypad_r", RETRO_DEVICE_ID_JOYPAD_R },
++      { "81_joypad_l2", RETRO_DEVICE_ID_JOYPAD_L2 }, { "81_joypad_r2", RETRO_DEVICE_ID_JOYPAD_R2 },
++      { "81_joypad_start", RETRO_DEVICE_ID_JOYPAD_START },
++    };
+     const int keys[] = { 0, 0, VK_RETURN, VK_SHIFT, VK_SPACE, VK_DECIMAL };
+-    const char* value;
+-    
+-    int option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_up", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_UP ] = option < 0 || option == 1 ? '7' : option < 6 ? keys[ option ] : toupper( *value );
+     
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_down", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_DOWN ] = option < 0 || option == 1 ? '6' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_left", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_LEFT ] = option < 0 || option == 1 ? '5' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_right", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_RIGHT ] = option < 0 || option == 1 ? '8' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_a", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_A ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_b", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_B ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_x", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_X ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_y", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_Y ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_l", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_L ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_r", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_R ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_l2", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_L2 ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
+-    
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_r2", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_R2 ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
++    for ( unsigned i = 0; i < sizeof( pads ) / sizeof( pads[ 0 ] ); i++ )
++    {
++      const char* value = NULL;
++      int option = coreopt( env_cb, core_vars, state.sha1, pads[ i ].opt, &value );
++      zx81ovl.joymap[ pads[ i ].id ] = option <= 1 ? mgz_keys[ pads[ i ].id ] : option < 6 ? keys[ option ] : toupper( *value );
++    }
+     
+-    option = coreopt( env_cb, core_vars, state.sha1, "81_joypad_start", &value );
+-    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_START ] = option < 0 || option == 1 ? '0' : option < 6 ? keys[ option ] : toupper( *value );
++    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_L3 ] = mgz_keys[ RETRO_DEVICE_ID_JOYPAD_L3 ];
++    zx81ovl.joymap[ RETRO_DEVICE_ID_JOYPAD_R3 ] = mgz_keys[ RETRO_DEVICE_ID_JOYPAD_R3 ];
+   }
+   
+   state.scaled = ( WinR - WinL ) == 640;
+@@ -397,7 +485,7 @@ bool retro_load_game( const struct retro_game_info* info )
+   // unload, and copy it only when it doesn't
+   const struct retro_game_info_ext* info_ext = NULL;
+   
+-  if ( env_cb( RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, (void*)&info_ext ) && info_ext && info_ext->persistent_data && info_ext->data && info_ext->size == info->size )
++  if ( !mgz_autorun( (uint8_t*)info->data, info->size, true ) && env_cb( RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, (void*)&info_ext ) && info_ext && info_ext->persistent_data && info_ext->data && info_ext->size == info->size )
+   {
+     state.data = info_ext->data;
+     state.data_borrowed = true;
+@@ -413,6 +501,7 @@ bool retro_load_game( const struct retro_game_info* info )
+     }
+     
+     memcpy( data, info->data, info->size );
++    mgz_autorun( (uint8_t*)data, info->size );
+     state.data = data;
+   }
+   
+@@ -440,10 +529,15 @@ bool retro_load_game( const struct retro_game_info* info )
+   SHA1Input( &sha1, (const unsigned char*)info->data, info->size );
+   SHA1Result( &sha1 );
+   memcpy( state.sha1, sha1.Message_Digest, sizeof(state.sha1) );
++  mgz_find_keys( (const uint8_t*)info->data, info->size );
+   
+   update_variables();
+   retro_reset();
+   keybovl_set( &zx81ovl );
++  {
++    struct retro_message msg = { "SELECT: keyboard    START: NEW LINE", 480 };
++    env_cb( RETRO_ENVIRONMENT_SET_MESSAGE, &msg );
++  }
+   return true;
+ }
+ 

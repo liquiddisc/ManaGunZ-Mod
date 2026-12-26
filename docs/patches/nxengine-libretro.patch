@@ -1,0 +1,23 @@
+diff --git a/nxengine/input.c b/nxengine/input.c
+index 763a69d..52be3c6 100644
+--- a/nxengine/input.c
++++ b/nxengine/input.c
+@@ -49,6 +49,8 @@ void input_poll(void)
+          {
+             if (rcode != RETROK_DUMMY)
+                inputs[ino] = joypad_bits & (1 << rcode) ? 1 : 0;
++            if (ino == FIREKEY && (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_Y)))
++               inputs[ino] = 1; /* ManaGunZ Mod : Square fires too, next to Cross (jump) */
+          }
+          else
+          {
+@@ -70,6 +72,9 @@ void input_poll(void)
+          {
+             if (rcode != RETROK_DUMMY)
+                inputs[ino] = input_state_wrapper(0, controller_device, 0, rcode);
++            if (ino == FIREKEY && mappings[LEFTKEY] == RETRO_DEVICE_ID_JOYPAD_LEFT
++                  && input_state_wrapper(0, controller_device, 0, RETRO_DEVICE_ID_JOYPAD_Y))
++               inputs[ino] = 1;
+          }
+          else
+          {

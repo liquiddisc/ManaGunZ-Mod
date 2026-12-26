@@ -1,0 +1,28 @@
+--- theodore_libretro.c.orig
++++ theodore-master/src/libretro.c
+@@ -466,6 +466,25 @@
+     Joysemul(JOY0_LEFT, input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT));
+     Joysemul(JOY0_RIGHT, input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+     Joysemul(JOY0_FIRE, input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B));
++    // (ManaGunZ Mod : the spare buttons on the keys Thomson games use most : Circle Space, Square Enter (ENTREE),
++    // Triangle Stop (STOP), L1 1, R1 2 ; sent on a change only)
++    {
++      static const unsigned pad[5] = {RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X,
++                                      RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R};
++      static const unsigned key[5] = {RETROK_SPACE, RETROK_RETURN, RETROK_ESCAPE, RETROK_1, RETROK_2};
++      static bool was[5];
++      int k;
++      for (k = 0; k < 5; k++)
++      {
++        bool now = input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, pad[k]) != 0;
++        if (now != was[k])
++        {
++          unsigned char sc = libretroKeyCodeToThomsonScanCode[key[k]];
++          if (sc != 0xFF) keyboard(sc, now);
++          was[k] = now;
++        }
++      }
++    }
+     // Joystick 2
+     Joysemul(JOY1_UP, input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP));
+     Joysemul(JOY1_DOWN, input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN));

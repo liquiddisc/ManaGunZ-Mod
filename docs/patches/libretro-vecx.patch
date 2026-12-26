@@ -1,0 +1,239 @@
+diff --git a/libretro.c b/libretro.c
+index 7ab02e0..3c9e0e8 100644
+--- a/libretro.c
++++ b/libretro.c
+@@ -453,6 +453,24 @@ static float get_float_variable(const char* key, float def)
+    return def;
+ }
+ 
++static int mgz_lines(void)
++{
++   static int lines = -1;
++   if (lines < 0)
++   {
++      char t[8] = "";
++      FILE *f = fopen(getenv("MGZ_240P") ? getenv("MGZ_240P") : "/dev_hdd0/tmp/mgz_240p.on", "rb");
++      lines = 0;
++      if (f)
++      {
++         if (fread(t, 1, 3, f) == 3 && (!strncmp(t, "240", 3) || !strncmp(t, "288", 3)))
++            lines = atoi(t);
++         fclose(f);
++      }
++   }
++   return lines;
++}
++
+ static void check_variables(void)
+ {
+    struct retro_variable var;
+@@ -617,6 +635,19 @@ static void check_variables(void)
+       }
+    }
+ 
++   /* ManaGunZ Mod : 240p (288p) on a CRT : the picture drawn with as many lines as the TV shows (410 lines sent
++    * down to 240 lost thin lines) ; ManaGunZ's note, written before this core starts */
++#ifdef HAS_GPU
++   if (!usingHWContext && mgz_lines() > 0)
++#else
++   if (mgz_lines() > 0)
++#endif
++   {
++      HEIGHT     = mgz_lines();
++      WIDTH      = (HEIGHT * 33 / 41) & ~1;
++      point_size = 1;
++   }
++
+    SCALEX = get_float_variable("vecx_scale_x", 1);
+    SCALEY = get_float_variable("vecx_scale_y", 1);
+    SHIFTX = 0.5*(1-SCALEX)+get_float_variable("vecx_shift_x", 0)/2.;
+@@ -670,10 +701,10 @@ bool retro_load_game(const struct retro_game_info *info)
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "Up" },
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "Down" },
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "2" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "4" },
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "1" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "3" },
+-      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "4" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "2" },
++      { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "3" },
+       { 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X, "Analog X" },
+       { 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y, "Analog Y" },
+ 
+@@ -681,10 +712,10 @@ bool retro_load_game(const struct retro_game_info *info)
+       { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "Up" },
+       { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "Down" },
+       { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
+-      { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "2" },
++      { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "4" },
+       { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "1" },
+-      { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "3" },
+-      { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "4" },
++      { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "2" },
++      { 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "3" },
+       { 1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X, "Analog X" },
+       { 1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y, "Analog Y" },
+ 
+@@ -747,6 +778,15 @@ bool retro_load_game(const struct retro_game_info *info)
+       for(b = 0; b < sizeof(cart); b++)
+          set_cart(b, cart[b]);
+ 
++      {  /* ManaGunZ Mod : the games made for the 3-D goggles, by their title */
++         static const char *im[] = { "3D MINE STORM", "NARROW", "CRAZY COASTER" };
++         unsigned k, p;
++         vecx_imager = 0;
++         for (k = 0; k < 3; k++)
++            for (p = 0x0c; p < 0x20; p++)
++               if (memcmp(cart, "g GCE 1983", 10) == 0 && memcmp(cart + p, im[k], strlen(im[k])) == 0)
++                  vecx_imager = 1;
++      }
+       vecx_reset();
+ 
+       return true;
+@@ -1235,13 +1275,20 @@ void retro_run(void)
+       alg_jch1 = (unsigned)(128 - input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y) / 256);
+    }
+ 
+-   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A ))
++   /* ManaGunZ Mod : button 4 (fire, start in nearly every game) on Cross, 3 on Square, 2 on Triangle, 1 on Circle ;
++    * the row 1 2 3 4 on L2 L1 R1 R2 as well ; START is 4 */
++   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A)
++         || input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2))
+       buttons &= ~0x01;
+-   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B ))
++   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X)
++         || input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L))
+       buttons &= ~0x02;
+-   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X ))
++   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y)
++         || input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R))
+       buttons &= ~0x04;
+-   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y ))
++   if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B)
++         || input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2)
++         || input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START))
+       buttons &= ~0x08;
+ 
+    /* Player 2 */
+@@ -1263,13 +1310,18 @@ void retro_run(void)
+       alg_jch3 = (unsigned)(128 - input_state_cb(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y) / 256);
+    }
+ 
+-   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A ))
++   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A)
++         || input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2))
+       buttons &= ~0x10;
+-   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B ))
++   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X)
++         || input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L))
+       buttons &= ~0x20;
+-   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X ))
++   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y)
++         || input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R))
+       buttons &= ~0x40;
+-   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y ))
++   if (input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B)
++         || input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2)
++         || input_state_cb(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START))
+       buttons &= ~0x80;
+ 
+    vecx_psg_io_wr(buttons);
+diff --git a/vecx.c b/vecx.c
+index 512a6cf..875c629 100644
+--- a/vecx.c
++++ b/vecx.c
+@@ -336,6 +336,15 @@ int vecx_deserialize(char* dst, int size)
+    return 1;
+ }
+ 
++/* ManaGunZ Mod : the 3-D Imager (the goggles of 3-D Mine Storm, 3-D Narrow Escape, 3-D Crazy Coaster) : those games turn its
++ * colour wheel and wait for its index hole, seen on controller 2's button 4 and the VIA's CA1 : with none plugged in they stay
++ * black after the title. Here it always turns at the speed the game asks for (its own timer 2 value at $C83D). Each turn shows
++ * the left eye's picture, then the right eye's : one eye's is shown, on a TV the two together would only be a double picture. */
++int vecx_imager = 0;
++static int imager_hole;
++static long imager_pos;       /* cycles since the index hole */
++static int imager_shown;      /* this turn's picture was shown */
++
+ /* update the snd chips internal registers when via_ora/via_orb changes */
+ static einline void snd_update(void)
+ {
+@@ -473,7 +482,11 @@ unsigned char read8 (unsigned address)
+             case 0xf:
+                /* the snd chip is driving port a */
+                if ((via_orb & 0x18) == 0x08)
++               {
+                   data = vecx_psg_rd();
++                  if (vecx_imager && vecx_psg_get_reg() == 14)
++                     data = (data & 0x7f) | (imager_hole ? 0x80 : 0);
++               }
+                else
+                   data = (unsigned char) via_ora;
+ 
+@@ -830,6 +843,9 @@ void vecx_reset (void)
+ 	vectors_erse = vectors_set + VECTOR_CNT;
+ 
+ 	fcycles = FCYCLES_INIT;
++	imager_pos = 0;
++	imager_hole = 0;
++	imager_shown = 0;
+ 
+ 	e6809_read8 = read8;
+ 	e6809_write8 = write8;
+@@ -1204,6 +1220,41 @@ int vecx_emu (long cycles)
+ 
+       cycles -= (long) icycles;
+ 
++      if (vecx_imager)
++      {
++         long turn = ((vecx_ram[0x3e] << 8) | vecx_ram[0x3d]) - 0x180;
++         vector_t *tmp;
++
++         if (turn < 40000 || turn > 65535)
++            turn = 61000;
++         imager_pos += (long) icycles;
++         if (imager_pos >= turn)
++         {
++            imager_pos -= turn;
++            imager_shown = 0;
++            if (via_ier & 0x02)
++               vector_draw_cnt = 0; /* the other eye's */
++            via_ifr |= 0x02;
++            int_update ();
++         }
++         imager_hole = imager_pos < turn / 16;
++         if (!(via_ier & 0x02))
++            goto usual_picture; /* the title : no goggles yet */
++         if (!imager_shown && imager_pos >= turn / 2)
++         {
++            imager_shown = 1;
++            osint_render ();
++            ret = 1;
++            vector_erse_cnt = vector_draw_cnt;
++            vector_draw_cnt = 0;
++            tmp = vectors_erse;
++            vectors_erse = vectors_draw;
++            vectors_draw = tmp;
++         }
++         continue;
++      }
++
++usual_picture:
+       fcycles -= (long) icycles;
+ 
+       if (fcycles < 0)
+diff --git a/vecx.h b/vecx.h
+index 08325ee..53dc074 100644
+--- a/vecx.h
++++ b/vecx.h
+@@ -36,6 +36,9 @@ extern long vector_erse_cnt;
+ extern vector_t *vectors_draw;
+ extern vector_t *vectors_erse;
+ 
++/* ManaGunZ Mod : the 3-D Imager plugged in (vecx.c) */
++extern int vecx_imager;
++
+ int vecx_statesz();
+ int vecx_serialize(char* dst, int size);
+ int vecx_deserialize(char* dst, int size);

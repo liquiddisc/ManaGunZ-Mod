@@ -1,0 +1,1963 @@
+diff --git a/src/libretro.c b/src/libretro.c
+index 6a72217..03e685e 100644
+--- a/src/libretro.c
++++ b/src/libretro.c
+@@ -1,713 +1,639 @@
+-/*
+-	This file is part of FreeChaF.
+-
+-	FreeChaF is free software: you can redistribute it and/or modify
+-	it under the terms of the GNU General Public License as published by
+-	the Free Software Foundation, either version 3 of the License, or
+-	(at your option) any later version.
+-
+-	FreeChaF is distributed in the hope that it will be useful,
+-	but WITHOUT ANY WARRANTY; without even the implied warranty of
+-	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-	GNU General Public License for more details.
+-
+-	You should have received a copy of the GNU General Public License
+-	along with FreeChaF.  If not, see http://www.gnu.org/licenses/
+-*/
+-#include <stdio.h>
+-#include <stdlib.h>
+-#include <stdint.h>
+-#include <stdarg.h>
+-#include <string.h>
+-#include "libretro.h"
+-#include <file/file_path.h>
+-#include <retro_miscellaneous.h>
+-#include <retro_endianness.h>
+-#include <streams/file_stream.h>
+-
+-#include "memory.h"
+-#include "channelf.h"
+-#include "controller.h"
+-#include "audio.h"
+-#include "video.h"
+-#include "osd.h"
+-#include "ports.h"
+-#include "controller.h"
+-#include "f2102.h"
+-#include "channelf_hle.h"
+-
+-#define DefaultFPS 60
+-#define frameHeight 192
+-
+-#ifdef __DJGPP__
+-#define frameWidth 320
+-#define framePitchPixel 320
+-#elif defined(PSP)
+-// Workaround for a psp1 gfx driver.
+-#define framePitchPixel 320
+-#define frameWidth 306
+-#else
+-#define frameWidth 306
+-#define framePitchPixel frameWidth
+-#endif
+-
+-#define frameSize (framePitchPixel * frameHeight)
+-
+-pixel_t frame[frameSize];
+-
+-struct hle_state_s hle_state;
+-
+-retro_environment_t Environ;
+-retro_log_printf_t log_cb;
+-retro_video_refresh_t Video;
+-retro_audio_sample_t Audio;
+-retro_audio_sample_batch_t AudioBatch;
+-retro_input_poll_t InputPoll;
+-retro_input_state_t InputState;
+-
+-void retro_set_environment(retro_environment_t fn)
+-{
+-  	struct retro_vfs_interface_info vfs_interface_info;
+-	static struct retro_variable variables[] =
+-		{
+-			{
+-				"freechaf_fast_scrclr",
+-				"Clear screen in single frame; disabled|enabled",
+-			},
+-			{ NULL, NULL },
+-		};
+-
+-	Environ = fn;
+-
+-	vfs_interface_info.required_interface_version = FILESTREAM_REQUIRED_VFS_VERSION;
+-	vfs_interface_info.iface = NULL;
+-	if (fn(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_interface_info))
+-	{
+-		filestream_vfs_init(&vfs_interface_info);
+-	}
+-
+-	fn(RETRO_ENVIRONMENT_SET_VARIABLES, variables);
+-}
+-
+-static void update_variables(void)
+-{
+-	struct retro_variable var;
+-	var.key = "freechaf_fast_scrclr";
+-	var.value = NULL;
+-
+-	hle_state.fast_screen_clear = (Environ(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) && strcmp(var.value, "enabled") == 0;
+-}
+-
+-void retro_set_video_refresh(retro_video_refresh_t fn) { Video = fn; }
+-void retro_set_audio_sample(retro_audio_sample_t fn) { Audio = fn; }
+-void retro_set_audio_sample_batch(retro_audio_sample_batch_t fn) { AudioBatch = fn; }
+-void retro_set_input_poll(retro_input_poll_t fn) { InputPoll = fn; }
+-void retro_set_input_state(retro_input_state_t fn) { InputState = fn; }
+-
+-uint8_t joypad0[10]; // joypad 0 state
+-uint8_t joypad1[10]; // joypad 1 state
+-
+-bool console_input = false;
+-
+-// at 44.1khz, read 735 samples (44100/60) 
+-static const int audioSamples = 735;
+-
+-static void fallback_log(enum retro_log_level level,
+-			 const char *fmt, ...) {
+-	va_list args;
+-
+-	va_start(args, fmt);
+-	vfprintf(stderr, fmt, args);
+-	va_end(args);
+-}
+-
+-void retro_init(void)
+-{
+-	char PSU_1_Update_Path[PATH_MAX_LENGTH];
+-	char PSU_1_Path[PATH_MAX_LENGTH];
+-	char PSU_2_Path[PATH_MAX_LENGTH];
+-	char *SystemPath;
+-	struct retro_log_callback log;
+-	static const struct retro_memory_descriptor mem_descs[] = {
+-		/*
+-		  Unexposed:
+-
+-		  Internal registers:
+-		  * PC0/PC1
+-		  * DC0/DC1
+-		  * ISAR
+-		  * W
+-		  * A
+-
+-		  Emulator state, invisible to the program:
+-		  * CPU_Ticks_Debt
+-		  * console input: cursorX, cursorDown, console_input
+-		  * ControllerSwapped
+-
+-		  Write-only state:
+-		  * sound: tone, amp
+-		  * video: ARM, Color, X, Y
+-		  * controllers: ControllerEnabled
+-
+-		  F2102 indirect access:
+-		  * f2102_state, f2102_address, f2102_rw
+-
+-		  Ports
+-
+-		  hle_state
+-
+-		  Sean Riddle Multi-cart state register
+-		*/
+-		{RETRO_MEMDESC_SYSTEM_RAM, Memory,           0, 0x000000, 0, 0, sizeof(Memory), NULL},
+-		{RETRO_MEMDESC_SYSTEM_RAM, F8_R,             0, 0x100000, 0, 0, sizeof(F8_R), NULL},
+-		{RETRO_MEMDESC_SYSTEM_RAM, f2102_memory,     0, 0x200000, 0, 0, sizeof(f2102_memory), NULL},
+-		{RETRO_MEMDESC_VIDEO_RAM,  VIDEO_Buffer_raw, 0, 0x300000, 0, 0, sizeof(VIDEO_Buffer_raw), NULL}
+-	};
+-	static struct retro_memory_map mem_map = { mem_descs, sizeof(mem_descs) / sizeof(mem_descs[0]) };
+-	bool cheevos = true;
+-
+-	// init buffers, structs
+-	memset(frame, 0, frameSize*sizeof(pixel_t));
+-
+-	OSD_setDisplay(frame, framePitchPixel, frameHeight);
+-
+-	// init console
+-	CHANNELF_init();
+-
+-	if (Environ(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
+-		log_cb = log.log;
+-	else
+-		log_cb = fallback_log;
+-
+-	// get paths
+-	Environ(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &SystemPath);
+-
+-	// load PSU 1 Update
+-	fill_pathname_join(PSU_1_Update_Path, SystemPath, "sl90025.bin", PATH_MAX_LENGTH);
+-	if(!MEMORY_loadSysROM_libretro(PSU_1_Update_Path, 0))
+-	{
+-		log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Failed loading Channel F II BIOS(1) from: %s\n", PSU_1_Update_Path);
+-		
+-		// load PSU 1 Original
+-		fill_pathname_join(PSU_1_Path, SystemPath, "sl31253.bin", PATH_MAX_LENGTH);
+-		if(!MEMORY_loadSysROM_libretro(PSU_1_Path, 0))
+-		{
+-			log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Failed loading Channel F BIOS(1) from: %s\n", PSU_1_Path);
+-			log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Switching to HLE for PSU1\n");
+-			hle_state.psu1_hle = true;
+-		}
+-	}
+-
+-	// load PSU 2
+-	fill_pathname_join(PSU_2_Path, SystemPath, "sl31254.bin", PATH_MAX_LENGTH);
+-	if(!MEMORY_loadSysROM_libretro(PSU_2_Path, 0x400))
+-	{
+-		log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Failed loading Channel F BIOS(2) from: %s\n", PSU_2_Path);
+-		log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Switching to HLE for PSU2\n");
+-		hle_state.psu2_hle = true;
+-	}
+-
+-	if (hle_state.psu1_hle || hle_state.psu2_hle)
+-	{
+-			struct retro_message msg;
+-			msg.msg    = "Couldn't load BIOS. Using experimental HLE mode. In case of problem please use BIOS";
+-			msg.frames = 600;
+-			Environ(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+-	}
+-
+-	Environ(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &mem_map);
+-
+-	Environ(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &cheevos);
+-}
+-
+-bool retro_load_game(const struct retro_game_info *info)
+-{
+-	struct retro_input_descriptor desc[] = {
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "left" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "forward" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "back" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "right" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "push" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "rotate right" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "pull" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "rotate left" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT,"swap left/right controllers" },
+-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "swap console/controller input" },
+-
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "left" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "forward" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "back" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "right" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "push" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "rotate right" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "pull" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "rotate left" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT,"swap left/right controllers" },
+-		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "swap console/controller input" },
+-
+-		{ 0 },
+-	};
+-
+-	update_variables();
+-	if (!MEMORY_loadCartROM(info->data, info->size))
+-		return false;
+-
+-	Environ(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
+-
+-	return true;
+-}
+-
+-void retro_unload_game(void)
+-{
+-	
+-}
+-
+-void retro_run(void)
+-{
+-	int i = 0;
+-	int offset = 0;
+-	int color = 0;
+-	int row;
+-	int col;
+-
+-	bool updated = false;
+-	uint8_t joypre0[10]; // joypad 0 previous state
+-	uint8_t joypre1[10]; // joypad 1 previous state
+-
+-	if (Environ(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+-	{
+-		update_variables();
+-	}
+-
+-	InputPoll();
+-
+-	for(i=0; i<sizeof(joypre0)/sizeof(joypre0[0]); i++) // Copy previous state 
+-	{
+-		joypre0[i] = joypad0[i];
+-		joypre1[i] = joypad1[i];
+-	}
+-
+-	/* JoyPad 0 */
+-
+-	joypad0[0] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP);
+-	joypad0[1] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN);
+-	joypad0[2] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT);
+-	joypad0[3] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT);
+-
+-	joypad0[4] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
+-	joypad0[5] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B);
+-	joypad0[6] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X);
+-	joypad0[7] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y);
+-
+-	joypad0[8] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START);
+-	joypad0[9] = !!InputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT);
+-
+-	/* JoyPad 1 */
+-
+-	joypad1[0] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP);
+-	joypad1[1] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN);
+-	joypad1[2] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT);
+-	joypad1[3] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT);
+-
+-	joypad1[4] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
+-	joypad1[5] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B);
+-	joypad1[6] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X);
+-	joypad1[7] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y);
+-
+-	joypad1[8] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START);
+-	joypad1[9] = !!InputState(1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT);
+-
+-	// swap console/controller input //
+-	if((joypad0[8]==1 && joypre0[8]==0) || (joypad1[8]==1 && joypre1[8]==0))
+-	{
+-		console_input = !console_input;
+-	}
+-	
+-	// swap left/right controllers //
+-	if((joypad0[9]==1 && joypre0[9]==0) || (joypad1[9]==1 && joypre1[9]==0))
+-	{
+-		CONTROLLER_swap();
+-	}
+-
+-	if(console_input) // console input
+-	{
+-		if(((joypad0[2]==1 && joypre0[2]==0) || (joypad1[2]==1 && joypre1[2]==0)))  // left
+-		{
+-			CONTROLLER_consoleInput(0, 1);
+-		}
+-
+-		if(((joypad0[3]==1 && joypre0[3]==0) || (joypad1[3]==1 && joypre1[3]==0))) // right
+-		{
+-			CONTROLLER_consoleInput(1, 1);
+-		}
+-
+-		for(i=4; i<8; i++)
+-		{
+-			if((joypad0[i]==1 && joypre0[i]==0) || (joypad1[i]==1 && joypre1[i]==0)) // a,b,x,y
+-			{
+-				CONTROLLER_consoleInput(2, 1);
+-			}
+-			if((joypad0[i]==0 && joypre0[i]==1) || (joypad1[i]==0 && joypre1[i]==1)) // a,b,x,y
+-			{
+-				CONTROLLER_consoleInput(2, 0);
+-			}
+-		}
+-	}
+-	else
+-	{
+-		// ordinary controller input
+-		CONTROLLER_setInput(1,
+-		(joypad0[5]<<7)|               /* push         - B    - ALeft Down  -         */
+-		(joypad0[6]<<6)|               /* pull         - X    - ALeft Up    -         */
+-		(joypad0[4]<<5)|               /* rotate right - A    - ALeft Right - ShRight */
+-		(joypad0[7]<<4)|               /* rotate left  - Y    - ALeft rLeft - ShLeft  */
+-		(joypad0[0]<<3)|               /* forward      - Up   - ARight Up   -         */
+-		(joypad0[1]<<2)|               /* back         - Down - ARight Down -         */
+-		(joypad0[2]<<1)|               /* left         - Left - ARight Left -         */
+-		(joypad0[3]) );                /* right        - Right- ARight Right-         */
+-
+-		CONTROLLER_setInput(2,
+-		(joypad1[5]<<7)|               /* push         - B    - ALeft Down  -         */
+-		(joypad1[6]<<6)|               /* pull         - X    - ALeft Up    -         */
+-		(joypad1[4]<<5)|               /* rotate right - A    - ALeft Right - ShRight */
+-		(joypad1[7]<<4)|               /* rotate left  - Y    - ALeft rLeft - ShLeft  */
+-		(joypad1[0]<<3)|               /* forward      - Up   - ARight Up   -         */
+-		(joypad1[1]<<2)|               /* back         - Down - ARight Down -         */
+-		(joypad1[2]<<1)|               /* left         - Left - ARight Left -         */
+-		(joypad1[3]) );                /* right        - Right- ARight Right-         */
+-	}
+-
+-	// grab frame
+-	if(hle_state.psu1_hle || hle_state.psu2_hle || hle_state.fast_screen_clear)
+-	{
+-		CHANNELF_HLE_run();
+-	}
+-	else
+-	{
+-		CHANNELF_run();
+-	}
+-
+-	AudioBatch (AUDIO_Buffer, audioSamples);
+-	AUDIO_frame(); // notify audio to start new audio frame
+-
+-	// send frame to libretro
+-	VIDEO_drawFrame();
+-	// 3x upscale (gives more resolution for OSD)
+-	offset = 0;
+-	color = 0;
+-	for(row=0; row<64; row++)
+-	{
+-		offset = (row*3)*framePitchPixel;
+-		for(col=0; col<102; col++)
+-		{
+-			color =  VIDEO_Buffer_rgb[row*128+col+4];
+-			frame[offset]   = color;
+-			frame[offset+1] = color;
+-			frame[offset+2] = color;
+-
+-			frame[offset+framePitchPixel] = color;
+-			frame[offset+framePitchPixel+1] = color;
+-			frame[offset+framePitchPixel+2] = color;
+-
+-			frame[offset+2*framePitchPixel] = color;
+-			frame[offset+2*framePitchPixel+1] = color;
+-			frame[offset+2*framePitchPixel+2] = color;
+-			offset+=3;
+-		}
+-	}
+-	// OSD
+-	if((joypad0[9]==1) || (joypad1[9]==1)) // Show Controller Swap State 
+-	{
+-		if(CONTROLLER_swapped())
+-		{
+-			OSD_drawP1P2();
+-		}
+-		else
+-		{
+-			OSD_drawP2P1();
+-		}
+-	}
+-	if(console_input) // Show Console Buttons
+-	{
+-		 OSD_drawConsole(CONTROLLER_cursorPos(), CONTROLLER_cursorDown());
+-	}
+-	// Output video
+-	Video(frame, frameWidth, frameHeight, sizeof(pixel_t) * framePitchPixel);
+-}
+-
+-unsigned retro_get_region(void)
+-{
+-	return RETRO_REGION_NTSC;
+-}
+-
+-void retro_get_system_info(struct retro_system_info *info)
+-{
+-	memset(info, 0, sizeof(*info));
+-	info->library_name = "FreeChaF";
+-#ifndef GIT_VERSION
+-#define GIT_VERSION ""
+-#endif
+-	info->library_version = "1.0" GIT_VERSION;
+-	info->valid_extensions = "bin|rom|chf";
+-	info->need_fullpath = false;
+-}
+-
+-void retro_get_system_av_info(struct retro_system_av_info *info)
+-{
+-#ifdef USE_RGB565
+-	int pixelformat = RETRO_PIXEL_FORMAT_RGB565;
+-#else
+-	int pixelformat = RETRO_PIXEL_FORMAT_XRGB8888;
+-#endif	
+-
+-	memset(info, 0, sizeof(*info));
+-	info->geometry.base_width   = frameWidth;
+-	info->geometry.base_height  = frameHeight;
+-	info->geometry.max_width    = frameWidth;
+-	info->geometry.max_height   = frameHeight;
+-	info->geometry.aspect_ratio = ((float)frameWidth) / ((float)frameHeight);
+-
+-	info->timing.fps = DefaultFPS;
+-	info->timing.sample_rate = 44100.0;
+-
+-	Environ(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &pixelformat);
+-}
+-
+-
+-void retro_deinit(void) {  }
+-
+-void retro_reset(void)
+-{
+-	CHANNELF_reset();
+-}
+-
+-struct serialized_state
+-{
+-	unsigned int CPU_Ticks_Debt;
+-	uint8_t Memory[MEMORY_SIZE];
+-	uint8_t F8_R[R_SIZE]; // 64 byte Scratchpad
+-	uint8_t VIDEO_Buffer[8192];
+-	uint8_t Ports[64];
+-
+-	uint16_t F8_PC0; // Program Counter
+-	uint16_t F8_PC1; // Program Counter alternate
+-	uint16_t F8_DC0; // Data Counter
+-	uint16_t F8_DC1; // Data Counter alternate
+-	uint8_t F8_ISAR; // Indirect Scratchpad Address Register (6-bit)
+-	uint8_t F8_W; // Status Register (flags)
+-
+-	uint16_t f2102_state;
+-	uint8_t f2102_memory[1024];
+-	uint16_t f2102_address;
+-	uint8_t f2102_rw;
+-	uint8_t F8_A; // Accumulator
+-
+-	uint8_t VIDEO_ARM, VIDEO_X, VIDEO_Y, VIDEO_Color;
+-	uint8_t ControllerEnabled;
+-	uint8_t ControllerSwapped;
+-
+-	uint8_t console_input;
+-	uint8_t AUDIO_tone;
+-	uint16_t AUDIO_amp;
+-
+-	struct hle_state_s hle_state;
+-
+-	unsigned int cursorX;
+-	unsigned int cursorDown;
+-
+-	unsigned int AUDIO_sampleInCycle;
+-	unsigned int AUDIO_ticks;
+-
+-	uint8_t joypad0[10]; // joypad 0 state
+-	uint8_t joypad1[10]; // joypad 1 state
+-
+-	uint8_t CONTROLLER_State[3];
+-	uint8_t MEMORY_Multicart;
+-};
+-
+-size_t retro_serialize_size(void)
+-{
+-	return sizeof (struct serialized_state);
+-}
+-
+-bool retro_serialize(void *data, size_t size)
+-{
+-  	struct serialized_state *st = data;
+-	unsigned int i;
+-
+-	if (size < sizeof (struct serialized_state))
+-		return false;
+-
+-	memcpy(st->Memory, Memory, MEMORY_SIZE);
+-	memcpy(st->F8_R, F8_R, R_SIZE);
+-	memcpy(st->VIDEO_Buffer, VIDEO_Buffer_raw, sizeof(VIDEO_Buffer_raw));
+-	memcpy(st->Ports, Ports, sizeof(Ports));
+-	memcpy(st->f2102_memory, f2102_memory, sizeof(f2102_memory));
+-
+-	st->F8_A = F8_A;
+-	st->F8_ISAR = F8_ISAR;
+-	st->F8_W = F8_W;
+-
+-	st->F8_PC0 = retro_cpu_to_be16(F8_PC0);
+-	st->F8_PC1 = retro_cpu_to_be16(F8_PC1);
+-	st->F8_DC0 = retro_cpu_to_be16(F8_DC0);
+-	st->F8_DC1 = retro_cpu_to_be16(F8_DC1);
+-
+-	st->VIDEO_X = VIDEO_X;
+-	st->VIDEO_Y = VIDEO_Y;
+-	st->VIDEO_Color = VIDEO_Color;
+-	st->VIDEO_ARM = VIDEO_ARM;
+-
+-	st->f2102_rw = f2102_rw;
+-	st->f2102_address = retro_cpu_to_be16(f2102_address);
+-	st->f2102_state = retro_cpu_to_be16(f2102_state);
+-
+-	st->ControllerEnabled = ControllerEnabled;
+-	st->ControllerSwapped = ControllerSwapped;
+-	st->console_input = console_input;
+-
+-	st->AUDIO_tone = AUDIO_tone;
+-	st->AUDIO_amp = retro_cpu_to_be16(AUDIO_amp);
+-	st->AUDIO_sampleInCycle = retro_cpu_to_be32(AUDIO_sampleInCycle);
+-	st->AUDIO_ticks = retro_cpu_to_be32(AUDIO_ticks);
+-
+-	st->hle_state = hle_state;
+-	st->CPU_Ticks_Debt = retro_cpu_to_be32(CPU_Ticks_Debt);
+-
+-	st->cursorX = retro_cpu_to_be32(cursorX);
+-	st->cursorDown = retro_cpu_to_be32(cursorDown);
+-
+-	for(i=0; i<sizeof(joypad0)/sizeof(joypad0[0]); i++)
+-	{
+-		st->joypad0[i] = joypad0[i];
+-		st->joypad1[i] = joypad1[i];
+-	}
+-
+-	memcpy(st->CONTROLLER_State, CONTROLLER_State, sizeof(st->CONTROLLER_State));
+-
+-	st->MEMORY_Multicart = MEMORY_Multicart;
+-
+-	return true;
+-}
+-
+-bool retro_unserialize(const void *data, size_t size)
+-{
+-  	const struct serialized_state *st = data;
+-
+-	if (size < sizeof (struct serialized_state) - 41)
+-		return false;
+-
+-	memcpy (Memory, st->Memory, MEMORY_SIZE);
+-	memcpy (F8_R, st->F8_R, R_SIZE);
+-	memcpy (VIDEO_Buffer_raw, st->VIDEO_Buffer, sizeof(VIDEO_Buffer_raw));
+-	memcpy (Ports, st->Ports, sizeof(Ports));
+-	memcpy (f2102_memory, st->f2102_memory, sizeof(f2102_memory));
+-
+-	F8_A = st->F8_A;
+-	F8_ISAR = st->F8_ISAR;
+-	F8_W = st->F8_W;
+-
+-	F8_PC0 = retro_be_to_cpu16(st->F8_PC0);
+-	F8_PC1 = retro_be_to_cpu16(st->F8_PC1);
+-	F8_DC0 = retro_be_to_cpu16(st->F8_DC0);
+-	F8_DC1 = retro_be_to_cpu16(st->F8_DC1);
+-
+-	VIDEO_X = st->VIDEO_X;
+-	VIDEO_Y = st->VIDEO_Y;
+-	VIDEO_Color = st->VIDEO_Color;
+-	VIDEO_ARM = st->VIDEO_ARM;
+-
+-	f2102_rw = st->f2102_rw;
+-	f2102_address = retro_be_to_cpu16(st->f2102_address);
+-	f2102_state = retro_be_to_cpu16(st->f2102_state);
+-
+-	ControllerEnabled = st->ControllerEnabled;
+-	ControllerSwapped = st->ControllerSwapped;
+-
+-	console_input = st->console_input;
+-	hle_state = st->hle_state;
+-
+-	AUDIO_tone = st->AUDIO_tone;
+-	AUDIO_amp = retro_be_to_cpu16(st->AUDIO_amp);
+-	CPU_Ticks_Debt = retro_be_to_cpu32(st->CPU_Ticks_Debt);
+-
+-	if (size >= sizeof (struct serialized_state))
+-	{
+-		unsigned i;
+-
+-		cursorX = retro_be_to_cpu16(st->cursorX);
+-		cursorDown = retro_be_to_cpu16(st->cursorDown);
+-
+-		AUDIO_sampleInCycle = retro_be_to_cpu32(st->AUDIO_sampleInCycle);
+-		AUDIO_ticks = retro_be_to_cpu32(st->AUDIO_ticks);
+-
+-		for(i=0; i<sizeof(joypad0)/sizeof(joypad0[0]); i++)
+-		{
+-			joypad0[i] = st->joypad0[i];
+-			joypad1[i] = st->joypad1[i];
+-		}
+-
+-		memcpy(CONTROLLER_State, st->CONTROLLER_State, sizeof(st->CONTROLLER_State));
+-
+-		MEMORY_Multicart = st->MEMORY_Multicart;
+-	} else {
+-		hle_state.delay_counter = 0;
+-	}
+-
+-	return true;
+-}
+-
+-#define FREECHAF_MEMORY_MEMBUS 0x100
+-#define FREECHAF_MEMORY_F2102 0x101
+-
+-size_t retro_get_memory_size(unsigned id)
+-{
+-	switch(id)
+-	{
+-		case RETRO_MEMORY_SYSTEM_RAM: // System Memory
+-			return sizeof(F8_R);
+-	
+-		case RETRO_MEMORY_VIDEO_RAM: // Video Memory
+-			return sizeof(VIDEO_Buffer_raw); //8192
+-
+-		//case RETRO_MEMORY_SAVE_RAM: // SRAM / Regular save RAM
+-		//case RETRO_MEMORY_RTC: // Real-time clock value
+-
+-	        case FREECHAF_MEMORY_MEMBUS:
+-			return sizeof(Memory);
+-
+-	        case FREECHAF_MEMORY_F2102:
+-			return sizeof(f2102_memory);
+-
+-	}
+-	return 0;
+-}
+-
+-void *retro_get_memory_data(unsigned id)
+-{
+-	switch(id)
+-	{
+-		case RETRO_MEMORY_SYSTEM_RAM: // System Memory
+-			return F8_R;
+-	
+-		case RETRO_MEMORY_VIDEO_RAM: // Video Memory
+-			return VIDEO_Buffer_raw;
+-
+-		//case RETRO_MEMORY_SAVE_RAM: // SRAM / Regular save RAM
+-		//case RETRO_MEMORY_RTC: // Real-time clock value
+-
+-	        case FREECHAF_MEMORY_MEMBUS:
+-			return Memory;
+-
+-	        case FREECHAF_MEMORY_F2102:
+-			return f2102_memory;
+-	}
+-	return 0;
+-}
+-
+-/* Stubs */
+-unsigned int retro_api_version(void) { return RETRO_API_VERSION; }
+-void retro_cheat_reset(void) {  }
+-void retro_cheat_set(unsigned index, bool enabled, const char *code) {  }
+-bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info) { return false; }
+-void retro_set_controller_port_device(unsigned port, unsigned device) {  }
++/*
++	This file is part of FreeChaF.
++
++	FreeChaF is free software: you can redistribute it and/or modify
++	it under the terms of the GNU General Public License as published by
++	the Free Software Foundation, either version 3 of the License, or
++	(at your option) any later version.
++
++	FreeChaF is distributed in the hope that it will be useful,
++	but WITHOUT ANY WARRANTY; without even the implied warranty of
++	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++	GNU General Public License for more details.
++
++	You should have received a copy of the GNU General Public License
++	along with FreeChaF.  If not, see http://www.gnu.org/licenses/
++*/
++#include <stdio.h>
++#include <stdlib.h>
++#include <stdint.h>
++#include <stdarg.h>
++#include <string.h>
++#include "libretro.h"
++#include <file/file_path.h>
++#include <retro_miscellaneous.h>
++#include <retro_endianness.h>
++#include <streams/file_stream.h>
++
++#include "memory.h"
++#include "channelf.h"
++#include "controller.h"
++#include "audio.h"
++#include "video.h"
++#include "osd.h"
++#include "ports.h"
++#include "controller.h"
++#include "f2102.h"
++#include "channelf_hle.h"
++
++#define DefaultFPS 60
++#define frameHeight 192
++
++#ifdef __DJGPP__
++#define frameWidth 320
++#define framePitchPixel 320
++#elif defined(PSP)
++// Workaround for a psp1 gfx driver.
++#define framePitchPixel 320
++#define frameWidth 306
++#else
++#define frameWidth 306
++#define framePitchPixel frameWidth
++#endif
++
++#define frameSize (framePitchPixel * frameHeight)
++
++pixel_t frame[frameSize];
++
++struct hle_state_s hle_state;
++
++retro_environment_t Environ;
++retro_log_printf_t log_cb;
++retro_video_refresh_t Video;
++retro_audio_sample_t Audio;
++retro_audio_sample_batch_t AudioBatch;
++retro_input_poll_t InputPoll;
++retro_input_state_t InputState;
++
++void retro_set_environment(retro_environment_t fn)
++{
++  	struct retro_vfs_interface_info vfs_interface_info;
++	static struct retro_variable variables[] =
++		{
++			{
++				"freechaf_fast_scrclr",
++				"Clear screen in single frame; disabled|enabled",
++			},
++			{ NULL, NULL },
++		};
++
++	Environ = fn;
++
++	vfs_interface_info.required_interface_version = FILESTREAM_REQUIRED_VFS_VERSION;
++	vfs_interface_info.iface = NULL;
++	if (fn(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_interface_info))
++	{
++		filestream_vfs_init(&vfs_interface_info);
++	}
++
++	fn(RETRO_ENVIRONMENT_SET_VARIABLES, variables);
++}
++
++static void update_variables(void)
++{
++	struct retro_variable var;
++	var.key = "freechaf_fast_scrclr";
++	var.value = NULL;
++
++	hle_state.fast_screen_clear = (Environ(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) && strcmp(var.value, "enabled") == 0;
++}
++
++void retro_set_video_refresh(retro_video_refresh_t fn) { Video = fn; }
++void retro_set_audio_sample(retro_audio_sample_t fn) { Audio = fn; }
++void retro_set_audio_sample_batch(retro_audio_sample_batch_t fn) { AudioBatch = fn; }
++void retro_set_input_poll(retro_input_poll_t fn) { InputPoll = fn; }
++void retro_set_input_state(retro_input_state_t fn) { InputState = fn; }
++
++uint8_t joypad0[10]; // joypad 0 state
++uint8_t joypad1[10]; // joypad 1 state
++
++bool console_input = false;
++
++#include "mgz_pad.h"
++
++// at 44.1khz, read 735 samples (44100/60) 
++static const int audioSamples = 735;
++
++static void fallback_log(enum retro_log_level level,
++			 const char *fmt, ...) {
++	va_list args;
++
++	va_start(args, fmt);
++	vfprintf(stderr, fmt, args);
++	va_end(args);
++}
++
++void retro_init(void)
++{
++	char PSU_1_Update_Path[PATH_MAX_LENGTH];
++	char PSU_1_Path[PATH_MAX_LENGTH];
++	char PSU_2_Path[PATH_MAX_LENGTH];
++	char *SystemPath;
++	struct retro_log_callback log;
++	static const struct retro_memory_descriptor mem_descs[] = {
++		/*
++		  Unexposed:
++
++		  Internal registers:
++		  * PC0/PC1
++		  * DC0/DC1
++		  * ISAR
++		  * W
++		  * A
++
++		  Emulator state, invisible to the program:
++		  * CPU_Ticks_Debt
++		  * console input: cursorX, cursorDown, console_input
++		  * ControllerSwapped
++
++		  Write-only state:
++		  * sound: tone, amp
++		  * video: ARM, Color, X, Y
++		  * controllers: ControllerEnabled
++
++		  F2102 indirect access:
++		  * f2102_state, f2102_address, f2102_rw
++
++		  Ports
++
++		  hle_state
++
++		  Sean Riddle Multi-cart state register
++		*/
++		{RETRO_MEMDESC_SYSTEM_RAM, Memory,           0, 0x000000, 0, 0, sizeof(Memory), NULL},
++		{RETRO_MEMDESC_SYSTEM_RAM, F8_R,             0, 0x100000, 0, 0, sizeof(F8_R), NULL},
++		{RETRO_MEMDESC_SYSTEM_RAM, f2102_memory,     0, 0x200000, 0, 0, sizeof(f2102_memory), NULL},
++		{RETRO_MEMDESC_VIDEO_RAM,  VIDEO_Buffer_raw, 0, 0x300000, 0, 0, sizeof(VIDEO_Buffer_raw), NULL}
++	};
++	static struct retro_memory_map mem_map = { mem_descs, sizeof(mem_descs) / sizeof(mem_descs[0]) };
++	bool cheevos = true;
++
++	// init buffers, structs
++	memset(frame, 0, frameSize*sizeof(pixel_t));
++
++	OSD_setDisplay(frame, framePitchPixel, frameHeight);
++
++	// init console
++	CHANNELF_init();
++
++	if (Environ(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
++		log_cb = log.log;
++	else
++		log_cb = fallback_log;
++
++	// get paths
++	Environ(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &SystemPath);
++
++	// load PSU 1 Update
++	fill_pathname_join(PSU_1_Update_Path, SystemPath, "sl90025.bin", PATH_MAX_LENGTH);
++	if(!MEMORY_loadSysROM_libretro(PSU_1_Update_Path, 0))
++	{
++		log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Failed loading Channel F II BIOS(1) from: %s\n", PSU_1_Update_Path);
++		
++		// load PSU 1 Original
++		fill_pathname_join(PSU_1_Path, SystemPath, "sl31253.bin", PATH_MAX_LENGTH);
++		if(!MEMORY_loadSysROM_libretro(PSU_1_Path, 0))
++		{
++			log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Failed loading Channel F BIOS(1) from: %s\n", PSU_1_Path);
++			log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Switching to HLE for PSU1\n");
++			hle_state.psu1_hle = true;
++		}
++	}
++
++	// load PSU 2
++	fill_pathname_join(PSU_2_Path, SystemPath, "sl31254.bin", PATH_MAX_LENGTH);
++	if(!MEMORY_loadSysROM_libretro(PSU_2_Path, 0x400))
++	{
++		log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Failed loading Channel F BIOS(2) from: %s\n", PSU_2_Path);
++		log_cb(RETRO_LOG_WARN, "[WARN] [FREECHAF] Switching to HLE for PSU2\n");
++		hle_state.psu2_hle = true;
++	}
++
++	if (hle_state.psu1_hle || hle_state.psu2_hle)
++	{
++			struct retro_message msg;
++			msg.msg    = "Couldn't load BIOS. Using experimental HLE mode. In case of problem please use BIOS";
++			msg.frames = 600;
++			Environ(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
++	}
++
++	Environ(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &mem_map);
++
++	Environ(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &cheevos);
++}
++
++bool retro_load_game(const struct retro_game_info *info)
++{
++	struct retro_input_descriptor desc[] = {
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "left" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "forward" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "back" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "right" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "push (main action)" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "rotate right" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "pull" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "rotate left" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT,"swap left/right controllers" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "console 1" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "console 2" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "console 3" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "console 4" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "start the game" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "the game's controls" },
++		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "console reset" },
++
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "left" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "forward" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "back" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "right" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "push (main action)" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "rotate right" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,     "pull" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,     "rotate left" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT,"swap left/right controllers" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "console 1" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "console 2" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "console 3" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "console 4" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "start the game" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "the game's controls" },
++		{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "console reset" },
++
++		{ 0 },
++	};
++
++	update_variables();
++	if (!MEMORY_loadCartROM(info->data, info->size))
++		return false;
++
++	Environ(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
++
++	pad_setup(info->data, info->size);
++
++	return true;
++}
++
++void retro_unload_game(void)
++{
++	
++}
++
++void retro_run(void)
++{
++	int i = 0;
++	int offset = 0;
++	int color = 0;
++	int row;
++	int col;
++
++	bool updated = false;
++
++	if (Environ(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
++	{
++		update_variables();
++	}
++
++	InputPoll();
++
++	pad_run(); /* ManaGunZ Mod : mgz_pad.h */
++	if(pad_page == 1) /* the game waits behind its controls page */
++	{
++		static int16_t quiet[735*2];
++		pad_draw_page();
++		AudioBatch(quiet, audioSamples);
++		Video(frame, frameWidth, frameHeight, sizeof(pixel_t) * framePitchPixel);
++		return;
++	}
++
++	// grab frame
++	if(hle_state.psu1_hle || hle_state.psu2_hle || hle_state.fast_screen_clear)
++	{
++		CHANNELF_HLE_run();
++	}
++	else
++	{
++		CHANNELF_run();
++	}
++
++	AudioBatch (AUDIO_Buffer, audioSamples);
++	AUDIO_frame(); // notify audio to start new audio frame
++
++	// send frame to libretro
++	VIDEO_drawFrame();
++	// 3x upscale (gives more resolution for OSD)
++	offset = 0;
++	color = 0;
++	for(row=0; row<64; row++)
++	{
++		offset = (row*3)*framePitchPixel;
++		for(col=0; col<102; col++)
++		{
++			color =  VIDEO_Buffer_rgb[row*128+col+4];
++			frame[offset]   = color;
++			frame[offset+1] = color;
++			frame[offset+2] = color;
++
++			frame[offset+framePitchPixel] = color;
++			frame[offset+framePitchPixel+1] = color;
++			frame[offset+framePitchPixel+2] = color;
++
++			frame[offset+2*framePitchPixel] = color;
++			frame[offset+2*framePitchPixel+1] = color;
++			frame[offset+2*framePitchPixel+2] = color;
++			offset+=3;
++		}
++	}
++	// OSD
++	if((joypad0[9]==1) || (joypad1[9]==1)) // Show Controller Swap State 
++	{
++		if(CONTROLLER_swapped())
++		{
++			OSD_drawP1P2();
++		}
++		else
++		{
++			OSD_drawP2P1();
++		}
++	}
++	// Output video
++	Video(frame, frameWidth, frameHeight, sizeof(pixel_t) * framePitchPixel);
++}
++
++unsigned retro_get_region(void)
++{
++	return RETRO_REGION_NTSC;
++}
++
++void retro_get_system_info(struct retro_system_info *info)
++{
++	memset(info, 0, sizeof(*info));
++	info->library_name = "FreeChaF";
++#ifndef GIT_VERSION
++#define GIT_VERSION ""
++#endif
++	info->library_version = "1.0" GIT_VERSION;
++	info->valid_extensions = "bin|rom|chf";
++	info->need_fullpath = false;
++}
++
++void retro_get_system_av_info(struct retro_system_av_info *info)
++{
++#ifdef USE_RGB565
++	int pixelformat = RETRO_PIXEL_FORMAT_RGB565;
++#else
++	int pixelformat = RETRO_PIXEL_FORMAT_XRGB8888;
++#endif	
++
++	memset(info, 0, sizeof(*info));
++	info->geometry.base_width   = frameWidth;
++	info->geometry.base_height  = frameHeight;
++	info->geometry.max_width    = frameWidth;
++	info->geometry.max_height   = frameHeight;
++	info->geometry.aspect_ratio = ((float)frameWidth) / ((float)frameHeight);
++
++	info->timing.fps = DefaultFPS;
++	info->timing.sample_rate = 44100.0;
++
++	Environ(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &pixelformat);
++}
++
++
++void retro_deinit(void) {  }
++
++void retro_reset(void)
++{
++	pad_begun = pad_pick = pad_act = 0;
++	CHANNELF_reset();
++}
++
++struct serialized_state
++{
++	unsigned int CPU_Ticks_Debt;
++	uint8_t Memory[MEMORY_SIZE];
++	uint8_t F8_R[R_SIZE]; // 64 byte Scratchpad
++	uint8_t VIDEO_Buffer[8192];
++	uint8_t Ports[64];
++
++	uint16_t F8_PC0; // Program Counter
++	uint16_t F8_PC1; // Program Counter alternate
++	uint16_t F8_DC0; // Data Counter
++	uint16_t F8_DC1; // Data Counter alternate
++	uint8_t F8_ISAR; // Indirect Scratchpad Address Register (6-bit)
++	uint8_t F8_W; // Status Register (flags)
++
++	uint16_t f2102_state;
++	uint8_t f2102_memory[1024];
++	uint16_t f2102_address;
++	uint8_t f2102_rw;
++	uint8_t F8_A; // Accumulator
++
++	uint8_t VIDEO_ARM, VIDEO_X, VIDEO_Y, VIDEO_Color;
++	uint8_t ControllerEnabled;
++	uint8_t ControllerSwapped;
++
++	uint8_t console_input;
++	uint8_t AUDIO_tone;
++	uint16_t AUDIO_amp;
++
++	struct hle_state_s hle_state;
++
++	unsigned int cursorX;
++	unsigned int cursorDown;
++
++	unsigned int AUDIO_sampleInCycle;
++	unsigned int AUDIO_ticks;
++
++	uint8_t joypad0[10]; // joypad 0 state
++	uint8_t joypad1[10]; // joypad 1 state
++
++	uint8_t CONTROLLER_State[3];
++	uint8_t MEMORY_Multicart;
++};
++
++size_t retro_serialize_size(void)
++{
++	return sizeof (struct serialized_state);
++}
++
++bool retro_serialize(void *data, size_t size)
++{
++  	struct serialized_state *st = data;
++	unsigned int i;
++
++	if (size < sizeof (struct serialized_state))
++		return false;
++
++	memcpy(st->Memory, Memory, MEMORY_SIZE);
++	memcpy(st->F8_R, F8_R, R_SIZE);
++	memcpy(st->VIDEO_Buffer, VIDEO_Buffer_raw, sizeof(VIDEO_Buffer_raw));
++	memcpy(st->Ports, Ports, sizeof(Ports));
++	memcpy(st->f2102_memory, f2102_memory, sizeof(f2102_memory));
++
++	st->F8_A = F8_A;
++	st->F8_ISAR = F8_ISAR;
++	st->F8_W = F8_W;
++
++	st->F8_PC0 = retro_cpu_to_be16(F8_PC0);
++	st->F8_PC1 = retro_cpu_to_be16(F8_PC1);
++	st->F8_DC0 = retro_cpu_to_be16(F8_DC0);
++	st->F8_DC1 = retro_cpu_to_be16(F8_DC1);
++
++	st->VIDEO_X = VIDEO_X;
++	st->VIDEO_Y = VIDEO_Y;
++	st->VIDEO_Color = VIDEO_Color;
++	st->VIDEO_ARM = VIDEO_ARM;
++
++	st->f2102_rw = f2102_rw;
++	st->f2102_address = retro_cpu_to_be16(f2102_address);
++	st->f2102_state = retro_cpu_to_be16(f2102_state);
++
++	st->ControllerEnabled = ControllerEnabled;
++	st->ControllerSwapped = ControllerSwapped;
++	st->console_input = console_input;
++
++	st->AUDIO_tone = AUDIO_tone;
++	st->AUDIO_amp = retro_cpu_to_be16(AUDIO_amp);
++	st->AUDIO_sampleInCycle = retro_cpu_to_be32(AUDIO_sampleInCycle);
++	st->AUDIO_ticks = retro_cpu_to_be32(AUDIO_ticks);
++
++	st->hle_state = hle_state;
++	st->CPU_Ticks_Debt = retro_cpu_to_be32(CPU_Ticks_Debt);
++
++	st->cursorX = retro_cpu_to_be32(cursorX);
++	st->cursorDown = retro_cpu_to_be32(cursorDown);
++
++	for(i=0; i<sizeof(joypad0)/sizeof(joypad0[0]); i++)
++	{
++		st->joypad0[i] = joypad0[i];
++		st->joypad1[i] = joypad1[i];
++	}
++
++	memcpy(st->CONTROLLER_State, CONTROLLER_State, sizeof(st->CONTROLLER_State));
++
++	st->MEMORY_Multicart = MEMORY_Multicart;
++
++	return true;
++}
++
++bool retro_unserialize(const void *data, size_t size)
++{
++  	const struct serialized_state *st = data;
++
++	if (size < sizeof (struct serialized_state) - 41)
++		return false;
++
++	memcpy (Memory, st->Memory, MEMORY_SIZE);
++	memcpy (F8_R, st->F8_R, R_SIZE);
++	memcpy (VIDEO_Buffer_raw, st->VIDEO_Buffer, sizeof(VIDEO_Buffer_raw));
++	memcpy (Ports, st->Ports, sizeof(Ports));
++	memcpy (f2102_memory, st->f2102_memory, sizeof(f2102_memory));
++
++	F8_A = st->F8_A;
++	F8_ISAR = st->F8_ISAR;
++	F8_W = st->F8_W;
++
++	F8_PC0 = retro_be_to_cpu16(st->F8_PC0);
++	F8_PC1 = retro_be_to_cpu16(st->F8_PC1);
++	F8_DC0 = retro_be_to_cpu16(st->F8_DC0);
++	F8_DC1 = retro_be_to_cpu16(st->F8_DC1);
++
++	VIDEO_X = st->VIDEO_X;
++	VIDEO_Y = st->VIDEO_Y;
++	VIDEO_Color = st->VIDEO_Color;
++	VIDEO_ARM = st->VIDEO_ARM;
++
++	f2102_rw = st->f2102_rw;
++	f2102_address = retro_be_to_cpu16(st->f2102_address);
++	f2102_state = retro_be_to_cpu16(st->f2102_state);
++
++	ControllerEnabled = st->ControllerEnabled;
++	ControllerSwapped = st->ControllerSwapped;
++
++	console_input = false;
++	pad_page = 0; pad_begun = 1;
++	hle_state = st->hle_state;
++
++	AUDIO_tone = st->AUDIO_tone;
++	AUDIO_amp = retro_be_to_cpu16(st->AUDIO_amp);
++	CPU_Ticks_Debt = retro_be_to_cpu32(st->CPU_Ticks_Debt);
++
++	if (size >= sizeof (struct serialized_state))
++	{
++		unsigned i;
++
++		cursorX = retro_be_to_cpu16(st->cursorX);
++		cursorDown = retro_be_to_cpu16(st->cursorDown);
++
++		AUDIO_sampleInCycle = retro_be_to_cpu32(st->AUDIO_sampleInCycle);
++		AUDIO_ticks = retro_be_to_cpu32(st->AUDIO_ticks);
++
++		for(i=0; i<sizeof(joypad0)/sizeof(joypad0[0]); i++)
++		{
++			joypad0[i] = st->joypad0[i];
++			joypad1[i] = st->joypad1[i];
++		}
++
++		memcpy(CONTROLLER_State, st->CONTROLLER_State, sizeof(st->CONTROLLER_State));
++
++		MEMORY_Multicart = st->MEMORY_Multicart;
++	} else {
++		hle_state.delay_counter = 0;
++	}
++
++	return true;
++}
++
++#define FREECHAF_MEMORY_MEMBUS 0x100
++#define FREECHAF_MEMORY_F2102 0x101
++
++size_t retro_get_memory_size(unsigned id)
++{
++	switch(id)
++	{
++		case RETRO_MEMORY_SYSTEM_RAM: // System Memory
++			return sizeof(F8_R);
++	
++		case RETRO_MEMORY_VIDEO_RAM: // Video Memory
++			return sizeof(VIDEO_Buffer_raw); //8192
++
++		//case RETRO_MEMORY_SAVE_RAM: // SRAM / Regular save RAM
++		//case RETRO_MEMORY_RTC: // Real-time clock value
++
++	        case FREECHAF_MEMORY_MEMBUS:
++			return sizeof(Memory);
++
++	        case FREECHAF_MEMORY_F2102:
++			return sizeof(f2102_memory);
++
++	}
++	return 0;
++}
++
++void *retro_get_memory_data(unsigned id)
++{
++	switch(id)
++	{
++		case RETRO_MEMORY_SYSTEM_RAM: // System Memory
++			return F8_R;
++	
++		case RETRO_MEMORY_VIDEO_RAM: // Video Memory
++			return VIDEO_Buffer_raw;
++
++		//case RETRO_MEMORY_SAVE_RAM: // SRAM / Regular save RAM
++		//case RETRO_MEMORY_RTC: // Real-time clock value
++
++	        case FREECHAF_MEMORY_MEMBUS:
++			return Memory;
++
++	        case FREECHAF_MEMORY_F2102:
++			return f2102_memory;
++	}
++	return 0;
++}
++
++/* Stubs */
++unsigned int retro_api_version(void) { return RETRO_API_VERSION; }
++void retro_cheat_reset(void) {  }
++void retro_cheat_set(unsigned index, bool enabled, const char *code) {  }
++bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info) { return false; }
++void retro_set_controller_port_device(unsigned port, unsigned device) {  }
+diff --git a/src/mgz_font.h b/src/mgz_font.h
+new file mode 100644
+index 0000000..2ed8a16
+--- /dev/null
++++ b/src/mgz_font.h
+@@ -0,0 +1,310 @@
++/*  RetroArch - A frontend for libretro.
++ *  Copyright (C) 2010-2014 - Hans-Kristian Arntzen
++ *  Copyright (C) 2011-2017 - Daniel De Matteis
++ *
++ *  RetroArch is free software: you can redistribute it and/or modify it under the terms
++ *  of the GNU General Public License as published by the Free Software Found-
++ *  ation, either version 3 of the License, or (at your option) any later version.
++ *
++ *  RetroArch is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ *  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
++ *  PURPOSE.  See the GNU General Public License for more details.
++ *
++ *  You should have received a copy of the GNU General Public License along with RetroArch.
++ *  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef __RARCH_FONT_BITMAP_H
++#define __RARCH_FONT_BITMAP_H
++
++#include <stdint.h>
++
++#define FONT_WIDTH 5
++#define FONT_HEIGHT 10
++/* FONT_HEIGHT_BASELINE_OFFSET:
++ * Distance in pixels from top of character
++ * to baseline */
++#define FONT_HEIGHT_BASELINE_OFFSET 8
++#define FONT_WIDTH_STRIDE (FONT_WIDTH + 1)
++#define FONT_HEIGHT_STRIDE (FONT_HEIGHT + 1)
++
++#define FONT_OFFSET(x) ((x) * ((FONT_HEIGHT * FONT_WIDTH + 7) / 8))
++
++static const unsigned char bitmap_bin[1792] = {
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x00 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x01 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x02 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x03 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x04 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x05 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x06 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x07 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x08 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x09 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x0a */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x0b */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x0c */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x0d */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x0e */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x0f */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x10 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x11 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x12 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x13 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x14 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x15 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x16 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x17 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x18 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x19 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x1a */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x1b */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x1c */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x1d */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x1e */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x1f */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x20 */
++   0x80,0x10,0x42,0x08,0x20,0x00,0x00, /* code=0x21 */
++   0x4A,0x29,0x00,0x00,0x00,0x00,0x00, /* code=0x22 */
++   0x00,0xA8,0xAF,0xD4,0x57,0x00,0x00, /* code=0x23 */
++   0x80,0xF8,0xE2,0xE8,0x23,0x00,0x00, /* code=0x24 */
++   0x60,0x4E,0x44,0x44,0xCE,0x00,0x00, /* code=0x25 */
++   0xC0,0xA4,0x64,0x6A,0xB2,0x00,0x00, /* code=0x26 */
++   0x84,0x10,0x00,0x00,0x00,0x00,0x00, /* code=0x27 */
++   0x88,0x08,0x21,0x84,0x20,0x08,0x00, /* code=0x28 */
++   0x82,0x20,0x84,0x10,0x22,0x02,0x00, /* code=0x29 */
++   0x00,0x90,0xEA,0x2A,0x01,0x00,0x00, /* code=0x2a */
++   0x00,0x10,0xF2,0x09,0x01,0x00,0x00, /* code=0x2b */
++   0x00,0x00,0x00,0x00,0x20,0x02,0x00, /* code=0x2c */
++   0x00,0x00,0xF0,0x01,0x00,0x00,0x00, /* code=0x2d */
++   0x00,0x00,0x00,0x00,0x20,0x00,0x00, /* code=0x2e */
++   0x10,0x22,0x44,0x88,0x10,0x01,0x00, /* code=0x2f */
++   0xC0,0xC5,0x58,0x63,0x74,0x00,0x00, /* code=0x30 */
++   0x80,0x18,0x42,0x08,0x71,0x00,0x00, /* code=0x31 */
++   0xC0,0x45,0xC8,0x44,0xF8,0x00,0x00, /* code=0x32 */
++   0xC0,0x45,0xC8,0x60,0x74,0x00,0x00, /* code=0x33 */
++   0x00,0x31,0x95,0x3E,0x42,0x00,0x00, /* code=0x34 */
++   0xE0,0x87,0xF0,0x60,0x74,0x00,0x00, /* code=0x35 */
++   0x80,0x89,0xF0,0x62,0x74,0x00,0x00, /* code=0x36 */
++   0xE0,0x43,0x84,0x08,0x11,0x00,0x00, /* code=0x37 */
++   0xC0,0xC5,0xE8,0x62,0x74,0x00,0x00, /* code=0x38 */
++   0xC0,0xC5,0xE8,0x21,0x32,0x00,0x00, /* code=0x39 */
++   0x00,0x00,0x02,0x00,0x01,0x00,0x00, /* code=0x3a */
++   0x00,0x00,0x02,0x00,0x11,0x00,0x00, /* code=0x3b */
++   0x00,0x40,0x36,0x18,0x04,0x00,0x00, /* code=0x3c */
++   0x00,0x80,0x0F,0x3E,0x00,0x00,0x00, /* code=0x3d */
++   0x00,0x04,0x83,0x4D,0x00,0x00,0x00, /* code=0x3e */
++   0xC0,0x45,0x88,0x08,0x20,0x00,0x00, /* code=0x3f */
++   0xC0,0xC5,0x5A,0x7B,0xF0,0x00,0x00, /* code=0x40 */
++   0x80,0x10,0xA5,0x5C,0x8C,0x00,0x00, /* code=0x41 */
++   0xE0,0xC5,0xF8,0x62,0x7C,0x00,0x00, /* code=0x42 */
++   0xC0,0xC5,0x10,0x42,0x74,0x00,0x00, /* code=0x43 */
++   0xE0,0xA4,0x18,0x63,0x3A,0x00,0x00, /* code=0x44 */
++   0xE0,0x87,0xF0,0x42,0xF8,0x00,0x00, /* code=0x45 */
++   0xE0,0x87,0xF0,0x42,0x08,0x00,0x00, /* code=0x46 */
++   0xC0,0xC5,0x90,0x63,0xF4,0x00,0x00, /* code=0x47 */
++   0x20,0xC6,0xF8,0x63,0x8C,0x00,0x00, /* code=0x48 */
++   0xC0,0x11,0x42,0x08,0x71,0x00,0x00, /* code=0x49 */
++   0x80,0x43,0x08,0x21,0x7C,0x00,0x00, /* code=0x4a */
++   0x20,0xA6,0x32,0x4A,0x8A,0x00,0x00, /* code=0x4b */
++   0x20,0x84,0x10,0x42,0xF8,0x00,0x00, /* code=0x4c */
++   0x20,0xC6,0xBD,0x6B,0x8D,0x00,0x00, /* code=0x4d */
++   0x60,0xCE,0x5A,0x6B,0xCE,0x00,0x00, /* code=0x4e */
++   0xC0,0xC5,0x18,0x63,0x74,0x00,0x00, /* code=0x4f */
++   0xE0,0xC5,0xF8,0x42,0x08,0x00,0x00, /* code=0x50 */
++   0xC0,0xC5,0x18,0x63,0xF6,0x00,0x00, /* code=0x51 */
++   0xE0,0xC5,0xF8,0x62,0x8C,0x00,0x00, /* code=0x52 */
++   0xC0,0xC5,0xE0,0x60,0x74,0x00,0x00, /* code=0x53 */
++   0xE0,0x13,0x42,0x08,0x21,0x00,0x00, /* code=0x54 */
++   0x20,0xC6,0x18,0x63,0x74,0x00,0x00, /* code=0x55 */
++   0x20,0xC6,0xA8,0x14,0x21,0x00,0x00, /* code=0x56 */
++   0x20,0xD6,0x5A,0x95,0x52,0x00,0x00, /* code=0x57 */
++   0x20,0x46,0x45,0x54,0x8C,0x00,0x00, /* code=0x58 */
++   0x20,0xC6,0xE8,0x08,0x21,0x00,0x00, /* code=0x59 */
++   0xE0,0x43,0x44,0x44,0xF8,0x00,0x00, /* code=0x5a */
++   0x4E,0x08,0x21,0x84,0x10,0x0E,0x00, /* code=0x5b */
++   0x21,0x08,0x41,0x08,0x42,0x10,0x00, /* code=0x5c */
++   0x0E,0x21,0x84,0x10,0x42,0x0E,0x00, /* code=0x5d */
++   0x80,0xA8,0x08,0x00,0x00,0x00,0x00, /* code=0x5e */
++   0x00,0x00,0x00,0x00,0x00,0x1F,0x00, /* code=0x5f */
++   0x80,0x20,0x00,0x00,0x00,0x00,0x00, /* code=0x60 */
++   0x00,0x00,0x07,0x7D,0xF4,0x00,0x00, /* code=0x61 */
++   0x21,0x84,0x17,0x63,0x7C,0x00,0x00, /* code=0x62 */
++   0x00,0x00,0x1F,0x42,0xF0,0x00,0x00, /* code=0x63 */
++   0x10,0x42,0x1F,0x63,0xF4,0x00,0x00, /* code=0x64 */
++   0x00,0x00,0x17,0x7F,0xF0,0x00,0x00, /* code=0x65 */
++   0x5C,0x88,0x27,0x84,0x10,0x00,0x00, /* code=0x66 */
++   0x00,0x00,0x17,0x63,0xF4,0xD0,0x01, /* code=0x67 */
++   0x21,0x84,0x17,0x63,0x8C,0x00,0x00, /* code=0x68 */
++   0x80,0x00,0x43,0x08,0x21,0x00,0x00, /* code=0x69 */
++   0x00,0x01,0x86,0x10,0x42,0xE8,0x00, /* code=0x6a */
++   0x42,0x08,0xA9,0x8C,0x92,0x00,0x00, /* code=0x6b */
++   0x86,0x10,0x42,0x08,0x21,0x00,0x00, /* code=0x6c */
++   0x00,0x80,0x55,0x6B,0xAD,0x00,0x00, /* code=0x6d */
++   0x00,0x80,0x17,0x63,0x8C,0x00,0x00, /* code=0x6e */
++   0x00,0x00,0x17,0x63,0x74,0x00,0x00, /* code=0x6f */
++   0x00,0x80,0x17,0x63,0x7C,0x21,0x00, /* code=0x70 */
++   0x00,0x00,0x1F,0x63,0xF4,0x10,0x02, /* code=0x71 */
++   0x00,0x80,0x36,0x43,0x08,0x00,0x00, /* code=0x72 */
++   0x00,0x00,0x1F,0x1C,0x7C,0x00,0x00, /* code=0x73 */
++   0x40,0x08,0x27,0x84,0xE0,0x00,0x00, /* code=0x74 */
++   0x00,0x80,0x18,0x63,0xF4,0x00,0x00, /* code=0x75 */
++   0x00,0x80,0x18,0x95,0x22,0x00,0x00, /* code=0x76 */
++   0x00,0x80,0x58,0xAB,0x52,0x00,0x00, /* code=0x77 */
++   0x00,0x80,0xA8,0x88,0x8A,0x00,0x00, /* code=0x78 */
++   0x00,0x80,0x18,0x63,0xF4,0xD0,0x01, /* code=0x79 */
++   0x00,0x80,0x8F,0x88,0xF8,0x00,0x00, /* code=0x7a */
++   0x88,0x10,0x22,0x08,0x21,0x08,0x00, /* code=0x7b */
++   0x84,0x10,0x42,0x08,0x21,0x04,0x00, /* code=0x7c */
++   0x82,0x10,0x82,0x08,0x21,0x02,0x00, /* code=0x7d */
++   0x00,0x00,0x60,0x1B,0x00,0x00,0x00, /* code=0x7e */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x7f */
++   0x3F,0xC6,0x18,0x63,0x8C,0xF1,0x03, /* code=0x80 */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x81 */
++   0x00,0x00,0x00,0x00,0x40,0x04,0x00, /* code=0x82 */
++   0x98,0x10,0x47,0x08,0x21,0x44,0x00, /* code=0x83 */
++   0x00,0x00,0x00,0x00,0x50,0x0A,0x00, /* code=0x84 */
++   0x00,0x00,0x00,0x00,0xA8,0x00,0x00, /* code=0x85 */
++   0x84,0x7C,0x42,0x08,0x21,0x04,0x00, /* code=0x86 */
++   0x84,0x7C,0xF2,0x09,0x21,0x04,0x00, /* code=0x87 */
++   0x44,0x01,0x00,0x00,0x00,0x00,0x00, /* code=0x88 */
++   0x60,0x4E,0x44,0x44,0xAD,0x00,0x00, /* code=0x89 */
++   0x8A,0x00,0x1F,0x3E,0x7C,0x00,0x00, /* code=0x8a */
++   0x00,0x00,0x44,0x04,0x41,0x00,0x00, /* code=0x8b */
++   0x40,0x97,0xD2,0x4A,0xD1,0x00,0x00, /* code=0x8c */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x8d */
++   0x8A,0x80,0x8F,0x88,0xF8,0x00,0x00, /* code=0x8e */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x8f */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x90 */
++   0x84,0x20,0x00,0x00,0x00,0x00,0x00, /* code=0x91 */
++   0x08,0x11,0x00,0x00,0x00,0x00,0x00, /* code=0x92 */
++   0x4A,0x51,0x00,0x00,0x00,0x00,0x00, /* code=0x93 */
++   0x94,0x2A,0x00,0x00,0x00,0x00,0x00, /* code=0x94 */
++   0x00,0x00,0xC0,0x18,0x00,0x00,0x00, /* code=0x95 */
++   0x00,0x00,0x00,0x3E,0x00,0x00,0x00, /* code=0x96 */
++   0x00,0x00,0x00,0x3E,0x00,0x00,0x00, /* code=0x97 */
++   0x00,0x00,0x40,0x15,0x00,0x00,0x00, /* code=0x98 */
++   0x00,0x80,0xAF,0xB5,0x06,0x00,0x00, /* code=0x99 */
++   0x8A,0x00,0x1F,0x1C,0x7C,0x00,0x00, /* code=0x9a */
++   0x00,0x00,0x82,0x20,0x22,0x00,0x00, /* code=0x9b */
++   0x00,0x00,0x5D,0x5A,0xD1,0x00,0x00, /* code=0x9c */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0x9d */
++   0x8A,0x80,0x8F,0x88,0xF8,0x00,0x00, /* code=0x9e */
++   0x0A,0xC4,0x18,0x1D,0x21,0x00,0x00, /* code=0x9f */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0xa0 */
++   0x00,0x00,0x02,0x08,0x21,0x84,0x00, /* code=0xa1 */
++   0x00,0x20,0xAE,0x14,0x47,0x00,0x00, /* code=0xa2 */
++   0x98,0x10,0x4F,0x44,0xF8,0x00,0x00, /* code=0xa3 */
++   0x00,0x44,0xA7,0x5C,0x04,0x00,0x00, /* code=0xa4 */
++   0x20,0x46,0x47,0x3E,0x21,0x00,0x00, /* code=0xa5 */
++   0x84,0x10,0x02,0x08,0x21,0x04,0x00, /* code=0xa6 */
++   0x98,0x10,0x17,0xA3,0x23,0x64,0x00, /* code=0xa7 */
++   0x40,0x01,0x00,0x00,0x00,0x00,0x00, /* code=0xa8 */
++   0xC0,0xC5,0x3B,0x6F,0x74,0x00,0x00, /* code=0xa9 */
++   0x04,0x31,0xC5,0x00,0x00,0x00,0x00, /* code=0xaa */
++   0x00,0x00,0xAA,0x8A,0xA2,0x00,0x00, /* code=0xab */
++   0x00,0x00,0xE0,0x21,0x84,0x00,0x00, /* code=0xac */
++   0x00,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0xad */
++   0xC0,0xC5,0x3A,0x67,0x74,0x00,0x00, /* code=0xae */
++   0xE0,0x03,0x00,0x00,0x00,0x00,0x00, /* code=0xaf */
++   0x80,0x38,0x02,0x00,0x00,0x00,0x00, /* code=0xb0 */
++   0x00,0x10,0xF2,0x09,0xF9,0x00,0x00, /* code=0xb1 */
++   0x06,0x11,0xE1,0x00,0x00,0x00,0x00, /* code=0xb2 */
++   0x06,0x19,0x64,0x00,0x00,0x00,0x00, /* code=0xb3 */
++   0x88,0x00,0x00,0x00,0x00,0x00,0x00, /* code=0xb4 */
++   0x00,0x80,0x94,0x52,0xBA,0x21,0x00, /* code=0xb5 */
++   0xC0,0xDF,0x6B,0x29,0xA5,0x94,0x02, /* code=0xb6 */
++   0x00,0x00,0x40,0x00,0x00,0x00,0x00, /* code=0xb7 */
++   0x00,0x00,0x00,0x00,0x60,0x88,0x00, /* code=0xb8 */
++   0xC4,0x10,0xE2,0x00,0x00,0x00,0x00, /* code=0xb9 */
++   0x44,0x29,0x02,0x00,0x00,0x00,0x00, /* code=0xba */
++   0x00,0x80,0xA2,0xA8,0x2A,0x00,0x00, /* code=0xbb */
++   0x30,0xC6,0x44,0x75,0x8F,0x01,0x00, /* code=0xbc */
++   0x30,0xA6,0xA2,0x63,0xCA,0x01,0x00, /* code=0xbd */
++   0x51,0x4E,0x55,0x75,0x8F,0x01,0x00, /* code=0xbe */
++   0x00,0x00,0x02,0x88,0x08,0xD1,0x01, /* code=0xbf */
++   0x82,0x00,0xE2,0x5C,0x8C,0x00,0x00, /* code=0xc0 */
++   0x88,0x00,0xE2,0x5C,0x8C,0x00,0x00, /* code=0xc1 */
++   0x44,0x01,0xE2,0x5C,0x8C,0x00,0x00, /* code=0xc2 */
++   0x54,0x01,0xE2,0x5C,0x8C,0x00,0x00, /* code=0xc3 */
++   0x40,0x01,0xE2,0x5C,0x8C,0x00,0x00, /* code=0xc4 */
++   0xC4,0x11,0xE2,0x5C,0x8C,0x00,0x00, /* code=0xc5 */
++   0xC0,0x1B,0xE3,0x4A,0xE9,0x00,0x00, /* code=0xc6 */
++   0xC0,0xC5,0x10,0x42,0x74,0x44,0x00, /* code=0xc7 */
++   0x82,0x80,0x1F,0x5E,0xF8,0x00,0x00, /* code=0xc8 */
++   0x88,0x80,0x1F,0x5E,0xF8,0x00,0x00, /* code=0xc9 */
++   0x44,0x81,0x1F,0x5E,0xF8,0x00,0x00, /* code=0xca */
++   0x40,0x81,0x1F,0x5E,0xF8,0x00,0x00, /* code=0xcb */
++   0x82,0x00,0x47,0x08,0x71,0x00,0x00, /* code=0xcc */
++   0x88,0x00,0x47,0x08,0x71,0x00,0x00, /* code=0xcd */
++   0x44,0x01,0x47,0x08,0x71,0x00,0x00, /* code=0xce */
++   0x40,0x01,0x47,0x08,0x71,0x00,0x00, /* code=0xcf */
++   0xC0,0x28,0x79,0xA5,0x32,0x00,0x00, /* code=0xd0 */
++   0x54,0x81,0x59,0x6B,0xCE,0x00,0x00, /* code=0xd1 */
++   0x82,0x00,0x17,0x63,0x74,0x00,0x00, /* code=0xd2 */
++   0x88,0x00,0x17,0x63,0x74,0x00,0x00, /* code=0xd3 */
++   0x44,0x01,0x17,0x63,0x74,0x00,0x00, /* code=0xd4 */
++   0x54,0x01,0x17,0x63,0x74,0x00,0x00, /* code=0xd5 */
++   0x40,0x01,0x17,0x63,0x74,0x00,0x00, /* code=0xd6 */
++   0x00,0x44,0x45,0x54,0x04,0x00,0x00, /* code=0xd7 */
++   0xC0,0xC5,0x5C,0x67,0x74,0x00,0x00, /* code=0xd8 */
++   0x82,0x80,0x18,0x63,0x74,0x00,0x00, /* code=0xd9 */
++   0x88,0x80,0x18,0x63,0x74,0x00,0x00, /* code=0xda */
++   0x44,0x81,0x18,0x63,0x74,0x00,0x00, /* code=0xdb */
++   0x40,0x81,0x18,0x63,0x74,0x00,0x00, /* code=0xdc */
++   0x88,0xC4,0x18,0x1D,0x21,0x00,0x00, /* code=0xdd */
++   0x40,0x08,0x27,0xA5,0x13,0x02,0x00, /* code=0xde */
++   0xC0,0x49,0xE9,0xA4,0x74,0x01,0x00, /* code=0xdf */
++   0x82,0x00,0x07,0x7D,0xF4,0x00,0x00, /* code=0xe0 */
++   0x88,0x00,0x07,0x7D,0xF4,0x00,0x00, /* code=0xe1 */
++   0x44,0x01,0x07,0x7D,0xF4,0x00,0x00, /* code=0xe2 */
++   0x54,0x01,0x07,0x7D,0xF4,0x00,0x00, /* code=0xe3 */
++   0x40,0x01,0x07,0x7D,0xF4,0x00,0x00, /* code=0xe4 */
++   0xC4,0x11,0x07,0x7D,0xF4,0x00,0x00, /* code=0xe5 */
++   0x00,0x00,0x45,0x5D,0xD1,0x00,0x00, /* code=0xe6 */
++   0x00,0x00,0x1F,0x42,0xF0,0x44,0x00, /* code=0xe7 */
++   0x82,0x00,0x17,0x7F,0xF0,0x00,0x00, /* code=0xe8 */
++   0x88,0x00,0x17,0x7F,0xF0,0x00,0x00, /* code=0xe9 */
++   0x44,0x01,0x17,0x7F,0xF0,0x00,0x00, /* code=0xea */
++   0x40,0x01,0x17,0x7F,0xF0,0x00,0x00, /* code=0xeb */
++   0x82,0x00,0x43,0x08,0x21,0x00,0x00, /* code=0xec */
++   0x88,0x00,0x43,0x08,0x21,0x00,0x00, /* code=0xed */
++   0x44,0x01,0x43,0x08,0x21,0x00,0x00, /* code=0xee */
++   0x40,0x01,0x43,0x08,0x21,0x00,0x00, /* code=0xef */
++   0xC0,0x22,0xE8,0x63,0x74,0x00,0x00, /* code=0xf0 */
++   0x54,0x81,0x17,0x63,0x8C,0x00,0x00, /* code=0xf1 */
++   0x82,0x00,0x17,0x63,0x74,0x00,0x00, /* code=0xf2 */
++   0x88,0x00,0x17,0x63,0x74,0x00,0x00, /* code=0xf3 */
++   0x44,0x01,0x17,0x63,0x74,0x00,0x00, /* code=0xf4 */
++   0xAA,0x00,0x17,0x63,0x74,0x00,0x00, /* code=0xf5 */
++   0x40,0x01,0x17,0x63,0x74,0x00,0x00, /* code=0xf6 */
++   0x00,0x10,0xF0,0x01,0x01,0x00,0x00, /* code=0xf7 */
++   0x00,0x00,0x97,0xEB,0x74,0x00,0x00, /* code=0xf8 */
++   0x82,0x80,0x18,0x63,0xF4,0x00,0x00, /* code=0xf9 */
++   0x88,0x80,0x18,0x63,0xF4,0x00,0x00, /* code=0xfa */
++   0x44,0x81,0x18,0x63,0xF4,0x00,0x00, /* code=0xfb */
++   0x40,0x81,0x18,0x63,0xF4,0x00,0x00, /* code=0xfc */
++   0x88,0x80,0x18,0x63,0xF4,0xD0,0x01, /* code=0xfd */
++   0x20,0x84,0x17,0x63,0x7C,0x21,0x00, /* code=0xfe */
++   0x40,0x81,0x18,0x63,0xF4,0xD0,0x01  /* code=0xff */
++};
++
++typedef struct
++{
++   bool **lut;
++   uint16_t glyph_min;
++   uint16_t glyph_max;
++} bitmapfont_lut_t;
++
++/* Generates a boolean LUT:
++ *   lut[num_glyphs][glyph_width * glyph_height]
++ * LUT value is 'true' if glyph pixel has a
++ * non-zero value.
++ * Returned object must be freed using
++ * bitmapfont_free_lut().
++ * Returns NULL in the event of an error. */
++bitmapfont_lut_t *bitmapfont_get_lut(void);
++
++void bitmapfont_free_lut(bitmapfont_lut_t *font);
++
++#endif
+diff --git a/src/mgz_pad.h b/src/mgz_pad.h
+new file mode 100644
+index 0000000..d5a8d4c
+--- /dev/null
++++ b/src/mgz_pad.h
+@@ -0,0 +1,284 @@
++/* ManaGunZ Mod : the Channel F's controls on a PS3 pad (part of FreeChaF, GPLv3 or later).
++ * The console has 4 buttons of its own and a knob that is pushed, pulled and twisted ; every game uses them its own way. Here :
++ *  - START presses the console button the game is waiting for (its "G?", "M?" and "S?" prompts are read from the picture),
++ *  - Cross does the game's main action, and starts the game at a prompt,
++ *  - with one pad, a game where the players take turns gets it on both of the console's controllers (Alien Invasion's
++ *    one-player ship is on the left one, Blackjack waits for both players' bets),
++ *  - a page with the game's controls is shown at the start (any button closes it) and with L3. */
++#include "mgz_font.h"
++
++#define P_FWD 0x08
++#define P_BACK 0x04
++#define P_LEFT 0x02
++#define P_RIGHT 0x01
++#define P_PUSH 0x80
++#define P_PULL 0x40
++#define P_TWR 0x20
++#define P_TWL 0x10
++
++enum { F_BOTH = 1, F_LR_TWIST = 2, F_CROSS_PULL = 4, F_CROSS_TWIST = 8, F_CROSS_FWD = 16, F_PINBALL = 32, F_ALIEN = 64, F_WHIZ = 128,
++	F_BASEBALL = 256, F_TTT = 512, F_BLACKJACK = 1024 };
++
++/* g : START at "G?" (with one pad : g1) ; first, then : START without a prompt on the screen, the first time and later (0 : nothing) */
++struct pad_game { uint32_t crc; uint8_t g, g1, first, then; int flags; const char *name; const char *text; };
++
++static const struct pad_game PAD_GAMES[] = {
++	{0xFF4768B0, 1,1,1,4, F_BOTH|F_TTT, "Tic-Tac-Toe, Shooting Gallery, Doodle",
++		"1 Tic-Tac-Toe    2 Shooting Gallery\n3 Doodle         4 Quadra-Doodle\n\nTic-Tac-Toe: left / right moves the dot,\nCross places your X, Triangle: new game\nShooting Gallery: Cross fires\nDoodle: D-pad draws,\nCircle: next colour, Square: dot size"},
++	{0x1570934B, 1,1,1,4, 0, "Desert Fox, Shooting Gallery",
++		"1 Desert Fox (2 players)\n2 Shooting Gallery\n\nD-pad: drive the tank\nSquare / Circle: turn the gun\nCross: fire"},
++	{0xE98D4456, 1,1,1,4, F_BOTH|F_BLACKJACK, "Video Blackjack",
++		"CUT?  Cross cuts the cards\nBET?  Circle: more, Square: less,\n      Cross: place the bet\nHIT?  Cross: take a card,\n      Triangle: stay\n\nWith one pad you play both hands.\nR1 at CUT? or BET?: choose the players\n(1 left, 2 both, 3 right)"},
++	{0x5357C5F6, 1,2,1,4, F_BOTH, "Spitfire",
++		"1 Two players    2 One player\n\nUp: dive, Down: climb\nCross: fire"},
++	{0x22EF49E8, 1,1,1,4, 0, "Space War",
++		"Two players\n\nD-pad: move the ship\nSquare / Circle: aim left / right\nCross: fire"},
++	{0x24DA0529, 1,1,1,4, F_BOTH, "Math Quiz I",
++		"1 Addition       2 Subtraction\n\nCircle: ones digit, Square: tens digit\nLeft: go to the hundreds, Right: back\nCross: enter the answer\nTriangle: next problem"},
++	{0x4AA7EA97, 1,1,1,4, F_BOTH, "Math Quiz II",
++		"1 Multiplication 2 Division\n\nCircle: ones digit, Square: tens digit\nLeft: go to the hundreds, Right: back\nCross: enter the answer\nTriangle: next problem"},
++	{0xBB4C24A2, 1,1,1,4, F_BOTH, "Magic Numbers",
++		"1 Mind Reader    2 Nim\n\nD-pad: choose the digit or square\nSquare / Circle: change the number\nCross: enter\nTriangle: new game"},
++	{0x6A64DDA3, 1,1,1,4, F_CROSS_TWIST, "Drag Race",
++		"G? car speed: 1 slow to 4 fast\nM? 1 practice, 2 or 3 no stall, 4 stall\nS? 1 no sound, 2 to 4 sound\n\nCross or Circle: rev the engine\nGears (hold the direction):\n1 up + left      3 up + right\n2 down + left    4 down + right"},
++	{0x4D42B296, 1,1,1,4, 0, "Maze, Jailbreak, Blind-Man's-Bluff",
++		"1 Maze           2 Jailbreak\n3 Blind-man's    4 Trailblazer\n\nD-pad: move through the maze\nAfter a game, the D-pad chooses the next\none and its speed"},
++	{0xA1731B52, 1,1,1,4, F_BOTH, "Backgammon, Acey-Deucey",
++		"1 Backgammon     2 Acey-Deucey\n\nCircle: roll the dice, change their order\nD-pad: move the cursor\nCross: move the stone\nTriangle: use the pair (Acey-Deucey)"},
++	{0x01129BCD, 1,1,1,4, F_BASEBALL, "Baseball",
++		"Two players. START begins each inning.\n\nAt bat: Cross swings\nIn the field: Cross pitches,\nUp slows the ball, Square / Circle curve it,\nLeft / Right move the outfield"},
++	{0x38241E4F, 1,1,1,4, 0, "Robot War, Torpedo Alley",
++		"1 Robot War      2 Torpedo Alley\n\nRobot War: M? speed, 1 slow to 4 fast.\nD-pad: run; trick the robots into the posts\nTorpedo Alley: Square / Circle: aim,\nCross: fire"},
++	{0xDBDC56BF, 1,1,1,4, F_BOTH, "Sonar Search",
++		"1 One player     2 Two players\n\nD-pad: move the target\nCross: fire"},
++	{0x104B5E18, 1,1,1,4, F_BOTH|F_CROSS_PULL, "Memory Match",
++		"1 Super Cipher   2 Cipher\n3 Super Symbol   4 Symbol\nM? 1 one player, 2 two players\n\nD-pad: move the cursor\nCross: uncover a square"},
++	{0xE3C1811C, 1,1,1,0, 0, "Dodge It",
++		"1 One player, slow (2 to 4: others)\n\nD-pad: move away from the ball\nCross (held at the end): same game again"},
++	{0xC610B330, 0,0,0,0, F_BOTH|F_PINBALL, "Pinball Challenge",
++		"G? game, M? mode, then the paddle's size:\nLeft / Right: change, Cross: accept\n\nLeft / Right: move the paddle\n+ Up / Down: faster / slower\nCross: serve the ball"},
++	{0x9238D6CE, 1,1,1,4, F_BOTH|F_LR_TWIST, "Hangman",
++		"1 One player     2 Two players\n3, 4 the same with a score\nMODE? BOOK? TIME?: START skips them\n\nLeft / Right: change the letter\nCross: enter it\nTriangle: erase the word"},
++	{0xFDAE7044, 1,1,1,0, F_BOTH, "Checkers",
++		"Against the console.\n\nHold the D-pad diagonally: move the square\nCross: take and place a piece\nTriangle: confirm the move"},
++	{0x94322C79, 1,1,1,4, F_BOTH|F_CROSS_FWD, "Bowling",
++		"1 One player     2 Two players\n3, 4 the same with splits\n\nCross or Up: release the ball\nLeft / Right: curve it\nCross at the end: another game"},
++	{0xB7EABD08, 1,1,1,0, 0, "Slot Machine",
++		"1 The wheels stop alone\n2 You stop each wheel\n\nD-pad: choose the purse, then the cost\nCross: accept, play, stop a wheel"},
++	{0xC8EF3410, 1,1,1,0, 0, "Galactic Space Wars, Lunar Lander",
++		"1 Space Wars (starts by itself)\n2 Lunar Lander\n\nSpace Wars: D-pad: look around,\nCross: fire\nLunar Lander: Up: engines,\nLeft / Right: steer"},
++	{0xA1AE99BE, 1,1,1,0, 0, "Pro Football",
++		"Two players. 1 slowest to 4 fastest.\n\nChoose a play: hold one of the 8\ndirections and press Circle\nDown: start the play (within 5 seconds)\nD-pad: run\nCross: pass (+ Square: up, Circle: down)"},
++	{0x5AA30C12, 1,1,1,0, F_BOTH, "Casino Poker", 
++		"START begins the game.\n\nThe D-pad, Cross, Triangle, Square and\nCircle are the console's knob."},
++	{0x65FDFE49, 0,0,0,0, F_WHIZ, "Video Whizball",
++		"Two players.\nCross: game number (Square / Circle: change)\nSTART or Triangle: play\n\nD-pad: move\nSquare / Circle: turn the gun\nCross: fire"},
++	{0x85E00865, 0,0,0,0, F_BOTH|F_ALIEN, "Alien Invasion",
++		"Square / Circle: game number\n(1 to 4: one player, 5 to 10: two)\nSTART: play (hold it a moment)\n\nLeft / Right: move\nCross: fire\nL2: sound on / off"},
++	{0x04FB6DCE, 1,1,1,0, F_BOTH, "Schach (chess)",
++		"START shows the board.\n\nD-pad: move the square\nCross: take and place a piece"},
++	{0x42727AD5, 1,1,1,1, 0, "Demonstration Cartridge", "START goes on to the next page."},
++	{0x44CF1D89, 0,0,0,0, 0, "Visual Demo", "Plays by itself."},
++};
++static const struct pad_game PAD_OTHER = {0, 1,1,1,4, 0, "Fairchild Channel F",
++	"D-pad: move\nCross: push the knob down\nTriangle: pull it up\nSquare / Circle: twist it left / right\n\nG? on the screen: choose a game\nM? mode or speed,  S? ready"};
++
++static const struct pad_game *pad_game = &PAD_OTHER;
++static uint8_t pad_page;        /* the controls page : 1 shown, 2 closed, its button still held */
++static uint8_t pad_two;         /* the second pad was used */
++static uint8_t pad_begun;       /* a console button went to the game since the reset */
++static uint8_t pad_pick;        /* the console button given at "G?" */
++static uint8_t pad_act;         /* what START (or Cross at a prompt) is doing : 1-4 console button, 5 pull, 6 push on both */
++static uint8_t pad_act_left;    /* ... for this many frames at least */
++static uint8_t pad_act_held;
++static uint8_t pad_cross_eaten; /* Cross started something : not a push until it's released */
++static uint16_t pad_was[2];
++
++static void pad_setup(const void *data, size_t size)
++{
++	uint32_t c = 0xFFFFFFFF; size_t i; int k;
++	const uint8_t *d = (const uint8_t *) data;
++	for(i=0; d && i<size; i++) { c ^= d[i]; for(k=0; k<8; k++) c = (c >> 1) ^ (0xEDB88320 & (0 - (c & 1))); }
++	c = ~c;
++	pad_game = &PAD_OTHER;
++	for(i=0; i<sizeof(PAD_GAMES)/sizeof(PAD_GAMES[0]); i++) if(PAD_GAMES[i].crc == c) pad_game = &PAD_GAMES[i];
++	pad_page = 1; pad_two = pad_begun = pad_pick = pad_act = pad_act_left = pad_act_held = pad_cross_eaten = 0;
++	pad_was[0] = pad_was[1] = 0;
++}
++
++/* the console's letters, 5x5, 6 apart (as its own program and most games draw them) */
++static const uint8_t *pad_glyph(char c)
++{
++	static const uint8_t G[5] = {31,16,19,17,31}, S[5] = {31,16,31,1,31}, M[5] = {31,21,21,21,21}, Q[5] = {31,1,7,0,4},
++		U[5] = {17,17,17,17,31}, T[5] = {31,4,4,4,4}, q[5] = {31,17,7,0,4}; /* q : Pinball Challenge's own ? */
++	switch(c) { case 'G': return G; case 'S': return S; case 'M': return M; case 'U': return U; case 'T': return T; case 'q': return q; }
++	return Q;
++}
++static int pad_seen(const char *t)
++{
++	int x, y, n = strlen(t), i, r, b;
++	for(y=1; y<58; y++) for(x=4; x + n*6 < 108; x++)
++	{
++		const uint8_t *p = VIDEO_Buffer_raw + y*128 + x;
++		uint8_t bg = p[-1] & 3, fg = 0; int set = 0, bad = 0;
++		for(i=0; i<n && !bad; i++)
++		{
++			const uint8_t *g = pad_glyph(t[i]);
++			set = 0; /* (Memory Match : a blue M, a red ?) */
++			for(r=0; r<5 && !bad; r++) for(b=0; b<6; b++)
++			{
++				uint8_t v = p[r*128 + i*6 + b] & 3;
++				if(b < 5 && ((g[r] >> (4 - b)) & 1)) { if(!set) { fg = v; set = 1; } if(v != fg || v == bg) { bad = 1; break; } }
++				else if(v != bg) { bad = 1; break; }
++			}
++		}
++		if(!bad) return 1;
++	}
++	return 0;
++}
++
++/* what START does now : 1-4 a console button, 5 the knob pulled, 6 both knobs pushed, 0 nothing */
++static int pad_start(int prompt_only)
++{
++	int fl = pad_game->flags;
++	if(fl & F_PINBALL) return (pad_seen("?") || pad_seen("q")) ? 5 : 0;
++	if(pad_seen("G?")) return pad_two ? pad_game->g : pad_game->g1;
++	if(pad_seen("M?")) return 1;
++	if(pad_seen("S?")) return 4;
++	if(prompt_only) return 0;
++	if(fl & (F_ALIEN | F_WHIZ)) return 5;
++	if(fl & F_BASEBALL) return 6;
++	return pad_begun ? pad_game->then : pad_game->first;
++}
++
++static void pad_run(void)
++{
++	static const uint8_t ids[16] = { RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT,
++		RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_A,
++		RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_R2,
++		RETRO_DEVICE_ID_JOYPAD_START, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_L3, RETRO_DEVICE_ID_JOYPAD_R3 };
++	enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, CROSS = 16, TRI = 32, SQU = 64, CIR = 128, CON = 256, START = 4096, SEL = 8192, L3 = 16384, R3 = 32768 };
++	uint16_t now[2], hit[2], any, anyhit;
++	uint8_t knob[2], con = 0;
++	int p, k, fl = pad_game->flags, ask;
++
++	for(p=0; p<2; p++)
++	{
++		int lx = InputState(p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
++		int ly = InputState(p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
++		int rx = InputState(p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
++		int ry = InputState(p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
++		now[p] = 0;
++		for(k=0; k<16; k++) if(InputState(p, RETRO_DEVICE_JOYPAD, 0, ids[k])) now[p] |= 1 << k;
++		if(ly < -16000) now[p] |= UP;
++		if(ly >  16000) now[p] |= DOWN;
++		if(lx < -16000) now[p] |= LEFT;
++		if(lx >  16000) now[p] |= RIGHT;
++		if(rx < -16000) now[p] |= SQU;
++		if(rx >  16000) now[p] |= CIR;
++		if(ry < -16000) now[p] |= TRI;
++		if(ry >  16000) now[p] |= CROSS;
++		hit[p] = now[p] & ~pad_was[p];
++		pad_was[p] = now[p];
++	}
++	any = now[0] | now[1]; anyhit = hit[0] | hit[1];
++	if(now[1]) pad_two = 1;
++
++	/* the page : the game waits ; the button that closes it isn't given to the game */
++	if(pad_page == 0 && (anyhit & L3)) { pad_page = 1; anyhit = 0; }
++	if(pad_page == 1 && anyhit) pad_page = 2;
++	if(pad_page == 2 && any == 0) pad_page = 0;
++	if(pad_page) { any = anyhit = now[0] = now[1] = hit[0] = hit[1] = 0; }
++
++	if(anyhit & SEL) CONTROLLER_swap();
++	if(anyhit & R3) { CHANNELF_reset(); pad_begun = pad_pick = pad_act = pad_act_left = 0; }
++
++	/* START, and Cross at a prompt */
++	if(pad_cross_eaten && !(any & CROSS)) pad_cross_eaten = 0;
++	if((anyhit & START) || ((anyhit & CROSS) && pad_start(1)))
++	{
++		pad_act = pad_start(0);
++		pad_act_held = (anyhit & START) ? 1 : 2;
++		pad_act_left = (pad_act >= 5 && !(fl & F_PINBALL)) ? 30 : 8; /* (Alien Invasion and Whizball look at the knob now and then only) */
++		if(!(anyhit & START)) pad_cross_eaten = 1;
++	}
++	if(pad_act)
++	{
++		if(pad_act_left) pad_act_left--;
++		else if(!(any & (pad_act_held == 1 ? START : CROSS))) pad_act = 0;
++	}
++
++	/* the console's own buttons */
++	for(k=0; k<4; k++) if(any & (CON << k)) con |= 1 << k;
++	if(pad_act >= 1 && pad_act <= 4) con |= 1 << (pad_act - 1);
++	if(con && !(CONTROLLER_State[0] & 0x0F))
++	{
++		if((fl & F_TTT) && pad_seen("G?")) for(k=0; k<4; k++) if(con & (1 << k)) pad_pick = k + 1;
++		pad_begun = 1;
++	}
++	CONTROLLER_setInput(0, con);
++
++	/* the knobs */
++	ask = (fl & F_PINBALL) ? (pad_seen("?") || pad_seen("q")) : (fl & F_BLACKJACK) ? pad_seen("UT?") : 0;
++	for(p=0; p<2; p++)
++	{
++		uint16_t n = now[p];
++		uint8_t v = 0;
++		if(n & UP) v |= P_FWD;
++		if(n & DOWN) v |= P_BACK;
++		if(n & LEFT) v |= P_LEFT;
++		if(n & RIGHT) v |= P_RIGHT;
++		if(n & CIR) v |= P_TWR;
++		if(n & SQU) v |= P_TWL;
++		if(n & TRI) v |= P_PULL;
++		if((n & CROSS) && !pad_cross_eaten)
++		{
++			if(ask || (fl & F_CROSS_PULL)) v |= P_PULL;
++			else if(fl & F_CROSS_TWIST) v |= P_TWR;
++			else v |= P_PUSH;
++			if(fl & F_CROSS_FWD) v |= P_FWD;
++		}
++		if((fl & F_LR_TWIST) || ((fl & F_PINBALL) && ask))
++		{
++			v &= ~(P_LEFT | P_RIGHT);
++			if(n & LEFT) v |= P_TWL;
++			if(n & RIGHT) v |= P_TWR;
++		}
++		/* (Tic-Tac-Toe : pulled places the X, pushed erases the board) */
++		if((fl & F_TTT) && pad_pick == 1) v = (v & 0x3F) | ((v & P_PUSH) >> 1) | ((v & P_PULL) << 1);
++		knob[p] = v;
++	}
++	if((fl & F_BOTH) && !pad_two) knob[1] = knob[0];
++	if(pad_act == 5) { knob[0] |= P_PULL; if(!pad_two) knob[1] |= P_PULL; }
++	if(pad_act == 6) { knob[0] |= P_PUSH; knob[1] |= P_PUSH; }
++	CONTROLLER_setInput(1, knob[0]);
++	CONTROLLER_setInput(2, knob[1]);
++
++	joypad0[9] = (now[0] & SEL) ? 1 : 0; /* (the picture of the swapped controllers) */
++	joypad1[9] = (now[1] & SEL) ? 1 : 0;
++}
++
++/* the page */
++static void pad_text(int x, int y, const char *t, pixel_t c)
++{
++	int x0 = x, i, j;
++	for(; *t; t++)
++	{
++		if(*t == '\n') { x = x0; y += 10; continue; }
++		if(y + FONT_HEIGHT > frameHeight || x + FONT_WIDTH > frameWidth) continue;
++		for(j=0; j<FONT_HEIGHT; j++) for(i=0; i<FONT_WIDTH; i++)
++			if(bitmap_bin[FONT_OFFSET((uint8_t) *t) + ((i + j*FONT_WIDTH) >> 3)] & (1 << ((i + j*FONT_WIDTH) & 7)))
++				frame[(y + j)*framePitchPixel + x + i] = c;
++		x += FONT_WIDTH_STRIDE;
++	}
++}
++static void pad_draw_page(void)
++{
++	int i;
++	for(i=0; i<frameSize; i++) frame[i] = vRGB(0x10, 0x18, 0x38);
++	pad_text(20, 12, pad_game->name, YELLOW);
++	pad_text(20, 27, pad_game->text, WHITE);
++	pad_text(20, 122, "START: begin", GREEN);
++	pad_text(20, 132, "L1 R1 L2 R2: console buttons 1 2 3 4\nSELECT: use the other controller\nR3: reset     L3: this page", GRAY_CC);
++	pad_text(20, 170, "Press any button to play", GREEN);
++}

@@ -1,0 +1,28 @@
+--- mednafen/pce_fast/vdc.c.orig
++++ mednafen/pce_fast/vdc.c
+@@ -170,6 +170,12 @@
+                   | (vdc_spread8((uint8) bitplane1)       << 1);
+          uint64 hi = vdc_spread8((uint8)(bitplane0 >> 8))
+                   | (vdc_spread8((uint8)(bitplane1 >> 8)) << 1);
++#ifdef MSB_FIRST
++         /* ManaGunZ Mod : lane x must land in byte x ; memcpy of a uint64 on a big-endian CPU put lane 7 in byte 0
++          * (every 8-pixel strip of every sprite mirrored on the PS3) */
++         lo = __builtin_bswap64(lo);
++         hi = __builtin_bswap64(hi);
++#endif
+          memcpy(tc,     &lo, 8);
+          memcpy(tc + 8, &hi, 8);
+       }
+@@ -195,6 +201,12 @@
+                   | (vdc_spread8((uint8)(bitplane1 >> 8)) << 1)
+                   | (vdc_spread8((uint8)(bitplane2 >> 8)) << 2)
+                   | (vdc_spread8((uint8)(bitplane3 >> 8)) << 3);
++#ifdef MSB_FIRST
++         /* ManaGunZ Mod : lane x must land in byte x ; memcpy of a uint64 on a big-endian CPU put lane 7 in byte 0
++          * (every 8-pixel strip of every sprite mirrored on the PS3) */
++         lo = __builtin_bswap64(lo);
++         hi = __builtin_bswap64(hi);
++#endif
+          memcpy(tc,     &lo, 8);
+          memcpy(tc + 8, &hi, 8);
+       }

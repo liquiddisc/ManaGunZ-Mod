@@ -1,0 +1,144 @@
+--- puae_ps3_headers.h.orig
++++ deps-ps3/ps3_headers.h
+@@ -1,8 +1,10 @@
+ #include <unistd.h>
+ #include <sys/stat.h>
+ #include <sys/time.h>
++#ifndef __PSL1GHT__ /* (Sony SDK headers ; PSL1GHT : ManaGunZ Mod build) */
+ #include <sys/sys_time.h>
+ #include <sys/timer.h>
++#endif
+ #include <dirent.h>
+ #include <sys/cdefs.h>
+ #include <ctype.h>
+@@ -36,5 +38,7 @@
+ #endif
+ 
+ int gettimeofday(struct timeval* tv, void* blah);
++#ifndef __PSL1GHT__
+ int ftime(struct timeb* tb);
+ #endif
++#endif
+--- puae_ps3_functions.c.orig
++++ deps-ps3/ps3_functions.c
+@@ -11,3 +11,79 @@
+ 	return 0;
+ }
+ #endif
++
++#ifdef __PSL1GHT__
++/* ManaGunZ Mod : semaphores and threads for PSL1GHT (see semaphore.h) */
++#include <string.h>
++#include <stdlib.h>
++#include <sys/thread.h>
++#include <sys/sem.h>
++#include "semaphore.h"
++
++int sem_init(sem_t *sem, int pshared, unsigned int value)
++{
++   sys_sem_attr_t a;
++   (void) pshared;
++   memset(&a, 0, sizeof(a));
++   a.attr_protocol = SYS_SEM_ATTR_PROTOCOL;
++   a.attr_pshared = SYS_SEM_ATTR_PSHARED;
++   strcpy(a.name, "puae");
++   sem->ok = (sysSemCreate(&sem->s, &a, (s32) value, 0x7FFFFFFF) == 0);
++   return sem->ok ? 0 : -1;
++}
++int sem_destroy(sem_t *sem) { if (sem->ok) sysSemDestroy(sem->s); sem->ok = 0; return 0; }
++int sem_close(sem_t *sem) { return sem_destroy(sem); }
++int sem_post(sem_t *sem) { return (sem->ok && sysSemPost(sem->s, 1) == 0) ? 0 : -1; }
++int sem_wait(sem_t *sem) { return (sem->ok && sysSemWait(sem->s, 0) == 0) ? 0 : -1; }
++int sem_trywait(sem_t *sem) { return (sem->ok && sysSemTryWait(sem->s) == 0) ? 0 : -1; }
++int sem_getvalue(sem_t *sem, int *sval) { s32 v = 0; if (!sem->ok || sysSemGetValue(sem->s, &v)) return -1; *sval = v; return 0; }
++
++/* pthread_t (32 bits) : an index into this table of PPU thread IDs (64 bits) */
++#define MGZ_MAX_THREADS 64
++static sys_ppu_thread_t mgz_tid[MGZ_MAX_THREADS + 1];
++typedef struct { void *(*f)(void *); void *arg; } mgz_start_t;
++static void mgz_thread_entry(void *p)
++{
++   mgz_start_t s = *(mgz_start_t *) p;
++   free(p);
++   s.f(s.arg);
++   sysThreadExit(0);
++}
++int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start)(void *), void *arg)
++{
++   int k;
++   (void) attr;
++   for (k = 1; k <= MGZ_MAX_THREADS && mgz_tid[k]; k++);
++   if (k > MGZ_MAX_THREADS) return -1;
++   mgz_start_t *s = (mgz_start_t *) malloc(sizeof(*s));
++   if (!s) return -1;
++   s->f = start; s->arg = arg;
++   if (sysThreadCreate(&mgz_tid[k], mgz_thread_entry, s, 1001, 0x40000, THREAD_JOINABLE, "puae") != 0) { free(s); mgz_tid[k] = 0; return -1; }
++   if (thread) *thread = (pthread_t) k;
++   return 0;
++}
++int pthread_join(pthread_t thread, void **retval)
++{
++   u64 r = 0;
++   if (thread < 1 || thread > MGZ_MAX_THREADS || !mgz_tid[thread]) return -1;
++   sysThreadJoin(mgz_tid[thread], &r);
++   mgz_tid[thread] = 0;
++   if (retval) *retval = (void *) (unsigned long) r;
++   return 0;
++}
++int pthread_detach(pthread_t thread)
++{
++   if (thread < 1 || thread > MGZ_MAX_THREADS || !mgz_tid[thread]) return -1;
++   sysThreadDetach(mgz_tid[thread]);
++   mgz_tid[thread] = 0;
++   return 0;
++}
++pthread_t pthread_self(void)
++{
++   sys_ppu_thread_t me = 0;
++   int k;
++   sysThreadGetId(&me);
++   for (k = 1; k <= MGZ_MAX_THREADS; k++) if (mgz_tid[k] == me) return (pthread_t) k;
++   return 0;
++}
++#endif
+--- /dev/null
++++ deps-ps3/semaphore.h
+@@ -0,0 +1,23 @@
++/* ManaGunZ Mod : POSIX semaphores and the few pthread calls PUAE uses, on PSL1GHT (its newlib has the pthread types,
++   no library) : the PS3's own lv2 semaphores and PPU threads (ps3_functions.c) */
++#ifndef MGZ_PSL1GHT_SEMAPHORE_H
++#define MGZ_PSL1GHT_SEMAPHORE_H
++#include <pthread.h>
++#include <sys/sem.h>
++#ifndef _POSIX_THREADS /* (newlib's pthread types are only there with it) */
++typedef unsigned int pthread_t;
++typedef struct { int unused; } pthread_attr_t;
++#endif
++typedef struct { sys_sem_t s; int ok; } sem_t;
++int sem_init(sem_t *sem, int pshared, unsigned int value);
++int sem_destroy(sem_t *sem);
++int sem_close(sem_t *sem);
++int sem_post(sem_t *sem);
++int sem_wait(sem_t *sem);
++int sem_trywait(sem_t *sem);
++int sem_getvalue(sem_t *sem, int *sval);
++int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start)(void *), void *arg);
++int pthread_join(pthread_t thread, void **retval);
++int pthread_detach(pthread_t thread);
++pthread_t pthread_self(void);
++#endif
+--- /dev/null
++++ deps-ps3/dlfcn.h
+@@ -0,0 +1,12 @@
++/* ManaGunZ Mod : PSL1GHT has no shared libraries : dlopen always fails (PUAE's CAPS / IPF plugin : not there) */
++#ifndef MGZ_PSL1GHT_DLFCN_H
++#define MGZ_PSL1GHT_DLFCN_H
++#define RTLD_LAZY 1
++#define RTLD_NOW 2
++#define RTLD_GLOBAL 0x100
++#define RTLD_LOCAL 0
++static inline void *dlopen(const char *f, int m) { (void) f; (void) m; return 0; }
++static inline void *dlsym(void *h, const char *s) { (void) h; (void) s; return 0; }
++static inline int dlclose(void *h) { (void) h; return 0; }
++static inline const char *dlerror(void) { return "no shared libraries on the PS3"; }
++#endif

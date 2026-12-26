@@ -269,7 +269,11 @@ func romIndex() map[string]string {
 					if err != nil || d.IsDir() {
 						return nil
 					}
-					id := romID(sname, d.Name())
+					nm := d.Name()
+					if strings.EqualFold(nm, "pak0.pak") || strings.EqualFold(nm, "Doukutsu.exe") { // (ManaGunZ : told apart by their folder)
+						nm = filepath.Base(filepath.Dir(p))
+					}
+					id := romID(sname, nm)
 					if _, ok := romIdx[id]; !ok {
 						romIdx[id] = p
 					}

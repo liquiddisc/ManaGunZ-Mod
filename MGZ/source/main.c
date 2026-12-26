@@ -423,6 +423,7 @@ static u8 max_mapped=0;
 
 static s8 loading = NO;
 static volatile u8 scan_running = NO;		// a game scan is on the loading screen
+static volatile u8 extr_rescan = NO;		// (a scan has ended : its new PS3 games made ready for USB installs)
 static volatile u8 ftpd_on;						// ManaGunZ's FTP server is up (the network stays on)
 static volatile u8 scan_add_request = NO;	// "Other folder" picked with START : typed after the scan
 static char scan_queue[512] = {0};			// folders ticked with START during a scan : scanned after it
@@ -439,6 +440,7 @@ u8 cancel = NO;
 #define CANCEL_LOSES	2
 #define CANCEL_PLAIN	3
 static volatile u8 loading_cancel_ok = 0;
+static volatile u8 loading_no_cancel = NO; // (user 12-25 : no cancel while the first launch unpacks : O not shown, not looked at)
 static volatile u8 cancel_ask = NO;
 uint8_t ERR = FALSE;
 uint8_t WAR = FALSE;
@@ -460,6 +462,7 @@ static int8_t device_number=-1;
 static u8 Load_GAMEPIC_flag=NO;
 static u8 Load_GAMEPIC_busy=NO;
 static u8 Load_GAMEPIC_init=NO;
+static volatile u8 wmx_busy; // (the XMB list build is running : set by make_webman_xml)
 
 //****** Thread LoadTMP ******************
 static u8 Load_CURPIC_flag=NO;
@@ -467,6 +470,8 @@ static u8 Load_CURPIC_flag=NO;
 //********** Backup LIST *****************
 
 
+#define DRIVE_OUT_TXT	"Remove a drive's games from the list"
+#define DRIVE_OUT_HELP	"Takes every game of the drives you tick out of ManaGunZ's list, for a drive or a card you don't use any more. The files stay on the drive : nothing is deleted. The list as it was is kept as a backup."
 #define MAX_GAME 		512*256	// games + ROMs (the XMB lists' indexes are 32 bits)
 
 static s64 game_number=-1;
@@ -499,6 +504,11 @@ static int position=0;
 char ManaGunZ_id[10];
 // ManaGunZ Mod's own folder (user 12-09 : never the original ManaGunZ's MANAGUNZ0 : both can be installed)
 #define MGZ_ID_DEFAULT	"MANAGUNZM"
+// the drives' maps for webMAN (<name>.ntfs[PS3ISO]...). (12-25 user : "put a lot in the managunz folder so it will delete a lot on the first delete" :
+// was /dev_hdd0/tmp/wmtmp/mgz, 13,000 files, an hour to clean up after the app was deleted ; tested on Frankie : PS3 and PS1 games mount from here)
+// (the 3 slashes : the same folder ; webMAN takes a path that starts with /dev_hdd0/game/ or /dev_hdd0//game/ for an installed game and never
+// mounts it (mount_misc.h) : seen on Frankie, and mounted with this one)
+#define WM_MGZ_DIR	"/dev_hdd0///game/" MGZ_ID_DEFAULT "/USRDIR/ntfs_maps"
 #define MGZ_OLD_ID	"MANAGUNZ0"
 
 //********** Scan DIR ****************
@@ -1843,7 +1853,10 @@ static char *STR_SEC_RECENT=NULL;
 static char *STR_SEC_DRIVES=NULL;
 #define STR_SEC_DRIVES_DEFAULT						"Drives & HDD Cache"
 static const char *RA_QUIT_NAMES[3] = {NULL, NULL, NULL}; // (filled in update_lang)
-static const char *RECENT_LABELS[7] = {NULL, "5", "10", "15", "20", "25", NULL}; // (0 and Unlimited : filled in update_lang)
+// (12-20 user : "up to 500 in increments of 25") 0, 5, 10, 15, 20, then 25 to 500 by 25
+#define RECENT_NCH 25
+static const char *RECENT_LABELS[RECENT_NCH]; // (filled in update_lang)
+static char recent_lab_buf[RECENT_NCH][8];
 static char *STR_MGZ_RAQ0=NULL;
 #define STR_MGZ_RAQ0_DEFAULT			"Return to origin XMB / ManaGunZ Mod"
 static char *STR_MGZ_RAQ1=NULL;
@@ -1911,7 +1924,7 @@ static char *STR_XMB_MOUNT_JUMP_HELP=NULL;
 static char *STR_BOOT_GAMECOL_HELP=NULL;
 #define STR_BOOT_GAMECOL_HELP_DEFAULT			"On: jumps to the XMB Game column at boot. \"Once drives are mounted\" waits for slow USB hubs first. Off: stays on default XMB column."
 static char *STR_FAN35_HELP=NULL;
-#define STR_FAN35_HELP_DEFAULT			"On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%. WARNING : only for the slim and super slim PS3s. A fat PS3 (CECHA to CECHQ) runs much hotter : with the fan held at 35% it can overheat and fail (the YLOD). Fat PS3 owners : leave this off."
+#define STR_FAN35_HELP_DEFAULT			"On: webMAN's dynamic fan, held between 25% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%. WARNING : only for the slim and super slim PS3s. A fat PS3 (CECHA to CECHQ) runs much hotter : with the fan held at 35% it can overheat and fail (the YLOD). Fat PS3 owners : leave this off."
 static char *STR_BG_LOG_HELP=NULL;
 #define STR_BG_LOG_HELP_DEFAULT			"On: shows background task status (loading/checking covers) in the top-right corner. Off: hides the text while tasks still run."
 static char *STR_RA_COMBO_HELP=NULL;
@@ -1948,6 +1961,13 @@ static char *STR_HDD_COPIES=NULL;
 static char *STR_HDD_KEEP=NULL;
 #define STR_HDD_KEEP_DEFAULT						"Max cached USB games on internal HDD" // (short : its value, "Unlimited", was over it)
 void hdd_copies_menu();
+#define EXTD_ON_TXT		"Install PS3 game data to USB drive"
+#define EXTD_ON_HELP	"On: every PS3 game installs its game data to a FAT32 USB drive instead of the internal HDD. Keep the drive plugged in when you play. Games already installed on the internal HDD stay there. Getting a game ready turns on its permission to use USB drives. In some games (Unreal Engine 3) it also changes the \"last modified\" time of files inside the game's ISO, by one second. For example, a file dated 16:00:19 becomes 16:00:18. Why: FAT32 USB drives can only store even seconds."
+#define EXTD_TXT		"Delete PS3 game data from USB drive"
+#define EXTD_HELP	"Pick a game to delete its game data from the USB drive. Its saves are kept."
+int extd_setting(int toggle);
+void extd_quit_wait();
+void ext_game_data_menu();
 void hdd_isos_request();
 int get_hdd_keep();
 void set_hdd_keep(int n);
@@ -1975,7 +1995,10 @@ static char *STR_AUTO_SCAN=NULL;
 #define STR_AUTO_SCAN_DEFAULT						"Auto-scan USB drives when plugged in"
 #define STR_MAME_HIDE						"ROMS : hide MAME ROMs that won't run"
 #define STR_MAME_MISSING					"ROMS : export the MAME games I don't have"
-#define STR_XMB_BIGCOVER					"XMB : big cover on the right"
+#define DIRECT_PS3_TXT						"Direct-boot PS3 games"
+#define PD_XMB_TXT							"Start this game from the XMB"
+#define XMB_KEEPCOVER_TXT					"Keep the large cover in the XMB view"
+#define XMB_BIGICON_TXT "Keep the selected icon large in the XMB view"
 static char *STR_JUMP_LAST=NULL;
 #define STR_JUMP_LAST_DEFAULT						"Remember last selected game at launch"
 static char *STR_ROM_240P=NULL;
@@ -3303,6 +3326,8 @@ void dc_begin_ntfs() { dc_begin(); int k = dc_k(); if(k >= 0) dc_ntfs_only[k] = 
 // (12-17) the small covers folders' name lists, all in ONE file (setting/dc_all.bin) with each folder's change time : a folder
 // that hasn't changed isn't opened again (the internal HDD took 3-6 s to open one, ~300 of them for each XMB folders job).
 // Format : "MGZDCA1\n", then per folder "D\t<change time>\t<bytes>\t<folder>\n" and its names, each ended by a newline
+static void card_slots_log();
+static u64 exfat_dev(char *path);
 static void flow_log(char *format, ...);
 typedef struct { char *dir; long m; char *names; int len; u8 seen; } dca_t;
 static volatile int dca_lk = 0; // (a spin lock : the cover check and the folders job share the lists)
@@ -3980,6 +4005,28 @@ error:
 // ImageMagick is very slow on a big picture, it looked like a freeze)
 static u8 img_no_magick = NO;
 
+#define PSP_PACK_DIR "/dev_hdd0/game/BLES80608/USRDIR/covers_retro/psp"
+// the see-through border cut off (the PSP pack : a tall cover in the middle of a 192 x 192 picture : it would be drawn squashed) ;
+// the pitch is kept, the lines are only moved
+static void pic_crop_clear(imgData *g)
+{
+	int w = g->width, h = g->height, x, y, x0 = w, x1 = -1, y0 = h, y1 = -1;
+	if(g->bmp_out == NULL || w <= 0 || h <= 0 || g->pitch < (u32) w * 4) return;
+	u8 *b = (u8 *) g->bmp_out;
+	for(y = 0; y < h; y++) for(x = 0; x < w; x++) {
+		if(b[y * g->pitch + x * 4] < 128) continue; // (A R G B)
+		if(x < x0) x0 = x;
+		if(x > x1) x1 = x;
+		if(y < y0) y0 = y;
+		if(y > y1) y1 = y;
+	}
+	int nw = x1 - x0 + 1, nh = y1 - y0 + 1;
+	if(x1 < 0 || nw < 16 || nh < 16 || (nw == w && nh == h)) return;
+	for(y = 0; y < nh; y++) memmove(b + y * g->pitch, b + (y + y0) * g->pitch + x0 * 4, nw * 4);
+	g->width = nw;
+	g->height = nh;
+}
+
 u8 imgLoadFromFile(char *imgPath, imgData *out, u8 gray)
 {
 	//memset(picture_viewer_info, 0, sizeof(picture_viewer_info));
@@ -4076,6 +4123,7 @@ u8 imgLoadFromFile(char *imgPath, imgData *out, u8 gray)
 		memcpy(out->bmp_out, tp.bmp_out, tp.pitch*tp.height);
 	}
 
+	if(strncmp(imgPath, PSP_PACK_DIR, sizeof(PSP_PACK_DIR) - 1) == 0) pic_crop_clear(out);
 	free(tp.bmp_out);
 	
 	return SUCCESS;
@@ -5123,6 +5171,7 @@ char *GetPath_GAMEPIC_COVER3D(int game_pos, int n)
 	return NULL;
 }
 
+// (PSP_PACK_DIR : by pic_crop_clear)
 char *GetPath_GAMEPIC_COVER2D(int game_pos, int n)
 {	
 	// ManaGunZ's own : its sub-folder (cov_path_n : then where it's being moved from), .JPG first (what it saves)
@@ -5148,6 +5197,13 @@ char *GetPath_GAMEPIC_COVER2D(int game_pos, int n)
 	if(n==11) return sprintf_malloc("/dev_hdd0/game/BLES80608/USRDIR/covers/%s.PNG", list_game_ID[game_pos]);
 	
 	if( list_game_platform[game_pos] == ISO_PS3 || list_game_platform[game_pos] == JB_PS3 || list_game_platform[game_pos] == BDVD) return NULL;
+	
+	// webMAN's PSP pack (covers_retro/psp : <ID>.PNG ; the psx folder has no PSP game)
+	if(list_game_platform[game_pos] == ISO_PSP || list_game_platform[game_pos] == JB_PSP) {
+		if(n==12) return sprintf_malloc(PSP_PACK_DIR "/%s.PNG", list_game_ID[game_pos]);
+		if(n==13) return sprintf_malloc(PSP_PACK_DIR "/%s.JPG", list_game_ID[game_pos]);
+		return NULL;
+	}
 	
 	if(n==12) return sprintf_malloc("/dev_hdd0/game/BLES80608/USRDIR/covers_retro/psx/%s_COV.jpg", list_game_ID[game_pos]);
 	if(n==13) return sprintf_malloc("/dev_hdd0/game/BLES80608/USRDIR/covers_retro/psx/%s_COV.JPG", list_game_ID[game_pos]);
@@ -5805,6 +5861,8 @@ void Load_GAMEPIC()
 	{
 		// first thing : the list may change while the thread waits here
 		GAMEPIC_safe_point();
+		// (12-25 : the XMB list build runs : covers nobody sees were looked for all along, ~3 s of the same drives for each : after it)
+		while(wmx_busy && Load_GAMEPIC_flag == YES) { usleep(100000); GAMEPIC_safe_point(); }
 		// stopped (a mount / exit waits for this thread) : not a whole batch of covers first
 		// (after a mount, more than 3 s of covers on a frozen screen before the XMB)
 		if(Load_GAMEPIC_flag != YES) break;
@@ -6013,6 +6071,20 @@ void recheck_all_covers()
 	init_Load_GAMEPIC();
 }
 
+// webMAN's PSP cover pack installed (or removed) since the last start : the PSP games' covers looked for again, once
+static void psp_pack_check()
+{
+	char p[128];
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/psp_pack.txt", ManaGunZ_id);
+	u8 had = path_info(p) == _FILE, has = path_info(PSP_PACK_DIR) == _DIRECTORY;
+	if(had == has) return;
+	int i, n = 0;
+	for(i = 0; i <= game_number; i++) if(list_game_platform[i] == ISO_PSP || list_game_platform[i] == JB_PSP) { list_game_havepic[i] |= GAMEPIC_UNCHECKED; n++; }
+	if(n == 0) return;
+	if(has) SaveFile(p, "1", 1); else unlink(p);
+	flow_log("PSP cover pack %s : %d PSP games to check", has ? "there" : "gone", n);
+}
+
 static int cover_ord_cmp(const void *a, const void *b)
 {
 	const char *x = list_game_path[*(const int *) a], *y = list_game_path[*(const int *) b];
@@ -6191,6 +6263,8 @@ void start_Load_GAMEPIC()
 				u8 ran = (path_info("/dev_hdd0/tmp/mgz_link/gc_reached.bin") == _FILE);
 				flow_log("Game column at startup : the PS3 has been on %d s ; the autoexec's focus line %s since ManaGunZ last looked", (int) (sysGetSystemTime() / 1000000ULL), ran ? "ran" : "did NOT run");
 				unlink("/dev_hdd0/tmp/mgz_link/gc_reached.bin");
+				// (12-23 : the marker is a copy of this file, which wasn't there : "did NOT run" was said whatever happened)
+				{ struct stat zs; char z[128]; memset(z, 0, sizeof(z)); if(stat("/dev_hdd0/tmp/mgz_zero128.bin", &zs) != 0 || zs.st_size != 128) SaveFile("/dev_hdd0/tmp/mgz_zero128.bin", z, 128); }
 			}
 		}
 		iso_check_start(); // (12-19 : only when setting/iso_check.txt is there)
@@ -6201,7 +6275,7 @@ void start_Load_GAMEPIC()
 		// (once a start : webMAN's PS2 copies from the XMB folders listed as ManaGunZ's, then the copies' limit kept)
 		static u8 hdd_copies_checked = NO;
 		if(path_info("/dev_hdd0/tmp/mgz_copies_changed") == _FILE) { Delete("/dev_hdd0/tmp/mgz_copies_changed"); xmb_copies_folder_refresh(); }
-		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); webman_mygames_patch(); ra_fds_hotkeys(); mgz_autoexec_nojump(); }
+		if(hdd_copies_checked == NO) { hdd_copies_checked = YES; hdd_copies_register_xmb(); hdd_copies_trim(NULL); hdd_xmb_folder_check(); recent_keep_apply(); webman_mygames_patch(); ra_fds_hotkeys(); mgz_autoexec_nojump(); void extd_bg_start(); extd_bg_start(); }
 		// 0x2000 was too small : this thread runs the jpg/png decoders, ImageMagick and the ntfs/ext lib
 		// priority 1300 : under the main thread's (1200, SYS_PROCESS_PARAM). At 999 it went first : the
 		// Settings (and the lists) lagged at each move while it decoded covers ; it gets the time
@@ -8685,7 +8759,7 @@ void update_lang()
 	LANG(STR_MGZ_REC0, "STR_MGZ_REC0", STR_MGZ_REC0_DEFAULT);
 	LANG(STR_MGZ_UNLIM, "STR_MGZ_UNLIM", STR_MGZ_UNLIM_DEFAULT);
 	RA_QUIT_NAMES[0] = STR_MGZ_RAQ0; RA_QUIT_NAMES[1] = STR_MGZ_RAQ1; RA_QUIT_NAMES[2] = STR_MGZ_RAQ2;
-	RECENT_LABELS[0] = STR_MGZ_REC0; RECENT_LABELS[6] = "500"; // (12-11 user : not "Unlimited" : 500 is the most the list keeps, RECENT_KEEP)
+	{ int rk; RECENT_LABELS[0] = STR_MGZ_REC0; for(rk = 1; rk < RECENT_NCH; rk++) { snprintf(recent_lab_buf[rk], 8, "%d", rk < 5 ? rk * 5 : (rk - 4) * 25); RECENT_LABELS[rk] = recent_lab_buf[rk]; } }
 
 	
 
@@ -10340,6 +10414,27 @@ to_texture:
 	}
 }
 
+
+// Settings "Keep the selected icon large" (off unless on) : the size the triangle menu gives it, all the time : setting/xmb_bigicon.txt
+static int xmb_bigicon = -1;
+u8 get_xmb_bigicon()
+{
+	if(xmb_bigicon < 0) {
+		char p[128];
+		snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/xmb_bigicon.txt", ManaGunZ_id);
+		FILE *fp = fopen(p, "rb");
+		xmb_bigicon = NO;
+		if(fp) { if(fgetc(fp) == '1') xmb_bigicon = YES; fclose(fp); }
+	}
+	return xmb_bigicon;
+}
+void set_xmb_bigicon(u8 on)
+{
+	char p[128];
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/xmb_bigicon.txt", ManaGunZ_id);
+	xmb_bigicon = on ? YES : NO;
+	SaveFile(p, on ? "1" : "0", 1);
+}
 
 // Settings "XMB : big cover on the right" (on unless off) : setting/xmb_bigcover.txt, read once
 static int xmb_bigcover = -1;
@@ -12152,6 +12247,9 @@ void Draw_Loading(void *unused)
 		if(loading_cancel_ok) {
 			x=DrawButton(x, y, loading_cancel_ok == CANCEL_KEEPS ? MTR("Cancel (progress will be saved)") : STR_CANCEL, BUTTON_CIRCLE);
 		} else
+		if(loading_no_cancel) {
+			x=DrawFormatString(x, y, "Please wait, don't turn the PS3 off");
+		} else
 		if(prog_bar1_value >= 0 || task_ProgressBar1_max) {
 			x=DrawButton(x, y, STR_CANCEL, BUTTON_CIRCLE);
 		} else
@@ -12195,6 +12293,8 @@ void Draw_Loading(void *unused)
 		if(NewPad(BUTTON_DOWN)) {
 			bullet_move = 4;
 		}
+		if(loading_no_cancel) {
+		} else
 		if(loading_cancel_ok) {
 			static u64 ask_t = 0;
 			if(NewPad(BUTTON_CIRCLE) && !cancel) {
@@ -14836,7 +14936,7 @@ u8 ExtractRar(const char* RarFile, char *dstPath)
 
 u8 ExtractZip(char* ZipFile, char *dstFolder)
 {
-	char FileOUT[255];
+	char FileOUT[512], FileTMP[520];
 
 	int err=0;
 	struct zip *f_zip=NULL;
@@ -14882,7 +14982,7 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 		
 		if(i % 25 == 0) print_load((char*)file_stat.name);
 		
-		sprintf(FileOUT, "%s/%s", dstFolder, file_stat.name);
+		snprintf(FileOUT, sizeof(FileOUT), "%s/%s", dstFolder, file_stat.name);
 		
 		if(FileOUT[strlen(FileOUT)-1]=='/') {
 			FileOUT[strlen(FileOUT)-1]=0;
@@ -14904,16 +15004,17 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 		
 		prog_bar2_value=0;
 		
-		if(path_info(FileOUT) == _FILE) continue;
+		if(path_info(FileOUT) == _FILE) { zip_fclose(file_zip); continue; }
 		{ char *sl = FileOUT + 1; while((sl = strchr(sl, '/'))) { *sl = 0; mkdir(FileOUT, 0777); *sl = '/'; sl++; } }
-		f = fopen(FileOUT, "wb");
+		// (12-25) written as <name>.mgztmp, its own name once it's whole : a file cut off by a power loss was taken for done at the next start
+		snprintf(FileTMP, sizeof(FileTMP), "%s.mgztmp", FileOUT);
+		f = fopen(FileTMP, "wb");
 		if(f==NULL) {
 			zip_fclose(file_zip);
 			zip_close(f_zip);
 			return FAILED;
 		}
 
-		SetFilePerms(FileOUT);
 
 		int mem_size = 0x10000;
 		char *mem = malloc(mem_size);
@@ -14924,7 +15025,7 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 				zip_fclose(file_zip);
 				zip_close(f_zip);
 				fclose(f);
-				sysLv2FsUnlink(FileOUT);
+				sysLv2FsUnlink(FileTMP);
 				free(mem);
 				return FAILED;
 			}
@@ -14977,10 +15078,16 @@ u8 ExtractZip(char* ZipFile, char *dstFolder)
 			
 			prog_bar2_value=pos*100/file_stat.size;
 		}
-		fclose(f);
+		int closed = fclose(f);
 		zip_fclose(file_zip);
 		
 		free(mem);
+		if(closed != 0 || rename(FileTMP, FileOUT) != 0) {
+			sysLv2FsUnlink(FileTMP);
+			zip_close(f_zip);
+			return FAILED;
+		}
+		SetFilePerms(FileOUT);
 		
 	}
 		
@@ -15261,7 +15368,7 @@ void make_fragmented_list()
 		char *dot0 = strrchr(name0, '.');
 		if(dot0 && strcasecmp(dot0, ".0") == 0) { *dot0 = 0; dot0 = strrchr(name0, '.'); }
 		if(dot0) *dot0 = 0;
-		snprintf(mp, sizeof(mp), "/dev_hdd0/tmp/wmtmp/mgz/%s.ntfs[%s]", name0, tag); // (WM_MGZ_DIR)
+		snprintf(mp, sizeof(mp), WM_MGZ_DIR "/%s.ntfs[%s]", name0, tag); // (WM_MGZ_DIR)
 		FILE *f = fopen(mp, "rb");
 		if(f == NULL) { nomap++; continue; }
 		u8 h[20];
@@ -15472,6 +15579,10 @@ static void ntfs_names_by_identity()
 	for(k = 0; k < n; k++) if(!have[k]) return; // (a drive's serial not read : names left as the PS3 gave them)
 	if(!had_file) { // (no names saved yet : nothing changed, the serials logged ; the first names are set by hand, from the drives' contents)
 		for(k = 0; k < n; k++) flow_log("NTFS : drive %016llx is %s (no saved drive names yet)", (unsigned long long) ser[k], mounts[k].name);
+		// (12-25 : never set by hand : ntfs0 / ntfs1 swapped after a restart, 1755 games listed on the other drive) today's names kept
+		char fo[512]; int fl = 0;
+		for(k = 0; k < n; k++) fl += snprintf(fo + fl, sizeof(fo) - fl, "%016llx %s\n", (unsigned long long) ser[k], mounts[k].name);
+		SaveFile(p, fo, fl);
 		return;
 	}
 	u8 used[32]; memset(used, 0, sizeof(used));
@@ -15625,8 +15736,43 @@ void mount_USB_all()
 		usb_sig_now(usb_sig_last);
 	}
 	if(!exfat_disabled) exFAT_mount_all();
+	card_slots_log();
 	resume_Load_GAMEPIC();
 	bg_activity(NULL);
+}
+
+// the drive an exFAT path is on, for the ISO plugin : 128-130 are the PS3's own card slots (USB_MASS_STORAGE(130) is no drive)
+static u64 exfat_dev(char *path)
+{
+	int i = exFAT_get_idx(path);
+	if(i == 130) return SD_CARD;
+	if(i == 129) return COMPACT_FLASH;
+	if(i == 128) return MEMORY_STICK;
+	return USB_MASS_STORAGE(i);
+}
+
+// (12-24 user : an SD card in the PS3's slot, good on the PC, not seen) the card slots : what the PS3 says of each, and the card's first sector
+static void card_slots_log()
+{
+	static const struct { const char *nm, *dev; u64 id; int idx; } c[3] = {
+		{"SD", "/dev_sd", SD_CARD, 130}, {"CompactFlash", "/dev_cf", COMPACT_FLASH, 129}, {"Memory Stick", "/dev_ms", MEMORY_STICK, 128} };
+	static u8 sec[4096] __attribute__((aligned(128)));
+	int i;
+	for(i = 0; i < 3; i++) {
+		device_info_t di;
+		memset(&di, 0, sizeof(di));
+		s32 r = sys_storage_get_device_info(c[i].id, &di), ro = -1, rr = -1;
+		if(r != 0) { flow_log("card slot %s : no card detected (%08X)", c[i].nm, (u32) r); continue; }
+		int fd = -1; u32 got = 0;
+		memset(sec, 0, sizeof(sec));
+		if(di.sector_size > 0 && di.sector_size <= sizeof(sec)) {
+			ro = sys_storage_open(c[i].id, &fd);
+			if(ro == 0) { rr = sys_storage_read(fd, 0, 1, sec, &got, 0); sys_storage_close(fd); }
+		}
+		flow_log("card slot %s : card detected : %u-byte sectors, open %08X, read %08X, first sector \"%.8s\" %02X%02X, partition type %02X ; %s %s ; exFAT : %s",
+			c[i].nm, (u32) di.sector_size, (u32) ro, (u32) rr, (char *) sec + 3, sec[510], sec[511], sec[450], c[i].dev,
+			path_info((char *) c[i].dev) == _DIRECTORY ? "there" : "not mounted by the PS3", exFAT_is_mounted(c[i].idx) ? "read by ManaGunZ" : "no");
+	}
 }
 
 //*******************************************************
@@ -15676,14 +15822,20 @@ void wait_dialog()
 // index), O cancels (-1). helps[i] explains the highlighted choice ; subtitle can be NULL.
 int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int n, int def)
 {
-	int sel = (0 <= def && def < n) ? def : 0;
+	int sel = (0 <= def && def < n) ? def : 0, first = 0;
 	ps3pad_read();
 	while(1) {
 		cls();
 		if(main_loop_started && (scene == SCENE_MAIN || scene == SCENE_FILEMANAGER)) { Draw_scene(); Draw_Box(0, 0, 0, 0, 848, 512, 0x000000B0, NO); }
 
-		float lh = 30, w = 640;
-		float h = 60 + (subtitle ? 24 : 0) + n * lh + 52 + 45; // (52 : the description on 2 lines)
+		// longer than the screen : it scrolls, with more room for the description
+		float lh = 30, w = 640, hh = 52; // (52 : the description on 2 lines)
+		int vis = n;
+		if(60 + (subtitle ? 24 : 0) + n * lh + hh + 45 > Y_MAX - 20) { hh = 96; vis = (int) ((Y_MAX - 20 - 60 - (subtitle ? 24 : 0) - hh - 45) / lh); }
+		if(vis < 1) vis = 1;
+		if(sel < first) first = sel;
+		if(sel >= first + vis) first = sel - vis + 1;
+		float h = 60 + (subtitle ? 24 : 0) + vis * lh + hh + 45;
 		float x = (X_MAX - w) / 2, y = (Y_MAX - h) / 2;
 		Draw_Box(x, y, 0, 0, w, h, 0x101820F0, NO);
 		Draw_Box(x, y, 0, 0, w, 2, 0xFFFFFFFF, NO);
@@ -15703,13 +15855,19 @@ int ChooseFromList(char *title, char *subtitle, char **items, char **helps, int 
 		}
 		int i;
 		FontSize(18);
-		for(i = 0; i < n; i++) {
-			float yi = yy + i * lh;
+		for(i = first; i < n && i < first + vis; i++) {
+			float yi = yy + (i - first) * lh;
 			if(i == sel) Draw_Box(x + 12, yi - 4, 0, 0, w - 24, lh - 2, 0x3060C0FF, NO);
 			FontColor(0xFFFFFFFF);
 			DrawString(x + 30, yi, items[i]);
 		}
-		yy += n * lh + 4;
+		if(vis < n) { // where we are in the list
+			char pos[24];
+			snprintf(pos, sizeof(pos), "%d / %d", sel + 1, n);
+			FontSize(15); FontColor(0xB0B0B0FF);
+			DrawString(x + w - 80, y + 15, pos);
+		}
+		yy += vis * lh + 4;
 		if(helps && helps[sel]) {
 			FontSize(15); FontColor(0xD0D0D0FF);
 			DrawStringWrap(x + 20, yy, w - 40, 22, helps[sel]);
@@ -18002,9 +18160,11 @@ static u8 arcade_names(char *path, char *mame, char *fbneo, int len)
 	return (mame[0] || fbneo[0]) ? YES : NO;
 }
 // its title : the full name ("Street Fighter II: The World Warrior (World 910522)", not "sf2")
+static u8 rom_folder_title(const char *path, char *out, int len);
 static u8 arcade_title(char *path, char *title, int len)
 {
 	char m[256], fb[256];
+	if(rom_folder_title(path, title, len)) return YES; // (Quake's folders, Cave Story)
 	if(arcade_names(path, m, fb, sizeof(m)) == NO) return NO;
 	strncpy(title, m[0] ? m : fb, len - 1); title[len - 1] = 0;
 	return YES;
@@ -18159,9 +18319,164 @@ static void disc_name_with(const char *name, int pos, int k, char *out, int osz)
 	snprintf(out, osz, "%s", name);
 	if(pos < osz - 1) out[pos] = (char) ('0' + k);
 }
+static void rom_system(char *path, char *out, int len);
+// ---- Commodore 64 : a game's disk sides and tapes, each its own file : "(Side B)", "(Disk 2 Side A)", "(Disk 2)", "(Tape 1)", "(Disk 1sa)".
+// The part's place in the game (disk * 8 + side), 0 : not a part ; *tag : where the "(" is (the name before it is the game's)
+static int c64_part(const char *name, int *tag)
+{
+	const char *p = name;
+	while((p = strchr(p, '(')) != NULL) {
+		int d = 1, sd = 0;
+		const char *q = p + 1;
+		if(strncasecmp(q, "Disk ", 5) == 0 || strncasecmp(q, "Tape ", 5) == 0) {
+			q += 5;
+			if(isdigit((u8) *q)) {
+				d = atoi(q); while(isdigit((u8) *q)) q++;
+				if(strncasecmp(q, " Side ", 6) == 0) q += 6; else if((*q == 's' || *q == 'S') && isalpha((u8) q[1])) q++; else goto have;
+				if(isalpha((u8) *q)) sd = toupper((u8) *q) - 'A' + 1;
+have:			if(d >= 1 && d <= 30 && sd <= 7) { *tag = (int) (p - name); return d * 8 + sd; }
+			}
+		} else if(strncasecmp(q, "Side ", 5) == 0 && isalnum((u8) q[5]) && q[6] == ')') {
+			sd = isdigit((u8) q[5]) ? q[5] - '0' : toupper((u8) q[5]) - 'A' + 1;
+			if(sd >= 1 && sd <= 7) { *tag = (int) (p - name); return 8 + sd; }
+		}
+		p++;
+	}
+	return 0;
+}
+static u8 c64_sys(const char *sys) { return !strcmp(sys, "C64") || !strcmp(sys, "VICE") || !strcmp(sys, "COMMODORE64") || !strcmp(sys, "COMMODORE 64"); }
+// 1 a tape, 2 a disk, 0 another file (a folder's name too)
+static int c64_kind(const char *name)
+{
+	const char *x = strrchr(name, '.');
+	if(x == NULL) return 0;
+	if(!strcasecmp(x, ".tap") || !strcasecmp(x, ".t64")) return 1;
+	return (!strcasecmp(x, ".d64") || !strcasecmp(x, ".g64") || !strcasecmp(x, ".d71") || !strcasecmp(x, ".d81")) ? 2 : 0;
+}
+// an earlier part of the same game among these names (dirs : they're folders, each part in its own)
+static u8 c64_earlier(const char *name, int part, int tag, char **l, int n, u8 dirs)
+{
+	int i, t2, k = c64_kind(name);
+	for(i = 0; i < n; i++) {
+		if(l[i] == NULL || strncmp(l[i], name, tag + 1) != 0) continue;
+		if(!dirs && c64_kind(l[i]) != k) continue;
+		int p2 = c64_part(l[i], &t2);
+		if(p2 && t2 == tag && p2 < part) return YES;
+	}
+	return NO;
+}
+// the file is alone in a folder of its own name : "X (Side B)/X (Side B).D64"
+static u8 c64_own_folder(const char *dir, const char *name)
+{
+	const char *b = strrchr(dir, '/'), *x = strrchr(name, '.');
+	return b && x && (int) strlen(b + 1) == (int) (x - name) && strncmp(b + 1, name, x - name) == 0;
+}
+// listed before this was known : one of its earlier parts is in the list too (known : the list's paths, sorted)
+static int cmp_str_ptr(const void *a, const void *b);
+static u8 c64_earlier_known(const char *path, char **known, int nk)
+{
+	const char *nm = strrchr(path, '/');
+	int tag, part = nm ? c64_part(nm + 1, &tag) : 0;
+	if(part == 0 || part == 9) return NO;
+	char dir[512], pre[300], t[40], f[300], full[1200];
+	snprintf(dir, sizeof(dir), "%.*s", (int) (nm - path), path);
+	snprintf(pre, sizeof(pre), "%.*s", tag, nm + 1);
+	const char *rest = strchr(nm + 1 + tag, ')'), *word = (strncasecmp(nm + 1 + tag, "(Tape", 5) == 0) ? "Tape" : "Disk";
+	if(rest == NULL) return NO;
+	u8 own = c64_own_folder(dir, nm + 1), side_only = (strncasecmp(nm + 1 + tag, "(Side", 5) == 0);
+	int o;
+	for(o = 8; o < part; o++) {
+		int d = o / 8, sd = o % 8;
+		if(sd > 2) continue;
+		if(side_only) { if(sd == 0) continue; snprintf(t, sizeof(t), "(Side %c)", 'A' + sd - 1); }
+		else if(sd) snprintf(t, sizeof(t), "(%s %d Side %c)", word, d, 'A' + sd - 1);
+		else snprintf(t, sizeof(t), "(%s %d)", word, d);
+		snprintf(f, sizeof(f), "%s%s%s", pre, t, rest + 1);
+		if(own) {
+			char *ds = strrchr(dir, '/'), *fx = strrchr(f, '.');
+			snprintf(full, sizeof(full), "%.*s/%.*s/%s", (int) (ds - dir), dir, (int) (fx ? fx - f : strlen(f)), f, f);
+		} else snprintf(full, sizeof(full), "%s/%s", dir, f);
+		char *k = full;
+		if(bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr)) return YES;
+	}
+	return NO;
+}
+// the game's parts, this one first : their paths in out (one a line, a playlist) ; how many
+static int c64_playlist(const char *path, char *out, int len)
+{
+	const char *nm = strrchr(path, '/');
+	int tag, part = nm ? c64_part(nm + 1, &tag) : 0, i, n = 0, pass, ll;
+	if(part == 0) return 0;
+	nm++;
+	static char pt[16][1200];
+	int po[16]; u8 ps[16];
+	char dir[1100];
+	snprintf(dir, sizeof(dir), "%.*s", (int) (nm - 1 - path), path);
+	const char *mr = strchr(nm + tag, ')'), *mx = strrchr(nm, '.');
+	int rl = (mr && mx && mx > mr) ? (int) (mx - mr) : 0; // (what comes after its number : the same dump's parts first)
+	u8 own = c64_own_folder(dir, nm);
+	for(pass = 0; pass < 2; pass++) {
+		if(pass == 1) { if(n > 0 || !own) break; *strrchr(dir, '/') = 0; }
+		DIR *d = opendir(dir);
+		if(d == NULL) break;
+		struct dirent *e;
+		while((e = readdir(d)) != NULL) {
+			int t2, p2;
+			if(strncmp(e->d_name, nm, tag + 1) != 0 || (p2 = c64_part(e->d_name, &t2)) <= part || t2 != tag) continue;
+			char full[1200];
+			if(pass == 0) {
+				if(c64_kind(e->d_name) != c64_kind(nm)) continue;
+				snprintf(full, sizeof(full), "%s/%s", dir, e->d_name);
+			} else { // (each part in its own folder : the file has the folder's name)
+				static const char *xt[2][8] = { {".D64", ".d64", ".G64", ".g64", ".D81", ".d81", ".D71", ".d71"}, {".TAP", ".tap", ".T64", ".t64", NULL} };
+				int k; u8 ok = NO;
+				snprintf(full, sizeof(full), "%s/%s/%s%s", dir, e->d_name, e->d_name, mx ? mx : "");
+				ok = (path_info(full) == _FILE);
+				for(k = 0; !ok && k < 8 && xt[c64_kind(nm) == 1][k]; k++) {
+					snprintf(full, sizeof(full), "%s/%s/%s%s", dir, e->d_name, e->d_name, xt[c64_kind(nm) == 1][k]);
+					ok = (path_info(full) == _FILE);
+				}
+				if(!ok) continue;
+			}
+			const char *er = strchr(e->d_name + tag, ')');
+			u8 same = er && rl > 0 && strncmp(er, mr, rl) == 0 && (er[rl] == '.' || er[rl] == 0);
+			for(i = 0; i < n; i++) if(po[i] == p2) break;
+			if(i < n) { if(same && !ps[i]) { strcpy(pt[i], full); ps[i] = YES; } continue; }
+			if(n == 16) continue;
+			for(i = n; i > 0 && po[i-1] > p2; i--) { po[i] = po[i-1]; ps[i] = ps[i-1]; strcpy(pt[i], pt[i-1]); }
+			po[i] = p2; ps[i] = same; strcpy(pt[i], full); n++;
+		}
+		closedir(d);
+	}
+	if(n == 0) return 0;
+	ll = snprintf(out, len, "%s\n", path);
+	for(i = 0; i < n && ll < len - 1210; i++) ll += snprintf(out + ll, len - ll, "%s\n", pt[i]);
+	return n + 1;
+}
+// (12-25 user : "the n64 game scan picked up a lot of non n64 games like nes and fds" : the ROMs a flash cart's own NES emulator plays,
+// kept with its N64 games) a system folder that takes only its own file types : YES = this file isn't one of them
+static u8 rom_wrong_type(char *path)
+{
+	static const struct { const char *sys, *ext; } only[] = { {"N64", "|z64|n64|v64|zip|7z|"} };
+	char sys[64], k[16];
+	int i, q;
+	for(i = 0; i < (int) (sizeof(only) / sizeof(only[0])); i++) {
+		if(i == 0) { rom_system(path, sys, sizeof(sys)); if(sys[0] == 0) return NO; }
+		if(strcmp(sys, only[i].sys) != 0) continue;
+		char *sl = strrchr(path, '/'), *e = strrchr(path, '.');
+		if(e == NULL || (sl && e < sl) || strlen(e + 1) > 12) return YES;
+		k[0] = '|';
+		for(q = 0; e[1 + q]; q++) k[1 + q] = tolower((u8) e[1 + q]);
+		k[1 + q] = '|'; k[2 + q] = 0;
+		return strstr(only[i].ext, k) ? NO : YES;
+	}
+	return NO;
+}
 static u8 rom_file_ok(char *name)
 {
 	if(name[0] == '.') return NO;
+	if(strcasecmp(name, "Doukutsu.exe") == 0) return YES; // (Cave Story : its core starts that file ; other .exe files are no games here)
+	if(strncasecmp(name, "pak", 3) == 0 && name[3] >= '1' && name[3] <= '9' && strcasecmp(name + 4, ".pak") == 0) return NO; // (Quake's further files : pak0.pak starts the game with them)
 	if(rom_is_bios(name)) return NO;
 	{
 		// Amiga floppies : a game's 2nd, 3rd... disk isn't listed (they start nothing alone : disk 1 loads them all, its
@@ -18343,7 +18658,7 @@ static int rom_tracks_remove()
 	u8 full = (path_info(once) != _FILE);
 	for(i = 0; i <= game_number; i++) {
 		if(list_game_platform[i] != ROM_GAME) continue;
-		if(full ? rom_track_file(list_game_path[i]) : rom_track_ext(list_game_path[i])) { del[i] = 1; n++; }
+		if(rom_wrong_type(list_game_path[i]) || (full ? rom_track_file(list_game_path[i]) : rom_track_ext(list_game_path[i]))) { del[i] = 1; n++; }
 	}
 	if(full) SaveFile(once, "1", 1);
 	// SPS Amiga sets (.ipf) : their 2nd, 3rd... disks out (listed by a version before ; from the list, no drive read)
@@ -18391,6 +18706,8 @@ static u8 rom_set_add(u32 h)
 	rom_set[k] = h;
 	return YES;
 }
+static u8 path_drive_here(const char *p);
+static u8 rom_drive_here(const char *p) { return p == NULL || strncmp(p, "/dev_hdd0/", 10) == 0 || path_drive_here(p); }
 static void rom_set_begin()
 {
 	FREE(rom_set);
@@ -18400,7 +18717,10 @@ static void rom_set_begin()
 	if(rom_set == NULL) return;
 	s64 i;
 	for(i = 0; i <= game_number; i++)
-		if(list_game_platform[i] == ROM_GAME && list_game_ID[i] && list_game_ID[i][0] == 'R')
+		// (12-25 user : the N64 games copied from the SD card to a hard drive : skipped as "listed from another drive", the card's
+		// kept, not there any more) a game whose drive isn't connected doesn't count : its copy on a connected drive is listed,
+		// rom_dups_remove takes the absent one out
+		if(list_game_platform[i] == ROM_GAME && list_game_ID[i] && list_game_ID[i][0] == 'R' && rom_drive_here(list_game_path[i]))
 			rom_set_add((u32) strtoul(list_game_ID[i] + 2, NULL, 16));
 }
 static void rom_set_end() { FREE(rom_set); rom_set_cap = 0; }
@@ -18416,8 +18736,10 @@ static int rom_dups_remove()
 	int n = 0;
 	if(rom_set && del) {
 		s64 i;
-		for(i = 0; i <= game_number; i++) {
+		int pass; // (the ones on a connected drive first : the copy that starts is the one kept)
+		for(pass = 0; pass < 2; pass++) for(i = 0; i <= game_number; i++) {
 			if(list_game_platform[i] != ROM_GAME || !list_game_ID[i] || list_game_ID[i][0] != 'R') continue;
+			if(rom_drive_here(list_game_path[i]) != (pass == 0)) continue;
 			if(!rom_set_add((u32) strtoul(list_game_ID[i] + 2, NULL, 16))) { del[i] = 1; n++; }
 		}
 		if(n) remove_GAMELIST_many(del);
@@ -18816,6 +19138,14 @@ static void sdl_save()
 	ok = (fclose(f) == 0) && ok;
 	if(ok) { unlink(p); rename(tp, p); flow_log("scan : %d ROM folder lists saved in scan_dirs.bin", sdl_n); } else unlink(tp);
 }
+// the drives whose ROMS folder is looked at (12-24 user : N64 games on an exFAT SD card, "0 new games" : exFAT drives and the SD / Memory
+// Stick slots were left out)
+static u8 rom_scan_drive(const char *d)
+{
+	return strncmp(d, "dev_usb", 7) == 0 || strcmp(d, "dev_hdd0") == 0 || strncmp(d, "ntfs", 4) == 0 || strncmp(d, "exFAT", 5) == 0
+	|| strncmp(d, "dev_cf", 6) == 0 || strncmp(d, "dev_sd", 6) == 0 || strncmp(d, "dev_ms", 6) == 0;
+}
+static char **rt_par = NULL; static int rt_parn = 0; // (the names in the folder above)
 static void get_ROMS(char *dir_in, int depth)
 {
 	char dir[512];
@@ -18877,6 +19207,8 @@ static void get_ROMS(char *dir_in, int depth)
 	u64 t0 = sysGetSystemTime();
 	char *rel = strstr(dir, "/ROMS");
 	rel = rel ? rel + 1 : dir;
+	u8 is_c64 = NO;
+	{ char sys[64], sp[560]; snprintf(sp, sizeof(sp), "%s/x", dir); rom_system(sp, sys, sizeof(sys)); is_c64 = c64_sys(sys); }
 	for(fi = 0; fi < fn && cancel == NO; fi++) {
 		char *ename = fname[fi];
 		if(game_number + 2 >= MAX_GAME) { print_load("Warning : too many games !"); break; }
@@ -18886,12 +19218,22 @@ static void get_ROMS(char *dir_in, int depth)
 		snprintf(p, sizeof(p), "%s/%s", dir, ename);
 		if(fdir[fi]) {
 			if(depth == 0 && (!strcasecmp(ename, "BIOS") || !strcasecmp(ename, "system"))) continue;
-			if(depth < ROMS_MAX_DEPTH) get_ROMS(p, depth + 1);
+			if(depth < ROMS_MAX_DEPTH) {
+				char **sp = rt_par; int sn = rt_parn;
+				rt_par = sorted; rt_parn = sorted ? fn : 0;
+				get_ROMS(p, depth + 1);
+				rt_par = sp; rt_parn = sn;
+			}
 			else { if(rom_deep_skipped++ == 0) snprintf(rom_deep_first, sizeof(rom_deep_first), "%s", p); }
 			continue;
 		}
 		if(depth == 0) continue;
-		if(!rom_file_ok(ename)) { rom_type_skipped++; continue; }
+		if(!rom_file_ok(ename) || rom_wrong_type(p)) { rom_type_skipped++; continue; }
+		if(is_c64 && sorted) { // (a game's side B, disk 2, tape 2 : not listed, the first part's playlist has them)
+			int tg, pt = c64_part(ename, &tg);
+			if(pt > 8 && (c64_earlier(ename, pt, tg, sorted, fn, NO)
+			|| (rt_par && c64_own_folder(dir, ename) && c64_earlier(ename, pt, tg, rt_par, rt_parn, YES)))) continue;
+		} else
 		{ // (12-17 : disc 2, 3... of a game whose disc 1 is in this folder : not listed, the playlist of disc 1 has them)
 			int dp = 0, dn = disc_number_at(ename, &dp);
 			if(dn >= 2 && sorted) {
@@ -18942,7 +19284,7 @@ static void get_ROMS_all_in()
 	int i, k;
 	char *roots[5] = {"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"};
 	for(i = 0; i <= device_number && cancel == NO; i++) {
-		if(strncmp(list_device[i], "dev_usb", 7) != 0 && strcmp(list_device[i], "dev_hdd0") != 0 && strncmp(list_device[i], "ntfs", 4) != 0 && strncmp(list_device[i], "dev_cf", 6) != 0) continue; // (12-17 : the NTFS drives and the CF card too : their ROMs are copied to the HDD when started, rom_drive_needs_copy)
+		if(!rom_scan_drive(list_device[i])) continue; // (12-17 : the NTFS drives and the CF card too : their ROMs are copied to the HDD when started, rom_drive_needs_copy)
 		for(k = 0; k < 5; k++) {
 			char p[128];
 			snprintf(p, sizeof(p), "/%s/%s", list_device[i], roots[k]);
@@ -19328,6 +19670,7 @@ char *scan_guard_end()
 	if(scan_guard_depth == 0) return NULL;
 	if(--scan_guard_depth > 0) return NULL;
 	scan_running = NO;
+	extr_rescan = YES;
 	char path[128];
 	scan_setting_path(path, "scan_current.txt");
 	Delete(path);
@@ -19713,7 +20056,7 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 		else { rom_set_begin(); for(j = 0; j < ndirs && cancel == NO; j++) {
 			if(strncasecmp(dirs[j], "ROMS", 4) != 0) continue;
 			for(i = 0; i <= device_number && cancel == NO; i++) {
-				if(strncmp(list_device[i], "dev_usb", 7) != 0 && strcmp(list_device[i], "dev_hdd0") != 0 && strncmp(list_device[i], "ntfs", 4) != 0 && strncmp(list_device[i], "dev_cf", 6) != 0) continue; // (12-17 : the NTFS drives and the CF card too : their ROMs are copied to the HDD when started, rom_drive_needs_copy)
+				if(!rom_scan_drive(list_device[i])) continue; // (12-17 : the NTFS drives and the CF card too : their ROMs are copied to the HDD when started, rom_drive_needs_copy)
 				if(scan_drive_filter && i < 32 && scan_drive_off[i]) continue;
 				char temp[256];
 				snprintf(temp, sizeof(temp), "/%s/%s", list_device[i], dirs[j]);
@@ -19762,6 +20105,13 @@ int scan_new_games_ex(u8 skip_known, char **dirs, int ndirs)
 				char **hit = (char **) bsearch(&k, known, nk, sizeof(char *), cmp_str_ptr);
 				if(hit == NULL || scan_seen[hit - known]) continue;
 				{ // (12-17 : a ROM's disc 2, 3... listed before build 204 : out of the list when its disc 1 is listed, the playlist of disc 1 has them)
+					char sy[64];
+					rom_system(gp, sy, sizeof(sy));
+					if(c64_sys(sy) && c64_earlier_known(gp, known, nk)) {
+						del[a] = 1;
+						if(++gone_logged <= 20) flow_log("scan : a C64 game's further side / disk, its first one is listed : %s", gp);
+						continue;
+					}
 					const char *dn0 = strrchr(gp, '/');
 					int dp0 = 0, dq = (dn0 && strstr(gp, "/ROMS")) ? disc_number_at(dn0 + 1, &dp0) : 0;
 					if(dq >= 2) {
@@ -20337,7 +20687,7 @@ static int Load_GAMELIST_CACHE_file(char *file, u8 force, char *reason)
 		if(plat == ROM_GAME) {
 			if(path_squash(gpath)) gl_squashed++;
 			char *fn = strrchr(gpath, '/');
-			if(!rom_file_ok(fn ? fn + 1 : gpath)) { FREE(gpath); FREE(gtitle); FREE(gid); continue; } // a BIOS
+			if(!rom_file_ok(fn ? fn + 1 : gpath) || rom_wrong_type(gpath)) { FREE(gpath); FREE(gtitle); FREE(gid); continue; } // a BIOS
 			// an arcade ROM listed by its short name before : its full name
 			char full[256];
 			if(arcade_title(gpath, full, sizeof(full)) && strcmp(full, gtitle) != 0) { FREE(gtitle); gtitle = strcpy_malloc(full); }
@@ -23894,12 +24244,37 @@ static void rom_system(char *path, char *out, int len)
 
 // the ID : RM + 8 hex digits of the system and the file's name (not the drive : the same game
 // on another drive keeps its covers)
+// (12-25 : 1 of 8 Quake games listed : each one is <folder>/pak0.pak, the same name) YES : the game's folder's name, in out
+static u8 rom_folder_game(const char *path, char *out, int len)
+{
+	const char *sl = strrchr(path, '/'), *a;
+	if(sl == NULL || sl == path || (strcasecmp(sl + 1, "pak0.pak") != 0 && strcasecmp(sl + 1, "Doukutsu.exe") != 0)) return NO;
+	for(a = sl - 1; a > path && a[-1] != '/'; a--);
+	int n = sl - a;
+	if(n <= 0 || n >= len) return NO;
+	memcpy(out, a, n); out[n] = 0;
+	return YES;
+}
+static u8 rom_folder_title(const char *path, char *out, int len)
+{
+	static const char *T[][2] = { {"id1", "Quake"}, {"hipnotic", "Quake - Scourge of Armagon"}, {"rogue", "Quake - Dissolution of Eternity"},
+		{"dopa", "Quake - Dimension of the Past"}, {"mg1", "Quake - Dimension of the Machine"}, {"aopfm_v2", "Quake - Abyss of Pandemonium"},
+		{"malice", "Quake - Malice"}, {"xmen", "Quake - X-Men - The Ravages of Apocalypse"}, {"quoth", "Quake - Quoth"}, {"ad", "Quake - Arcane Dimensions"} };
+	char f[200];
+	int i;
+	if(!rom_folder_game(path, f, sizeof(f))) return NO;
+	if(strcasecmp(strrchr(path, '/') + 1, "pak0.pak") != 0) { snprintf(out, len, "Cave Story"); return YES; }
+	for(i = 0; i < (int) (sizeof(T) / sizeof(T[0])); i++) if(strcasecmp(f, T[i][0]) == 0) { snprintf(out, len, "%s", T[i][1]); return YES; }
+	snprintf(out, len, "Quake - %s", f);
+	return YES;
+}
 static void rom_id(char *path, char *out)
 {
-	char sys[64];
+	char sys[64], fold[260];
 	rom_system(path, sys, sizeof(sys));
 	char *name = strrchr(path, '/');
 	name = name ? name + 1 : path;
+	if(rom_folder_game(path, fold, sizeof(fold))) name = fold;
 	u32 h = 2166136261u;
 	char *c;
 	for(c = sys; *c; c++) { h ^= (u8) *c; h *= 16777619u; }
@@ -23936,7 +24311,9 @@ static const rom_sys_name_t ROM_SYS_NAMES[] = {
 	{"CPC", "Amstrad - CPC"}, {"THOMSON", "Thomson - MOTO"},
 	{"AMIGA", "Commodore - Amiga"}, {"C64", "Commodore - 64"}, {"VICE", "Commodore - 64"},
 	{"PRBOOM", "DOOM"}, {"DOOM", "DOOM"}, {"VECTREX", "GCE - Vectrex"}, {"VECX", "GCE - Vectrex"},
-	{"DOS", "DOS"}, {"DOSBOX", "DOS"},
+	{"DOS", "DOS"}, {"DOSBOX", "DOS"}, {"QUAKE", "Quake"}, {"TYRQUAKE", "Quake"}, {"CAVESTORY", "Cave Story"}, {"NXENGINE", "Cave Story"},
+	{"CHANNELF", "Fairchild - Channel F"}, {"FAIRCHILD", "Fairchild - Channel F"}, {"SUPERGRAFX", "NEC - PC Engine SuperGrafx"},
+	{"COMMODORE64", "Commodore - 64"}, {"COMMODORE 64", "Commodore - 64"}, {"GW", "Game & Watch"}, {"GAMEANDWATCH", "Game & Watch"}, {"GAME & WATCH", "Game & Watch"},
 };
 
 // libretro's name of a system folder ("SNES" -> "Nintendo - Super Nintendo..."), else the folder
@@ -25407,8 +25784,10 @@ static u8 get_resized(char *url, char *tmp, char *out, u32 w, u32 h, char *used)
 // a few MB) : the names there, sorted. A ROM without a picture then costs no request (up to six guesses
 // before), one with a picture one request ; a near name is found too ("Game (USA)" : "Game (USA, Europe)").
 // The last ones kept (ROMs come system by system).
-#define TI_SLOTS 6
-typedef struct { char sys[96]; int kind; char *buf; char **nm; int n; u8 ok; u32 used; } thumb_idx_t;
+// The site was found empty on 2026-12-24 (404 for every system) : GitHub's list of the same pictures then (60 lists
+// an hour allowed, so every list is kept, only the names).
+#define TI_SLOTS 48
+typedef struct { char sys[96]; int kind; char *buf; char **nm; int n; u8 ok; u8 github; u32 used; } thumb_idx_t;
 static thumb_idx_t TI[TI_SLOTS];
 static u32 ti_clock = 0;
 static const char *TI_KIND[3] = {"Named_Boxarts", "Named_Titles", "Named_Snaps"};
@@ -25447,7 +25826,19 @@ static thumb_idx_t *thumb_index(const char *sys, int kind)
 	sprintf(tmp, "/dev_hdd0/game/%s/USRDIR/covers/dl_index.html", ManaGunZ_id);
 	cover_step("libretro list of pictures");
 	u64 total = 0;
-	if(curl_fetch(url, tmp, &total) != 1) { Delete(tmp); return NULL; }
+	static u8 site_empty = NO;
+	int got = site_empty ? 0 : curl_fetch(url, tmp, &total);
+	if(got != 1 && cancel == NO) {
+		// (Commodore 64's screenshots : a 33 MB list, not on the PS3)
+		if(kind == 2 && strcmp(sys, "Commodore - 64") == 0) { Delete(tmp); return NULL; }
+		char repo[96];
+		for(k = 0; sys[k] && k < 95; k++) repo[k] = (sys[k] == ' ') ? '_' : sys[k];
+		repo[k] = 0;
+		snprintf(url, sizeof(url), "https://api.github.com/repos/libretro-thumbnails/%s/git/trees/master:%s", repo, TI_KIND[kind]);
+		got = curl_fetch(url, tmp, &total);
+		if(got == 1) { t->github = YES; site_empty = YES; }
+	}
+	if(got != 1) { Delete(tmp); return NULL; }
 	int sz = 0;
 	t->buf = LoadFile(tmp, &sz);
 	Delete(tmp);
@@ -25457,9 +25848,11 @@ static thumb_idx_t *thumb_index(const char *sys, int kind)
 	t->nm = (char **) malloc(cap * sizeof(char *));
 	if(t->nm == NULL) { FREE(t->buf); return NULL; }
 	// <a href="Name%20(USA).png"> : decoded in place, ".png" off
-	char *q = t->buf;
-	while((q = strstr(q, "href=\"")) != NULL) {
-		q += 6;
+	// (GitHub : "path": "Name (USA).png")
+	char *q = t->buf, *keep = t->buf;
+	const char *mark = t->github ? "\"path\": \"" : "href=\"";
+	while((q = strstr(q, mark)) != NULL) {
+		q += strlen(mark);
 		char *e = strchr(q, '"');
 		if(e == NULL) break;
 		*e = 0;
@@ -25468,19 +25861,31 @@ static thumb_idx_t *thumb_index(const char *sys, int kind)
 			e[-4] = 0;
 			char *r = q, *w = q;
 			while(*r) {
-				if(*r == '%' && ti_hex(r[1]) >= 0 && ti_hex(r[2]) >= 0) { *w++ = (char) (ti_hex(r[1]) * 16 + ti_hex(r[2])); r += 3; }
-				else if(strncmp(r, "&amp;", 5) == 0) { *w++ = '&'; r += 5; }
+				if(!t->github && *r == '%' && ti_hex(r[1]) >= 0 && ti_hex(r[2]) >= 0) { *w++ = (char) (ti_hex(r[1]) * 16 + ti_hex(r[2])); r += 3; }
+				else if(!t->github && strncmp(r, "&amp;", 5) == 0) { *w++ = '&'; r += 5; }
 				else *w++ = *r++;
 			}
 			*w = 0;
 			if(t->n == cap) { char **g = (char **) realloc(t->nm, (cap *= 2) * sizeof(char *)); if(g == NULL) break; t->nm = g; }
-			t->nm[t->n++] = q;
+			int nl = w - q + 1;
+			memmove(keep, q, nl); // the names one after the other, the rest of the page given back below
+			t->nm[t->n++] = keep;
+			keep += nl;
 		}
 		q = e + 1;
 	}
+	if(t->n > 0) {
+		char *small = (char *) malloc(keep - t->buf);
+		if(small) {
+			memcpy(small, t->buf, keep - t->buf);
+			for(k = 0; k < t->n; k++) t->nm[k] = small + (t->nm[k] - t->buf);
+			free(t->buf);
+			t->buf = small;
+		}
+	}
 	qsort(t->nm, t->n, sizeof(char *), cmp_str_ptr);
 	t->ok = (t->n > 0);
-	cover_log("libretro list %s / %s : %d pictures", sys, TI_KIND[kind], t->n);
+	cover_log("libretro list %s / %s : %d pictures%s", sys, TI_KIND[kind], t->n, t->github ? " (GitHub)" : "");
 	return t->ok ? t : NULL;
 }
 
@@ -25508,6 +25913,73 @@ static u8 thumb_find(thumb_idx_t *t, char *name, char *region, char *out, int le
 	return YES;
 }
 
+// (12-25 user : "did you add these consoles to the cover art scans") the systems added last : their files' names are far from libretro's
+// ("3-D Crazy Coaster (1983)" : "3D Crazy Coaster (USA)") : matched by their letters and digits only, up to the first bracket ; and
+// their screenshots taken when there's no box and no title screen (ZX 81 : 400 boxes, 1117 screenshots)
+static u8 thumb_new_sys(const char *lab)
+{
+	static const char *S[] = {"GCE - Vectrex", "Commodore - 64", "Sinclair - ZX 81", "NEC - PC Engine SuperGrafx", "Fairchild - Channel F", "Handheld Electronic Game", "Quake", "Cave Story"};
+	int k;
+	for(k = 0; k < (int) (sizeof(S) / sizeof(S[0])); k++) if(strcmp(lab, S[k]) == 0) return YES;
+	return NO;
+}
+// (its letters and digits without the words "the" and "and" : "Backgammon and Acey-Deucey (NA)" = "Backgammon, Acey-Deucey (USA)",
+// "Armor Attack" = "Armor..Attack" ; "Fairchild Channel F Demonstration Cartridge" without the console's name).
+// *sub : the length up to the first " - " (0 : none)
+static int thumb_bare(const char *s, char *o, int len, int *sub)
+{
+	int n = 0;
+	if(sub) *sub = 0;
+	if(strncasecmp(s, "Fairchild Channel F ", 20) == 0) s += 20;
+	while(*s) {
+		if((*s == '(' || *s == '[') && n > 0) break;
+		if(!isalnum((u8) *s)) {
+			if(sub && *sub == 0 && n > 0 && strncmp(s, " - ", 3) == 0) *sub = n;
+			s++;
+			continue;
+		}
+		int w = 0;
+		while(isalnum((u8) s[w])) w++;
+		if(!(w == 3 && (strncasecmp(s, "the", 3) == 0 || strncasecmp(s, "and", 3) == 0))) {
+			int c;
+			for(c = 0; c < w && n < len - 1; c++) o[n++] = tolower((u8) s[c]);
+		}
+		s += w;
+	}
+	o[n] = 0;
+	return n;
+}
+// how good a listed name is for a file : its region, a release before a prototype
+static int thumb_loose_score(const char *listed, const char *name, const char *region)
+{
+	static const char *B[] = {"(Proto", "(Beta", "(Demo", "(Sample", "(Alt", "Homebrew", "(HB"};
+	int k, r = 0;
+	if(region && region[0] && strstr(listed, region)) r += 100;
+	if(strstr(listed, "USA") || strstr(listed, "World")) r += 10;
+	for(k = 0; k < (int) (sizeof(B) / sizeof(B[0])); k++) if(strstr(listed, B[k])) r -= 50;
+	if((strcasestr(name, "Boston") != NULL) != (strcasestr(listed, "Boston") != NULL)) r -= 200;
+	return r;
+}
+static u8 thumb_find_loose(thumb_idx_t *t, const char *name, const char *region, char *out, int len)
+{
+	char a[200], b[200];
+	int i, best = -1, bs = 0, l = thumb_bare(name, a, sizeof(a), NULL), sub;
+	if(l < 3) return NO;
+	// Vectrex : the Mr. Boston edition has its own name there, the 2-D Narrow Escape shows the 3D one's box
+	if(strcmp(a, "cleansweep") == 0 && strcasestr(name, "Boston")) l = snprintf(a, sizeof(a), "mrbostoncleansweep");
+	if(strcmp(a, "narrowescape") == 0) l = snprintf(a, sizeof(a), "3dnarrowescape");
+	for(i = 0; i < t->n; i++) {
+		int n = thumb_bare(t->nm[i], b, sizeof(b), &sub), sc;
+		if(n == l && strcmp(a, b) == 0) sc = 1000;                    // the whole name
+		else if(sub == l && strncmp(a, b, l) == 0) sc = 0;            // "Hyperchase" : "HyperChase - Auto Race"
+		else continue;
+		sc += thumb_loose_score(t->nm[i], name, region);
+		if(best < 0 || sc > bs) { best = i; bs = sc; }
+	}
+	if(best < 0) return NO;
+	snprintf(out, len, "%s", t->nm[best]);
+	return YES;
+}
 // a ROM's picture through the listings : YES found (out written), NO not there, 2 no listing (guess then)
 static u8 thumb_get(const char *sys, int kind, char **names, int nn, char *region, char *tmp_png, char *out, char *source)
 {
@@ -25515,11 +25987,21 @@ static u8 thumb_get(const char *sys, int kind, char **names, int nn, char *regio
 	if(t == NULL) return 2;
 	int k;
 	char found[300];
-	for(k = 0; k < nn; k++) {
-		if(!names[k] || !names[k][0]) continue;
-		if(!thumb_find(t, names[k], region, found, sizeof(found))) continue;
+	u8 loose = thumb_new_sys(sys);
+	for(k = 0; k < nn + (loose ? 1 : 0); k++) {
+		if(k == nn) { if(!names[0] || !thumb_find_loose(t, names[0], region, found, sizeof(found))) continue; }
+		else {
+			if(!names[k] || !names[k][0]) continue;
+			if(!thumb_find(t, names[k], region, found, sizeof(found))) continue;
+		}
 		char es[200], base[400], link[800];
 		ti_url_sys(sys, es, sizeof(es));
+		if(t->github) {
+			int c;
+			for(c = 0; sys[c] && c < 199; c++) es[c] = (sys[c] == ' ') ? '_' : sys[c];
+			es[c] = 0;
+			snprintf(base, sizeof(base), "https://raw.githubusercontent.com/libretro-thumbnails/%s/master/%s/", es, TI_KIND[kind]);
+		} else
 		snprintf(base, sizeof(base), "https://thumbnails.libretro.com/%s/%s/", es, TI_KIND[kind]);
 		libretro_name_url(base, found, link, sizeof(link));
 		cover_step(kind == 0 ? "libretro" : kind == 1 ? "libretro (title screen)" : "libretro (screenshot)");
@@ -25540,6 +26022,7 @@ static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
 	char sys[64], repo[96], link[700];
 	rom_system(list_game_path[i], sys, sizeof(sys));
 	const char *lab = rom_sys_label(sys);
+	if(!strcmp(lab, "Game & Watch")) lab = "Handheld Electronic Game"; // (libretro's name for its covers)
 	if(lab == sys) return FAILED; // a system libretro doesn't know
 	int k;
 	for(k = 0; lab[k] && k < 95; k++) repo[k] = (lab[k] == ' ') ? '_' : lab[k];
@@ -25547,6 +26030,14 @@ static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
 	char names[3][256];
 	int nn = 0;
 	strncpy(names[nn++], list_game_title[i], 255); names[0][255] = 0;
+	{ // (Quake's games, Cave Story : libretro's names for them)
+		static const char *Q[][2] = { {"Quake", "Quake (v1.06)"}, {"Quake - Scourge of Armagon", "Quake Mission Pack 1: Scourge of Armagon"},
+			{"Quake - Dissolution of Eternity", "Quake Mission Pack 2: Dissolution of Eternity"}, {"Quake - Dimension of the Past", "Quake Mission Pack 3: Dimension of the Past"},
+			{"Quake - Dimension of the Machine", "Quake Mission Pack 4: Dimension of the Machine"}, {"Cave Story", "Cave Story (En)"} };
+		int q;
+		if(!strcmp(lab, "Quake") || !strcmp(lab, "Cave Story"))
+			for(q = 0; q < (int) (sizeof(Q) / sizeof(Q[0])); q++) if(!strcmp(names[0], Q[q][0])) { snprintf(names[0], sizeof(names[0]), "%s", Q[q][1]); break; }
+	}
 	char *a = strstr(names[0], " (");
 	char *b = NULL, *s = names[0];
 	while((s = strstr(s, " (")) != NULL) { b = s; s += 2; }
@@ -25597,10 +26088,10 @@ static u8 find_cover_ROM(int i, char *out, char *tmp_png, char *source)
 		if(rg) { strncpy(region, rg + 2, sizeof(region) - 1); region[sizeof(region) - 1] = 0; char *c2 = strpbrk(region, ",)"); if(c2) *c2 = 0; }
 		char *np[3] = {names[0], nn > 1 ? names[1] : NULL, nn > 2 ? names[2] : NULL};
 		u8 listed = YES;
-		for(t = 0; t < 2 && listed; t++) {
+		for(t = 0; t < (thumb_new_sys(lab) ? 3 : 2) && listed; t++) {
 			u8 g = thumb_get(lab, t, np, nn, region, tmp_png, out, source);
 			if(g == YES) return SUCCESS;
-			if(g == 2) listed = NO;
+			if(g == 2 && (t == 0 || !thumb_new_sys(lab))) listed = NO; // (Game & Watch, C64 : no title screens there)
 			if(cancel == YES) return FAILED;
 		}
 		if(listed) return FAILED;
@@ -27299,6 +27790,8 @@ void covers_list_from_pkg()
 	// at startup while the HDD was busiest, 34 s of black screen)
 	if(marked) havepic_dirty = YES;
 	SaveFile(mark, stamp, strlen(stamp));
+	// (a pkg made by an older PC tool brings the 260x300 pictures back : looked at again at the next folder build, xmb_icons_square)
+	{ char sq[200]; snprintf(sq, sizeof(sq), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/square1.txt", ManaGunZ_id); unlink(sq); }
 	// the XMB folders' icons from the pkg : put on their items now (user 12-09 : nothing said what to do after the pkg)
 	int icons_set = 0;
 	if(path_info("/dev_hdd0/xmlhost/game_plugin") == _DIRECTORY) {
@@ -27314,11 +27807,11 @@ void covers_list_from_pkg()
 		// (12-11 user : say plainly what's done and what's left to do)
 		u8 folders = (path_info("/dev_hdd0/wm_custom.xml") == _FILE);
 		if(folders && icons_set > 0)
-			snprintf(msg, sizeof(msg), MTR("Covers pkg installed.\n\n%d games now show their covers in ManaGunZ Mod : nothing to do.\n%d icons in the ManaGunZ Mod XMB folders were updated : quit ManaGunZ Mod to see them on the XMB.\n\nOnly games added since you last built the XMB folders need : Settings > %s > %s."), marked, icons_set, STR_SEC_XMB, STR_XMB_SHORTCUTS);
+			snprintf(msg, sizeof(msg), MTR("Covers installed.\n\n%d games now show their covers in ManaGunZ Mod.\n%d icons on the XMB were updated. Quit ManaGunZ Mod to see them. You don't need to build anything.\n\nAdded new games? To put them on the XMB, go to Settings > %s > %s."), marked, icons_set, STR_SEC_XMB, STR_XMB_SHORTCUTS);
 		else if(folders)
-			snprintf(msg, sizeof(msg), MTR("Covers pkg installed.\n\n%d games now show their covers in ManaGunZ Mod : nothing to do.\nThe ManaGunZ Mod XMB folders had no icons to change.\n\nOnly games added since you last built the XMB folders need : Settings > %s > %s."), marked, STR_SEC_XMB, STR_XMB_SHORTCUTS);
+			snprintf(msg, sizeof(msg), MTR("Covers installed.\n\n%d games now show their covers in ManaGunZ Mod.\nThe icons on the XMB are already up to date. You don't need to build anything.\n\nAdded new games? To put them on the XMB, go to Settings > %s > %s."), marked, STR_SEC_XMB, STR_XMB_SHORTCUTS);
 		else
-			snprintf(msg, sizeof(msg), MTR("Covers pkg installed.\n\n%d games now show their covers in ManaGunZ Mod : nothing to do.\n\nFor the covers as icons on the XMB, build the ManaGunZ Mod XMB folders once : Settings > %s > %s."), marked, STR_SEC_XMB, STR_XMB_SHORTCUTS);
+			snprintf(msg, sizeof(msg), MTR("Covers installed.\n\n%d games now show their covers in ManaGunZ Mod.\n\nYour games aren't on the XMB yet. To add them with their covers, go to Settings > %s > %s."), marked, STR_SEC_XMB, STR_XMB_SHORTCUTS);
 		DrawDialogOK(msg);
 	}
 	flow_log("covers list from the pkg : %d rows with covers, %d games marked, %d ms", rows, marked, (int) ((sysGetSystemTime() - cl_t0) / 1000));
@@ -27601,6 +28094,7 @@ int make_EBOOT_NPDRM(char *in, char *out, char *content_id)
 	return OK;
 }
 
+static u8 sign_prx_ext = NO; // (a system library : signed with its own ID)
 int Sign_PRX(char *in, char *out)
 {
 	_template = NULL;
@@ -27633,7 +28127,7 @@ int Sign_PRX(char *in, char *out)
 	_compress_data=(char*) "TRUE";
 	_skip_sections =(char*) "FALSE";
 	_key_rev=(char*) "1C"; 
-	_auth_id=(char*) "1010000001000003";
+	_auth_id=(char*) (sign_prx_ext ? "1070000040000001" : "1010000001000003");
 	_vendor_id=(char*) "01000002";
 	_app_version=(char*) "0001000000000000";
 	_fw_version=(char*) "0004002100000000";
@@ -27718,6 +28212,7 @@ int Sign_ELF(char *in, char *out)
 
 }
 
+static u8 sign_fast = NO; // (direct boot's copy : not compressed, 3x quicker to make)
 int Sign_EBOOT(char *in, char *out)
 {
 	_template = NULL;
@@ -27749,7 +28244,7 @@ int Sign_EBOOT(char *in, char *out)
 	_encrypt_file = FALSE;
 	
 	_file_type=(char*) "SELF";
-	_compress_data=(char*) "TRUE";
+	_compress_data=(char*) (sign_fast ? "FALSE" : "TRUE");
 	_skip_sections =(char*) "TRUE";
 	_key_rev=(char*) "1C"; 
 	_auth_id=(char*) "1010000001000003";
@@ -29771,6 +30266,7 @@ static int pcs_apply_roms(pcs_list_t *x, const char *root)
 			if(!rom_file_ok(ename)) continue;
 			char p[600];
 			snprintf(p, sizeof(p), "%s/%s", root, o[k]->rel);
+			if(rom_wrong_type(p)) continue;
 			rt_dir = dir; rt_names = names; rt_n = j - i;
 			u8 trk = rom_track_file(p);
 			rt_dir = NULL; rt_names = NULL; rt_n = 0;
@@ -29915,9 +30411,59 @@ static int pcs_fix_ntfs_roots()
 	return fixed;
 }
 // at launch, the saved list loaded : its NTFS games on the right drive number
+// (12-25) the same for the ROMs, by their system's folder : "/ntfs1:/ROMS/ZX81" not on that drive (connected), and on one other NTFS
+// drive only : its games' paths changed to that one. Each folder looked at once
+static int rom_fix_ntfs_dirs()
+{
+	typedef struct { char from[96]; char to[96]; } rfd_t;
+	rfd_t *c = (rfd_t *) calloc(200, sizeof(rfd_t));
+	int nc = 0, k, d, nt = 0, fixed = 0;
+	s64 g;
+	if(c == NULL) return 0;
+	for(d = 0; d <= device_number; d++) if(strncmp(list_device[d], "ntfs", 4) == 0) nt++;
+	if(nt < 2) { free(c); return 0; }
+	for(g = 0; g <= game_number; g++) {
+		char *p = list_game_path[g];
+		if(list_game_platform[g] != ROM_GAME || p == NULL || strncmp(p, "/ntfs", 5) != 0) continue;
+		char *a = strchr(p + 1, '/'), *b = a ? strchr(a + 1, '/') : NULL, *e = b ? strchr(b + 1, '/') : NULL; // (/drive/ROMS/system/)
+		if(e == NULL || e - p >= 90) continue;
+		int l = (int) (e - p);
+		for(k = nc - 1; k >= 0; k--) if(strncmp(c[k].from, p, l) == 0 && c[k].from[l] == 0) break;
+		if(k < 0) {
+			if(nc == 200) continue;
+			k = nc++;
+			memcpy(c[k].from, p, l); c[k].from[l] = 0;
+			if(path_drive_here(p) && path_info(c[k].from) == _NOT_EXIST) {
+				int found = 0;
+				for(d = 0; d <= device_number; d++) {
+					char t[96];
+					if(strncmp(list_device[d], "ntfs", 4) != 0) continue;
+					snprintf(t, sizeof(t), "/%s%.*s", list_device[d], (int) (e - a), a);
+					if(strcmp(t, c[k].from) == 0 || path_info(t) == _NOT_EXIST) continue;
+					snprintf(c[k].to, sizeof(c[k].to), "%s", t);
+					found++;
+				}
+				if(found != 1) c[k].to[0] = 0;
+				else flow_log("NTFS : %s isn't there, %s is : its games moved to it in the list", c[k].from, c[k].to);
+			}
+		}
+		if(c[k].to[0] == 0) continue;
+		char np[1100];
+		snprintf(np, sizeof(np), "%s%s", c[k].to, e);
+		char *q = strcpy_malloc(np);
+		if(q == NULL) break;
+		free(list_game_path[g]);
+		list_game_path[g] = q;
+		fixed++;
+	}
+	free(c);
+	if(fixed) flow_log("NTFS : %d ROMs put back on their drive in the list (its number had changed)", fixed);
+	return fixed;
+}
 int pcs_startup_fix()
 {
 	int n = pcs_fix_ntfs_roots();
+	n += rom_fix_ntfs_dirs();
 	pc_scan_reset();
 	if(n) { path_dups_remove(); sort_GAMELIST(); Save_GAMELIST_CACHE(); }
 	return n;
@@ -30540,7 +31086,7 @@ void iris_Mount()
 		}
 	}
 
-	if(ext_game_data==YES) {
+	if(ext_game_data==YES && !cobra) {
 		int i;
 		for(i=0; i<=device_number; i++) {
 			sprintf(temp, "/%s", list_device[i]);
@@ -30747,7 +31293,7 @@ void mm_Mount()
 		}
 	}
 
-	if(ext_game_data==YES) {
+	if(ext_game_data==YES && !cobra) {
 		int i;
 		for(i=0; i<=device_number; i++) {
 			sprintf(temp, "/%s", list_device[i]);
@@ -31478,9 +32024,223 @@ static unsigned int psx_cue_tracks(char *img, TrackDef *tracks)
 	return n;
 }
 
+#define MGZ_PS2_DIR	"/dev_hdd0/game/" MGZ_ID_DEFAULT "/USRDIR/xmb_ps2"	// (in the app's own folder, gone with it ; was /dev_hdd0/tmp/mgz_bat)
 #define MGZ_PS2_LAST	"/dev_hdd0/tmp/mgz_ps2_last.bat"
+#define MGZ_PS2_WAIT	"/dev_hdd0/game/" MGZ_ID_DEFAULT "/USRDIR/xmb_ps2_wait.bat"	// (called after a PS2 game's mount : waits for its copy)
 #define MGZ_POPUP_ON	"/dev_hdd0/tmp/mgz_popup_on"	// (webMAN's updating popup turned on by a PS2 entry : off after its copy)	// (the last PS2 game's remount : see MGZ_PSP_ICON_LAST)
 static void url_encode_path(char *in, char *out, int len);
+// ---- PS3 ISOs still encrypted (12-24 user : Soulcalibur IV : 80010017) ----
+// Cobra 8.5 decrypts an encrypted ISO as it's read, when its key is next to it : <name>.dkey (32 hex digits). For an NTFS / exFAT ISO it looks
+// next to the last file opened with "ntfs[PS3ISO]" in its path (webMAN's /dev_hdd0/tmp/wmtmp/mgz/<name>.ntfs[PS3ISO]) : ManaGunZ mounts
+// without opening it : opened here. The key : found by trying all of the user's own (*.dkey in a Keys / REDKEY folder on a drive, or in a
+// PS3QDD* folder's Keys) on the first 16 bytes of the ISO's EBOOT.BIN ("SCE") ; read once, kept in setting/ps3_dkeys.bin (16 bytes each).
+// The other way round (encrypting gives "SCE") : an ISO decrypted twice : it can't start, said so instead of mounting it.
+#define DK_MAX 16384
+static char mount_error[256]; // (declared here too : below)
+typedef struct { u8 k[16]; } dkey_t;
+static char dk_ntfs_path[400] = "";
+static u32 dk_le32(const u8 *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u32) p[3] << 24); }
+static u8 dk_rd(FILE *f, u64 off, void *b, int n) { return fseek(f, off, SEEK_SET) >= 0 && (int) fread(b, 1, n, f) == n; } // (NTFS : fseek gives the position back, not 0)
+static u8 dk_find(FILE *f, u32 lba, u32 size, const char *w, u32 *ol, u32 *os)
+{
+	if(size == 0 || size > 0x40000) return NO;
+	u8 *d = (u8 *) malloc(size), r = NO;
+	if(d == NULL) return NO;
+	if(dk_rd(f, (u64) lba * 2048, d, size)) {
+		u32 q = 0;
+		while(q + 34 < size) {
+			u8 l = d[q];
+			if(l == 0) { q = (q / 2048 + 1) * 2048; continue; }
+			int nl = d[q + 32], k;
+			char nm[64];
+			for(k = 0; k < nl && k < 60 && q + 33 + k < size && d[q + 33 + k] != ';'; k++) nm[k] = d[q + 33 + k];
+			nm[k] = 0;
+			if(strcasecmp(nm, w) == 0) { *ol = dk_le32(d + q + 2); *os = dk_le32(d + q + 10); r = YES; break; }
+			q += l;
+		}
+	}
+	free(d);
+	return r;
+}
+// the EBOOT.BIN's first 16 bytes and its sector
+static u8 dk_eboot(char *iso_p, u8 *h, u32 *lba)
+{
+	u8 pvd[2048], r = NO;
+	u32 a, b, c, d, e, g;
+	FILE *f = fopen(iso_p, "rb");
+	if(f == NULL) return NO;
+	if(dk_rd(f, 16 * 2048, pvd, 2048) && memcmp(pvd + 1, "CD001", 5) == 0 && dk_find(f, dk_le32(pvd + 158), dk_le32(pvd + 166), "PS3_GAME", &a, &b)
+		&& dk_find(f, a, b, "USRDIR", &c, &d) && dk_find(f, c, d, "EBOOT.BIN", &e, &g) && dk_rd(f, (u64) e * 2048, h, 16)) { *lba = e; r = YES; }
+	fclose(f);
+	return r;
+}
+static u8 dk_hex(const char *s, u8 *o)
+{
+	int i;
+	for(i = 0; i < 32; i++) {
+		char c = s[i];
+		int v = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
+		if(v < 0) return NO;
+		if(i & 1) o[i / 2] |= v; else o[i / 2] = v << 4;
+	}
+	return YES;
+}
+static void dk_iv(u32 lba, u8 *iv) { memset(iv, 0, 16); iv[12] = lba >> 24; iv[13] = lba >> 16; iv[14] = lba >> 8; iv[15] = lba; }
+// 1 : ks[*hit] decrypts it, 2 : ks[*hit] encrypts it back (decrypted twice), 0 : none
+static int dk_try(const u8 *h, u32 lba, dkey_t *ks, int n, int *hit)
+{
+	aes_context ctx;
+	u8 iv[16], x[16], o[16];
+	int i, k;
+	for(k = 0; k < n; k++) {
+		aes_setkey_dec(&ctx, ks[k].k, 128);
+		dk_iv(lba, iv);
+		aes_crypt_cbc(&ctx, AES_DECRYPT, 16, iv, h, o);
+		if(memcmp(o, "SCE\0", 4) == 0) { *hit = k; return 1; }
+	}
+	dk_iv(lba, iv);
+	for(i = 0; i < 16; i++) x[i] = h[i] ^ iv[i];
+	for(k = 0; k < n; k++) {
+		aes_setkey_enc(&ctx, ks[k].k, 128);
+		aes_crypt_ecb(&ctx, AES_ENCRYPT, x, o);
+		if(memcmp(o, "SCE\0", 4) == 0) { *hit = k; return 2; }
+	}
+	return 0;
+}
+static int dk_read_dir(char *dir, dkey_t *ks, int n)
+{
+	struct dirent *e;
+	DIR *d = opendir(dir);
+	int n0 = n;
+	if(d == NULL) return n;
+	while((e = readdir(d)) != NULL && n < DK_MAX && !cancel) {
+		int l = strlen(e->d_name);
+		if(l < 6 || strcasecmp(e->d_name + l - 5, ".dkey") != 0) continue;
+		// (12-25 : a fresh install : ~4,600 files, minutes with nothing on the screen : taken for a freeze)
+		{ static u64 shown = 0; u64 t = sysGetSystemTime(); if(loading != NO && t - shown > 1000000) { shown = t; print_load(MTR("Reading your PS3 disc keys (only once): %d"), n); } }
+		char p[600], t[40];
+		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+		FILE *f = fopen(p, "rb");
+		if(f == NULL) continue;
+		memset(t, 0, sizeof(t));
+		int r = fread(t, 1, 32, f);
+		fclose(f);
+		if(r == 32 && dk_hex(t, ks[n].k)) n++;
+	}
+	closedir(d);
+	if(n > n0) flow_log("PS3 keys : %d in %s", n - n0, dir);
+	return n;
+}
+static int dk_load(dkey_t *ks, u8 again)
+{
+	char kp[160];
+	int i, n = 0, sz = 0;
+	snprintf(kp, sizeof(kp), "/dev_hdd0/game/%s/USRDIR/setting/ps3_dkeys.bin", ManaGunZ_id);
+	char *m = again ? NULL : LoadFile(kp, &sz);
+	if(m && sz >= 16) { n = sz / 16; if(n > DK_MAX) n = DK_MAX; memcpy(ks, m, n * 16); }
+	FREE(m);
+	if(n) return n;
+	u64 dk_t0 = sysGetSystemTime();
+	flow_log("PS3 disc keys : read from the drives");
+	for(i = 0; i <= device_number && !cancel; i++) {
+		char root[48], d[400];
+		snprintf(root, sizeof(root), "/%.31s", list_device[i]);
+		if(strncmp(list_device[i], "dev_usb", 7) && strncmp(list_device[i], "ntfs", 4) && strncmp(list_device[i], "dev_hdd0", 8) && !is_exFAT(root)) continue;
+		snprintf(d, sizeof(d), "%s/Keys", root); n = dk_read_dir(d, ks, n);
+		snprintf(d, sizeof(d), "%s/REDKEY", root); n = dk_read_dir(d, ks, n);
+		snprintf(d, sizeof(d), "%s/", root);
+		DIR *r = opendir(d);
+		struct dirent *e;
+		static char q[4][128];
+		int qn = 0, k;
+		if(r) {
+			while((e = readdir(r)) != NULL && qn < 4) if(strncasecmp(e->d_name, "PS3QDD", 6) == 0) snprintf(q[qn++], 128, "%.127s", e->d_name);
+			closedir(r);
+		}
+		for(k = 0; k < qn; k++) { snprintf(d, sizeof(d), "%s/%s/Keys", root, q[k]); n = dk_read_dir(d, ks, n); }
+	}
+	flow_log("PS3 disc keys : %d read in %d s", n, (int) ((sysGetSystemTime() - dk_t0) / 1000000));
+	if(n && !cancel) SaveFile(kp, (char *) ks, n * 16);
+	return n;
+}
+// NO : don't mount it (mount_error says why)
+static u8 dk_prepare(char *iso_p)
+{
+	u8 h[16];
+	u32 lba = 0;
+	int hit = 0, r = 0, n = 0;
+	dk_ntfs_path[0] = 0;
+	if(!(is_ntfs(iso_p) || is_exFAT(iso_p))) return YES;
+	if(!dk_eboot(iso_p, h, &lba)) { flow_log("PS3 ISO : its EBOOT.BIN wasn't found : mounted as it is"); return YES; }
+	if(memcmp(h, "SCE\0", 4) == 0) return YES;
+	char nm[256], p[400];
+	char *f0 = strrchr(iso_p, '/');
+	snprintf(nm, sizeof(nm), "%s", f0 ? f0 + 1 : iso_p);
+	char *dot = strrchr(nm, '.');
+	if(dot && strcasecmp(dot, ".0") == 0) { *dot = 0; dot = strrchr(nm, '.'); }
+	if(dot) *dot = 0;
+	// (.key, the 16 bytes : Cobra 8.5 opens a .dkey and never closes it ; 12-24 : the whole PS3 slow after a game started with one)
+	snprintf(p, sizeof(p), WM_MGZ_DIR "/%s.dkey", nm);
+	unlink(p);
+	snprintf(p, sizeof(p), WM_MGZ_DIR "/%s.key", nm);
+	dkey_t *ks = (dkey_t *) malloc(DK_MAX * sizeof(dkey_t));
+	if(ks == NULL) return YES;
+	// the key kept from the last time
+	int sz = 0;
+	char *m = LoadFile(p, &sz);
+	if(m && sz == 16) { memcpy(ks[0].k, m, 16); n = 1; r = dk_try(h, lba, ks, 1, &hit); }
+	FREE(m);
+	if(r != 1) {
+		mount_step("Looking for the ISO's disc key");
+		char kp[160];
+		snprintf(kp, sizeof(kp), "/dev_hdd0/game/%s/USRDIR/setting/ps3_dkeys.bin", ManaGunZ_id);
+		u8 kept = path_info(kp) == _FILE;
+		n = dk_load(ks, NO);
+		r = dk_try(h, lba, ks, n, &hit);
+		if(r == 0 && kept && !cancel) { // (keys added since ? the folders read again ; the kept ones stay if there are fewer)
+			dkey_t *k2 = (dkey_t *) malloc(DK_MAX * sizeof(dkey_t));
+			if(k2) {
+				int n2 = dk_load(k2, YES);
+				if(n2 > 0) { int h2 = 0, r2 = dk_try(h, lba, k2, n2, &h2); if(r2) { r = r2; hit = h2; n = n2; memcpy(ks, k2, n2 * sizeof(dkey_t)); } }
+				if(n2 < n) SaveFile(kp, (char *) ks, n * 16);
+				free(k2);
+			}
+		}
+		flow_log("PS3 ISO : not decrypted : EBOOT.BIN at sector %u : %d keys tried : %s", (unsigned) lba, n,
+			r == 1 ? "ENCRYPTED, its key found" : r == 2 ? "DECRYPTED TWICE (a key turns it back)" : "no key fits");
+	}
+	u8 key[16];
+	memcpy(key, ks[hit].k, 16);
+	free(ks);
+	if(r == 1 && key[0] == 0) {
+		snprintf(mount_error, sizeof(mount_error), "%s", MTR("This ISO is encrypted, and Cobra can't use its key (it starts with 00). Decrypt the ISO on a PC."));
+		return NO;
+	}
+	if(r == 1) {
+		SaveFile(p, (char *) key, 16);
+		snprintf(dk_ntfs_path, sizeof(dk_ntfs_path), WM_MGZ_DIR "/%s.ntfs[PS3ISO]", nm);
+		flow_log("PS3 ISO : encrypted : Cobra decrypts it (%s)", path_info(dk_ntfs_path) == _FILE ? "webMAN's file there" : "webMAN's file NOT there");
+		return YES;
+	}
+	if(r == 2) snprintf(mount_error, sizeof(mount_error), "%s", MTR("This ISO is broken: it was decrypted twice, so its EBOOT.BIN is garbage. It has to be replaced or repaired on a PC."));
+	else snprintf(mount_error, sizeof(mount_error), n ? MTR("This ISO is encrypted or broken: its EBOOT.BIN can't be read, and none of your %d disc keys fits.")
+		: MTR("This ISO is encrypted or broken: its EBOOT.BIN can't be read. If it's encrypted, put its .dkey file in a folder named Keys on a drive (%d keys found)."), n);
+	return NO;
+}
+// the path Cobra takes the key's name from : again and again while the disc comes up (each read of the first sector uses it up)
+static void dk_touch()
+{
+	s32 fd;
+	if(dk_ntfs_path[0] && sysLv2FsOpen(dk_ntfs_path, SYS_O_RDONLY, &fd, 0, NULL, 0) == 0) sysLv2FsClose(fd);
+}
+static void dk_touch_thread(void *a)
+{
+	int i;
+	(void) a;
+	for(i = 0; i < 100; i++) { dk_touch(); usleep(20000); }
+	sysThreadExit(0);
+}
+
 void cobra_MountISO(int EMU)
 {
 	int i;
@@ -31524,7 +32284,7 @@ void cobra_MountISO(int EMU)
 			p_args = (rawseciso_args *)plugin_args;
 			if( ntfs ) p_args->device = USB_MASS_STORAGE(NTFS_Test_Device(&GamPath[1]));
 			else
-			if( exfat ) p_args->device = USB_MASS_STORAGE(exFAT_get_idx(GamPath));
+			if( exfat ) p_args->device = exfat_dev(GamPath);
 			p_args->emu_mode = EMU;
 			p_args->num_sections = parts;
 			p_args->num_tracks = 0;
@@ -31532,6 +32292,11 @@ void cobra_MountISO(int EMU)
 			memcpy(plugin_args+sizeof(rawseciso_args)+(parts*sizeof(uint32_t)), sections_size, parts*sizeof(uint32_t)); 
 			cobra_unload_vsh_plugin(0);
 			sprintf(temp_buffer + 2048, "/dev_hdd0/game/%s/USRDIR/sys/sprx_iso", ManaGunZ_id);
+			if(EMU == EMU_PS3 && dk_ntfs_path[0]) {
+				sys_ppu_thread_t dt;
+				dk_touch();
+				sysThreadCreate(&dt, dk_touch_thread, NULL, 1000, 0x4000, 0, "dkey_touch");
+			}
 			if (cobra_load_vsh_plugin(0, temp_buffer + 2048, plugin_args, 0x10000) == 0) return;
 		}
 	} 
@@ -31684,7 +32449,7 @@ void cobra_Mount()
 		}
 	}
 	
-	if(ext_game_data==YES) {
+	if(ext_game_data==YES && !cobra) {
 		int i;
 		for(i=0; i<=device_number; i++) {
 			sprintf(temp, "/%s", list_device[i]);
@@ -31886,7 +32651,7 @@ void mamba_MountISO(int EMU)
 			p_args = (rawseciso_args *)plugin_args;
 			if( ntfs ) p_args->device = USB_MASS_STORAGE(NTFS_Test_Device(&GamPath[1]));
 			else
-			if( exfat ) p_args->device = USB_MASS_STORAGE(exFAT_get_idx(GamPath));
+			if( exfat ) p_args->device = exfat_dev(GamPath);
 			p_args->emu_mode = EMU;
 			p_args->num_sections = parts;
 			p_args->num_tracks = 0;
@@ -31974,7 +32739,7 @@ void mamba_Mount()
 	
 	char temp[128];
 		
-	if(ext_game_data==YES) {
+	if(ext_game_data==YES && !cobra) {
 		int i;
 		
 		for(i=0; i<=device_number; i++) {
@@ -32088,7 +32853,6 @@ typedef struct {
 	char path[WM_MAX_LAST_GAMES][WM_MAX_PATH_LEN];
 } __attribute__((packed)) wm_lastgames_t;
 
-#define WM_MGZ_DIR	WM_TMP "/mgz"	// ours : webMAN's prepNTFS only clears the .ntfs[] files right in wmtmp
 
 // A PS3 ISO on NTFS / exFAT that webMAN has no .ntfs[PS3ISO] file for (its prepNTFS
 // only looks in PS3ISO or PS3/PS3ISO, one sub-folder deep) : make one ourselves, like
@@ -32233,6 +32997,7 @@ static u8 wm_file_same(const char *path, const u8 *data, int len)
 // (12-19 user : UNDER DEFEAT HD copied to a 2 TB drive wouldn't mount from the XMB : the map kept was the one of the copy on his big drive,
 // same name, newer than the copied ISO (a copy keeps the date)) a saved map is kept only when it is this ISO's : the drive's USB number and
 // the pieces' total size (in the drive's sector size) the ISO's size
+#include "game_pack.h"
 static u8 wm_map_fits(const char *map, char *mgz_path, u8 ntfs, u64 iso_size)
 {
 	u8 h[20];
@@ -32241,7 +33006,7 @@ static u8 wm_map_fits(const char *map, char *mgz_path, u8 ntfs, u64 iso_size)
 	u8 ok = (fread(h, 1, 20, f) == 20);
 	u64 dev = 0; u32 n = 0, i;
 	if(ok) { for(i = 0; i < 8; i++) dev = (dev << 8) | h[i]; n = (h[12] << 24) | (h[13] << 16) | (h[14] << 8) | h[15]; }
-	u64 cd = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
+	u64 cd = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : exfat_dev(mgz_path);
 	if(!ok || dev != cd || n == 0 || n > MAX_SECTIONS) { fclose(f); if(ok && dev != cd) flow_log("webMAN map : another drive's USB number in it : made again : %s", mgz_path); return NO; }
 	u64 tot = 0;
 	u32 emu = (h[8] << 24) | (h[9] << 16) | (h[10] << 8) | h[11];
@@ -32313,6 +33078,9 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	if(wmi_on) {
 		qkey = wmi_quick(mgz_path, ntfs);
 		wmi_t *qr = qkey ? wmi_find(mgz_path) : NULL;
+		pk_t *pe = pk_get(mgz_path); u64 pd = 0;
+		if(pe) memcpy(&pd, pe->d, 8);
+		if(qr && qr->h && qr->q == qkey && pe && pd == (ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : exfat_dev(mgz_path))) return SUCCESS;
 		sysFSStat qst;
 		if(qr && qr->h && qr->q == qkey && sysLv2FsStat(out, &qst) == 0) {
 			// (12-19 user : UNDER DEFEAT HD wouldn't mount from the XMB : its file kept the USB number from before its drive moved, the folders job
@@ -32350,7 +33118,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	if(parts >= MAX_SECTIONS - 1) { sprintf(wm_save_status, "the ISO is too fragmented on the drive (%d pieces, defragment it)", parts); goto end; }
 
 	rawseciso_args *a = (rawseciso_args *) args;
-	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
+	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : exfat_dev(mgz_path);
 	a->emu_mode = (plat == ISO_PS1) ? EMU_PSX : EMU_PS3;
 	a->num_sections = parts;
 	a->num_tracks = 1;
@@ -32383,6 +33151,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	snprintf(out, WM_MAX_PATH_LEN, "%s/%s.ntfs[%s]", WM_MGZ_DIR, name, wm_folder);
 	u64 wh = wmi_hash(out, args, total);
 	if(wmi_on && wmi_get(mgz_path) == wh && wm_file_same(out, args, total)) { ret = SUCCESS; goto end; } // (the same map as the file made last time ; 12-11 : and the file still there (Raging Blast 2's was gone : "not found" at its mount))
+	if(wmi_on && pk_put(mgz_path, args, total, 0)) { ret = SUCCESS; wmi_set(mgz_path, wh); goto end; } // (12-26 : in the store, no file)
 	mkdir(WM_MGZ_DIR, 0777);
 	had_file = (path_info(out) == _FILE);
 	if(had_file) {
@@ -32398,7 +33167,7 @@ static u8 webman_make_ntfs_file(char *mgz_path, char *out)
 	}
 	wmi_drop(mgz_path);
 	FILE *fp = fopen(out, "wb");
-	if(fp == NULL) { strcpy(wm_save_status, "can't write in /dev_hdd0/tmp/wmtmp/mgz"); goto end; }
+	if(fp == NULL) { strcpy(wm_save_status, "can't write in ManaGunZ's folder"); goto end; }
 	if((int) fwrite(args, 1, total, fp) == total) ret = SUCCESS;
 	fclose(fp);
 	if(ret == FAILED) Delete(out); else { wmi_set(mgz_path, wh); if(qkey) wmi_set_quick(mgz_path, qkey); }
@@ -32429,14 +33198,226 @@ static u8 ntfs_map_name(char *path, char *name0, int len)
 static volatile u8 ntfs_refresh_running = NO;
 static volatile u8 xd_busy;
 static volatile u8 wmx_busy = NO; // (the folders job : set by make_webman_xml)
+// (12-24 user : "thats a huge flaw") a defragment, or a game copied again, moves its pieces on the drive : webMAN's map of it (the .ntfs[] file)
+// pointed at the old places, nothing noticed. Once a start, in the background : each NTFS drive's file index read in one go (ntfs_scan.h),
+// each game's pieces as a hash compared with the one noted when its map was last found right (setting/ntfs_runs.dat : the maps themselves
+// aren't opened) ; another hash : its map is looked at, and written again where it differs.
+#include "ntfs_scan.h"
+int ntfs_index_info(const char *path, unsigned int *rec_size, unsigned int *spc, unsigned int *ss, unsigned long long *start, unsigned long long *bytes);
+int ntfs_index_read(const char *path, unsigned long long pos, unsigned int n, void *buf);
+typedef struct { u64 k, h; } nrun_t;
+static int nrun_cmp(const void *a, const void *b) { const nrun_t *x = a, *y = b; return x->k < y->k ? -1 : x->k > y->k; }
+static u64 nrun_hash(u64 h, const void *d, int n) { const u8 *b = d; while(n-- > 0) { h ^= *b++; h *= 1099511628211ULL; } return h; }
+static void nrun_save(const char *p, nrun_t *t, int n)
+{
+	char tp[220]; snprintf(tp, sizeof(tp), "%s.new", p);
+	FILE *f = fopen(tp, "wb");
+	if(f == NULL) return;
+	u8 ok = (fwrite("MGZNR1\n", 1, 7, f) == 7 && (n == 0 || fwrite(t, sizeof(nrun_t), n, f) == (size_t) n));
+	if(fclose(f) != 0) ok = NO;
+	if(ok) { unlink(p); rename(tp, p); } else unlink(tp);
+}
+// a map file against the game's pieces now : 0 the same, 1 written again, 2 another drive's (the same game on two drives : one map), -1 no map
+// for it, -2 couldn't. What else is in the file (a PS2 / PSP game's small header disc, the tracks) is kept
+static int wm_map_moved(const char *fp, u64 dev, const u32 *sec, const u32 *len, int n, u32 slack)
+{
+	int sz = 0;
+	if(path_info((char *) fp) != _FILE) return -1;
+	u8 *o = (u8 *) LoadFile((char *) fp, &sz);
+	if(o == NULL) return -1;
+	int r = -2;
+	u8 *w = NULL;
+	if(sz < 20) goto end;
+	u64 od; u32 emu, on;
+	memcpy(&od, o, 8); memcpy(&emu, o + 8, 4); memcpy(&on, o + 12, 4);
+	u32 fk = (emu & 0x800) ? 1 : 0, at = 20 + (fk ? 0x200 : 0);
+	if(on < fk || on > MAX_SECTIONS || at + 8 * on > (u32) sz) goto end;
+	if(od != dev) { r = 2; goto end; }
+	{
+		u32 *a = (u32 *) malloc((on + 1) * 8);
+		if(a == NULL) goto end;
+		int m = 0, k; u32 j;
+		for(j = fk; j < on; j++) { // (its pieces, side by side ones joined)
+			u32 q[2]; memcpy(&q[0], o + at + 4 * j, 4); memcpy(&q[1], o + at + 4 * on + 4 * j, 4);
+			if(q[1] == 0) continue;
+			if(m && a[2 * m - 2] + a[2 * m - 1] == q[0]) a[2 * m - 1] += q[1]; else { a[2 * m] = q[0]; a[2 * m + 1] = q[1]; m++; }
+		}
+		u8 same = (m == n);
+		for(k = 0; same && k < n; k++) {
+			if(a[2 * k] != sec[k]) same = NO;
+			else if(k < n - 1) { if(a[2 * k + 1] != len[k]) same = NO; }
+			else if(a[2 * k + 1] < len[k] || a[2 * k + 1] - len[k] > slack) same = NO; // (the last one : up to its cluster's end)
+		}
+		free(a);
+		if(same) { r = 0; goto end; }
+	}
+	{
+		u32 nn = n + fk, tail = sz - (at + 8 * on), tot = at + 8 * nn + tail;
+		if(tot > 0x10000) goto end; // (webMAN's limit : too many pieces)
+		w = (u8 *) malloc(tot);
+		if(w == NULL) goto end;
+		memcpy(w, o, at);
+		memcpy(w + 12, &nn, 4);
+		if(fk) { memcpy(w + at, o + at, 4); memcpy(w + at + 4 * nn, o + at + 4 * on, 4); }
+		memcpy(w + at + 4 * fk, sec, 4 * n);
+		memcpy(w + at + 4 * nn + 4 * fk, len, 4 * n);
+		memcpy(w + at + 8 * nn, o + at + 8 * on, tail);
+		if(SaveFile((char *) fp, (char *) w, tot) == SUCCESS) r = 1;
+	}
+end:
+	FREE(o); FREE(w);
+	return r;
+}
+static void ntfs_moved_check()
+{
+	static u8 done = NO;
+	if(done) return;
+	done = YES;
+	{ int w; for(w = 0; w < 120 && game_number < 0; w++) sleep(5); }
+	sleep(20); // (the covers on the screen first)
+	char names[8][32]; int nd = 0, k, i;
+	for(k = 0; k < mountCount && nd < 8; k++) snprintf(names[nd++], 32, "%s", mounts[k].name);
+	char ip[200]; snprintf(ip, sizeof(ip), "/dev_hdd0/game/%s/USRDIR/setting/ntfs_runs.dat", ManaGunZ_id);
+	nrun_t *old = NULL, *now = NULL; int no = 0, nn = 0, cn = 0;
+	int isz = 0;
+	u8 *ib = (path_info(ip) == _FILE) ? (u8 *) LoadFile(ip, &isz) : NULL;
+	if(ib && isz >= 7 && memcmp(ib, "MGZNR1\n", 7) == 0) {
+		no = (isz - 7) / sizeof(nrun_t);
+		old = (nrun_t *) malloc(no * sizeof(nrun_t) + 1);
+		if(old) memcpy(old, ib + 7, no * sizeof(nrun_t)); else no = 0;
+	}
+	FREE(ib);
+	u32 *sec = (u32 *) malloc(MAX_SECTIONS * 4), *len = (u32 *) malloc(MAX_SECTIONS * 4);
+	u8 *buf = (u8 *) malloc(0x40000);
+	int t_same = 0, t_look = 0, t_fix = 0, t_other = 0, t_nomap = 0, t_unk = 0, t_fail = 0;
+	u8 stop = NO;
+	for(k = 0; k < nd && sec && len && buf && !stop; k++) {
+		char root[40]; int rl = snprintf(root, sizeof(root), "/%s:", names[k]);
+		char vp[40]; snprintf(vp, sizeof(vp), "%s:/", names[k]);
+		// this drive's games : copies of their paths (the list can change meanwhile)
+		char **gp = NULL; u8 *pl = NULL; int g = 0, cg = 0;
+		for(i = 0; i <= game_number; i++) {
+			char *p = list_game_path[i];
+			if(p == NULL || strncmp(p, root, rl)) continue;
+			u8 y = list_game_platform[i];
+			if(y != ISO_PS3 && y != ISO_PS1 && y != ISO_PS2 && y != ISO_PSP) continue;
+			int l = strlen(p);
+			if(l < 6 || strcasecmp(p + l - 2, ".0") == 0) continue; // (a game split in files : its map is made at the list build)
+			if(g == cg) { int nc = cg ? cg * 2 : 1024; char **a = realloc(gp, nc * sizeof(char *)); if(a) gp = a; u8 *b = realloc(pl, nc); if(b) pl = b; if(!a || !b) break; cg = nc; }
+			gp[g] = strcpy_malloc(p); if(gp[g] == NULL) break;
+			pl[g++] = y;
+		}
+		if(g == 0) goto next;
+		{
+			unsigned int rsz = 0, spc = 0, ss = 0; unsigned long long start = 0, bytes = 0, pos = 0;
+			u64 t0 = sysGetSystemTime();
+			if(ntfs_index_info(vp, &rsz, &spc, &ss, &start, &bytes) != 0 || rsz < 512 || rsz > 0x40000 || (0x40000 % rsz)) { flow_log("moved games : %s : its file index can't be read", names[k]); goto next; }
+			nsc_t s; memset(&s, 0, sizeof(s));
+			for(i = 0; i < g; i++) nsc_want(&s, strrchr(gp[i], '/') + 1, i);
+			nsc_begin(&s);
+			u32 rec = 0;
+			while(pos < bytes && !s.oom) {
+				unsigned int want = (bytes - pos > 0x40000) ? 0x40000 : (unsigned int) (bytes - pos), q;
+				want -= want % rsz; if(want == 0) break;
+				int r = ntfs_index_read(vp, pos, want, buf);
+				if(r != (int) want) break;
+				for(q = 0; q < want; q += rsz) nsc_feed(&s, buf + q, rsz, rec++);
+				pos += want;
+				usleep(3000); // (the covers and the menus get the drive in between)
+			}
+			nsc_end(&s);
+			flow_log("moved games : %s : file index read : %llu of %llu bytes in %d ms, %d folders, %d ISOs to look at%s", names[k], pos, bytes, (int) ((sysGetSystemTime() - t0) / 1000), s.ndir, g, s.oom ? " ; OUT OF MEMORY" : "");
+			u8 whole = (!s.oom && pos + rsz > bytes);
+			u64 dev = USB_MASS_STORAGE(NTFS_Test_Device(names[k]));
+			int f;
+			for(f = 0; f < s.nfile && whole && !stop; f++) {
+				i = s.file[f].id;
+				char p[1100];
+				if(!nsc_path(&s, f, strrchr(gp[i], '/') + 1, p, sizeof(p)) || strcmp(p, gp[i] + rl)) continue; // (another folder's of the same name)
+				int n = nsc_pieces(&s, f, spc, ss, start, sec, len, MAX_SECTIONS);
+				if(n <= 0) { t_unk++; continue; }
+				nrun_t e, *was;
+				e.k = nrun_hash(1469598103934665603ULL, gp[i], strlen(gp[i]));
+				e.h = nrun_hash(nrun_hash(1469598103934665603ULL, sec, 4 * n), len, 4 * n);
+				was = no ? (nrun_t *) bsearch(&e, old, no, sizeof(nrun_t), nrun_cmp) : NULL;
+				if(was && was->h == e.h) t_same++;
+				else {
+					char nm[256], fp[WM_MAX_PATH_LEN];
+					if(pl[i] == ISO_PS2 || pl[i] == ISO_PSP) { snprintf(nm, sizeof(nm), "%s", strrchr(gp[i], '/') + 1); char *dt = strrchr(nm, '.'); if(dt) *dt = 0; } // (webman_make_fake_ntfs's name)
+					else if(!ntfs_map_name(gp[i], nm, sizeof(nm))) continue;
+					snprintf(fp, sizeof(fp), "%s/%s.ntfs[%s]", WM_MGZ_DIR, nm, pl[i] == ISO_PS1 ? "PSXISO" : pl[i] == ISO_PS2 ? "PS2ISO" : pl[i] == ISO_PSP ? "PSPISO" : "PS3ISO");
+					if(wmx_busy) { stop = YES; break; } // (the list build began : it makes maps too ; the rest at the next start)
+					int r = wm_map_moved(fp, dev, sec, len, n, spc);
+					t_look++;
+					usleep(2000);
+					if(r == 1) { t_fix++; if(t_fix <= 50) flow_log("moved games : %s had moved : its map put right (%d pieces)", nm, n); }
+					else if(r == 2) t_other++; else if(r == -1) t_nomap++; else if(r == -2) { t_fail++; if(t_fail <= 20) flow_log("moved games : %s : its map couldn't be put right (%d pieces)", nm, n); }
+					if(r != 0 && r != 1) continue;
+				}
+				if(nn == cn) { int nc = cn ? cn * 2 : 4096; nrun_t *a = realloc(now, nc * sizeof(nrun_t)); if(a == NULL) continue; now = a; cn = nc; }
+				now[nn++] = e;
+			}
+			nsc_free(&s);
+		}
+next:
+		for(i = 0; i < g; i++) free(gp[i]);
+		free(gp); free(pl);
+	}
+	if(t_look) { // (the ones noted before and not seen now, a drive not plugged in : kept)
+		int m = nn;
+		if(nn > 1) qsort(now, nn, sizeof(nrun_t), nrun_cmp);
+		for(i = 0; i < no; i++) {
+			if(nn && bsearch(&old[i], now, nn, sizeof(nrun_t), nrun_cmp)) continue;
+			if(m == cn) { int nc = cn ? cn * 2 : 4096; nrun_t *a = realloc(now, nc * sizeof(nrun_t)); if(a == NULL) break; now = a; cn = nc; }
+			now[m++] = old[i];
+		}
+		if(m > 1) qsort(now, m, sizeof(nrun_t), nrun_cmp);
+		nrun_save(ip, now, m);
+	}
+	flow_log("moved games : done : %d as noted, %d maps looked at (%d put right, %d of the same game on another drive, %d games without a map, %d failed), %d not known%s", t_same, t_look, t_fix, t_other, t_nomap, t_fail, t_unk, stop ? " ; stopped for the list build" : "");
+	free(old); free(now); free(sec); free(len); free(buf);
+}
+// (12-25 user : PS1 games on the NTFS drives didn't mount from the XMB, from ManaGunZ they did) webMAN 1.47.50's NTFS reader (wm_res/raw_iso.sprx)
+// mounts no PS1 disc there (PS3 ones it does), whatever the map file says ; ManaGunZ's own reader in its place mounts both. Only that exact
+// file is replaced (its hash) : another version of webMAN keeps its own. The old one is kept in USRDIR/backup
+#define WM_RAWISO "/dev_hdd0/tmp/wm_res/raw_iso.sprx"
+static void wm_rawiso_fix()
+{
+	struct stat st;
+	if(stat(WM_RAWISO, &st) != 0 || st.st_size != 7963U) return;
+	int sz = 0, i;
+	u8 *b = (u8 *) LoadFile(WM_RAWISO, &sz);
+	if(b == NULL) return;
+	u64 h = 1469598103934665603ULL;
+	for(i = 0; i < sz; i++) { h ^= b[i]; h *= 1099511628211ULL; }
+	if(sz == 7963 && h == 0x8975E12987973300ULL) {
+		char p[160];
+		int nz = 0;
+		snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/sys/sprx_iso", ManaGunZ_id);
+		char *n = LoadFile(p, &nz);
+		snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/backup", ManaGunZ_id);
+		mkdir(p, 0777);
+		strcat(p, "/raw_iso.sprx");
+		if(n && nz > 1000 && SaveFile(p, (char *) b, sz) == SUCCESS) {
+			u8 ok = (SaveFile(WM_RAWISO, n, nz) == SUCCESS);
+			if(!ok) SaveFile(WM_RAWISO, (char *) b, sz);
+			flow_log("webMAN's NTFS reader : ManaGunZ's in its place (PS1 games on NTFS) : %s", ok ? "ok" : "failed, the old one put back");
+		}
+		FREE(n);
+	}
+	FREE(b);
+}
+static u8 ntfs_last_is(char *out, int len);
 static void ntfs_maps_refresh_run(void *arg)
 {
 	(void) arg;
 	char sigp[160], sig[300] = "", old[300] = "";
+	wm_rawiso_fix();
 	snprintf(sigp, sizeof(sigp), "/dev_hdd0/game/%s/USRDIR/setting/ntfs_ports.txt", ManaGunZ_id);
 	int k, sl = 0;
 	for(k = 0; k < mountCount && sl < (int) sizeof(sig) - 40; k++) sl += snprintf(sig + sl, sizeof(sig) - sl, "%s=%d;", mounts[k].name, NTFS_Test_Device(mounts[k].name));
 	if(mountCount <= 0) goto done;
+	for(k = 0; k < mountCount; k++) pk_dev(mounts[k].name, USB_MASS_STORAGE(NTFS_Test_Device(mounts[k].name)));
 	FILE *fp = fopen(sigp, "rb");
 	if(fp) { size_t r = fread(old, 1, sizeof(old) - 1, fp); old[r] = 0; fclose(fp); }
 	if(strcmp(sig, old) == 0) goto done;
@@ -32451,9 +33432,43 @@ static void ntfs_maps_refresh_run(void *arg)
 	// (12-19 : the folder (15,000 files) is not read : 7 minutes ; each PS3 / PS1 ISO's file is opened by its name, a few ms)
 	int nn = 1; char **names = NULL;
 	int checked = 0, stale = 0, fixed = 0, i;
+	// (12-24 : it began again at each start, never at its end before a game was started : 10,000 files opened each time, the HDD busy.
+	// Where it got to is kept each 250 files, for the same ports and the same number of games : it goes on from there)
+	char atp[160], atk[360], atb[420];
+	int at0 = 0, atc = 0, atn = 0;
+	snprintf(atp, sizeof(atp), "/dev_hdd0/game/%s/USRDIR/setting/ntfs_ports_at.txt", ManaGunZ_id);
+	snprintf(atk, sizeof(atk), "%s games=%d\n", sig, game_number);
+	memset(atb, 0, sizeof(atb));
+	FILE *af = fopen(atp, "rb");
+	if(af) {
+		size_t ar = fread(atb, 1, sizeof(atb) - 1, af); atb[ar] = 0; fclose(af);
+		if(strncmp(atb, atk, strlen(atk)) == 0 && sscanf(atb + strlen(atk), "%d %d", &at0, &atc) == 2 && at0 > 0 && at0 <= game_number) {
+			checked = atc;
+			flow_log("NTFS ports : goes on from game %d (%d files already looked at)", at0, atc);
+		} else at0 = 0;
+	}
+	{ // (12-25 : the last game's own file first : ManaGunZ left before its turn, and it's the one mounted at the next startup)
+		char lg[1100];
+		if(ntfs_last_is(lg, sizeof(lg)) && strncmp(lg, WM_MGZ_DIR "/", strlen(WM_MGZ_DIR) + 1) == 0) for(i = 0; i <= game_number; i++) {
+			char *gp = list_game_path[i]; u8 pl = list_game_platform[i];
+			if(gp == NULL || (pl != ISO_PS3 && pl != ISO_PS1) || !is_ntfs(gp)) continue;
+			char nm[256], fp2[WM_MAX_PATH_LEN]; u64 dev = 0, nd;
+			if(!ntfs_map_name(gp, nm, sizeof(nm))) continue;
+			snprintf(fp2, sizeof(fp2), "%s/%s.ntfs[%s]", WM_MGZ_DIR, nm, pl == ISO_PS1 ? "PSXISO" : "PS3ISO");
+			if(strcmp(fp2, lg) != 0) continue;
+			nd = USB_MASS_STORAGE(NTFS_Test_Device(&gp[1]));
+			FILE *f = fopen(fp2, "r+b");
+			if(f == NULL) break;
+			if(fread(&dev, 1, sizeof(dev), f) == sizeof(dev) && dev != nd && fseek(f, 0, SEEK_SET) == 0) { fwrite(&nd, 1, sizeof(nd), f); flow_log("NTFS ports : the last game's put right first : %s", nm); }
+			fclose(f);
+			break;
+		}
+	}
 	if(nn > 0) {
-		for(i = 0; i <= game_number; i++) {
+		for(i = at0; i <= game_number; i++) {
 			if(i % 2000 == 0) usleep(10000);
+			while(wmx_busy) usleep(500000); // (12-25 : a list build started since : it has the drives first, this goes on after it)
+			if(i > game_number) break;
 			if(list_game_path[i] == NULL || (list_game_platform[i] != ISO_PS3 && list_game_platform[i] != ISO_PS1 && list_game_platform[i] != ISO_PS2 && list_game_platform[i] != ISO_PSP)) continue; // (12-19 user : PS2 + PSP too)
 			if(!is_ntfs(list_game_path[i])) continue;
 			char nm[256], *key = nm;
@@ -32466,6 +33481,11 @@ static void ntfs_maps_refresh_run(void *arg)
 			}
 			snprintf(fp2, sizeof(fp2), "%s/%s.ntfs[%s]", WM_MGZ_DIR, nm, pl == ISO_PS1 ? "PSXISO" : pl == ISO_PS2 ? "PS2ISO" : pl == ISO_PSP ? "PSPISO" : "PS3ISO");
 			FILE *f = fopen(fp2, "rb");
+			usleep(2000); // (the covers and the menus get the drive in between)
+			if(++atn % 250 == 0) { // (this game is looked at again if it stops here)
+				int an = snprintf(atb, sizeof(atb), "%s%d %d", atk, i, checked);
+				if(an > 0 && an < (int) sizeof(atb)) SaveFile(atp, atb, an);
+			}
 			if(f == NULL) continue;
 			checked++;
 			size_t r = fread(&dev, 1, sizeof(dev), f); fclose(f);
@@ -32497,10 +33517,12 @@ static void ntfs_maps_refresh_run(void *arg)
 	{ // (the ports are saved only when the games were looked at : else it runs again at the next start)
 		int ng = 0;
 		for(i = 0; i <= game_number; i++) if(list_game_path[i] && is_ntfs(list_game_path[i])) { ng++; break; }
-		if(checked > 0 || ng == 0) SaveFile(sigp, sig, strlen(sig));
+		char pkp[160]; snprintf(pkp, sizeof(pkp), "/dev_hdd0/game/%s/USRDIR/setting/ntfs_maps.bin", ManaGunZ_id); // (the maps in the scripts : few files or none here)
+		if(checked > 0 || ng == 0 || path_info(pkp) == _FILE) { SaveFile(sigp, sig, strlen(sig)); unlink(atp); }
 		else flow_log("NTFS ports : no game's file looked at : the ports aren't saved, looked at again at the next start");
 	}
 done:
+	if(mountCount > 0) ntfs_moved_check();
 	ntfs_refresh_running = NO;
 	sysThreadExit(0);
 }
@@ -32689,7 +33711,7 @@ static u8 webman_make_fake_ntfs(char *mgz_path, u8 plat, char *out)
 	int parts = ntfs ? ps3ntfs_file_to_sectors(mgz_path, sec, sz, max, 1) : fflib_file_to_sectors(mgz_path, sec, sz, max, 1);
 	if(parts <= 0 || (u32) parts >= max) goto end;
 	rawseciso_args *a = (rawseciso_args *) args;
-	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : USB_MASS_STORAGE(exFAT_get_idx(mgz_path));
+	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&mgz_path[1])) : exfat_dev(mgz_path);
 	a->emu_mode = EMU_BD | 0x800;
 	a->num_sections = parts + 1;
 	a->num_tracks = 0;
@@ -32706,6 +33728,7 @@ static u8 webman_make_fake_ntfs(char *mgz_path, u8 plat, char *out)
 	snprintf(hk, sizeof(hk), "%s|%llu", out, (unsigned long long) size);
 	u64 wh = wmi_hash(hk, args, total);
 	if(wmi_on && wmi_get(mgz_path) == wh && wm_file_same(out, args, total) && path_info(hdr_path) == _FILE) { ret = SUCCESS; goto end; } // (the same map as the files made last time, and the file is it)
+	if(wmi_on && plat == ISO_PS2 && pk_put(mgz_path, args, total, size)) { ret = SUCCESS; wmi_set(mgz_path, wh); goto end; }
 	mkdir(WM_MGZ_DIR, 0777);
 	{
 		char shown[128];
@@ -32803,30 +33826,69 @@ s64 boot_timestamp()
 // (a PSP game it mounted at startup left the launcher on a black screen)
 static u8 psp_from_games = NO;
 
-// (12-19 user : with webMAN's "wait for USB" at 0 the XMB is fast, but webMAN's own remount of the last game on an NTFS drive runs
-// before the drive is ready and fails) the last game is an NTFS game webMAN has a .ntfs[...] file for : ManaGunZ's autoexec.bat calls
-// this script once the XMB is there : if no disc is mounted it mounts that game (not started), tried again every 6 s for about a minute
-// while the drive comes up. A game mounted since by webMAN (the XMB items) is a disc there already : nothing done.
+// webMAN's own remount of the last game runs before an NTFS drive is ready and fails : autoexec.bat calls this script once the XMB is there.
+// (12-25 user : it mounted a PS1 game 10 times over, "it shouldn't do it more than 1 time" ; without it "it didn't remount") ONE try, only
+// when no disc is there 8 s after the XMB, of the game webMAN mounted last (its last_game.txt, copied behind "/mount.ps3" : a game
+// mounted from the XMB since too) (no "while mounting" here : it can wait on itself for good)
 #define MGZ_NTFS_LAST	"/dev_hdd0/tmp/mgz_ntfs_last.bat"
 static void mgz_autoexec_set(char *psp_enc);
+#define MGZ_LAST_TRY	"/dev_hdd0/tmp/mgz_last_try.bat"
+// (12-25 user : "i opened managunz and went back to the xmb and it didnt remount ... im not waiting 45 seconds") ManaGunZ takes the disc out at
+// its start, and webMAN stays in memory : its last game was only mounted at a power-on. MGZ_REMOUNT : one mount of webMAN's last game if no
+// disc is there, run by onxmb.bat at each return to the XMB (4-5 s) ; webMAN unmounted it itself (no last_game.txt) : nothing
+#define MGZ_REMOUNT	"/dev_hdd0/tmp/mgz_remount.bat"
+static const char remount_txt[] = "if exist /dev_bdvd\ngoto mgzdone\nend if\nif not exist " WM_LAST_GAME_TXT "\ngoto mgzdone\nend if\n"
+	"del " MGZ_LAST_TRY "\n/write.ps3?f=" MGZ_LAST_TRY "&t=/mount.ps3\n/write.ps3?f=" MGZ_LAST_TRY "&pos=10&b=" WM_LAST_GAME_TXT "\ncall " MGZ_LAST_TRY "\n:mgzdone\n";
+// (12-25 user : "can u make the last game mount happen sooner" : was 8 s for mygames.xml first, then 3 + 5 ; the drives are there already,
+// link_boot.bat waited. mgz_boot_t1 / t2 : their dates say when it began and when the mount came back)
+#define MGZ_BOOT_T(n)	"del /dev_hdd0/tmp/mgz_boot_t" n "\n/write.ps3?f=/dev_hdd0/tmp/mgz_boot_t" n "&t=1\n"
+static const char ntfs_last_txt[] = MGZ_BOOT_T("1") "wait xmb\nwait 1\nif not exist /dev_bdvd\nwait 3\nend if\nif exist " MGZ_REMOUNT "\ncall " MGZ_REMOUNT "\nend if\n" MGZ_BOOT_T("2");
+// (at ManaGunZ's start : the last game's a PS3 or PS1 one : the script is there ; a PS2 / PSP game or a ROM : their own ways)
+static void remount_put()
+{
+	char g[1100] = "";
+	FILE *f = fopen(WM_LAST_GAME_TXT, "rb");
+	if(f) { size_t r = fread(g, 1, sizeof(g) - 1, f); g[r] = 0; fclose(f); }
+	u8 want = (strstr(g, ".ntfs[PS3ISO]") || strstr(g, ".ntfs[PSXISO]") || strstr(g, "/PS3ISO/") || strstr(g, "/PSXISO/")) ? YES : NO;
+	int sz = 0;
+	char *o = (path_info(MGZ_REMOUNT) == _FILE) ? LoadFile(MGZ_REMOUNT, &sz) : NULL;
+	if(!want) { if(o) unlink(MGZ_REMOUNT); }
+	else if(o == NULL || sz != (int) strlen(remount_txt) || memcmp(o, remount_txt, sz) != 0) SaveFile(MGZ_REMOUNT, (char *) remount_txt, strlen(remount_txt));
+	FREE(o);
+}
+static void ntfs_last_put()
+{
+	remount_put();
+	int sz = 0;
+	char *o = (path_info(MGZ_NTFS_LAST) == _FILE) ? LoadFile(MGZ_NTFS_LAST, &sz) : NULL;
+	if(o == NULL || sz != (int) strlen(ntfs_last_txt) || memcmp(o, ntfs_last_txt, sz) != 0) SaveFile(MGZ_NTFS_LAST, (char *) ntfs_last_txt, strlen(ntfs_last_txt));
+	FREE(o);
+	o = (path_info("/dev_hdd0/autoexec.bat") == _FILE) ? LoadFile("/dev_hdd0/autoexec.bat", &sz) : NULL;
+	u8 called = NO;
+	if(o) { // (called, and before the mygames.xml part : 473-479 had it after)
+		static const char mg[] = "if exist /dev_hdd0/tmp/mgz_mygames.xml"; int k, l = strlen(MGZ_NTFS_LAST), g = strlen(mg);
+		for(k = 0; k + g <= sz && !called; k++) { if(memcmp(o + k, mg, g) == 0) break; called = (memcmp(o + k, MGZ_NTFS_LAST, l) == 0); }
+	}
+	FREE(o);
+	if(!called) { mgz_autoexec_set(NULL); flow_log("NTFS last game : autoexec.bat mounts it once (one try) when webMAN didn't, before the rest"); }
+}
 static void ntfs_last_write(char *mgz_path, char *wm_path)
 {
-	u8 had = (path_info(MGZ_NTFS_LAST) == _FILE);
-	u8 want = (strncmp(mgz_path, "/ntfs", 5) == 0 && strncmp(wm_path, WM_TMP "/", strlen(WM_TMP) + 1) == 0 && strstr(wm_path, ".ntfs[") != NULL);
-	if(!want) {
-		if(had) { Delete(MGZ_NTFS_LAST); mgz_autoexec_set(NULL); flow_log("NTFS last game : no remount script (the last game isn't an NTFS game)"); }
-		return;
-	}
-	static char enc[1100], b[4000];
-	url_encode_path(wm_path, enc, sizeof(enc));
-	int bl = snprintf(b, sizeof(b), "wait xmb\nwait 8\n"); // (no abort / loop : a "call"ed script's abort may end the whole autoexec.bat)
-	int k;
-	for(k = 0; k < 10 && bl > 0 && bl < (int) sizeof(b) - 400; k++)
-		bl += snprintf(b + bl, sizeof(b) - bl, "if not exist /dev_bdvd/PS3_GAME\n/mount.ps3%s\nwait 6\nend if\n", enc);
-	if(bl <= 0 || bl >= (int) sizeof(b)) return;
-	SaveFile(MGZ_NTFS_LAST, b, bl);
-	flow_log("NTFS last game : remount script written for %s", wm_path);
-	if(!had) mgz_autoexec_set(NULL); // (the autoexec.bat calls it from now on)
+	u8 want = (strncmp(mgz_path, "/ntfs", 5) == 0 && (strncmp(wm_path, WM_TMP "/", strlen(WM_TMP) + 1) == 0 || strncmp(wm_path, WM_MGZ_DIR "/", strlen(WM_MGZ_DIR) + 1) == 0) && strstr(wm_path, ".ntfs[") != NULL);
+	if(want) { ntfs_last_put(); return; }
+	if(path_info(MGZ_NTFS_LAST) != _FILE) return;
+	Delete(MGZ_NTFS_LAST);
+	mgz_autoexec_set(NULL);
+	flow_log("NTFS last game : no remount script (the last game isn't an NTFS game)");
+}
+// webMAN's last game now : its path in out ; YES when it's an NTFS one of ManaGunZ's
+static u8 ntfs_last_is(char *out, int len)
+{
+	FILE *f = fopen(WM_LAST_GAME_TXT, "rb");
+	if(f == NULL) return NO;
+	size_t r = fread(out, 1, len - 1, f); fclose(f);
+	out[r] = 0; out[strcspn(out, "\r\n")] = 0;
+	return strstr(out, ".ntfs[") != NULL;
 }
 
 // write the game in webMAN's last_game.txt and last_games.bin (same rules as webMAN)
@@ -33324,11 +34386,15 @@ int hdd_copies_trim(const char *keep)
 }
 
 // the copy screen's progress line, without print_load's DEBUG pauses
+static volatile u8 wmx_part = 0; // (the XMB list build : 3 the folder lists, 4 the jump scripts ; 0 : the parts that write their own label, or no build)
 static void hdd_copy_status(char *format, ...)
 {
 	va_list opt;
+	int n = 0;
+	// (12-25 user : "theres really 4 parts not 2") 1 the paths, 2 the disc games' scripts, 3 the folder lists, 4 the jump scripts
+	if(wmx_part && strncmp(format, "Part ", 5) != 0) n = snprintf(loading_log[0], sizeof(loading_log[0]), "Part %d/4 : ", wmx_part);
 	va_start(opt, format);
-	vsnprintf(loading_log[0], sizeof(loading_log[0]), format, opt);
+	vsnprintf(loading_log[0] + n, sizeof(loading_log[0]) - n, format, opt);
 	va_end(opt);
 }
 
@@ -33808,7 +34874,7 @@ u8 mount_psp_from_usb(char *iso)
 		goto end;
 	}
 	rawseciso_args *a = (rawseciso_args *) args;
-	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&iso[1])) : USB_MASS_STORAGE(exFAT_get_idx(iso));
+	a->device = ntfs ? USB_MASS_STORAGE(NTFS_Test_Device(&iso[1])) : exfat_dev(iso);
 	a->emu_mode = EMU_BD | 0x800;	// mode 2 : fake ISO
 	a->num_sections = parts + 1;
 	a->num_tracks = 0;
@@ -34096,10 +35162,10 @@ static int mgz_autoexec_text(char *enc, char *out, int len)
 #define MGZ_FAN_PATCH_FIND	"2B890065419D000C3800FFCC980A0000"
 #define MGZ_FAN_PATCHED		"2B890065419D000C60000000980A0000"
 // (where webMAN 1.47.48's code was at each start : 0xCE87E8 ; 64 KB around it searched, not 16 MB : the 16 MB search
-// held the system a second at each boot)
+// held the system a second at each boot ; 12-24 : it was at 0xD2891C, the fan at 70 % : 2 MB searched, 0.03 s)
 #define MGZ_FAN_MEM_LINE	"/getmem.ps3mapi?proc=0x1000300&addr="
-#define MGZ_FAN_MEM			MGZ_FAN_MEM_LINE "CE0000&stop=CF0000&find="
-#define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|340=35|342=20|344=35|345=0\n" \
+#define MGZ_FAN_MEM			MGZ_FAN_MEM_LINE "C00000&stop=E00000&find="
+#define MGZ_FAN_CMD			"/setup.ps3@336=1|337=0|340=35|342=25|344=35|345=0\n" \
 							MGZ_FAN_MEM MGZ_FAN_PATCH_FIND "&offset=8&val=60000000\n" \
 							"/cpursx.ps3?m=dyn"
 #define MGZ_FAN_DEFAULTS	"/setup.ps3@340=40|342=25|344=80;" MGZ_FAN_MEM MGZ_FAN_PATCHED "&offset=8&val=3800FFCC;/cpursx.ps3?m=dyn"
@@ -34147,6 +35213,12 @@ void boot_gamecol_drop()
 }
 // (a fan line of ManaGunZ's autoexec.bat : one of MGZ_FAN_CMD's, or an older one ; or the Game column's)
 #define MGZ_LINK_BOOT_CALL "call /dev_hdd0/tmp/mgz_link/link_boot.bat"
+#define MGZ_EXTD_BOOT		"/dev_hdd0/tmp/mgz_link/ext_data.bat" // (PS3 game data on a USB drive : its redirects, once the drives are there)
+#define MGZ_EXTD_BOOT_CALL	"call " MGZ_EXTD_BOOT
+// (user : a minute after each start was too long) the same redirects at once, the first thing of all, to the drive's last number (it may
+// still be starting) ; ext_data.bat, after the wait for the drives, puts them right when the number changed
+#define MGZ_EXTD_FIRST		"/dev_hdd0/tmp/mgz_link/ext_first.bat"
+#define MGZ_EXTD_FIRST_CALL	"call " MGZ_EXTD_FIRST
 // (12-11 : after a restart, every PSP mount from the XMB lists failed till ManaGunZ was started) the PSP launchers' links
 // (webMAN's PSPC66820 / PSPM66820 names, 1 and 2 slashes) at a boot : written by pspl_startup
 // (Settings "Games MGZ Mod folder in the Game column" : at a startup, webMAN writes its Game column file and starts autoexec.bat
@@ -34157,6 +35229,8 @@ static u8 fan_line(const char *l)
 {
 	return strncmp(l, "/setup.ps3@336=", 15) == 0 || strncmp(l, MGZ_FAN_MEM_LINE, strlen(MGZ_FAN_MEM_LINE)) == 0
 		|| strncmp(l, MGZ_LINK_BOOT_CALL, strlen(MGZ_LINK_BOOT_CALL)) == 0
+		|| strncmp(l, MGZ_EXTD_BOOT_CALL, strlen(MGZ_EXTD_BOOT_CALL)) == 0
+		|| strncmp(l, MGZ_EXTD_FIRST_CALL, strlen(MGZ_EXTD_FIRST_CALL)) == 0
 		|| strncmp(l, MGZ_PSPL_BOOT_CALL, strlen(MGZ_PSPL_BOOT_CALL)) == 0
 		|| strncmp(l, MGZ_FB_BOOT_CALL, strlen(MGZ_FB_BOOT_CALL)) == 0
 		|| strncmp(l, "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat", 40) == 0
@@ -34169,6 +35243,8 @@ static void fan35_autoexec();
 // an autoexec.bat made before (ManaGunZ's) : its jump to the PSP launchers taken out (at a startup : mounted, no jump)
 void mgz_autoexec_nojump()
 {
+	remount_put();
+	{ char lg[1100]; if(ntfs_last_is(lg, sizeof(lg)) && strstr(lg, ".ntfs[PSPISO]") == NULL) ntfs_last_put(); }
 	if(path_info(MGZ_AUTOEXEC) != _FILE || !mgz_autoexec_ours()) return;
 	static const char *jump = "/xmb.ps3$close_all_list\n/xmb.ps3$focus_category%20game\n"
 		"/pad.ps3?holddown\nwait 1\n/pad.ps3?release\n"
@@ -34251,6 +35327,8 @@ static void mgz_autoexec_set(char *psp_enc)
 		fan35_autoexec();
 		return;
 	}
+	// (the last game first : the 8 s wait below isn't for it)
+	if(path_info(MGZ_NTFS_LAST) == _FILE) len += snprintf(txt + len, sizeof(txt) - len, "if exist " MGZ_NTFS_LAST "\ncall " MGZ_NTFS_LAST "\nend if\n");
 	// webMAN's "Games MGZmod" entry with its icon and line again (webMAN wrote it plain at its refresh)
 	len += snprintf(txt + len, sizeof(txt) - len, "if exist /dev_hdd0/tmp/mgz_mygames.xml\nwait xmb\nwait 8\n"
 		"del /dev_hdd0/xmlhost/game_plugin/mygames.xml\n/write.ps3?f=/dev_hdd0/xmlhost/game_plugin/mygames.xml&pos=0&b=/dev_hdd0/tmp/mgz_mygames.xml\nend if\n"
@@ -34262,7 +35340,6 @@ static void mgz_autoexec_set(char *psp_enc)
 	// "abort" ends the script
 	// (and webMAN's own "last game" taken out first : it mounted the same PS2 game again after its list refresh, both a few
 	// seconds apart : looping "mounting" notes, one failed ; this one alone now, as for a PSP game)
-	if(path_info(MGZ_NTFS_LAST) == _FILE) len += snprintf(txt + len, sizeof(txt) - len, "if exist " MGZ_NTFS_LAST "\ncall " MGZ_NTFS_LAST "\nend if\n");
 	len += snprintf(txt + len, sizeof(txt) - len, "abort if not exist " MGZ_PS2_LAST "\nif exist " WM_LAST_GAME_TXT "\ndel " WM_LAST_GAME_TXT "\nend if\n"
 		"wait xmb\nwait 5\nwhile mounting\nwait 1\nloop\ncall " MGZ_PS2_LAST "\n");
 	int sz = 0;
@@ -34449,14 +35526,17 @@ static void fan35_autoexec_core()
 	u8 ri = (path_info("/dev_hdd0/tmp/mgz_rom_icon_boot.bat") == _FILE); // (the last ROM's console icon : first, before webMAN's remount)
 	u8 fb = (path_info(MGZ_FB_BOOT) == _FILE); // (the Game column's Games MGZ Mod : the very first)
 	u8 pb = (path_info(MGZ_PSPL_BOOT) == _FILE); // (the PSP launchers' links : right after)
+	u8 xd = (path_info(MGZ_EXTD_BOOT) == _FILE); // (PS3 game data on a USB drive : after link_boot.bat, the drives are there)
+	u8 xf = (path_info(MGZ_EXTD_FIRST) == _FILE);
 	int sz = 0;
 	char *old = LoadFile(MGZ_AUTOEXEC, &sz);
 	static char txt[10000];
 	int o = 0;
 	if(old == NULL || sz <= 0) {
 		FREE(old);
-		if(!on && !gc && !lk && !ri && !fb && !pb) return;
-		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s%s%s%s%s", fb ? MGZ_FB_BOOT_CALL "\n" : "", pb ? MGZ_PSPL_BOOT_CALL "\n" : "", ri ? "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat\n" : "", on ? MGZ_FAN_CMD "\n" : "", (gc && !(gc == 2 && lk)) ? MGZ_GAMECOL_CMD "\n" : "", lk ? MGZ_LINK_BOOT_CALL "\n" : "");
+		if(!on && !gc && !lk && !ri && !fb && !pb && !xd && !xf) return;
+		o = snprintf(txt, sizeof(txt), MGZ_AUTOEXEC_MARK "\n%s%s%s%s%s%s%s", xf ? MGZ_EXTD_FIRST_CALL "\n" : "", fb ? MGZ_FB_BOOT_CALL "\n" : "", pb ? MGZ_PSPL_BOOT_CALL "\n" : "", ri ? "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat\n" : "", on ? MGZ_FAN_CMD "\n" : "", (gc && !(gc == 2 && lk)) ? MGZ_GAMECOL_CMD "\n" : "", lk ? MGZ_LINK_BOOT_CALL "\n" : "");
+		if(xd) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_EXTD_BOOT_CALL);
 		if(gc == 2 && lk) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_GAMECOL_CMD);
 		SaveFile(MGZ_AUTOEXEC, txt, o);
 		return;
@@ -34473,12 +35553,14 @@ static void fan35_autoexec_core()
 			memcpy(txt + o, l, n); o += n;
 			if(n > 0 && txt[o - 1] != '\n') txt[o++] = '\n';
 			// (as "%s" : the Game column's line has "%20" in it, as a format "%20n" wrote to memory : ManaGunZ froze)
+			if(line == 0 && xf) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_EXTD_FIRST_CALL);
 			if(line == 0 && fb) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_FB_BOOT_CALL);
 			if(line == 0 && pb) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_PSPL_BOOT_CALL);
 			if(line == 0 && ri) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", "call /dev_hdd0/tmp/mgz_rom_icon_boot.bat");
 			if(line == 0 && on) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_FAN_CMD);
 			if(line == 0 && gc && !(gc == 2 && lk)) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_GAMECOL_CMD); // (right after : the XMB moves at once)
 			if(line == 0 && lk) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_LINK_BOOT_CALL);
+			if(line == 0 && xd) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_EXTD_BOOT_CALL);
 			// (once the drives are mounted : after link_boot.bat, which waits for every drive, 60 s at most)
 			if(line == 0 && gc == 2 && lk) o += snprintf(txt + o, sizeof(txt) - o, "%s\n", MGZ_GAMECOL_CMD);
 		}
@@ -34499,8 +35581,16 @@ static void fan35_autoexec_core()
 #define UNINST_WMCUSTOM "/dev_hdd0/wm_custom.xml"
 #define MGZ_UNINST_BAT  "/dev_hdd0/tmp/mgz_uninstall.bat"
 #define MGZ_UNINST_CALL "call " MGZ_UNINST_BAT
+// (12-25 user : "as fast as my 636" : webMAN's del looks at every file twice, some 25 ms each while it runs : minutes, and its FTP and
+// web pages stand still) the folders are renamed into one, at once whatever is in them, and that one is deleted last, after "finished"
+#define UNINST_TRASH "/dev_hdd0/tmp/mgz_trash"
+#define UNINST_COMBO "/dev_hdd0/tmp/mgz_old_combo"
+static char uninst_mv[8192]; static int uninst_mvl = 0, uninst_mvn = 0;
 static void uninst_del(char **b, int *o, int *cap, const char *path)
 {
+	if(strcmp(path, UNINST_TRASH) == 0 || strcmp(path, UNINST_COMBO) == 0) return; // (the main script's own)
+	if((strncmp(path, "/dev_hdd0/tmp/", 14) == 0 || strncmp(path, "/dev_hdd0/xmlhost/", 18) == 0) && uninst_mvl < (int) sizeof(uninst_mv) - 400 && path_info((char *) path) == _DIRECTORY)
+		uninst_mvl += snprintf(uninst_mv + uninst_mvl, 390, "ren %s=" UNINST_TRASH "/%d\n", path, uninst_mvn++); // (its del stays in the list, for a rename that failed)
 	int n = (int) strlen(path) + 8;
 	if(*o + n + 1 > *cap) { char *t = realloc(*b, *cap + 32768); if(t == NULL) return; *b = t; *cap += 32768; }
 	*o += snprintf(*b + *o, *cap - *o, "del %s\n", path);
@@ -34518,7 +35608,7 @@ static void uninst_scan(char **b, int *o, int *cap, const char *dir, const char 
 		if(seen % 200 == 0) usleep(20000);
 		if(seen % 1000 == 0) flow_log("no-traces : %s : %d read, %d kept, %d ms", dir, seen, took, (int) ((sysGetSystemTime() - t0) / 1000));
 		if(strncmp(e->d_name, prefix, pl) != 0) continue;
-		if(skip && strcmp(e->d_name, skip) == 0) continue;
+		if(skip && strncmp(e->d_name, skip, strlen(skip)) == 0) continue;
 		took++;
 		char p[300];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
@@ -34554,25 +35644,82 @@ static u8 uninst_gamemain_ours()
 	free(m);
 	return all > 0 && all == ours;
 }
-// the walk of wm_combo (thousands of the games' scripts), a piece at a time while ManaGunZ is open : uw_state 0 not done (the start's
-// light look at 400 entries is used), 1 done : uw_all files, uw_ours of them ManaGunZ's (named in uw_name when others are there too)
-static volatile int uw_state = 0, uw_all = 0, uw_ours = 0;
-static char **uw_name = NULL;
-#define UW_CAP 60000
 static void mgz_uninstall_ensure();
-static void mgz_uninstall_run()
+// written only when it's not the same already
+static void uninst_save(const char *path, char *b, int o)
+{
+	int osz = 0;
+	char *old = (path_info((char *) path) == _FILE) ? LoadFile((char *) path, &osz) : NULL;
+	if(old == NULL || osz != o || memcmp(old, b, o) != 0)
+		flow_log("no-traces : %s : %s (%d bytes)", path, SaveFile((char *) path, b, o) == SUCCESS ? "written" : "NOT written", o);
+	FREE(old);
+}
+// the "del" lines b (o bytes) in files /dev_hdd0/tmp/mgz_uninst_<kind><n>.bat of 48 KB at most ; the number of files (older ones past it deleted)
+#define UNINST_PART 48000
+static int uninst_parts(char kind, char *b, int o, const char *chk)
+{
+	int n = 0, at = 0;
+	char p[64];
+	char *t = malloc(UNINST_PART + 400);
+	if(t == NULL) return 0;
+	while(at < o) {
+		int len = o - at;
+		if(len > UNINST_PART) { len = UNINST_PART; while(len > 0 && b[at + len - 1] != '\n') len--; }
+		if(len <= 0) break;
+		int h = snprintf(t, 400, "abort if exist %s\n", chk);
+		memcpy(t + h, b + at, len);
+		snprintf(p, sizeof(p), "/dev_hdd0/tmp/mgz_uninst_%c%d.bat", kind, n);
+		uninst_save(p, t, h + len);
+		at += len; n++;
+	}
+	free(t);
+	int k;
+	for(k = n; k < n + 200; k++) {
+		snprintf(p, sizeof(p), "/dev_hdd0/tmp/mgz_uninst_%c%d.bat", kind, k);
+		if(path_info(p) != _FILE) break;
+		unlink(p);
+	}
+	return n;
+}
+// (user : 80,000 "del" lines in 102 files took ages at the restart) the big folders by name pattern, one line and one pass each :
+// webMAN's "del <folder>/*TEXT" deletes the files with TEXT in their name. It needs webMAN's admin mode (always on, unless its
+// L2+R2+Triangle combo is used) : put on for it when a file is still there
+#define MGZ_ICON_DIR_U "/dev_hdd0/xmlhost/game_plugin/mgz_icons"
+// (webMAN's own folder of shortcuts : renamed away, a new empty one, the user's own files back ; the old one is only deleted by the names in it)
+#define UNINST_MOVE "md " UNINST_TRASH "/\nren /dev_hdd0/tmp/wm_combo=" UNINST_COMBO "\nmd /dev_hdd0/tmp/wm_combo/\n" // (webMAN : a folder named with the / at its end, or it isn't made)
+#define UNINST_BIG "del /dev_hdd0/xmlhost/game_plugin/*mgz_\n" UNINST_TR("0") UNINST_TR("1") UNINST_TR("2") UNINST_TR("3") UNINST_TR("4") UNINST_TR("5") UNINST_TR("6") UNINST_TR("7")
+// (12-25 : ManaGunZ's own scripts deleted first, the user's put back from the few left : the other way round, webMAN looked at all 6,384 twice, over 2 minutes more)
+#define UNINST_LAST "del " UNINST_COMBO "/*wm_custom_mgz_\nren " UNINST_COMBO "/*~wm_custom_mgz_=/dev_hdd0/tmp/wm_combo/\ndel " UNINST_TRASH "\ndel /dev_hdd0/tmp/wm_combo/*wm_custom_mgz_\ndel " MGZ_ICON_DIR_U "\n"
+// (the old folder itself, only when it's empty : webMAN's ren does an rmdir of its target first ; renamed = the script's file has its name now)
+#define UNINST_COMBO_DIR "ren " MGZ_UNINST_BAT "=" UNINST_COMBO "\nif not exist " MGZ_UNINST_BAT "\ndel " UNINST_COMBO "\nend if\n"
+#define UNINST_TR(n) "del /dev_usb00" n "/GAMEI/MGZ_DELETED\ndel /dev_usb00" n "/GAMEI/MGZ_ALL.TXT\n"
+// (ManaGunZ's whole file : its first line ; one of the user's own with a part of ManaGunZ's in it is left)
+static u8 uninst_onxmb_ours(char *p)
+{
+	int sz = 0; char *m = path_info(p) == _FILE ? LoadFile(p, &sz) : NULL;
+	u8 r = m && sz > 14 && memcmp(m, "# ManaGunZ Mod", 14) == 0;
+	FREE(m);
+	return r;
+}
+static volatile int uninst_busy = 0;
+static void mgz_uninstall_run_i();
+static void mgz_uninstall_run() // (one at a time : its lists are static)
+{
+	while(__sync_lock_test_and_set(&uninst_busy, 1)) usleep(100000);
+	mgz_uninstall_run_i();
+	__sync_lock_release(&uninst_busy);
+}
+static void mgz_uninstall_run_i()
 {
 	int cap = 32768, o = 0;
 	char *b = malloc(cap);
 	if(b == NULL) return;
 	char chk[160];
 	flow_log("no-traces clean-up script : listing");
+	uninst_mvl = uninst_mvn = 0; uninst_mv[0] = 0;
+	if(path_info(MGZ_ICON_DIR_U) == _DIRECTORY) uninst_mvl = snprintf(uninst_mv, sizeof(uninst_mv), "ren " MGZ_ICON_DIR_U "=" UNINST_TRASH "/icons\n");
 	snprintf(chk, sizeof(chk), "/dev_hdd0/game/%s/PARAM.SFO", ManaGunZ_id);
-	o = snprintf(b, cap, "; ManaGunZ Mod : what it made outside its own folder is removed when the app was deleted (nothing happens while it is installed)\n"
-		"if not exist %s\n"
-		"wait xmb\n"
-		"wait 8\n"
-		"popup ManaGunZ Mod cleanup started...\n", chk);
+	b[0] = 0;
 	// the PSP launchers
 	{ const char *ids[2] = {"MGZM00001", "MGZP00001"}; int i; for(i = 0; i < 2; i++) { char p[96]; snprintf(p, sizeof(p), "/dev_hdd0/game/%s", ids[i]); if(path_info(p) == _DIRECTORY) uninst_del(&b, &o, &cap, p); } }
 	flow_log("no-traces : launchers listed");
@@ -34606,49 +35753,14 @@ static void mgz_uninstall_run()
 	}
 	flow_log("no-traces : shortcuts listed");
 	// webMAN's folders : the lists, the icons, the game files
-	uninst_scan(&b, &o, &cap, "/dev_hdd0/xmlhost/game_plugin", "mgz_", NULL);
 	if(uninst_file_has(UNINST_WMCUSTOM, "mgz_")) uninst_del(&b, &o, &cap, UNINST_WMCUSTOM);
 	if(uninst_gamemain_ours()) uninst_del(&b, &o, &cap, UNINST_GAMEMAIN);
 	flow_log("no-traces : webMAN's folders listed");
 	// scripts and hooks
-	uninst_scan(&b, &o, &cap, "/dev_hdd0/tmp", "mgz", "mgz_uninstall.bat");
-	// wm_combo : thousands of the games' scripts (one per ROM) ; webMAN's del takes no wildcard. Reading it whole made the XMB
-	// folder job crawl (12-17 : 21,000 files, 458 s) : a light look at its first 400 entries, with short pauses. All of them
-	// ManaGunZ's : the folder is one line. Another file among them : only ManaGunZ's of those are named.
-	{
-		DIR *wd = opendir("/dev_hdd0/tmp/wm_combo");
-		int all = 0, ours = 0;
-		char *nm[400];
-		if(wd) {
-			struct dirent *we;
-			while(all < 400 && (we = readdir(wd))) {
-				if(we->d_name[0] == '.' && (we->d_name[1] == 0 || (we->d_name[1] == '.' && we->d_name[2] == 0))) continue;
-				if(all % 100 == 99) usleep(20000);
-				if(strncmp(we->d_name, "wm_custom_mgz_", 14) == 0) nm[ours++] = strdup(we->d_name);
-				all++;
-			}
-			closedir(wd);
-		}
-		if(uw_state == 1) {
-			int q;
-			for(q = 0; q < ours; q++) free(nm[q]);
-			ours = 0; all = uw_all;
-			if(uw_all > 0 && uw_all == uw_ours) { ours = uw_ours; }
-			flow_log("no-traces : wm_combo : all %d entries read, %d ManaGunZ's", uw_all, uw_ours);
-			if(uw_all > 0 && uw_all == uw_ours) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/wm_combo");
-			else for(q = 0; q < uw_ours && uw_name; q++) { char fp[300]; snprintf(fp, sizeof(fp), "/dev_hdd0/tmp/wm_combo/%s", uw_name[q]); uninst_del(&b, &o, &cap, fp); }
-			ours = 0; all = -1; // (nothing more here)
-		} else
-		flow_log("no-traces : wm_combo : looked at %d entries, %d ManaGunZ's", all, ours);
-		if(all == -1) {}
-		else if(all > 0 && all == ours) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/wm_combo");
-		else {
-			int q;
-			for(q = 0; q < ours; q++) { char fp[300]; snprintf(fp, sizeof(fp), "/dev_hdd0/tmp/wm_combo/%s", nm[q]); uninst_del(&b, &o, &cap, fp); }
-		}
-		{ int q; for(q = 0; q < ours; q++) free(nm[q]); }
-	}
-
+	uninst_scan(&b, &o, &cap, "/dev_hdd0/tmp", "mgz", "mgz_uninst"); // (not the script itself nor its parts)
+	// (12-26 : what a mount from the XMB makes after this list was written ; one text : main.c is at the compiler's limit)
+	uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/mgz_mounted.txt\ndel /dev_hdd0/tmp/mgz_psp_icon_last.png\ndel /dev_hdd0/tmp/mgz_popup_on\ndel /dev_hdd0/tmp/mgz_jump_cur.bat\ndel /dev_hdd0/tmp/mgz_m1\ndel /dev_hdd0/tmp/mgz_ps2_last.bat");
+	// (wm_combo and game_plugin : by name pattern, in the script itself : UNINST_BIG)
 	if(path_info("/dev_hdd0/tmp/wmtmp/mgz") == _DIRECTORY) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/wmtmp/mgz");
 	{
 		static const char *hk[] = {"MGZM00001", "MGZP00001", "PSPC66820", "PSPM66820", NULL};
@@ -34658,6 +35770,26 @@ static void mgz_uninstall_run()
 			snprintf(p, sizeof(p), "/dev_hdd0/tmp/wm_ingame/%s.bat", hk[i]);
 			if(path_info(p) == _FILE && uninst_file_has(p, "ManaGunZ")) uninst_del(&b, &o, &cap, p);
 		}
+		// (PS3 game data on a USB drive : the games' start scripts)
+		char ip[128], q[80]; int isz = 0;
+		snprintf(ip, sizeof(ip), "/dev_hdd0/game/%s/USRDIR/setting/ext_ingame_ids.txt", ManaGunZ_id);
+		char *im = LoadFile(ip, &isz);
+		if(im) {
+			// (~2000 files : the folder in one line when nothing else is in it)
+			u8 other = NO; int k; struct dirent *e;
+			DIR *d = opendir("/dev_hdd0/tmp/wm_ingame");
+			while(d && !other && (e = readdir(d))) {
+				if(e->d_name[0] == '.') continue;
+				for(k = 0; hk[k]; k++) if(strncmp(e->d_name, hk[k], 9) == 0) break;
+				if(hk[k] && strcmp(e->d_name + 9, ".bat") == 0) { snprintf(q, sizeof(q), "/dev_hdd0/tmp/wm_ingame/%s.bat", hk[k]); if(uninst_file_has(q, "ManaGunZ")) continue; }
+				for(k = 0; k + 10 <= isz; k += 10) if(memcmp(im + k, e->d_name, 9) == 0) break;
+				if(k + 10 > isz || strcmp(e->d_name + 9, ".bat") != 0) other = YES;
+			}
+			if(d) closedir(d);
+			if(d && !other) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/wm_ingame");
+			else for(i = 0; i + 10 <= isz; i += 10) { snprintf(q, sizeof(q), "/dev_hdd0/tmp/wm_ingame/%.9s.bat", im + i); uninst_del(&b, &o, &cap, q); }
+		}
+		FREE(im);
 	}
 	flow_log("no-traces : scripts listed");
 	// the copies on the USB drives (each noted when it was written ; a drive's number may have changed : the names tried on each)
@@ -34699,50 +35831,58 @@ static void mgz_uninstall_run()
 		}
 	}
 	flow_log("no-traces : drive files listed");
+	// (12-23 : webMAN reads 64 KB of a script at most. This one had grown to 69 KB : its "end if" was cut off, and webMAN never went on
+	// to the rest of autoexec.bat (the Game column at startup, the fan, the last game). Now a short script : "abort if exist" first, so a
+	// cut can never run the deletes with the app installed, then the deletes in parts of 48 KB at most, each with the same first line)
+	int np = uninst_parts('p', b, o, chk);
+	int nc = uninst_parts('c', "", 0, chk); // (the older ones, a line for each game : taken away)
+	flow_log("no-traces clean-up script : %d bytes listed in %d parts", o, np);
+	{
+		int mcap = 6144 + sizeof(uninst_mv) + (np + nc) * 100, k;
+		char *t = realloc(b, mcap);
+		if(t == NULL) { free(b); return; }
+		b = t;
+		o = snprintf(b, mcap, "; ManaGunZ Mod : what it made outside its own folder is removed when the app was deleted (nothing happens while it is installed)\n"
+			"abort if exist %s\n"
+			"%s" // (what mounts the last game again : first of all)
+			"del /dev_hdd0/tmp/mgz_remount.bat\ndel /dev_hdd0/tmp/mgz_ntfs_last.bat\ndel /dev_hdd0/tmp/mgz_last_try.bat\n"
+			"wait xmb\n"
+			"wait 8\n"
+			"popup ManaGunZ Mod cleanup started...\n"
+			"/remap.ps3\n" // (every redirect off : a ROM mounted at this boot is mapped on mgz_rom.txt in the folders deleted below : the ROM itself would go)
+			UNINST_MOVE "%s" UNINST_BIG, chk, uninst_onxmb_ours("/dev_hdd0/onxmb.bat") ? "del /dev_hdd0/onxmb.bat\n" : "", uninst_mv);
+		for(k = 0; k < np + nc; k++) o += snprintf(b + o, mcap - o, "call /dev_hdd0/tmp/mgz_uninst_%c%d.bat\n", k < np ? 'p' : 'c', k < np ? k : k - np);
+		for(k = 0; k < np + nc; k++) o += snprintf(b + o, mcap - o, "del /dev_hdd0/tmp/mgz_uninst_%c%d.bat\n", k < np ? 'p' : 'c', k < np ? k : k - np);
+		o += snprintf(b + o, mcap - o, "popup ManaGunZ Mod is off the XMB. Still deleting its files...\n" UNINST_LAST UNINST_COMBO_DIR); // (12-25 user : "why did u say it finished" : "finished" only at the very end ; a restart in the middle of the rest : this script runs again)
+		cap = mcap;
+	}
 	// webMAN's boot script : ManaGunZ's whole file goes ; a file with lines of the user's own is left (its calls reach nothing)
 	if(path_info(MGZ_AUTOEXEC) == _FILE && uninst_file_has(MGZ_AUTOEXEC, MGZ_AUTOEXEC_MARK)) uninst_del(&b, &o, &cap, MGZ_AUTOEXEC);
-	flow_log("no-traces clean-up script : %d bytes listed", o);
+	if(path_info("/dev_hdd0/tmp/autoexec.bat") == _FILE && uninst_file_has("/dev_hdd0/tmp/autoexec.bat", MGZ_AUTOEXEC_MARK)) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/autoexec.bat");
 	if(path_info("/dev_hdd0/tmp/onxmb.bat") == _FILE && uninst_file_has("/dev_hdd0/tmp/onxmb.bat", "ManaGunZ")) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/onxmb.bat");
 	uninst_del(&b, &o, &cap, MGZ_UNINST_BAT);
-	{ char *t = realloc(b, o + 64); if(t) b = t; }
-	o += snprintf(b + o, 64, "popup ManaGunZ Mod cleanup finished\nend if\n");
-	char *old = NULL;
-	int osz = 0;
-	if(path_info(MGZ_UNINST_BAT) == _FILE) old = LoadFile(MGZ_UNINST_BAT, &osz);
-	if(old == NULL || osz != o || memcmp(old, b, o) != 0) {
-		if(SaveFile(MGZ_UNINST_BAT, b, o) == SUCCESS) flow_log("no-traces clean-up script written (%d bytes)", o);
-		else flow_log("no-traces clean-up script NOT written");
-	}
-	FREE(old);
+	{ char *t = realloc(b, o + 64); if(t == NULL) { free(b); return; } b = t; cap = o + 64; }
+	o += snprintf(b + o, 64, "popup ManaGunZ Mod cleanup finished\n");
+	uninst_save(MGZ_UNINST_BAT, b, o);
 	free(b);
 	mgz_uninstall_ensure();
 }
+// (12-25 : wm_combo (93,759 files) read to its end took 10,931 s, at each start, the HDD busy all along (the XMB list build wrote ~20 games a
+// second beside it, ~1000 as soon as it ended), and it was thrown away : 60,000 names at most.) The folder isn't read any more : the scripts'
+// names are worked out from the game list (one not there : webMAN's del does nothing), written in parts of 48 KB as they fill up.
+// A script of a game taken out of the list since isn't named (left there after the app is deleted, nothing uses it)
+static void shortcut_title_id(char *path, char *out);
+static void rom_system(char *path, char *out, int len);
 // (run in a thread of its own : the start waits for nothing of it)
 static void mgz_uninstall_thread(void *arg)
 {
 	(void) arg;
 	mgz_uninstall_run(); // (at once : the script is valid whenever ManaGunZ is closed)
-	// the whole of wm_combo, light : 300 entries, then a pause (the XMB folder job and the scans go on at their speed)
-	{
-		DIR *wd = opendir("/dev_hdd0/tmp/wm_combo");
-		if(wd) {
-			char **nm = (char **) calloc(UW_CAP, sizeof(char *));
-			int all = 0, ours = 0, foreign_shown = 0;
-			struct dirent *we;
-			u64 t0 = sysGetSystemTime();
-			while(nm && (we = readdir(wd))) {
-				if(we->d_name[0] == '.' && (we->d_name[1] == 0 || (we->d_name[1] == '.' && we->d_name[2] == 0))) continue;
-				all++;
-				if(strncmp(we->d_name, "wm_custom_mgz_", 14) == 0) { if(ours < UW_CAP) nm[ours++] = strdup(we->d_name); }
-				else if(foreign_shown++ < 5) flow_log("no-traces : wm_combo : not ManaGunZ's : %s", we->d_name);
-				if(all % 300 == 0) usleep(300000);
-			}
-			closedir(wd);
-			flow_log("no-traces : wm_combo read to the end : %d entries, %d ManaGunZ's, %d s", all, ours, (int) ((sysGetSystemTime() - t0) / 1000000));
-			if(nm && all < UW_CAP) { uw_name = nm; uw_all = all; uw_ours = ours; uw_state = 1; mgz_uninstall_run(); }
-			else if(nm) { int q; for(q = 0; q < ours; q++) free(nm[q]); free(nm); }
-		}
-	}
+	int w;
+	for(w = 0; w < 120 && game_number < 0; w++) sleep(5); // (the game list first)
+	sleep(20);
+	while(wmx_busy) usleep(500000);
+	mgz_uninstall_run(); // (what the start itself made since)
 	flow_log("no-traces clean-up script : done");
 	sysThreadExit(0);
 }
@@ -34752,6 +35892,24 @@ void mgz_uninstall_write()
 	if(sysThreadCreate(&id, mgz_uninstall_thread, NULL, 1500, 0x10000, 0, "mgz_uninst") != 0) flow_log("no-traces clean-up script : the thread wasn't made");
 }
 // the call as the 1st line after ManaGunZ's marker in the boot script (webMAN's autoexec.bat), made when there is none
+// (12-25) after the XMB folders are made : installed, folders made, deleted without another start in between = the new folders weren't in the list
+static volatile u8 uninst_again_on = NO;
+static void mgz_uninstall_again_thread(void *arg)
+{
+	(void) arg;
+	sleep(2);
+	while(wmx_busy) usleep(500000);
+	uninst_again_on = NO;
+	mgz_uninstall_run();
+	sysThreadExit(0);
+}
+void mgz_uninstall_again()
+{
+	sys_ppu_thread_t id;
+	if(uninst_again_on) return;
+	uninst_again_on = YES;
+	if(sysThreadCreate(&id, mgz_uninstall_again_thread, NULL, 1500, 0x10000, 0, "mgz_uninst2") != 0) uninst_again_on = NO;
+}
 static void mgz_uninstall_ensure()
 {
 	if(!mgz_autoexec_ours()) return;
@@ -34977,7 +36135,7 @@ static void rtd_add(u64 k)
 		fwrite(&k, 1, 8, rtd_wf);
 		rtd_added++;
 		u64 tn = sysGetSystemTime();
-		if(tn - rtd_flush_t > 1000000ULL) { fflush(rtd_wf); rtd_flush_t = tn; }
+		if(tn - rtd_flush_t > 10000000ULL) { fflush(rtd_wf); rtd_flush_t = sysGetSystemTime(); }
 	}
 	__sync_lock_release(&rtd_lk);
 }
@@ -35022,12 +36180,172 @@ static u8 rom_title_sfo(char *sd, char *id, char *title, char *out, int olen)
 static u8 rom_title_bat(char *sd, char *id, char *sfo, char *rom, char *out, int olen)
 {
 	if(id == NULL || rom == NULL || sfo == NULL) return FAILED;
-	u64 k = rtd_key('B', sd, id, rom);
+	u64 k = rtd_key('C', sd, id, rom); // ('B' : noted before the script's title file was looked at)
 	snprintf(out, olen, "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_t2_%s.bat", id);
 	if(rtd_known(k, out)) return SUCCESS;
 	u8 r = rom_title_bat_i(sd, id, sfo, rom, out, olen);
 	if(r == SUCCESS) rtd_add(k);
 	return r;
+}
+// noted as done before, nothing looked at
+static u8 rtd_peek(u64 k)
+{
+	u8 r = NO;
+	while(__sync_lock_test_and_set(&rtd_lk, 1)) usleep(50);
+	rtd_load();
+	if(!rtd_off && rtd_tab && rtd_find(k)) r = YES;
+	__sync_lock_release(&rtd_lk);
+	return r;
+}
+// (12-24 user : "the folders lists and icons goes way too slow") a ROM's entry had 3 files of its own (its title, its path, its script), written one by
+// one : 2 games a second, hours for AMIGA. webMAN's own /write.ps3 writes the title and the path when the game is picked (as the arcade
+// entries' title already is) : nothing to write per game. The games whose script is noted as done keep it.
+static u8 rom_old_script(char *sd, int i) { return rtd_peek(rtd_key('C', sd, list_game_ID[i], list_game_path[i])); }
+// text for webMAN's /write.ps3 : what isn't plain as %XX ; title : text it would take as hex ("1942", "10 20") as its bytes in hex
+static void wm_write_text(const char *t, int tl, u8 title, char *o, int ol)
+{
+	int k, n = 0; u8 hex = title && tl > 0;
+	for(k = 0; k < tl; k++) if(!isxdigit((u8) t[k]) && t[k] != ' ' && t[k] != '*') hex = NO;
+	if(title && tl > 1 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X')) hex = YES;
+	for(k = 0; k < tl && n < ol - 4; k++) {
+		u8 c = (u8) t[k];
+		if(!hex && (isalnum(c) || strchr("-_.(),!/:", c))) o[n++] = c;
+		else n += snprintf(o + n, ol - n, hex ? "%02X" : "%%%02X", c);
+	}
+	o[n] = 0;
+}
+// (12-25 user : "I want it to be faster than this in part 2") One script for many games, tested from the XMB on Frankie (4 AMIGA games) : the
+// XMB entry maps a name of its own (MGZ_SEL_DIR/<ID>, no file there) to a file that exists and plays the script ; the script's block for the
+// game whose name exists writes its title and path (webMAN's /write.ps3 runs in a script, not from an XMB entry), its end puts them on the
+// disc. The title's length is written too : with the longest one noted, the XMB says "corrupted data". The scripts go with their page
+// (its games at the time) : a stopped job leaves the pages not reached with their own scripts, unchanged.
+#define MGZ_SEL_DIR	"/dev_hdd0/tmp/mgz_sel"
+#define ROM_GRP_LIST_FMT	"/dev_hdd0/game/%s/USRDIR/setting/rom_scripts.txt"
+#define MGZ_MOUNTED_TXT	"/dev_hdd0/tmp/mgz_mounted.txt"	// (a line per ROM mounted from the XMB, for Recently mounted : recent_from_mounts)
+#define ROM_GRP_MAX	54000	// (webMAN reads 64 KB of a script)
+static char *rg_b = NULL;
+static int rg_n = 0, rg_k = 0, rg_head = 0, rg_games = 0, rg_files = 0, rg_same = 0, rg_bad = 0;
+static char rg_page[80] = "", rg_sd[200] = "", rg_bat[200] = "";
+static u8 rg_note = NO; // (the script being filled only notes the mounts : rom_note_add)
+// the system's title file without a title, once a list. The title's place in it, its length's place ; 0 : no
+static int rom_now_ready(char *sd, int *lenat)
+{
+	static char last[200] = ""; static int lat = 0, llen = 0;
+	if(strcmp(last, sd)) {
+		snprintf(last, sizeof(last), "%s", sd); lat = 0; llen = 0;
+		char a[320]; int n = 0, k;
+		snprintf(a, sizeof(a), "%s/PS3_GAME/USRDIR/PARAM_sys.SFO", sd);
+		if(path_info(a) != _FILE) { char pp[320]; snprintf(pp, sizeof(pp), "%s/PS3_GAME/PARAM.SFO", sd); copy_cancel = NO; CopyFile(pp, a); }
+		u8 *b = (u8 *) LoadFile(a, &n);
+		char full[128]; memset(full, 'x', 127); full[127] = 0;
+		if(b && sfo_set_title_mem(b, n, full) == SUCCESS) {
+			u32 kt = b[8] | b[9] << 8 | b[10] << 16 | (u32) b[11] << 24, dt = b[12] | b[13] << 8 | b[14] << 16 | (u32) b[15] << 24;
+			for(k = 0; 20 + k * 16 + 16 <= n && 20 + k * 16 < (int) kt; k++) {
+				u8 *e = b + 20 + k * 16; u32 ko = e[0] | e[1] << 8, doff = e[12] | e[13] << 8 | e[14] << 16 | (u32) e[15] << 24;
+				if(kt + ko + 6 > (u32) n || memcmp(b + kt + ko, "TITLE\0", 6)) continue;
+				lat = dt + doff; llen = 20 + k * 16 + 4;
+				if(lat + 127 > n || memcmp(b + lat, full, 127)) lat = 0; else memset(b + lat, 0, 127);
+				break;
+			}
+			if(lat) {
+				snprintf(a, sizeof(a), "%s/PS3_GAME/USRDIR/PARAM_tpl.SFO", sd);
+				int ol = 0; u8 *o = (path_info(a) == _FILE) ? (u8 *) LoadFile(a, &ol) : NULL;
+				if(!(o && ol == n && memcmp(o, b, n) == 0) && SaveFile(a, (char *) b, n) != SUCCESS) lat = 0;
+				FREE(o);
+			}
+		}
+		FREE(b);
+		if(!lat) flow_log("ROM entries : %s : a script per game (its title file couldn't be made)", sd);
+	}
+	*lenat = llen;
+	return lat;
+}
+// the script being filled : written (when it isn't the same already)
+static void rom_grp_flush()
+{
+	if(rg_b == NULL || rg_n <= rg_head) return;
+	const char *sd = rg_sd;
+	if(!rg_note) rg_n += snprintf(rg_b + rg_n, 2400, "del %s/PS3_GAME/ICON0.PNG\nfcopy /dev_hdd0/game/%s/USRDIR/sys/ra_glass_icon.png=%s/PS3_GAME/ICON0.PNG\n"
+		"del %s/PS3_GAME/PARAM.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_now.SFO=%s/PS3_GAME/PARAM.SFO\ndel %s/PARAM.SFO\nfcopy %s/PS3_GAME/USRDIR/PARAM_now.SFO=%s/PARAM.SFO\n"
+		"del %s/PS3_GAME/USRDIR/mgz_rom_path.txt\nfcopy %s/PS3_GAME/USRDIR/mgz_now_path.txt=%s/PS3_GAME/USRDIR/mgz_rom_path.txt\n",
+		sd, ManaGunZ_id, sd, sd, sd, sd, sd, sd, sd, sd, sd, sd);
+	int ol = 0; char *o = NULL; u8 there = (path_info(rg_bat) == _FILE);
+	if(there) o = LoadFile(rg_bat, &ol);
+	if(o && ol == rg_n && memcmp(o, rg_b, rg_n) == 0) rg_same++;
+	else {
+		mkdir("/dev_hdd0/tmp/wm_combo", 0777);
+		if(SaveFile(rg_bat, rg_b, rg_n) != SUCCESS) { rg_bad++; flow_log("ROM entries : %s : not written", rg_bat); }
+		else rg_files++;
+	}
+	FREE(o);
+	if(!there) { // (its name noted : the clean-up after the app is deleted takes it out)
+		char lp[200]; snprintf(lp, sizeof(lp), ROM_GRP_LIST_FMT, ManaGunZ_id);
+		FILE *f = fopen(lp, "ab");
+		if(f) { fputs(strrchr(rg_bat, '/') + 1, f); fputs("\n", f); fclose(f); } // (not fprintf : FILE is mgz_io's here, stdio's fprintf broke the memory, build 458 hung)
+	}
+	rg_n = 0; rg_k++;
+}
+// a page's list starts (its file's name) / ends
+static void rom_grp_page(const char *page) { snprintf(rg_page, sizeof(rg_page), "%s", page); rg_n = 0; rg_k = 0; rg_note = NO; }
+// the line that notes a mounted game's path (webMAN's /write_ps3 adds it to the file)
+static int mount_note_line(const char *path, char *out, int olen)
+{
+	char pe[1300];
+	out[0] = 0;
+	if(strlen(path) * 3 + 8 > sizeof(pe) || strpbrk(path, "|\n")) return 0;
+	wm_write_text(path, strlen(path), NO, pe, sizeof(pe));
+	int n = snprintf(out, olen, "/write_ps3?f=" MGZ_MOUNTED_TXT "&t=%s\n", pe);
+	if(n <= 0 || n >= olen) { out[0] = 0; return 0; }
+	return n;
+}
+// (12-25 user : "why cant the psp ps3 2 and 1 from xmb be remembered") a PSP game has no script (with one it never mounted) : its page has one
+// that notes the mount, run last. to : any file that is there
+static u8 rom_note_add(const char *id, const char *path, const char *to, char *out, int olen)
+{
+	static char ln[1500], bl[1800];
+	out[0] = 0;
+	if(!rg_page[0] || mount_note_line(path, ln, sizeof(ln)) == 0) return NO;
+	int n = snprintf(bl, sizeof(bl), "if exist " MGZ_SEL_DIR "/%s\n%sunmap " MGZ_SEL_DIR "/%s\nend if\n", id, ln, id);
+	if(n <= 0 || n >= (int) sizeof(bl)) return NO;
+	if(rg_b == NULL && (rg_b = (char *) malloc(ROM_GRP_MAX + 8192)) == NULL) return NO;
+	if(rg_n && rg_n + n > ROM_GRP_MAX) rom_grp_flush();
+	if(rg_n == 0) { rg_note = YES; rg_head = 0; snprintf(rg_bat, sizeof(rg_bat), "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_g_%s_%d.bat", rg_page, rg_k); }
+	memcpy(rg_b + rg_n, bl, n); rg_n += n;
+	n = snprintf(out, olen, ";/remap_ps3" MGZ_SEL_DIR "/%s&amp;to=%s;/play.ps3%s", id, to, rg_bat);
+	if(n <= 0 || n >= olen) { out[0] = 0; return NO; }
+	return YES;
+}
+// the game put in its page's script ; its entry's commands in out ; NO : this one needs its own files
+static u8 rom_grp_add(char *sd, int i, char *out, int olen)
+{
+	int lenat = 0, at = rom_now_ready(sd, &lenat);
+	const char *tt = list_game_title[i] ? list_game_title[i] : "", *rp = list_game_path[i], *id = list_game_ID[i];
+	if(at == 0 || !rg_page[0] || !id || !id[0] || !tt[0] || strpbrk(rp, "|`\n") || strstr(rp, "&line=") || strstr(rp, "&find=") || strstr(rp, "&pos=") || strstr(rp, "&t=")) return NO;
+	int tl = strlen(tt);
+	if(tl > 126) { tl = 126; while(tl > 0 && ((u8) tt[tl] & 0xC0) == 0x80) tl--; }
+	char te[420], pe[1300]; static char bl[4600];
+	if(strlen(rp) * 3 + 8 > sizeof(pe)) return NO;
+	wm_write_text(tt, tl, YES, te, sizeof(te));
+	wm_write_text(rp, strlen(rp), NO, pe, sizeof(pe));
+	int n = snprintf(bl, sizeof(bl), "if exist " MGZ_SEL_DIR "/%s\n"
+		"/write.ps3?f=%s/PS3_GAME/USRDIR/PARAM_now.SFO&pos=0&b=%s/PS3_GAME/USRDIR/PARAM_tpl.SFO\n"
+		"/write.ps3?f=%s/PS3_GAME/USRDIR/PARAM_now.SFO&pos=%d&t=%s\n"
+		"/write.ps3?f=%s/PS3_GAME/USRDIR/PARAM_now.SFO&pos=%d&t=%02X\n"
+		"/write.ps3?f=%s/PS3_GAME/USRDIR/mgz_now_path.txt&t=%%23MGZROM%%20%s%%7C\n"
+		"/write_ps3?f=" MGZ_MOUNTED_TXT "&t=%s\n"
+		"unmap " MGZ_SEL_DIR "/%s\nend if\n", id, sd, sd, sd, at, te, sd, lenat, tl + 1, sd, pe, pe, id);
+	if(n <= 0 || n >= (int) sizeof(bl) || strlen(pe) > 1500) return NO;
+	if(rg_b == NULL && (rg_b = (char *) malloc(ROM_GRP_MAX + 8192)) == NULL) return NO;
+	if(rg_n && rg_n + n > ROM_GRP_MAX) rom_grp_flush();
+	if(rg_n == 0) {
+		snprintf(rg_sd, sizeof(rg_sd), "%s", sd);
+		snprintf(rg_bat, sizeof(rg_bat), "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_g_%s_%d.bat", rg_page, rg_k);
+		rg_head = rg_n = snprintf(rg_b, 1600, "del %s/PS3_GAME/USRDIR/mgz_now_path.txt\ndel %s/PS3_GAME/USRDIR/PARAM_now.SFO\n"
+			"/write.ps3?f=%s/PS3_GAME/USRDIR/PARAM_now.SFO&pos=0&b=%s/PS3_GAME/USRDIR/PARAM_sys.SFO\n", sd, sd, sd, sd);
+	}
+	memcpy(rg_b + rg_n, bl, n); rg_n += n; rg_games++;
+	n = snprintf(out, olen, "/remap_ps3" MGZ_SEL_DIR "/%s&amp;to=%s/PS3_GAME/USRDIR/mgz_xdisc.txt;", id, sd);
+	return n > 0 && n < olen;
 }
 // the game's mount script : the glass icon and its title's PARAM.SFO on its system's disc (made once, ~400 bytes)
 // (v2 : and its path on the disc (MGZ_ROM_SFO/<ID>.txt -> USRDIR/mgz_rom_path.txt : started after a restart, the map gone))
@@ -35038,7 +36356,17 @@ static u8 rom_title_bat_i(char *sd, char *id, char *sfo, char *rom, char *out, i
 	snprintf(out, olen, "/dev_hdd0/tmp/wm_combo/wm_custom_mgz_t2_%s.bat", id);
 	// (12-19 : not the folder cache here : wm_combo holds 35,000 scripts, the first look-up read all their names, 2000 s at 57 ms an
 	// entry, and a ROM list sat at its first game for that long. One look-up for the file is ~10 ms)
-	u64 tq = sysGetSystemTime(); u8 there = (path_info(out) == _FILE); RTT_END(3, tq);
+	u64 tq = sysGetSystemTime(); u8 there = (path_info(out) == _FILE);
+	// (12-25 user : "intv rom isnt mounting" : a script from before the sub-folders named a title file that isn't there any more : the
+	// disc had no PARAM.SFO, never mounted ; a script that names another title file is written again)
+	if(there) {
+		int ol = 0; char *o = LoadFile(out, &ol); char want[260];
+		int wl = snprintf(want, sizeof(want), "fcopy %s=", sfo), z;
+		there = NO;
+		for(z = 0; o && z + wl <= ol; z++) if(memcmp(o + z, want, wl) == 0) { there = YES; break; }
+		FREE(o);
+	}
+	RTT_END(3, tq);
 	if(there) return SUCCESS;
 	char tp[220], t[1400];
 	{ char dir[64]; rts_shard(id, dir, sizeof(dir)); mkdir(MGZ_ROM_SFO, 0777); mkdir(dir, 0777); snprintf(tp, sizeof(tp), "%s/%s.txt", dir, id); }
@@ -35301,6 +36629,10 @@ static void url_encode_path(char *in, char *out, int len);
 // the official one. The system is the ROM's folder (ROMS/<system>/) ; its cores, best first.
 //*******************************************************
 
+// (12-24 user) N64 : Salsa64 (github.com/ricowp81/Salsa64, its own pkg, SLSA00064 ; GPL-2.0), first when it's installed : a PS3 emulator, not a
+// RetroArch core, that takes the ROM's path the same way (argv[1]). ManaGunZ Mod's own build first (USRDIR/cores/salsa64.SELF : it reads the
+// USB drives, leaving a game comes back to ManaGunZ), then its pkg
+#define SALSA64_SELF "/dev_hdd0/game/SLSA00064/USRDIR/EBOOT.BIN"
 typedef struct { const char *sys; const char *cores; } rom_cores_t;
 static const rom_cores_t ROM_CORES[] = {
 	{"NES",       "fceumm nestopia quicknes"},
@@ -35311,7 +36643,7 @@ static const rom_cores_t ROM_CORES[] = {
 	{"GB",        "gambatte gearboy tgbdual"},
 	{"GBC",       "gambatte gearboy tgbdual"},
 	{"GBA",       "mgba vba_next gpsp vbam"},
-	{"N64",       "mupen64plus_next parallel_n64 mupen64plus"},
+	{"N64",       "salsa64 mupen64plus_next parallel_n64 mupen64plus"},
 	{"NDS",       "desmume desmume2015 melonds"},
 	{"GENESIS",   "genesis_plus_gx picodrive"},
 	{"MEGAD",     "genesis_plus_gx picodrive"},
@@ -35375,6 +36707,15 @@ static const rom_cores_t ROM_CORES[] = {
 	{"2048",      "2048"},
 	{"CANNONBALL","cannonball"},
 	{"CHANNELF",  "freechaf"},
+	{"FAIRCHILD", "freechaf"},
+	{"CAVESTORY", "nxengine"},
+	{"NXENGINE",  "nxengine"},
+	{"SUPERGRAFX","mednafen_supergrafx"},
+	{"COMMODORE64","vice_x64 vice_x64sc"},
+	{"COMMODORE 64","vice_x64 vice_x64sc"},
+	{"TYRQUAKE",  "tyrquake"},
+	{"GAMEANDWATCH","gw"},
+	{"GAME & WATCH","gw"},
 	{"UZEBOX",    "uzem"},
 	{"LUTRO",     "lutro"},
 	{"PALM",      "mu"},
@@ -35387,7 +36728,7 @@ static const rom_ext_t ROM_EXT_CORES[] = {
 	{"nes",  "fceumm nestopia quicknes"}, {"fds", "fceumm nestopia"}, {"unf", "fceumm"},
 	{"smc",  "snes9x2010 snes9x snes9x2005_plus"}, {"sfc", "snes9x2010 snes9x snes9x2005_plus"},
 	{"gb",   "gambatte gearboy"}, {"gbc", "gambatte gearboy"}, {"gba", "mgba vba_next gpsp"},
-	{"n64",  "mupen64plus_next parallel_n64"}, {"z64", "mupen64plus_next parallel_n64"}, {"v64", "mupen64plus_next parallel_n64"},
+	{"n64", "salsa64 mupen64plus_next parallel_n64"}, {"z64", "salsa64 mupen64plus_next parallel_n64"}, {"v64", "salsa64 mupen64plus_next parallel_n64"},
 	{"md",   "genesis_plus_gx picodrive"}, {"gen", "genesis_plus_gx picodrive"}, {"smd", "genesis_plus_gx picodrive"},
 	{"sms",  "genesis_plus_gx gearsystem"}, {"gg", "genesis_plus_gx gearsystem"}, {"sg", "genesis_plus_gx gearsystem"},
 	{"32x",  "picodrive"}, {"pce", "mednafen_pce_fast"}, {"sgx", "mednafen_supergrafx"},
@@ -35395,7 +36736,7 @@ static const rom_ext_t ROM_EXT_CORES[] = {
 	{"col",  "bluemsx gearcoleco"}, {"rom", "bluemsx fmsx"}, {"mx1", "bluemsx fmsx"}, {"mx2", "bluemsx fmsx"},
 	{"int",  "freeintv"}, {"min", "pokemini"}, {"vb", "mednafen_vb"}, {"ws", "mednafen_wswan"}, {"wsc", "mednafen_wswan"},
 	{"ngp",  "mednafen_ngp race"}, {"ngc", "mednafen_ngp race"}, {"tzx", "fuse"}, {"z80", "fuse"}, {"sna", "fuse cap32"},
-	{"dsk",  "cap32 crocods"}, {"adf", "puae"}, {"d64", "vice_x64"}, {"t64", "vice_x64"}, {"prg", "vice_x64"},
+	{"dsk",  "cap32 crocods"}, {"adf", "puae"}, {"d64", "vice_x64"}, {"g64", "vice_x64"}, {"d71", "vice_x64"}, {"d81", "vice_x64"}, {"t64", "vice_x64"}, {"prg", "vice_x64"},
 	{"wad",  "prboom"}, {"pak", "tyrquake"}, {"vec", "vecx"}, {"mgw", "gw"}, {"xex", "atari800"}, {"atr", "atari800"},
 	{"zip",  "fbneo mame2003_plus mame2003 fbalpha2012 mame2000"}, {"7z", "fbneo"},
 };
@@ -35427,6 +36768,14 @@ static u8 rom_find_core(const char *cores, char *out, int len)
 	char *save = NULL, *c = strtok_r(list, " ", &save);
 	for(; c; c = strtok_r(NULL, " ", &save)) {
 		int d;
+		if(strcmp(c, "salsa64") == 0) {
+			if(pass) continue;
+			snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/salsa64.SELF", ManaGunZ_id);
+			if(path_info(out) == _FILE) return YES;
+			snprintf(out, len, SALSA64_SELF);
+			if(path_info(out) == _FILE) return YES;
+			continue;
+		}
 		if(pass == 0) {
 			snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/cores/%s_libretro_psl1ght.SELF", ManaGunZ_id, c);
 			if(path_info(out) == _FILE) return YES;
@@ -35495,7 +36844,7 @@ static u8 rom_sys_own_core(const char *sys)
 	for(k = 0; k < own_sys_n; k++) if(strcasecmp(own_sys_name[k], sys) == 0) return own_sys_val[k];
 	char c[300], mine[96];
 	snprintf(mine, sizeof(mine), "/dev_hdd0/game/%s/USRDIR/cores/", ManaGunZ_id);
-	u8 v = (rom_sys_core(sys, c, sizeof(c)) && strncmp(c, mine, strlen(mine)) == 0) ? YES : NO;
+	u8 v = (rom_sys_core(sys, c, sizeof(c)) && (strncmp(c, mine, strlen(mine)) == 0 || strcmp(c, SALSA64_SELF) == 0)) ? YES : NO;
 	if(is_arcade_sys(sys) || strcasecmp(sys, "32X") == 0) v = YES; // (arcade : its next cores, ManaGunZ's ; 32X : its PicoDrive)
 	if(own_sys_n < 64) { snprintf(own_sys_name[own_sys_n], 24, "%s", sys); own_sys_val[own_sys_n++] = v; }
 	return v;
@@ -35510,7 +36859,9 @@ u8 rom_sys_has_core(const char *sys)
 static void rom_core_missing(const char *sys, const char *cores)
 {
 	u8 any = path_info(RA_DIRS[0]) == _DIRECTORY || path_info(RA_DIRS[1]) == _DIRECTORY || path_info(RA_DIRS[2]) == _DIRECTORY;
-	if(!any)
+	if(strcasecmp(sys, "N64") == 0)
+		snprintf(mount_error, sizeof(mount_error), "No Nintendo 64 emulator is installed.\n\nIts emulator (USRDIR/cores/salsa64.SELF) is in ManaGunZ's pkg: install ManaGunZ's pkg again.");
+	else if(!any)
 		snprintf(mount_error, sizeof(mount_error), "RetroArch isn't installed.\n\nInstall the official RetroArch pkg (SSNE10000 : most systems' cores) "
 			"and RetroArch Community Edition (RETROARCH : N64 and more, with its cores in /dev_hdd0/game/RETROARCH/USRDIR/cores).");
 	else if(cores && rom_official_has(cores))
@@ -35713,6 +37064,10 @@ static const bios_need_t BIOS_NEED[] = {
 	{"ODYSSEY", "o2rom.bin", "Odyssey2"},
 	{"COLECO", "colecovision.rom", "ColecoVision"},
 	{"NEOGEO", "neogeo.zip", "Neo Geo"},
+	{"CHANNELF",  "sl31253.bin|sl90025.bin", "Channel F (first file)"},
+	{"FAIRCHILD", "sl31253.bin|sl90025.bin", "Channel F (first file)"},
+	{"CHANNELF",  "sl31254.bin", "Channel F (second file)"},
+	{"FAIRCHILD", "sl31254.bin", "Channel F (second file)"},
 };
 
 static u8 bios_present(const char *name)
@@ -35747,10 +37102,13 @@ static const bios_slot_t BIOS_SLOTS[] = {
 	{"INTV",      "Intellivision (Exec)",      "exec.bin",          8192},
 	{"ODYSSEY",   "Odyssey2",                  "o2rom.bin",         1024},
 	{"COLECO",    "ColecoVision",              "colecovision.rom",  8192},
+	{"CHANNELF",  "Channel F (first file)",    "sl31253.bin",       1024},
+	{"CHANNELF",  "Channel F (second file)",   "sl31254.bin",       1024},
+	{"CHANNELF",  "Channel F II (first file)", "sl90025.bin",       1024},
 };
 // (user 12-11 : a sheet of the BIOS files to get) each system : its files (" + " all of them, " or " one is enough), sizes,
 // ManaGunZ's own RetroArch folder looked at (bios_place copies them there)
-typedef struct { const char *label; const char *folder; const char *files[3]; const char *sizes; u8 how; } bios_sheet_t; // how : 0 all, 1 one of them, 2 optional
+typedef struct { const char *label; const char *folder; const char *files[3]; const char *sizes; u8 how; } bios_sheet_t; // how : 0 all, 1 one of them, 2 optional, 3 none needed, 4 the first + one of the others
 static const bios_sheet_t BIOS_SHEET[] = {
 	{"ColecoVision",           "COLECO",    {"colecovision.rom", NULL, NULL},                        "8 KB",                 0},
 	{"Atari 5200",             "ATARI5200", {"5200.rom", NULL, NULL},                                "2 KB",                 0},
@@ -35766,26 +37124,44 @@ static const bios_sheet_t BIOS_SHEET[] = {
 	{"Amiga",                  "AMIGA",     {"kick34005.A500", "kick40068.A1200", NULL},             "256 KB (A500), 512 KB (A1200)", 2},
 	{"Game Boy Advance",       "GBA",       {"gba_bios.bin", NULL, NULL},                            "16 KB", 2},
 	{"Pokemon Mini",           "POKEMINI",  {"bios.min", NULL, NULL},                                "4 KB", 2},
+	{"Fairchild Channel F",    "CHANNELF",  {"sl31254.bin", "sl31253.bin", "sl90025.bin"},           "1 KB each", 4},
+	{"Nintendo 64",            "N64",       {NULL, NULL, NULL}, "", 3},
+	{"Vectrex",                "VECTREX",   {NULL, NULL, NULL}, "", 3},
+	{"Sinclair ZX81",          "ZX81",      {NULL, NULL, NULL}, "", 3},
+	{"Commodore 64",           "C64",       {NULL, NULL, NULL}, "", 3},
+	{"PC Engine SuperGrafx",   "SGX",       {NULL, NULL, NULL}, "", 3},
+	{"Game & Watch",           "GW",        {NULL, NULL, NULL}, "", 3},
+	{"Quake",                  "QUAKE",     {NULL, NULL, NULL}, "", 3},
+	{"Cave Story",             "CAVESTORY", {NULL, NULL, NULL}, "", 3},
 };
 static void bios_sheet()
 {
-	int n = (int) (sizeof(BIOS_SHEET) / sizeof(BIOS_SHEET[0])), i, k, have_all = 0;
+	int n = (int) (sizeof(BIOS_SHEET) / sizeof(BIOS_SHEET[0])), i, k, have_all = 0, need_n = 0;
 	char sys[160];
 	snprintf(sys, sizeof(sys), "/dev_hdd0/game/%s/USRDIR/retroarch/system", ManaGunZ_id);
-	char *items[16], *helps[16];
-	static char it[16][160], hl[16][700];
-	for(i = 0; i < n && i < 16; i++) {
+	char *items[32], *helps[32];
+	static char it[32][160], hl[32][700];
+	if(n > 32) n = 32;
+	for(i = 0; i < n; i++) {
 		const bios_sheet_t *b = &BIOS_SHEET[i];
+		items[i] = it[i]; helps[i] = hl[i];
+		if(b->how == 3) { // (the core has all it needs)
+			snprintf(it[i], sizeof(it[i]), "%s%s", MTR("[not needed] "), b->label);
+			snprintf(hl[i], sizeof(hl[i]), MTR("Games in ROMS/%s. This console works without any BIOS file."), b->folder);
+			continue;
+		}
+		need_n++;
+		u8 first_ok = NO;
 		int nf = 0, got = 0;
 		char names[160] = "";
 		for(k = 0; k < 3 && b->files[k]; k++) {
 			char p[260]; snprintf(p, sizeof(p), "%s/%s", sys, b->files[k]);
-			if(path_info(p) == _FILE) got++;
+			if(path_info(p) == _FILE) { got++; if(k == 0) first_ok = YES; }
 			nf++;
 			int l = strlen(names);
-			snprintf(names + l, sizeof(names) - l, "%s%s", k ? (b->how == 0 ? " + " : " or ") : "", b->files[k]);
+			snprintf(names + l, sizeof(names) - l, "%s%s", k ? ((b->how == 0 || (b->how == 4 && k == 1)) ? " + " : " or ") : "", b->files[k]);
 		}
-		u8 ok = (b->how == 0) ? (got == nf) : (got > 0);
+		u8 ok = (b->how == 0) ? (got == nf) : (b->how == 4) ? (first_ok && got > 1) : (got > 0);
 		if(ok) have_all++;
 		snprintf(it[i], sizeof(it[i]), "%s%s : %s", ok ? "[OK] " : (b->how == 2 ? "[optional] " : "[missing] "), b->label, names);
 		snprintf(hl[i], sizeof(hl[i]), MTR("Games in ROMS/%s. File%s : %s (%s)%s. Put %s in a folder named BIOS at the root of a USB drive, then "
@@ -35793,10 +37169,9 @@ static void bios_sheet()
 			b->folder, nf > 1 ? "s" : "", names, b->sizes,
 			b->how == 1 ? MTR(" : one is enough") : b->how == 2 ? MTR(" : optional, some games run better with it") : "",
 			nf > 1 ? MTR("them") : MTR("it"));
-		items[i] = it[i]; helps[i] = hl[i];
 	}
 	char sub[200];
-	snprintf(sub, sizeof(sub), MTR("%d of %d systems have their BIOS. Systems not listed need none. Not included with ManaGunZ : copy your own console's."), have_all, n);
+	snprintf(sub, sizeof(sub), MTR("%d of %d systems have their BIOS. Systems not listed need none. Not included with ManaGunZ : copy your own console's."), have_all, need_n);
 	ChooseFromList(MTR("BIOS files needed"), sub, items, helps, n, 0);
 }
 // (user 12-11) Settings "ROMS : back up the BIOS files" : the system folders' files (sub-folders too, 3 levels) to
@@ -35826,7 +37201,7 @@ static void bios_backup_dir(const char *src, const char *dst, const char *rel, i
 		u8 known = NO;
 		if(bios_md5(sp, hex) == SUCCESS) { int i; for(i = 0; i < BIOS_N; i++) if(BIOS_L[i].size == sz && strcmp(BIOS_L[i].md5, hex) == 0) { known = YES; break; } }
 		if(known) bb_known++;
-		if(bb_list) fprintf(bb_list, "%s %llu %s%s\r\n", hex[0] ? hex : "?", (unsigned long long) sz, rp, known ? "" : "   (not in libretro's BIOS list)");
+		if(bb_list) { static char bl[1400]; snprintf(bl, sizeof(bl), "%s %llu %s%s\r\n", hex[0] ? hex : "?", (unsigned long long) sz, rp, known ? "" : "   (not in libretro's BIOS list)"); fputs(bl, bb_list); }
 	}
 	closedir(d);
 }
@@ -35845,8 +37220,8 @@ static void bios_backup()
 	char lp[260]; snprintf(lp, sizeof(lp), "%s/BIOS_list.txt", root);
 	bb_files = bb_known = bb_failed = 0; bb_bytes = 0;
 	bb_list = fopen(lp, "wb");
-	if(bb_list) fprintf(bb_list, "ManaGunZ Mod : BIOS backup (%s) : md5 size name. For your own archive : don't share these files.\r\n"
-		"To put them back : ManaGunZ Mod > Settings > ROMS : place the BIOS files (it looks in this BIOS folder).\r\n\r\n", date);
+	char bh[400]; if(bb_list) { snprintf(bh, sizeof(bh), "ManaGunZ Mod : BIOS backup (%s) : md5 size name. For your own archive : don't share these files.\r\n"
+		"To put them back : ManaGunZ Mod > Settings > ROMS : place the BIOS files (it looks in this BIOS folder).\r\n\r\n", date); fputs(bh, bb_list); }
 	start_loading();
 	print_head(MTR("BIOS backup to %s"), drive);
 	loading_cancel_ok = CANCEL_KEEPS;
@@ -35988,15 +37363,18 @@ static void bios_choose_slot(const bios_slot_t *sl)
 static void bios_choose_menu()
 {
 	rom_sys_ensure();
-	const bios_slot_t *sl[16];
-	char *items[16];
+	const bios_slot_t *sl[24];
+	char *items[24];
 	int n = 0, i, k;
-	for(i = 0; i < (int) (sizeof(BIOS_SLOTS) / sizeof(BIOS_SLOTS[0])) && n < 16; i++) {
+	for(i = 0; i < (int) (sizeof(BIOS_SLOTS) / sizeof(BIOS_SLOTS[0])) && n < 24; i++) {
 		u8 have = NO;
 		for(k = 0; k < rom_sys_n; k++) if(!strcasecmp(rom_sys[k], BIOS_SLOTS[i].sys) || (!strcasecmp(BIOS_SLOTS[i].sys, "SEGACD") && !strcasecmp(rom_sys[k], "MEGACD"))) have = YES;
 		if(!have) continue;
 		sl[n] = &BIOS_SLOTS[i]; items[n] = (char *) BIOS_SLOTS[i].label; n++;
 	}
+	// (12-20 user : "None of your ROMS systems..." on a fresh install : the list goes by the games scanned, and none were yet) :
+	// every system's then
+	if(n == 0) for(i = 0; i < (int) (sizeof(BIOS_SLOTS) / sizeof(BIOS_SLOTS[0])) && n < 24; i++) { sl[n] = &BIOS_SLOTS[i]; items[n] = (char *) BIOS_SLOTS[i].label; n++; }
 	if(n == 0) { DrawDialogOK(MTR("None of your ROMS systems uses a BIOS that can be chosen here.")); return; }
 	int c = 0;
 	while((c = ChooseFromList(MTR("BIOS for each system"), MTR("Pick a system, then its BIOS (from the BIOS folders on your drives)"), items, NULL, n, c)) >= 0)
@@ -36476,12 +37854,15 @@ u8 get_ra_pad()
 // the core asks. Not for the cores with real analog use (PrBoom, MAME, FBNeo, Genesis Plus GX)
 static void ra_core_stick_overrides()
 {
-	static const char *cores[] = {"Atari800", "ProSystem", "freeintv", "Beetle VB", "blueMSX", "Gearcoleco", NULL};
+	static const char *cores[] = {"Atari800", "ProSystem", "freeintv", "Beetle VB", "blueMSX", "Gearcoleco", "Beetle WonderSwan", "VICE x64", "PUAE", NULL};
 	char t[256]; int l, i;
 	u8 on = get_ra_pad();
-	l = snprintf(t, sizeof(t), "input_player1_analog_dpad_mode = \"%s\"\ninput_player2_analog_dpad_mode = \"%s\"\n"
-		"input_player3_analog_dpad_mode = \"%s\"\ninput_player4_analog_dpad_mode = \"%s\"\n", on ? "3" : "0", on ? "3" : "0", on ? "3" : "0", on ? "3" : "0");
 	for(i = 0; cores[i]; i++) {
+		// (12-25 user : "make the mouse the left analog stick in Amiga") the core moves its mouse with the sticks itself (its
+		// option, set at the start of a game : amiga_mouse_left) : no d-pad on the left one there, the joystick stays on the d-pad
+		const char *md = strcmp(cores[i], "PUAE") == 0 ? "0" : on ? "3" : "0";
+		l = snprintf(t, sizeof(t), "input_player1_analog_dpad_mode = \"%s\"\ninput_player2_analog_dpad_mode = \"%s\"\n"
+		"input_player3_analog_dpad_mode = \"%s\"\ninput_player4_analog_dpad_mode = \"%s\"\n", md, md, md, md);
 		char d[200], f[300];
 		snprintf(d, sizeof(d), "/dev_hdd0/game/%s/USRDIR/retroarch/config/%s", ManaGunZ_id, cores[i]);
 		snprintf(f, sizeof(f), "%s/%s.cfg", d, cores[i]);
@@ -36490,7 +37871,7 @@ static void ra_core_stick_overrides()
 		FREE(o);
 		if(same) continue;
 		mkdir_recursive(d);
-		if(SaveFile(f, t, l) == SUCCESS) flow_log("RetroArch : %s : the left stick as the d-pad, forced", cores[i]);
+		if(SaveFile(f, t, l) == SUCCESS) flow_log("RetroArch : %s : the left stick's d-pad mode : %s", cores[i], md);
 	}
 }
 static void ra_cfg_pad(char *file)
@@ -36894,7 +38275,7 @@ static u8 rom_pick_in(char *dir, char *out, int len, int depth)
 		char q[700];
 		snprintf(q, sizeof(q), "%s/%s", dir, e->d_name);
 		if(dirent_is_dir(e, q)) { if(ns < 16 && strlen(e->d_name) < 300) strcpy(sub[ns++], e->d_name); continue; }
-		if(!rom_file_ok(e->d_name) || rom_track_file(q)) continue;
+		if(!rom_file_ok(e->d_name) || rom_wrong_type(q) || rom_track_file(q)) continue;
 		int sc = rom_pick_score(e->d_name);
 		u64 sz = get_size(q);
 		if(sc > best || (sc == best && sz > best_size)) { best = sc; best_size = sz; snprintf(out, len, "%s", q); }
@@ -36999,7 +38380,7 @@ static u8 rom_drive_needs_copy(char *path)
 	static u8 init = NO;
 	if(!init) { memset(need, -1, sizeof(need)); init = YES; }
 	if(strncmp(path, "/dev_hdd0", 9) == 0) return NO;
-	if(strncmp(path, "/ntfs", 5) == 0 || strncmp(path, "/ext", 4) == 0) return YES;
+	if(strncmp(path, "/ntfs", 5) == 0 || strncmp(path, "/ext", 4) == 0 || is_exFAT(path)) return YES;
 	if(strncmp(path, "/dev_usb", 8) != 0 || !isdigit((u8) path[8])) return NO;
 	if(get_rom_nocopy()) return NO; // (Settings : play from USB drives without copying)
 	int port = atoi(path + 8);
@@ -37135,7 +38516,7 @@ static char *recent_txt = NULL;		// the file's text, NULL : not loaded
 static char *recent_line[RECENT_KEEP];
 static int recent_n = -1;			// -1 : not loaded
 static int flow_rec_n = -1;		// the coverflow's Recently played (flow_rec_build) : -1 to make again
-static const int RECENT_CHOICES[7] = {0, 5, 10, 15, 20, 25, RECENT_KEEP};
+static int recent_choice_n(int c) { return c <= 0 ? 0 : c < 5 ? c * 5 : (c - 4) * 25; } // (24 : 500 = RECENT_KEEP)
 // Two lists : ManaGunZ's (recent.txt : its Recently played) and the XMB's (recent_xmb.txt : webMAN's
 // Recently played folders, made from recent.txt the first time). A game played goes in both ; each one's
 // Clear recently played (Settings : ManaGunZ's, the XMB's item : the XMB's) only clears its own.
@@ -37156,21 +38537,24 @@ int get_recent_choice()
 	char p[128];
 	recent_choice_path(p);
 	FILE *fp = fopen(p, "rb");
-	int c = fp ? fgetc(fp) : -1;
-	if(fp) fclose(fp);
-	recent_choice = ('0' <= c && c <= '6') ? c - '0' : 2;
+	char b[16] = {0};
+	if(fp) { if(fread(b, 1, sizeof(b) - 1, fp) == 0) b[0] = 0; fclose(fp); }
+	recent_choice = 2;
+	if(b[0] == 'n') { int v = atoi(b + 1), k; for(k = 0; k < RECENT_NCH; k++) if(recent_choice_n(k) == v) recent_choice = k; }
+	else if('0' <= b[0] && b[0] <= '6') recent_choice = b[0] == '6' ? RECENT_NCH - 1 : b[0] - '0'; // (older builds : 0-5, 6 = 500)
 	return recent_choice;
 }
 void set_recent_choice(int c)
 {
-	if(c < 0 || c > 6) return;
+	if(c < 0 || c >= RECENT_NCH) return;
 	if(get_recent_choice() == c) return;
-	char p[128], v = '0' + c;
+	char p[128], v[16];
 	recent_choice_path(p);
-	SaveFile(p, &v, 1);
+	snprintf(v, sizeof(v), "n%d", recent_choice_n(c));
+	SaveFile(p, v, strlen(v));
 	recent_choice = c;
 }
-static int recent_shown_max() { return RECENT_CHOICES[get_recent_choice()]; }
+static int recent_shown_max() { return recent_choice_n(get_recent_choice()); }
 static void recent_load()
 {
 	if(recent_n >= 0) return;
@@ -37266,24 +38650,107 @@ static int recent_wm_linked(const char *wp)
 // webMAN's own last games (last_games.bin : the last 5 it mounted, from the XMB too : last_game.txt holds only one and
 // ManaGunZ's startup script deletes it) : the ones not in Recently played at all put in, oldest first
 static void recent_from_webman_txt();
+// the list's game for a path (exact, else on a drive with another number now) ; -1 : none
+static int recent_path_find(const char *wp)
+{
+	int i;
+	for(i = 0; i <= game_number; i++) if(list_game_path[i] && strcmp(list_game_path[i], wp) == 0) return i;
+	const char *t = strchr(wp + 1, '/');
+	if(wp[0] != '/' || t == NULL || strncmp(wp, "/dev_hdd0/", 10) == 0) return -1;
+	for(i = 0; i <= game_number; i++) {
+		const char *p = list_game_path[i], *q = (p && p[0] == '/') ? strchr(p + 1, '/') : NULL;
+		if(q && strncmp(p, "/dev_hdd0/", 10) != 0 && strcmp(q, t) == 0) return i;
+	}
+	return -1;
+}
+// the list's game for what webMAN says it mounted : a path, an NTFS game (its webMAN name, <name>.ntfs[<folder>]), a drive's linked
+// name, a ROM's disc (the path noted on it) ; -1 : none
+static int recent_wm_find(char *wp)
+{
+	int g = -1, i;
+	if(strncmp(wp, "/dev_hdd0/tmp/mgz_rom_xdisc/", 28) == 0 || strncmp(wp, "/dev_hdd0/tmp/mgz_rom_last/", 27) == 0) {
+		char pp[600]; int ps = 0;
+		snprintf(pp, sizeof(pp), "%s/PS3_GAME/USRDIR/mgz_rom_path.txt", wp);
+		char *m = (path_info(pp) == _FILE) ? LoadFile(pp, &ps) : NULL;
+		if(m && ps > 9 && strncmp(m, "#MGZROM ", 8) == 0) {
+			char *e = strpbrk(m, "\r\n");
+			if(e) *e = 0;
+			g = recent_path_find(m + 8);
+		}
+		FREE(m);
+		return g;
+	}
+	char *nt = strstr(wp, ".ntfs[");
+	if(nt) {
+		char *b = strchr(nt, '['), *c = strchr(b, ']');
+		if(c && c - b - 1 > 0 && c - b - 1 < 16) {
+			char tag[16], want[700];
+			memcpy(tag, b + 1, c - b - 1); tag[c - b - 1] = 0;
+			int l = (int) (nt - wp), k = l;
+			while(k > 0 && wp[k - 1] != '/') k--;
+			snprintf(want, sizeof(want), "/%s/%.*s.", tag, l - k, wp + k);
+			for(i = 0; i <= game_number; i++) if(list_game_path[i] && strstr(list_game_path[i], want)) return i;
+		}
+		return -1;
+	}
+	g = recent_path_find(wp);
+	return g >= 0 ? g : recent_wm_linked(wp);
+}
+// (12-25 user : "some games are not showing up in the recents category", "check all systems") a ROM mounted from the XMB but not started was
+// known nowhere : webMAN's last game is its system's disc. The mount script notes each one's path here ; put in, oldest first
+static void recent_from_mounts()
+{
+	int sz = 0, nl = 0, k, z;
+	if(path_info(MGZ_MOUNTED_TXT) != _FILE) return;
+	char *m = LoadFile(MGZ_MOUNTED_TXT, &sz);
+	if(m == NULL) return;
+	static char *line[200]; char *q = m;
+	while(*q) { // (the last 200)
+		while(*q == '\r' || *q == '\n') q++;
+		if(!*q) break;
+		char *e = q + strcspn(q, "\r\n");
+		if(nl == 200) { memmove(line, line + 1, 199 * sizeof(char *)); nl--; }
+		line[nl++] = q;
+		if(*e) *e++ = 0;
+		q = e;
+	}
+	for(k = 0; k < nl; k++) {
+		for(z = k + 1; z < nl; z++) if(strcmp(line[k], line[z]) == 0) break;
+		if(z < nl) continue; // (mounted again later : there)
+		if(strcmp(line[k], "/dev_bdvd") == 0) continue;
+		int g = recent_path_find(line[k]);
+		if(g < 0) { flow_log("recent : mounted from the XMB, not in the list : %s", line[k]); continue; }
+		flow_log("recent : mounted from the XMB : %s", list_game_path[g]);
+		recent_add_to(list_game_path[g], 3);
+	}
+	free(m);
+	unlink(MGZ_MOUNTED_TXT);
+}
 static void recent_from_webman_bin()
 {
 	int sz = 0;
 	wm_lastgames_t *lg = (wm_lastgames_t *) LoadFile(WM_LAST_GAMES_BIN, &sz);
 	if(lg == NULL) return;
 	if(sz != (int) sizeof(wm_lastgames_t) || lg->last >= WM_MAX_LAST_GAMES) { free(lg); return; }
-	int k;
+	int k, sq = 0;
+	// (12-25 : only the ones it didn't have at the last look : a game cleared from the list stays out)
+	char sn[128]; snprintf(sn, sizeof(sn), "/dev_hdd0/game/%s/USRDIR/setting/recent_bin_seen.dat", ManaGunZ_id);
+	wm_lastgames_t *sl = (path_info(sn) == _FILE) ? (wm_lastgames_t *) LoadFile(sn, &sq) : NULL;
+	if(sl && sq != (int) sizeof(wm_lastgames_t)) FREE(sl);
+	if(sl && memcmp(sl, lg, sizeof(wm_lastgames_t)) == 0) { free(sl); free(lg); return; }
+	SaveFile(sn, (char *) lg, sizeof(wm_lastgames_t));
 	recent_use(NO);
 	for(k = WM_MAX_LAST_GAMES - 1; k >= 0; k--) { // (oldest first : the newest ends up on top)
 		char wp[WM_MAX_PATH_LEN];
 		memcpy(wp, lg->path[(lg->last + WM_MAX_LAST_GAMES - k) % WM_MAX_LAST_GAMES], WM_MAX_PATH_LEN);
 		wp[WM_MAX_PATH_LEN - 1] = 0;
+		u8 was = NO; int z;
+		for(z = 0; sl && z < WM_MAX_LAST_GAMES; z++) if(strncmp(sl->path[z], wp, WM_MAX_PATH_LEN - 1) == 0) was = YES;
+		if(was) continue;
 		fast_rom_real(wp);
 		if(wp[0] != '/') continue;
-		int g = -1, i;
-		for(i = 0; i <= game_number; i++) if(list_game_path[i] && strcmp(list_game_path[i], wp) == 0) { g = i; break; }
-		if(g < 0) g = recent_wm_linked(wp);
-		if(g < 0) continue; // (an NTFS one : by its webMAN name, last_game.txt's way, not here)
+		int i, g = recent_wm_find(wp); // (12-25 : the NTFS ones and the ROM discs too)
+		if(g < 0) continue;
 		recent_load();
 		u8 have = NO;
 		for(i = 0; i < recent_n; i++) if(strcmp(recent_line[i], list_game_path[g]) == 0) { have = YES; break; }
@@ -37291,13 +38758,18 @@ static void recent_from_webman_bin()
 		flow_log("recent : a game webMAN mounted (its last games) : %s", list_game_path[g]);
 		recent_add_to(list_game_path[g], 3);
 	}
+	FREE(sl);
 	free(lg);
 }
 void recent_from_webman()
 {
-	recent_xml_later = YES; // (the XMB's folders : made by the cover thread at the start, not on the start screen)
+	// (the XMB's folders : RECENT_XML_LATER is left, made once for all of them by the cover thread a moment later, not on the start screen)
+	recent_xml_later = YES;
+	recent_xml_defer = YES;
 	recent_from_webman_bin();
+	recent_from_mounts();
 	recent_from_webman_txt();
+	recent_xml_defer = NO;
 	recent_xml_later = NO;
 }
 static void recent_from_webman_txt()
@@ -37339,9 +38811,8 @@ static void recent_from_webman_txt()
 	if(e) *e = 0;
 	fast_rom_real(wp);
 	if(wp[0] != '/') return;
-	int g = -1, i;
-	for(i = 0; i <= game_number; i++) if(strcmp(list_game_path[i], wp) == 0) { g = i; break; }
-	char *nt = (g < 0) ? strstr(wp, ".ntfs[") : NULL;
+	int i, g = recent_wm_find(wp);
+	char *nt = NULL;
 	if(nt) {
 		char *b = strchr(nt, '['), *c = b ? strchr(b, ']') : NULL;
 		if(b && c && c - b - 1 > 0 && c - b - 1 < 16) {
@@ -38012,6 +39483,7 @@ static void rv_core_name(const char *core, char *out, int len)
 	snprintf(out, len, "%s", b);
 	char *u = strstr(out, "_libretro");
 	if(u) *u = 0;
+	if(strcmp(core, SALSA64_SELF) == 0 || strcmp(b, "salsa64.SELF") == 0) snprintf(out, len, "salsa64");
 }
 // did it run : a save it wrote since its start (RetroArch's savefiles : <name>.srm / .sav / .flash / .eep ; MAME's
 // cfg / hi / nvram for its set)
@@ -38182,7 +39654,7 @@ static void rv_xmb_hook()
 		int pl = 0;
 		pl += snprintf(pt + pl, sizeof(pt) - pl,
 			"if exist " WMPSP_PATH3 "/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_p_ok\nend if\nif exist %s/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_p_ok\nend if\n"
-			"/install_ps3/dev_hdd0/game/%s/USRDIR/sys/" MGZ_PSPL_PKG "\n:mgzpl_p_ok\n"
+			"/install_ps3/dev_hdd0/game/%s/USRDIR/sys/" MGZ_PSPL_PKG "\nlwait " WMPSP_PATH3 "/USRDIR/CONTENT/EBOOT.PBP\nwait 6\n:mgzpl_p_ok\n" // (12-25 user : "shouldnt they be 1 after another" : the 2nd was asked for while the 1st still installed, refused until the next XMB load)
 			"if exist " WMPSP_PATH4 "/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_m_ok\nend if\nif exist %s/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_m_ok\nend if\n"
 			"/install_ps3/dev_hdd0/game/%s/USRDIR/sys/" MGZ_PSPM_PKG "\n:mgzpl_m_ok\n"
 			"if not exist " WMPSP_PATH2 "/PARAM.SFO\nmap " WMPSP_PATH2 "=%s\nmap /dev_hdd0//game/PSPC66820=%s\nend if\n" // (webMAN's library : 2 slashes)
@@ -38196,9 +39668,10 @@ static void rv_xmb_hook()
 			"if exist /dev_hdd0/tmp/mgz_fb.xml\n" "del /dev_hdd0/xmlhost/game_plugin/fb-hen.xml\n/write.ps3?f=/dev_hdd0/xmlhost/game_plugin/fb-hen.xml&pos=0&b=/dev_hdd0/tmp/mgz_fb.xml\n" "/xmb.ps3$reload_category%%20game\nend if\n",
 			"# ManaGunZ Mod : back on the XMB : the drives' links and the last ROM's launcher\n"
 		// (Settings "ROMS : 240p" : a game quit with the PS button left the XMB in 240p : ManaGunZ puts it back, then the XMB)
-		"if exist /dev_hdd0/tmp/mgz_ra_back.live\ndel /dev_hdd0/tmp/mgz_ra_back.live\ndel /dev_hdd0/tmp/mgz_240p.live\nwait xmb\nwait 4\n/play.ps3?@MGZID@\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_240p.live\ndel /dev_hdd0/tmp/mgz_240p.live\n/write.ps3/dev_hdd0/tmp/mgz_240p.xmb&t=1\nwait xmb\nwait 4\n/play.ps3?@MGZID@\nend if\n"
+		"if exist " MGZ_REMOUNT "\ncall " MGZ_REMOUNT "\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_link/link_all.bat\ncall /dev_hdd0/tmp/mgz_link/link_all.bat\nend if\n"
+		"if exist /dev_hdd0/tmp/mgz_n64_back.bat\ncall /dev_hdd0/tmp/mgz_n64_back.bat\ndel /dev_hdd0/tmp/mgz_n64_back.bat\nend if\n"
 		"if exist /dev_hdd0/tmp/mgz_last_rom_own\nmap /dev_bdvd/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\n"
 		"map /app_home/PS3_GAME/USRDIR/launch.txt=/dev_hdd0/tmp/mgz_pkg_launch.txt\nend if\n"
 		// (the last ROM's disc copy : gone when webMAN unmounted (its last_game.txt deleted). Not by what's mounted : back from
@@ -38694,7 +40167,18 @@ static u32 dir_mtime(const char *path)
 // (user 12-11 : "add the mame roms check to the games scan, in parallel") after a games scan : the MAME check in a thread
 // of its own, nothing on screen, while the covers are looked for ; the zips unchanged since the last check from its
 // results (fast) ; at the end its results replace the last ones (the main thread loads them again : mame_res_load)
-static volatile u8 mame_bg_busy = NO, mame_bg_done = NO;
+static volatile u8 mame_bg_busy = NO, mame_bg_done = NO, mame_bg_parked = NO;
+// (12-25 : after a fresh install, a long job on the main thread stopped for good twice, each time with this check reading the same
+// drives : it stands still while one runs, and the job waits for that. drive_job : how many are running)
+static volatile int drive_job = 0;
+void drive_job_begin(const char *what)
+{
+	__sync_fetch_and_add(&drive_job, 1);
+	int w;
+	for(w = 0; w < 600 && mame_bg_busy && !mame_bg_parked; w++) usleep(100000);
+	if(w) flow_log("%s : waited %d ms for the MAME check to pause%s", what, w * 100, w == 600 ? " : it didn't" : "");
+}
+void drive_job_end() { __sync_fetch_and_sub(&drive_job, 1); }
 static char **mame_bg_paths = NULL;
 static int mame_bg_n = 0;
 static void mame_bg_thread(void *arg)
@@ -38714,6 +40198,8 @@ static void mame_bg_thread(void *arg)
 	FILE *f = fopen(pn, "wb"), *mcf = fopen(mcpn, "wb");
 	if(mcf) { fputs(mcsig, mcf); fputs("\n", mcf); }
 	for(i = 0; f && i < mame_bg_n; i++) {
+		while(drive_job > 0) { mame_bg_parked = YES; usleep(100000); }
+		mame_bg_parked = NO;
 		char *pth = mame_bg_paths[i], why[200];
 		int cr;
 		struct stat zst;
@@ -38787,6 +40273,7 @@ void mame_check_background()
 	if(n == 0) { free(pp); return; }
 	qsort(pp, n, sizeof(char *), str_ptr_cmp);
 	mame_bg_paths = pp; mame_bg_n = n;
+	mame_bg_parked = NO;
 	mame_bg_busy = YES;
 	sys_ppu_thread_t id;
 	if(sysThreadCreate(&id, mame_bg_thread, NULL, 2500, 0x20000, 0, "mame_check") != 0) {
@@ -38989,7 +40476,8 @@ void mame_check_all()
 	free(rom);
 }
 #define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
-#define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jumps"
+#define MGZ_JUMP_CUR	"/dev_hdd0/tmp/mgz_jump_cur.bat"	// (the mounted game's jump : written when it's mounted)
+#define MGZ_JUMP_DIR	"/dev_hdd0/game/" MGZ_ID_DEFAULT "/USRDIR/xmb_jumps"	// (12-25 user : the clean-up after the app is deleted took far too long : in the app's own folder, gone with it ; was /dev_hdd0/tmp/mgz_jumps)
 static int jump_sub(const char *sid);
 static void rom_mount_only(char *rp);
 // a ROM picked in the webMAN folders : MGZ_ROM_REQUEST is mapped to its jump script, "#MGZROM <path>" first
@@ -39079,6 +40567,7 @@ static void rom_request_launch()
 // selected (PIC0). Selected : ManaGunZ's loader (the disc's EBOOT.BIN) starts ManaGunZ ("mgz_app_home", the disc's
 // PARAM.SFO : ManaGunZ's ID), which starts the ROM again (rom_disc_boot). Another game mounted : it goes, as any.
 int umount_iso();
+#define MGZ_N64_BACK		"/dev_hdd0/tmp/mgz_n64_back.bat"
 #define ROM_DISC_DIR	"/dev_hdd0/tmp/mgz_rom_disc"
 #define ROM_DISC_ROM	ROM_DISC_DIR "/PS3_GAME/USRDIR/mgz_rom.txt"
 #define ROM_DISC_CFG	ROM_DISC_DIR "/PS3_GAME/USRDIR/retroarch.cfg"
@@ -39102,6 +40591,24 @@ static u8 rv_quit_home(void)
 	return home;
 }static u8 make_icon0_from(imgData *img, char *dst);
 static u8 pic0_from_file(char *pic, char *dst);
+static void n64_back_script(char *path)
+{
+	// the last ROM's own disc copy (webMAN's last game now, mgz_autoexec_rom) ; none (its "load last game" off) : the ROM disc
+	char d[400] = "", ed[1300], er[2048], t[4200];
+	int sz = 0, n = 0;
+	char *m = LoadFile(WM_LAST_GAME_TXT, &sz);
+	if(m && sz > 0 && sz < (int) sizeof(d)) { memcpy(d, m, sz); d[sz] = 0; d[strcspn(d, "\r\n")] = 0; }
+	FREE(m);
+	u8 copy = (strncmp(d, MGZ_ROM_LAST "/", strlen(MGZ_ROM_LAST) + 1) == 0 && path_info(d) == _DIRECTORY);
+	if(!copy) snprintf(d, sizeof(d), "%s", ROM_DISC_DIR);
+	url_encode_path(d, ed, sizeof(ed));
+	url_encode_path(path, er, sizeof(er));
+	n = snprintf(t, sizeof(t), "; ManaGunZ : back on the XMB from an N64 game : its disc mounted again (the XMB shows its title)\nwait xmb\nwait 2\n");
+	if(copy) n += snprintf(t + n, sizeof(t) - n, "/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&to=%s\n", ed, er);
+	if(n < (int) sizeof(t)) n += snprintf(t + n, sizeof(t) - n, "/mount_ps3%s\n", ed);
+	if(n >= (int) sizeof(t)) return;
+	if(SaveFile(MGZ_N64_BACK, t, n) == SUCCESS) { SetFilePerms(MGZ_N64_BACK); flow_log("N64 : back on the XMB, webMAN mounts %s again", d); }
+}
 static void rom_disc_make(char *path, char *core)
 {
 	if(!cobra) return;
@@ -39257,6 +40764,17 @@ static u8 rom_xdisc_find(char *out, int olen)
 				for(w = 0; w < 30; w++) {
 					usleep(500000);
 					if(path_info(out) != _NOT_EXIST) { flow_log("ROM disc (XMB) : that ROM was there after %.1f s", (w + 1) * 0.5); return YES; }
+					// (12-25 : 15 s lost : the drive was ntfs1 when the disc was made, ntfs0 after the restart) the other NTFS drives too
+					{
+						const char *rl = strchr(out + 1, ':'); int q;
+						for(q = 0; rl && mounts && q < mountCount; q++) {
+							char alt[1100]; snprintf(alt, sizeof(alt), "/%s%s", mounts[q].name, rl);
+							if(strcmp(alt, out) == 0 || path_info(alt) == _NOT_EXIST) continue;
+							flow_log("ROM disc (XMB) : its drive's number changed : %s after %.1f s", alt, (w + 1) * 0.5);
+							snprintf(out, olen, "%s", alt);
+							return YES;
+						}
+					}
 				}
 			}
 			{
@@ -39570,6 +41088,9 @@ static void rom_launcher_console_icon(const char *path)
 // back on the XMB, onxmb.bat starts ManaGunZ (it stays ; its 240p put back at its start) ; deleted at ManaGunZ's start and
 // at a restart (mgz_rom_icon_boot.bat)
 #define MGZ_RA_BACK		"/dev_hdd0/tmp/mgz_ra_back.live"
+// (12-25 user : "the n64 icon is still without a title and only a dash" : back on the XMB from Salsa64 (PS > Quit Game) the
+// disc's PARAM.SFO is right, the XMB shows a dash for its title ; mounted again by webMAN there : "n64 title shows now") written
+// at an N64 start, run once by onxmb.bat ; deleted at ManaGunZ's start and at a restart (mgz_rom_icon_boot.bat)
 #define C240_PROC_TABLE	0x36cdb0ULL
 #define C240_DOMAIN_VT	0x35ecb8ULL
 #define C240_ENTRY_VA	0x80005e78u
@@ -39794,17 +41315,92 @@ static int c240_reprogram()
 }
 static void c240_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/rom_240p.txt", ManaGunZ_id); }
 static int rom_240p_c = -1;
+// (12-24 user : "off, on, on except Vectrex, and select which consoles") the file : no file = off, "1" = every console, "2" = all but the
+// Vectrex (its thin lines lose every other line), "3" + one console per line (C240_SYS's names) = those only
+enum { ROM240_OFF, ROM240_ON, ROM240_NO_VECTREX, ROM240_CHOSEN };
+static const struct { const char *name, *sys; } C240_SYS[] = { // (sys : the ROMS folders' names, as in ROM_CORES)
+	{"NES / Famicom", "|NES|FDS|FAMICOM|"}, {"Super Nintendo", "|SNES|SFC|"}, {"Nintendo 64", "|N64|"}, {"Virtual Boy", "|VBOY|VB|"},
+	{"Game Boy / Color", "|GB|GBC|"}, {"Game Boy Advance", "|GBA|"}, {"Mega Drive / Genesis", "|GENESIS|MEGAD|MEGADRIVE|MD|"},
+	{"Sega CD / Mega-CD", "|SEGACD|MEGACD|"}, {"32X", "|32X|"}, {"Master System", "|SMS|MASTER|"}, {"Game Gear", "|GG|"}, {"SG-1000", "|SG1000|"},
+	{"PC Engine / TurboGrafx-16", "|PCE|TG16|PCECD|"}, {"SuperGrafx", "|SGX|SUPERGRAFX|"}, {"Arcade", "|MAME|ARCADE|FBA|FBNEO|"}, {"Neo Geo", "|NEOGEO|NEOCD|"},
+	{"Neo Geo Pocket", "|NGP|NGPC|"}, {"WonderSwan", "|WS|WSC|"}, {"Atari 2600", "|ATARI2600|"}, {"Atari 5200 / 800", "|ATARI5200|ATARI800|"},
+	{"Atari 7800", "|ATARI7800|"}, {"Atari Lynx", "|LYNX|"}, {"ColecoVision", "|COLECO|"}, {"Intellivision", "|INTV|"}, {"Vectrex", "|VECTREX|VECX|"},
+	{"Channel F", "|CHANNELF|FAIRCHILD|"}, {"Odyssey 2", "|ODYSSEY|O2|"}, {"Pokemon Mini", "|POKEMINI|"}, {"MSX", "|MSX|MSX2|"}, {"ZX Spectrum", "|ZX|SPECTRUM|"},
+	{"ZX81", "|ZX81|"}, {"Amstrad CPC", "|CPC|"}, {"Commodore 64", "|C64|VICE|COMMODORE64|"}, {"Amiga", "|AMIGA|"}, {"Thomson", "|THOMSON|"},
+	{"Doom", "|PRBOOM|DOOM|"}, {"Quake", "|QUAKE|TYRQUAKE|"}, {"Cave Story", "|CAVESTORY|NXENGINE|"},
+};
+#define C240_NSYS ((int) (sizeof(C240_SYS) / sizeof(C240_SYS[0])))
+static u8 rom_240p_sys[C240_NSYS];
 u8 get_rom_240p()
 {
-	if(rom_240p_c < 0) { char p[128]; c240_path(p); rom_240p_c = (path_info(p) == _FILE) ? YES : NO; }
+	if(rom_240p_c < 0) {
+		char p[128], *b, *l; int n = 0, i;
+		c240_path(p);
+		rom_240p_c = ROM240_OFF;
+		memset(rom_240p_sys, 0, sizeof(rom_240p_sys));
+		if(path_info(p) == _FILE) {
+			rom_240p_c = ROM240_ON; // (whatever is in it : the file of before was "on")
+			b = LoadFile(p, &n);
+			char t[1600];
+			if(b && n > 0) {
+				if(n > (int) sizeof(t) - 1) n = sizeof(t) - 1;
+				memcpy(t, b, n); t[n] = 0;
+				if(t[0] == '2') rom_240p_c = ROM240_NO_VECTREX;
+				if(t[0] == '3') rom_240p_c = ROM240_CHOSEN;
+				for(l = strchr(t, '\n'); l; ) {
+					char *e = strchr(++l, '\n');
+					if(e) *e = 0;
+					for(i = 0; i < C240_NSYS; i++) if(strcmp(l, C240_SYS[i].name) == 0) rom_240p_sys[i] = 1;
+					l = e;
+				}
+			}
+			FREE(b);
+		}
+	}
 	return rom_240p_c;
 }
 void set_rom_240p(u8 on)
 {
-	if(get_rom_240p() == on) return;
+	get_rom_240p(); // (the consoles ticked before are kept in the file)
 	rom_240p_c = on;
-	char p[128]; c240_path(p);
-	if(on) SaveFile(p, "1", 1); else unlink(p);
+	char p[128], b[1600]; int i, o;
+	c240_path(p);
+	if(on == ROM240_OFF) { unlink(p); return; }
+	o = snprintf(b, sizeof(b), "%d", on);
+	for(i = 0; i < C240_NSYS; i++) if(rom_240p_sys[i]) o += snprintf(b + o, sizeof(b) - o, "\n%s", C240_SYS[i].name);
+	SaveFile(p, b, o);
+}
+// the consoles to use it with. YES : saved
+static u8 rom_240p_choose()
+{
+	char *it[C240_NSYS]; u8 t[C240_NSYS]; int i, n = 0;
+	u8 was = get_rom_240p();
+	for(i = 0; i < C240_NSYS; i++) {
+		it[i] = (char *) C240_SYS[i].name;
+		// (the first time : as it is now)
+		t[i] = (was == ROM240_CHOSEN) ? rom_240p_sys[i] : (was == ROM240_ON || (was == ROM240_NO_VECTREX && strcmp(it[i], "Vectrex") != 0));
+	}
+	if(ChooseManyFromList(MTR("Consoles to play in 240p"), MTR("240p is used for the ticked consoles only (Square: all / none)."), it, C240_NSYS, t, MTR("Save")) < 0) return NO;
+	for(i = 0; i < C240_NSYS; i++) { rom_240p_sys[i] = t[i] ? 1 : 0; n += rom_240p_sys[i]; }
+	set_rom_240p(n ? ROM240_CHOSEN : ROM240_OFF);
+	show_msg(n ? MTR("Saved") : MTR("240p: off"));
+	return YES;
+}
+// this ROM's console : YES = in 240p
+static u8 rom_240p_for(char *path)
+{
+	char sys[64] = "", k[70]; int i;
+	u8 m = get_rom_240p();
+	if(m == ROM240_OFF) return NO;
+	if(m == ROM240_ON) return YES;
+	rom_system(path, sys, sizeof(sys));
+	snprintf(k, sizeof(k), "|%s|", sys);
+	for(i = 0; i < C240_NSYS; i++) if(sys[0] && strstr(C240_SYS[i].sys, k)) {
+		u8 r = (m == ROM240_CHOSEN) ? rom_240p_sys[i] : (strcmp(C240_SYS[i].name, "Vectrex") != 0);
+		if(!r) flow_log("240p : not used for %s (setting)", C240_SYS[i].name);
+		return r;
+	}
+	return m == ROM240_NO_VECTREX ? YES : NO; // (a folder that isn't in the list)
 }
 // before RetroArch starts : on, AV Multi Out at 480i / 576i -> 240p / 288p. YES : on now.
 // (12-11 user : seamless) the game's picture is programmed when RetroArch sets its screen up ; a webMAN script puts the stock
@@ -39886,6 +41482,7 @@ static u8 rom_240p_enter()
 // at ManaGunZ's start : the game's 240p put back to normal (before ManaGunZ sets up its screen)
 static void rom_240p_leave_at_start()
 {
+	unlink(MGZ_N64_BACK);
 	unlink(C240_LIVE_FLAG); // (first, whatever happens : onxmb.bat never starts ManaGunZ again for it)
 	unlink(MGZ_RA_BACK);
 	if(path_info(C240_ON_FLAG) != _FILE) return;
@@ -39901,11 +41498,12 @@ static void rom_240p_leave_at_start()
 // (12-17 user : "I don't want NTFS to copy to the HDD") ManaGunZ's own cores that mount the NTFS drive themselves read the ROM
 // where it is. Their names are in USRDIR/cores/ntfs_ok.txt (one per line, "fceumm" for fceumm_libretro_psl1ght.SELF) : a core
 // not in it (an older one) still gets the copy
-static u8 core_reads_ntfs(const char *core)
+// (12-24 user : "make the ROMS ... run from the SD and cf card" : exFAT the same way, the list is exfat_ok.txt)
+static u8 core_in_list(const char *core, const char *list)
 {
 	if(strstr(core, "_libretro_psl1ght.SELF") == NULL) return NO;
 	char p[160];
-	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/cores/ntfs_ok.txt", ManaGunZ_id);
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/cores/%s", ManaGunZ_id, list);
 	int sz = 0;
 	char *m = LoadFile(p, &sz);
 	if(m == NULL) return NO;
@@ -39922,6 +41520,10 @@ static u8 core_reads_ntfs(const char *core)
 	free(m);
 	return r;
 }
+static u8 core_reads_ntfs(const char *core) { return core_in_list(core, "ntfs_ok.txt"); }
+static u8 core_reads_exfat(const char *core) { return core_in_list(core, "exfat_ok.txt"); }
+// a FAT32 card in the PS3's own slots : the PS3 reads it itself, as a FAT32 USB drive
+static u8 rom_on_card(const char *p) { return strncmp(p, "/dev_sd/", 8) == 0 || strncmp(p, "/dev_cf/", 8) == 0 || strncmp(p, "/dev_ms/", 8) == 0; }
 u8 rom_launch(char *path)
 {
 	Delete(MGZ_PSP_ICON_LAST); // (the last game isn't a PSP game any more)
@@ -40012,6 +41614,7 @@ u8 rom_launch(char *path)
 	Delete("/dev_hdd0/tmp/wm_request"); // (an earlier version's, never read)
 	// ManaGunZ's own RetroArch builds (PSL1GHT : the 32X's PicoDrive, the arcade cores) : the PSL1GHT RetroArch's config
 	u8 own_psl = (strstr(core, "_psl1ght.SELF") != NULL);
+	u8 own_salsa = (strstr(core, "/cores/salsa64.SELF") != NULL), salsa = own_salsa || (strcmp(core, SALSA64_SELF) == 0);
 	if(is_32x || own_psl) {
 		// the PSL1GHT RetroArch reads only /dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg : ManaGunZ's, with
 		// RetroArch CE's folders (its saves, pad profiles, system files) when it's there
@@ -40038,6 +41641,21 @@ u8 rom_launch(char *path)
 		// SD 4:3 : the game's own shape ("core provided", 22 in RetroArch 1.22 : a vertical arcade game 3:4, not
 		// stretched to 4:3)
 		if(get_ra_43()) { const char *ak[1] = {"aspect_ratio_index"}, *av[1] = {"22"}; ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", ak, av, 1); }
+		// (12-25 user : "make the mouse the left analog stick in Amiga") amiga_mouse_left : the left stick is the mouse (the right one too, as
+		// before), the d-pad the joystick. The option set once : a choice made in RetroArch's menu since is kept
+		if(strstr(core, "/puae_libretro")) {
+			#define PUAE_CFG_DIR "/dev_hdd0/game/SSNE10001/USRDIR/config/PUAE"
+			const char *pk[2] = {"input_player1_analog_dpad_mode", "input_player2_analog_dpad_mode"}, *pv[2] = {"0", "0"};
+			ra_cfg_force("/dev_hdd0/game/SSNE10001/USRDIR/retroarch.cfg", pk, pv, 2);
+			if(path_info(PUAE_CFG_DIR "/mgz_mouse_left") != _FILE) {
+				mkdir("/dev_hdd0/game/SSNE10001/USRDIR/config", 0777); mkdir(PUAE_CFG_DIR, 0777);
+				if(path_info(PUAE_CFG_DIR "/PUAE.opt") != _FILE) SaveFile(PUAE_CFG_DIR "/PUAE.opt", "puae_analogmouse = \"both\"\n", 26);
+				const char *mk[1] = {"puae_analogmouse"}, *mv[1] = {"both"};
+				ra_cfg_force(PUAE_CFG_DIR "/PUAE.opt", mk, mv, 1);
+				SaveFile(PUAE_CFG_DIR "/mgz_mouse_left", "1", 1);
+				flow_log("Amiga : the left stick moves the mouse");
+			}
+		}
 		char *opt = "/dev_hdd0/game/SSNE10001/USRDIR/config/PicoDrive/PicoDrive.opt";
 		if(is_32x && path_info(opt) != _FILE) {
 			mkdir("/dev_hdd0/game/SSNE10001/USRDIR/config", 0777);
@@ -40049,9 +41667,9 @@ u8 rom_launch(char *path)
 			ra_cfg_force(opt, ok, ov, 1);
 		}
 	} else
-	rom_map_retroarch(core);
+	if(!salsa) rom_map_retroarch(core);
 	static char content[1100];
-	const char *cache_base = (is_32x || own_psl) ? PICO_32X_ROM_DIR : ROM_TMP_DIR;
+	const char *cache_base = (is_32x || own_psl || salsa) ? PICO_32X_ROM_DIR : ROM_TMP_DIR;
 	char slot[600];
 	rom_cache_slot(cache_base, path, slot, sizeof(slot));
 	u8 unpacked = rom_archive_member(path, content, sizeof(content), slot);
@@ -40066,17 +41684,19 @@ u8 rom_launch(char *path)
 	// (a USB drive's ROM : given to the core from there, no copy : the cores read the USB drives since they're signed with
 	// ManaGunZ's flags (they were refused, 80010009, so everything was copied) ; NTFS / exFAT drives : copied, the cores
 	// don't read those)
-	u8 usb_direct = (strncmp(path, "/dev_usb", 8) == 0);
+	u8 usb_direct = (strncmp(path, "/dev_usb", 8) == 0 || rom_on_card(path)) && (!salsa || own_salsa); // (Salsa64's own pkg : from the internal HDD, 64 MB at most)
 	if(usb_direct) Delete("/dev_hdd0/tmp/mgz_usb_direct"); // (the old test switch)
 	// (an NTFS drive and a core that mounts it : the ROM is read there, nothing copied)
-	u8 ntfs_direct = (strncmp(path, "/ntfs", 5) == 0) && core_reads_ntfs(core);
+	// (an exFAT drive or card the same : the core, or our own Salsa64, reads it itself : "direct" means both below)
+	u8 exfat_direct = is_exFAT(path) && (own_salsa || core_reads_exfat(core));
+	u8 ntfs_direct = ((strncmp(path, "/ntfs", 5) == 0) && (own_salsa || core_reads_ntfs(core))) || exfat_direct;
 	// (12-17) Amiga floppies (880 KB each) are copied to the HDD : the core reads a floppy's sectors while the game runs, and from the NTFS
 	// drive each read took 0.3-0.5 s (the 3-disk slide show stood at the start) ; the playlist was also written into the user's ROM folder on that drive
 	if(ntfs_direct && strstr(core, "/puae_libretro")) {
 		const char *xe = strrchr(path, '.');
 		if(xe && (strcasecmp(xe, ".adf") == 0 || strcasecmp(xe, ".adz") == 0 || strcasecmp(xe, ".dms") == 0 || strcasecmp(xe, ".ipf") == 0 || strcasecmp(xe, ".fdi") == 0)) ntfs_direct = NO;
 	}
-	if(ntfs_direct) flow_log("ROM : read from the NTFS drive by the core, not copied : %s", path);
+	if(ntfs_direct) flow_log("ROM : read from the %s drive by the core, not copied : %s", exfat_direct ? "exFAT" : "NTFS", path);
 	u8 own_usb = own_psl && !own_arcade && !usb_direct && !ntfs_direct && strncmp(path, "/dev_hdd0/", 10) != 0;
 	if(!unpacked && ((rom_drive_needs_copy(path) && !ntfs_direct) || own_usb || !strcasecmp(get_ext(path), ".ccd"))) {
 		char cd[1100];
@@ -40090,7 +41710,7 @@ u8 rom_launch(char *path)
 		rom_system(path, sys, sizeof(sys));
 		u64 rs = get_size(path);
 		char *nm = strrchr(path, '/');
-		if(nm && !is_arcade_sys(sys) && 0 < rs && rs < 64ULL * 1024 * 1024) {
+		if(nm && !is_arcade_sys(sys) && 0 < rs && rs <= 64ULL * 1024 * 1024) {
 			char dst[1100];
 			snprintf(dst, sizeof(dst), "%s%s", slot, nm);
 			if(path_info(dst) == _FILE && get_size(dst) == rs) {
@@ -40112,9 +41732,9 @@ u8 rom_launch(char *path)
 	// 32X and ManaGunZ's other own cores : the PSL1GHT RetroArch can't open files in /dev_hdd0/tmp (drwx------ :
 	// "Could not read content file") nor read the USB drives : the ROM in its own folder (it writes its log there)
 	// (the arcade sets : below, with their parent's and BIOS's zips)
-	u8 own_copy = is_32x || (own_psl && !own_arcade && (strncmp(content, "/dev_hdd0/", 10) != 0 || strncmp(content, "/dev_hdd0/tmp", 13) == 0));
-	if(usb_direct && strncmp(content, "/dev_usb", 8) == 0) own_copy = NO; // (the USB file itself)
-	if(ntfs_direct && strncmp(content, "/ntfs", 5) == 0) own_copy = NO; // (the NTFS file itself)
+	u8 own_copy = is_32x || ((own_psl || salsa) && !own_arcade && (strncmp(content, "/dev_hdd0/", 10) != 0 || strncmp(content, "/dev_hdd0/tmp", 13) == 0));
+	if(usb_direct && (strncmp(content, "/dev_usb", 8) == 0 || rom_on_card(content))) own_copy = NO; // (the USB file itself)
+	if(ntfs_direct && (strncmp(content, "/ntfs", 5) == 0 || is_exFAT(content))) own_copy = NO; // (the NTFS file itself)
 	if(own_copy && strncmp(content, slot, strlen(slot)) != 0) {
 		char *nm = strrchr(content, '/');
 		char dst[1100];
@@ -40135,6 +41755,23 @@ u8 rom_launch(char *path)
 	if(own_psl && !strstr(core, "/puae_libretro") && strcmp(content, path) == 0) {
 		const char *nm0 = strrchr(path, '/');
 		int dpos = 0, dn = nm0 ? disc_number_at(nm0 + 1, &dpos) : 0;
+		if(strstr(core, "/vice_")) { // (the C64's disk sides and tapes)
+			static char lst[20000];
+			int found = c64_playlist(path, lst, sizeof(lst));
+			dn = 0;
+			if(found > 1) {
+				char m3u[1300], nb[300];
+				rom_cache_mkdir(cache_base, slot);
+				snprintf(nb, sizeof(nb), "%s", nm0 + 1);
+				char *nd = strrchr(nb, '.'); if(nd) *nd = 0;
+				snprintf(m3u, sizeof(m3u), "%s/%s.m3u", slot, nb);
+				if(SaveFile(m3u, lst, strlen(lst)) == SUCCESS) {
+					SetFilePerms(m3u);
+					strncpy(content, m3u, sizeof(content) - 1);
+					flow_log("C64 : %d disk sides / tapes as a playlist : %s", found, m3u);
+				}
+			}
+		}
 		if(dn == 1) {
 			char odir[1100], lst[4096], cand[400]; int ll = 0, k, found = 1;
 			snprintf(odir, sizeof(odir), "%.*s", (int) (nm0 - path), path);
@@ -40271,7 +41908,7 @@ u8 rom_launch(char *path)
 		if(strstr(core, "_psl1ght.SELF")) mgz_ra_dir(pdb, sizeof(pdb), "system/prboom"); else strcpy(pdb, "/dev_hdd0/game/RETROARCH/USRDIR/system/prboom");
 		const char *pd = pdb;
 		static const char *iw[] = {"doom.wad", "doom2.wad", "doomu.wad", "doom1.wad", "plutonia.wad", "tnt.wad", "doom2f.wad",
-			"freedoom.wad", "freedoom1.wad", "freedoom2.wad", NULL};
+			"freedoom.wad", "freedoom1.wad", "freedoom2.wad", "heretic.wad", "heretic1.wad", "blasphem.wad", NULL}; // (12-25 : Heretic's, its mods need it too)
 		char src[1100], dst[1100], dir[1100];
 		{ char sd0[160]; snprintf(sd0, sizeof(sd0), "%s", pd); char *q0 = strrchr(sd0, '/'); if(q0) { *q0 = 0; mkdir_recursive(sd0); } }
 		mkdir((char *) pd, 0777);
@@ -40457,8 +42094,12 @@ u8 rom_launch(char *path)
 	// (the Game column : the ROM, its console's icon, its cover on the right) ; started from a ROM disc : that one stays
 	// (unmounted, the PS3 closed ManaGunZ : back to the XMB, RetroArch never started)
 	if(!rom_disc_started) rom_disc_make(path, core);
+	unlink(MGZ_N64_BACK);
+	if(salsa) n64_back_script(path);
 	lt3 = sysGetSystemTime();
-	char *args[2] = {content, NULL};
+	static char home[128];
+	char *args[3] = {content, NULL, NULL};
+	if(own_salsa) { snprintf(home, sizeof(home), "home:/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", ManaGunZ_id); args[1] = home; }
 	if(mount_cancel_hit()) return FAILED; // (O : the ROM's copy done, RetroArch not started)
 	rom_launcher_console_icon(path);
 	lt4 = sysGetSystemTime();
@@ -40501,7 +42142,10 @@ u8 rom_launch(char *path)
 	// (it puts the picture back, then goes to the XMB : C240_XMB_FLAG)
 	c240_ready_file[0] = 0;
 	if(strstr(core, "_psl1ght.SELF")) snprintf(c240_ready_file, sizeof(c240_ready_file), "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_result.txt", ManaGunZ_id);
-	if(rom_240p_enter()) {
+	// (a Game & Watch is a photo of the whole handheld, 360 to 760 lines : not readable in 240)
+	// (12-25 user : "scanlines isn't working on N64" : 240p was RetroArch's only) ManaGunZ's own Salsa64 : it sets the PS3's 480i up itself
+	// at its start (videoConfigure, 0.3 s in) with the changed timing ; put back by webMAN after 20 s, as for RetroArch CE
+	if((!salsa || own_salsa) && strstr(core, "/gw_libretro") == NULL && rom_240p_for(path) && rom_240p_enter()) {
 		char cp[160]; int cn = 0;
 		sprintf(cp, "/dev_hdd0/game/%s/USRDIR/setting/mgz_ra_ctl.txt", ManaGunZ_id);
 		char *ctl = LoadFile(cp, &cn);
@@ -40530,7 +42174,7 @@ u8 rom_launch(char *path)
 #define MGZ_JUMP_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_jump.bat"
 // (in folders by the ID's 3rd-4th characters : ~100000 scripts in one folder, each new file went through all the
 // others : the jump scripts took hours ; the old single folder is deleted once the new ones are made)
-#define MGZ_JUMP_DIR	"/dev_hdd0/tmp/mgz_jumps"
+#define MGZ_JUMP_DIR	"/dev_hdd0/game/" MGZ_ID_DEFAULT "/USRDIR/xmb_jumps"	// (12-25 user : the clean-up after the app is deleted took far too long : in the app's own folder, gone with it ; was /dev_hdd0/tmp/mgz_jumps)
 #define MGZ_JUMP_DIR_OLD	"/dev_hdd0/tmp/mgz_jump"
 // (user 12-11 : "psp jumps but to the wrong spot") a PSP game's jump : its own jump script (made by the webMAN folders :
 // its list, the launchers' folder at its top opened, the first launcher), MGZ_JUMP_BAT mapped to it ; no script yet :
@@ -40650,8 +42294,15 @@ static void mgz_jump_set(char *list_path, u8 go_there)
 {
 	char sid[10], jp[96];
 	shortcut_title_id(list_path, sid);
-	snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%.2s/%s.bat", sid + 2, sid);
-	if(path_info(jp) != _FILE || path_info(MGZ_JUMP_BAT) != _FILE) return;
+	snprintf(jp, sizeof(jp), MGZ_JUMP_CUR);
+	u8 jump_extract(const char *sid);
+	u8 jok = jump_extract(sid) || !go_there; // (!go_there : psp_jump_bat's, below)
+	// (12-23 user : "misses a lot by not jumping at all" : a game with no jump script of its own yet (the XMB folders not made since it
+	// was added) stopped here, though the jump to the disc icon doesn't need one)
+	if(!jok || path_info(MGZ_JUMP_BAT) != _FILE) {
+		if(go_there && get_xmb_jump()) flow_log("jump to mounted game : no script for it, the disc item, sent to webMAN : %s", wm_send_nowait(MGZ_XMB_GO_DISC) == SUCCESS ? "ok" : "FAILED");
+		return;
+	}
 	if(!go_there) { const char *pj = psp_jump_bat(jp); if(pj) snprintf(jp, sizeof(jp), "%s", pj); } // (PSP : the launcher in the PSP folder)
 	sys_map_path(MGZ_JUMP_BAT, NULL);
 	sys_map_path(MGZ_JUMP_BAT, jp);
@@ -40677,6 +42328,251 @@ void set_direct_all(u8 on)
 	direct_all_path(p);
 	if(on) SaveFile(p, "1", 1); else Delete(p);
 	direct_all = on ? YES : NO;
+}
+
+// Settings "Direct-boot PS3 games" (off unless on : setting/direct_boot_ps3.txt) (12-23 user : "it needs to actually direct boot") :
+// the game's EBOOT.BIN started by ManaGunZ, no XMB. (12-10 : tried from inside the mount, the cover threads still running and
+// no argv : a black screen, or back to the XMB ; now from the exit, everything stopped, as IRISMAN does.)
+// webMAN is asked first to start the disc if the XMB comes back within 30 s : nothing happens when the game runs (its
+// /play.ps3 stops there in a game).
+static int direct_ps3 = -1;
+static void direct_ps3_path(char *out) { sprintf(out, "/dev_hdd0/game/%s/USRDIR/setting/direct_boot_ps3.txt", ManaGunZ_id); }
+u8 get_direct_ps3()
+{
+	if(direct_ps3 < 0) { char p[128]; direct_ps3_path(p); direct_ps3 = (path_info(p) == _FILE) ? YES : NO; }
+	return direct_ps3;
+}
+void set_direct_ps3(u8 on)
+{
+	if(get_direct_ps3() == (on ? YES : NO)) return;
+	char p[128];
+	direct_ps3_path(p);
+	if(on) SaveFile(p, "1", 1); else Delete(p);
+	direct_ps3 = on ? YES : NO;
+}
+static char ps3_direct_eb[128] = "";
+
+// (12-24 : a game data drive (/dev_hdd0/game redirected to a USB drive, webMAN's /extgd way) was tried and taken out : Hot Shots Golf's
+// install stays at 0%, Resistance 2 stops with 80010006 ; both run without it)
+// (12-24 : Hot Shots Golf BCUS98115 : its EBOOT.BIN is a small program that starts the game's own .self : started from ManaGunZ it stays
+// there, a black screen ; from the XMB it runs.) The games started from the XMB (webMAN does it) even with direct boot on : setting/direct_xmb.txt,
+// an ID a line. Set in the game's own settings
+static void pd_xmb_path(char *out, int len) { snprintf(out, len, "/dev_hdd0/game/%s/USRDIR/setting/direct_xmb.txt", ManaGunZ_id); }
+// setting/direct_mode.txt (tests only, put there over FTP) : another way to start a game directly : 1 nothing passed to it, 64 KB stack ;
+// 2 its path only, 1 MB stack ; 3 nothing passed, 1 MB stack, priority 1001 ; 4 the usual one, the XMB list not looked at. Not there : 0, the usual one
+static int pd_mode()
+{
+	char p[128]; int c = 0;
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/direct_mode.txt", ManaGunZ_id);
+	FILE *f = fopen(p, "rb");
+	if(f) { c = fgetc(f) - '0'; fclose(f); }
+	return (c >= 1 && c <= 4) ? c : 0;
+}
+// (12-24, read in the game's memory : its EBOOT.BIN asks cellDiscGameGetBootDiscInfo which disc it was started from, and loops for good when
+// that fails, as it does when ManaGunZ starts it ; all it does after is to start this .self, in the same folder : started here instead)
+static const char *pd_own_self(const char *id)
+{
+	static const char *t[][2] = { {"BCUS98115", "HSG5PS3.self"}, {"BCES00068", "EBG5PS3.self"} };
+	int i;
+	for(i = 0; i < 2; i++) if(strncmp(id, t[i][0], 9) == 0) return t[i][1];
+	return NULL;
+}
+static u8 pd_xmb_listed(const char *id)
+{
+	if(id == NULL || strlen(id) < 9) return NO;
+	char p[128], l[64]; u8 r = NO;
+	pd_xmb_path(p, sizeof(p));
+	FILE *f = fopen(p, "rb");
+	if(f == NULL) return NO;
+	while(!r && fgets(l, sizeof(l), f)) if(strncmp(l, id, 9) == 0) r = YES;
+	fclose(f);
+	return r;
+}
+static u8 pd_xmb_has(const char *id) { return pd_mode() ? NO : pd_xmb_listed(id); }
+static void pd_xmb_set(const char *id, u8 on)
+{
+	char p[128], l[64];
+	if(id == NULL || strlen(id) < 9 || pd_xmb_listed(id) == (on ? YES : NO)) return;
+	pd_xmb_path(p, sizeof(p));
+	int n = 0;
+	int sz = (path_info(p) == _FILE) ? (int) get_size(p) : 0;
+	char *b = (char *) malloc(sz + 80);
+	if(b == NULL) return;
+	FILE *f = sz ? fopen(p, "rb") : NULL;
+	if(f) {
+		while(n < sz && fgets(l, sizeof(l), f)) if(strlen(l) >= 9 && strncmp(l, id, 9) != 0) n += sprintf(b + n, "%.9s\n", l);
+		fclose(f);
+	}
+	if(on) n += sprintf(b + n, "%.9s\n", id);
+	if(n) SaveFile(p, b, n); else unlink(p);
+	free(b);
+}
+#include "pd_fix.h"
+// (12-24 user : every PS3 game started directly, nothing to set for each.) The game's program looked at once : when it asks which disc it was
+// started from (pd_fix.h), a copy that has the answer is kept in USRDIR/direct and started instead ; the disc and the ISO aren't touched. Kept
+// under the ID, the program's size and date : <ID>_<d|u><size>_<date>.self ; .no : doesn't ask, started as it is ; .xmb : asks but can't be changed
+static char ps3_direct_run[192] = "";
+static int pd_program(char *eb, u8 update) // PDF_NONE : as it is ; PDF_DONE : ps3_direct_run ; PDF_CANT : from the XMB
+{
+	char dir[96], key[64], base[176], self[192], elf[192], t[192];
+	struct stat st;
+	u64 t0 = 0;
+	int r = PDF_CANT;
+	ps3_direct_run[0] = 0;
+	if(strlen(GamID) != 9 || stat(eb, &st) != 0 || st.st_size <= 0) return PDF_NONE;
+	snprintf(dir, sizeof(dir), "/dev_hdd0/game/%s/USRDIR/direct", ManaGunZ_id);
+	snprintf(key, sizeof(key), "%s_%c%X_%X", GamID, update ? 'u' : 'd', (u32) st.st_size, (u32) st.st_mtime);
+	snprintf(base, sizeof(base), "%s/%s", dir, key);
+	snprintf(self, sizeof(self), "%s.self", base);
+	// (12-24 : Resistance 2's copy got past its question, then froze on a black screen and the PS3 went off : a game that asks for its disc goes
+	// through the XMB by itself. The copy is only made with setting/direct_patch.txt there : tests)
+	char pt[128];
+	snprintf(pt, sizeof(pt), "/dev_hdd0/game/%s/USRDIR/setting/direct_patch.txt", ManaGunZ_id);
+	u8 patch = (path_info(pt) == _FILE) ? YES : NO;
+	if(patch && path_info(self) == _FILE && get_size(self) > 0) { snprintf(ps3_direct_run, sizeof(ps3_direct_run), "%s", self); return PDF_DONE; }
+	snprintf(t, sizeof(t), "%s.no", base); if(path_info(t) == _FILE) return PDF_NONE;
+	snprintf(t, sizeof(t), "%s.xmb", base); if(!patch && path_info(t) == _FILE) return PDF_CANT;
+	mkdir(dir, 0777);
+	{ // (what's kept of this game's other versions)
+		DIR *d = opendir(dir); struct dirent *e; char old[8][64]; int n = 0;
+		while(d && n < 8 && (e = readdir(d)) != NULL) if(strncmp(e->d_name, key, 11) == 0 && strlen(e->d_name) < 64) strcpy(old[n++], e->d_name);
+		if(d) closedir(d);
+		while(n > 0) { snprintf(t, sizeof(t), "%s/%s", dir, old[--n]); unlink(t); }
+	}
+	// (scetool doesn't look whether it got its memory)
+	void *m = malloc((size_t) st.st_size * 3 + 8 * 1024 * 1024);
+	if(m == NULL) { flow_log("direct boot : program : %u bytes, not enough memory to look at it : started as it is", (u32) st.st_size); return PDF_NONE; }
+	free(m);
+	print_load(MTR("Checking if the game can start directly (first time only)"));
+	t0 = sysGetSystemTime() / 1000;
+	snprintf(elf, sizeof(elf), "%s.elf", base);
+	snprintf(t, sizeof(t), "%s.part", base);
+	unlink(elf); unlink(t);
+	int sz = 0; char *b = NULL;
+	if(Extract_SELF(eb, elf) == OK && path_info(elf) == _FILE) b = LoadFile(elf, &sz);
+	if(b == NULL || sz <= 0) { FREE(b); unlink(elf); flow_log("direct boot : program : can't be opened : started as it is"); return PDF_NONE; }
+	r = pdf_fix((unsigned char *) b, (unsigned int) sz, GamID);
+	if(r == PDF_DONE && !patch) r = PDF_CANT;
+	if(r == PDF_DONE) {
+		unlink(elf);
+		int w = SaveFile(elf, b, sz);
+		free(b); b = NULL;
+		m = malloc((size_t) sz * 2 + 8 * 1024 * 1024);
+		if(m == NULL || w != SUCCESS || get_size(elf) != (u64) sz) r = PDF_CANT;
+		free(m);
+		flow_log("direct boot : program : opened and changed : %d ms", (int) (sysGetSystemTime() / 1000 - t0));
+		sign_fast = YES;
+		if(r == PDF_DONE && (Sign_EBOOT(elf, t) != OK || path_info(t) != _FILE || get_size(t) < 1024 || rename(t, self) != 0)) r = PDF_CANT;
+		sign_fast = NO;
+		if(r == PDF_DONE) snprintf(ps3_direct_run, sizeof(ps3_direct_run), "%s", self);
+		unlink(t);
+	} else {
+		snprintf(t, sizeof(t), "%s.%s", base, r == PDF_NONE ? "no" : "xmb");
+		SaveFile(t, "1", 1);
+	}
+	FREE(b);
+	unlink(elf);
+	flow_log("direct boot : program : %s : %d ms", r == PDF_NONE ? "doesn't ask for its disc : started as it is" : r == PDF_DONE ? "asks for its disc : a copy with the answer made" : "asks for its disc : from the XMB", (int) (sysGetSystemTime() / 1000 - t0));
+	return r;
+}
+// (12-24 : Hot Shots Golf, 8002B603) a game started directly can't MAKE its game data ; with its data there it's fine. Said in the setting's help (user)
+static void ps3_direct_find(u8 own)
+{
+	char up[128];
+	const char *eb = (mount_app_home == NO) ? "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN" : "/app_home/PS3_GAME/USRDIR/EBOOT.BIN";
+	int w;
+	u8 ok = NO;
+	if(pd_xmb_has(GamID)) {
+		flow_log("direct boot : %s : started from the XMB (its own setting)", GamID);
+		snprintf(ps3_direct_eb, sizeof(ps3_direct_eb), "-");
+		return;
+	}
+	// (an ISO on an NTFS drive : the disc comes a moment after the mount ; 15 s at most)
+	for(w = 0; w < 60 && !cancel; w++) {
+		if(path_info((char *) eb) == _FILE && get_size((char *) eb) > 0) { ok = YES; break; }
+		usleep(250000);
+	}
+	flow_log("direct boot (%s) : %s %s after %d ms", own ? "the game's option" : "Settings", eb, ok ? "there" : "NOT there", w * 250);
+	if(ok) usleep(500000); // (the disc settled)
+	// the installed update's EBOOT.BIN, when there's one
+	snprintf(up, sizeof(up), "/dev_hdd0/game/%.16s/USRDIR/EBOOT.BIN", GamID);
+	u8 upd = (ok && GamID[0] && path_info(up) == _FILE && get_size(up) > 0) ? YES : NO;
+	ps3_direct_run[0] = 0;
+	if(upd) snprintf(ps3_direct_eb, sizeof(ps3_direct_eb), "%s", up);
+	else snprintf(ps3_direct_eb, sizeof(ps3_direct_eb), "%s", ok ? eb : "-"); // ("-" : webMAN only)
+	if(ok && !cancel && pd_mode() == 0 && pd_own_self(GamID) == NULL && pd_program(ps3_direct_eb, upd) == PDF_CANT) snprintf(ps3_direct_eb, sizeof(ps3_direct_eb), "-");
+}
+// (12-26 : Golf, encrypted, its first start : 80010017, webMAN's file "NOT there" ; the second start, the file there : it ran.) An encrypted
+// ISO just mounted : its program read from the disc : garbage = Cobra didn't take the key : mounted again, 3 times at most
+static u8 dk_verify()
+{
+	static const char *eb = "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN";
+	int t, w;
+	if(dk_ntfs_path[0] == 0 || mount_app_home != NO) return YES;
+	for(t = 0; t < 4; t++) {
+		u8 h[4] = {0, 0, 0, 0}; int n = 0;
+		for(w = 0; w < 40 && !cancel; w++) { if(path_info((char *) eb) == _FILE) break; usleep(250000); }
+		if(cancel) return YES;
+		if(w == 40) { flow_log("PS3 ISO : encrypted : its disc isn't there after 10 s"); return YES; } // (as before : the next steps say it)
+		FILE *f = fopen(eb, "rb");
+		if(f) { n = fread(h, 1, 4, f); fclose(f); }
+		if(n == 4 && memcmp(h, "SCE\0", 4) == 0) { flow_log("PS3 ISO : encrypted : the disc is decrypted (try %d)", t + 1); return YES; }
+		flow_log("PS3 ISO : encrypted : the disc is NOT decrypted (try %d, %d bytes read : %02X%02X%02X%02X)", t + 1, n, h[0], h[1], h[2], h[3]);
+		if(t == 3) break;
+		mount_step("Mounting the encrypted ISO again");
+		cobra_MountISO(EMU_PS3);
+		sleep(1);
+	}
+	snprintf(mount_error, sizeof(mount_error), "%s", MTR("This ISO is encrypted, and Cobra didn't take its key. Try again."));
+	return NO;
+}
+// (12-24 : Sonic World Adventure : a black screen, ManaGunZ still running 2 minutes after "starting" : it never got to leave.) Each step
+// in the log ; still here 10 s later : ManaGunZ quits to the XMB and webMAN starts the game there
+static char * volatile ps3_direct_step = "";
+static void ps3_direct_guard(void *unused)
+{
+	(void) unused;
+	sleep(10);
+	flow_log("direct boot : stuck at \"%s\" for 10 s : to the XMB, mounted", ps3_direct_step);
+	sysProcessExit(0);
+}
+#define PD_STEP(t) do { ps3_direct_step = (t); flow_log("direct boot : %s", t); } while(0)
+// called right before ManaGunZ's exit, its threads stopped : doesn't come back when the game starts
+static void ps3_direct_go()
+{
+	if(ps3_direct_eb[0] == 0) return;
+	// (12-26 user : "when i quit hotshots to the xmb it jumped and auto launched it" ... "never auto launch" : nothing sent to webMAN any more.
+	// A game that isn't started from here : mounted, the XMB on its disc icon, the user starts it)
+	if(ps3_direct_eb[0] == '-') { flow_log("direct boot : not this one : mounted, to the XMB"); if(get_xmb_jump()) wm_send_nowait(MGZ_XMB_GO_DISC); return; }
+	flow_log("direct boot : %s", ps3_direct_eb);
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, ps3_direct_guard, NULL, 900, 0x8000, 0, "direct_guard") != 0) flow_log("direct boot : no guard thread");
+	static char *av[2];
+	static char data[256];
+	int i;
+	for(i = 0; i < (int) sizeof(data); i++) data[i] = i & 0xff; // (as the ROMs' start, which works)
+	av[0] = ps3_direct_eb; av[1] = NULL;
+	int mode = pd_mode();
+	if(mode) flow_log("direct boot : way %d (setting/direct_mode.txt)", mode);
+	PD_STEP("waiting for the game list's save");
+	glc_wait();
+	PD_STEP("handing over to the game");
+	const char *os = (mode == 0 || mode == 4) ? pd_own_self(GamID) : NULL;
+	if(os) {
+		char sp[160];
+		snprintf(sp, sizeof(sp), "%s/PS3_GAME/USRDIR/%s", (mount_app_home == NO) ? "/dev_bdvd" : "/app_home", os);
+		// (as its EBOOT.BIN does it : nothing passed, priority 0, 64 KB stack)
+		if(path_info(sp) == _FILE) { flow_log("direct boot : its main program : %s", sp); sysProcessExitSpawn2(sp, NULL, NULL, NULL, 0, 0, SYS_PROCESS_SPAWN_STACK_SIZE_64K); }
+	}
+	switch(mode) {
+		case 1: sysProcessExitSpawn2(ps3_direct_eb, NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_64K); break;
+		case 2: sysProcessExitSpawn2(ps3_direct_eb, (const char **) av, NULL, NULL, 0, 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M); break;
+		case 3: sysProcessExitSpawn2(ps3_direct_eb, NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M); break;
+		default: // (the copy is told it's the disc's own program)
+			if(ps3_direct_run[0]) flow_log("direct boot : started : %s", ps3_direct_run);
+			sysProcessExitSpawn2(ps3_direct_run[0] ? ps3_direct_run : ps3_direct_eb, (const char **) av, NULL, data, sizeof(data), 1000, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+	}
+	flow_log("direct boot : the start came back : to the XMB");
 }
 
 // Settings "Games MGZ Mod folder in the Game column" (off unless on) : setting/folder_gamecol.txt ; the folder's entry moved
@@ -40784,10 +42680,12 @@ u8 MountGame(char *GamePath)
 {
 	static char jump_key[1024];
 	strncpy(jump_key, GamePath, sizeof(jump_key) - 1); jump_key[sizeof(jump_key) - 1] = 0;
+	if(mount_cancel_hit()) return FAILED;
 	recent_xml_defer = (mount_platform_hint == ROM_GAME) ? YES : NO; // (a ROM : RetroArch's quit comes back to ManaGunZ, its start makes the XMB folders)
 	recent_last_ms = 0;
 	recent_add(jump_key); // (the game list's path : the Recently played column finds it there)
 	recent_xml_defer = NO;
+	if(mount_cancel_hit()) return FAILED; // (12-23 user : "it took forever to cancel" : O was first looked at 4 s into the mount)
 	// the drives can come in another order (a hub : dev_usb002 one time, dev_usb000 the next) : a
 	// game not at its path is looked for at the same place on the other drives
 	static char moved_path[1024];
@@ -40842,6 +42740,7 @@ u8 MountGame(char *GamePath)
 		}
 	}
 
+	if(mount_cancel_hit()) return FAILED;
 	u8 platform = mount_platform_hint;
 	if(platform == 0) platform = get_platform(GamePath); // (asked again below when it was 0 : cheap)
 	if(platform != ISO_PSP) { Delete(MGZ_PSP_ICON_LAST); pspl_rest_now(); } // (the last game isn't a PSP game any more)
@@ -40854,6 +42753,7 @@ u8 MountGame(char *GamePath)
 	} else mgz_autoexec_set(NULL);
 	rom_last_drop(NULL); // (another game mounted : the last ROM's disc copy gone)
 	mount_platform_hint = 0;
+	if(platform == ISO_PS3 || platform == JB_PS3) { void extd_on_mount(const char *path); extd_on_mount(GamePath); } // (its game data on a USB drive)
 	if(platform) mount_step("Game type (from the game list) : %d", platform);
 	else {
 		mount_step("Reading the game type");
@@ -40923,14 +42823,11 @@ u8 MountGame(char *GamePath)
 			// item on the XMB, X pressed : /play.ps3?col=game&seg=<its ID>) ; no jump
 			// (12-10 : webMAN's /play.ps3?col=game&seg=<launcher ID> didn't find the launcher : the XMB item focused
 			// then started instead (ManaGunZ again). For now, direct boot of a PSP game = mounted + the jump to the launcher.)
-			const char *lid = NULL;
 			// (user 12-10 : no jump : only mounted, the launcher showing the game's icon and pictures is its "disc")
 			psp_pick_launcher(GamePath); // (12-11 : the jump kept : it only selects the launcher's folder)
 			// (12-11 : ManaGunZ's own set-up first, no fake disc : webMAN's mount = a black screen when the launcher started soon after)
-			u8 own_ok = (!lid && psp_setup_own(GamePath) == SUCCESS);
+			u8 own_ok = (psp_setup_own(GamePath) == SUCCESS);
 			if(own_ok) { if(jmp) snprintf(req, sizeof(req), "/wait.ps3?xmb;/wait.ps3?1;%s", psp_jump_cmd(GamePath)); else req[0] = 0; }
-			else
-			if(lid) snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT ";/wait.ps3?2;/play.ps3?col=game&seg=%s", enc, lid);
 			else
 			snprintf(req, sizeof(req), "/wait.ps3?xmb;/mount.ps3%s;/delete_ps3" WM_LAST_GAME_TXT "%s%s%s", enc, jmp ? ";" : "", jmp ? psp_jump_cmd(GamePath) : "",
 				// (direct boot : the jump left the XMB on the launcher, the game mounted : X pressed by webMAN)
@@ -41041,9 +42938,14 @@ u8 MountGame(char *GamePath)
 
 	// before mounting : a PS3 game with direct boot doesn't come back here
 	if(mount_cancel_hit()) return FAILED;
+	if(platform == ISO_PS3 && cobra && !dk_prepare(GamePath)) return FAILED;
+	if(mount_cancel_hit()) return FAILED;
 	mount_step("Saving it as webMAN's last game");
 	webman_save_last_game(GamePath);
-	mgz_jump_set(jump_key, !is_psp(platform));
+	// (started by itself : no jump to the disc icon as well, the two moved the XMB at the same time)
+	ps3_direct_eb[0] = 0;
+	u8 ps3_direct = ((platform == ISO_PS3 || platform == JB_PS3) && (direct_boot || get_direct_ps3())) ? YES : NO;
+	mgz_jump_set(jump_key, !is_psp(platform) && !ps3_direct);
 	mount_time("webMAN last game");
 
 	memset(GamPath, 0, 512);
@@ -41077,48 +42979,11 @@ u8 MountGame(char *GamePath)
 			if(mamba) mamba_Mount();
 		}
 		mount_time("mount (Cobra / Mamba)");
+		if(platform == ISO_PS3 && cobra && !dk_verify()) return FAILED;
 		
-		// (an ISO on an NTFS drive : its disc comes a moment after the mount, the game was started before it was
-		// there and the screen stayed black : its EBOOT.BIN waited for, 20 s at most, else the XMB as usual)
-		u8 db_ready = NO;
-		// Settings "PS3 games : direct boot" : the game's EBOOT.BIN started from here stayed on a black screen (it was
-		// there : not the timing ; a disc game started outside the XMB's way) : webMAN starts it as the XMB would
-		// (/play.ps3 : the mounted game), once ManaGunZ is gone and the XMB there ; the XMB shows a moment
-		// (12-10 : started from here again, as IRISMAN does : priority 3071 and a 1 MB stack. The black screen was with
-		// priority 64 and a 128 KB stack. webMAN's way kept for when the EBOOT.BIN doesn't come.)
-		// (12-10 : the EBOOT started from here (IRISMAN's 3071 / 1 MB) : back to the XMB for an ISO (.hack//Versus). Settings
-		// "Direct boot : All games" : webMAN starts it once on the XMB again, as before ; the game's own setting : from here)
-		// (user 12-11 : "Direct boot ROMS", the other systems not started by themselves : only mounted)
-		if(NO) {
-			u8 ok = wm_send_nowait("/wait.ps3?xmb;/wait.ps3?1;/play.ps3?col=game&seg=seg_device");
-			flow_log("mount : direct boot (Settings : every PS3 game) : webMAN starts it once on the XMB : %s", ok == SUCCESS ? "asked" : "FAILED");
-		} else
-		if(direct_boot) {
-			const char *eb = (mount_app_home == NO) ? "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN" : "/app_home/PS3_GAME/USRDIR/EBOOT.BIN";
-			int w;
-			for(w = 0; w < 80; w++) {
-				if(path_info((char *) eb) == _FILE && get_size((char *) eb) > 0) { db_ready = YES; break; }
-				usleep(250000);
-			}
-			flow_log("mount : direct boot%s : %s %s after %d ms", direct_boot ? "" : " (Settings : every PS3 game)", eb,
-				db_ready ? "there" : "NOT there : webMAN starts it on the XMB", w * 250);
-			if(db_ready) usleep(1000000); // (the disc settled)
-			else if(NO) {
-				u8 ok = wm_send_nowait("/wait.ps3?xmb;/wait.ps3?1;/play.ps3?col=game&seg=seg_device");
-				flow_log("mount : direct boot : webMAN starts it once on the XMB : %s", ok == SUCCESS ? "asked" : "FAILED");
-			}
-		}
-		if(db_ready) {
-			end_loading();
-			sysModuleUnload(SYSMODULE_PNGDEC);
-			sysModuleUnload(SYSMODULE_JPGDEC);
-			ioPadEnd();
-			if(mount_app_home == NO) {
-				glc_wait(); sysProcessExitSpawn2("/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN", NULL, NULL, NULL, 0, 3071, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
-			} else {
-				glc_wait(); sysProcessExitSpawn2("/app_home/PS3_GAME/USRDIR/EBOOT.BIN", NULL, NULL, NULL, 0, 3071, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
-			}
-		}
+		// direct boot (Settings, or the game's own option) : its EBOOT.BIN found here, started by ps3_direct_go once ManaGunZ
+		// has stopped its threads
+		if(ps3_direct) ps3_direct_find(direct_boot);
 	} else 
 	if(platform == ISO_PS2 || platform == ISO_PS1 || platform == ISO_PSP) {
 		int emul;
@@ -41178,10 +43043,6 @@ u8 MountGame(char *GamePath)
 		}
 		// Settings "Direct boot : PS3, PS2, PS1 games" : the PS2 / PS1 disc started by webMAN once the XMB is there, as the
 		// PS3 games (the XMB's disc item, /play.ps3) ; PSP : no disc, the PSP Launcher is started from the XMB
-		if(NO) { // (user 12-11 : only ROMs start by themselves)
-			u8 ok = wm_send_nowait("/wait.ps3?xmb;/wait.ps3?1;/play.ps3?col=game&seg=seg_device");
-			flow_log("mount : direct boot (Settings) : webMAN starts the %s disc once on the XMB : %s", emul == EMU_PS2_DVD ? "PS2" : "PS1", ok == SUCCESS ? "asked" : "FAILED");
-		}
 	} else {
 		print_load("Error : 0x11223344");
 		snprintf(mount_error, sizeof(mount_error), "Unknown kind of game.");
@@ -42508,6 +44369,39 @@ static u8 make_icon_fit_sz(imgData *img, char *dst, u32 W, u32 H, u32 fw, u32 fh
 	return ret;
 }
 
+// (12-25 user : PS1 and PS2 covers stretched sideways on the XMB, a PSP game's own picture stretched tall ; tried on 4 games first, "the
+// covers look fine") the XMB draws a folder item's picture in a square : the picture at its own shape on a see-through 300x300 one.
+// ps1 : with the left strip of a CD case, which its covers don't have (PSP covers stay in their 260x300 frame : right as they are)
+#define XMB_SQ 300
+static u8 make_icon_sq(imgData *img, char *dst, u8 ps1)
+{
+	if(img->width == 0 || img->height == 0 || img->bmp_out == NULL) return FAILED;
+	u32 w = 296, h = (u64) img->height * 296 / img->width;
+	if(h > 292) { h = 292; w = (u64) img->width * 292 / img->height; }
+	if(ps1) w = h = 258;
+	if(w == 0 || h == 0) return FAILED;
+	imgData sm, out;
+	if(resize_img(img, &sm, w, h) == FAILED) return FAILED;
+	out.width = XMB_SQ; out.height = XMB_SQ; out.pitch = XMB_SQ * 4;
+	out.bmp_out = calloc(XMB_SQ * XMB_SQ, 4);
+	if(out.bmp_out == NULL) { free(sm.bmp_out); return FAILED; }
+	u32 x, y, ox = ps1 ? 40 : (XMB_SQ - w) / 2, oy = (XMB_SQ - h) / 2;
+	for(y = 0; y < h; y++) {
+		u8 *d = (u8 *) out.bmp_out + (oy + y) * out.pitch;
+		if(ps1) for(x = 2; x < 40; x++) { // (dark plastic, a light line where the cover starts)
+			u8 c = (x >= 38) ? 0x6A : 0x3A - 0x26 * y / h;
+			d[4*x] = 0xFF; d[4*x+1] = d[4*x+2] = d[4*x+3] = c;
+		}
+		d += ox * 4;
+		memcpy(d, (u8 *) sm.bmp_out + y * sm.pitch, w * 4);
+		for(x = 0; x < w; x++) d[4*x] = 0xFF; // opaque
+	}
+	u8 ret = make_png(dst, out);
+	free(sm.bmp_out);
+	free(out.bmp_out);
+	return ret;
+}
+
 // a system's icon (RetroArch's : white on transparent, 64x64) as a disc's ICON0 : 320x176, the icon 128 high in the middle
 // on a see-through background (user : just the icon, no dark box ; the alpha kept as it is : an earlier version forced it
 // opaque, its transparent parts black : a black square)
@@ -42890,7 +44784,7 @@ static int psp_job_n = 0;
 static void psp_job_status(int i)
 {
 	psp_job_n++;
-	hdd_copy_status("Making PSP icons and backgrounds from the games' ISOs : %d done so far, now %.60s.  Press O to stop (progress will be saved).", psp_job_n, list_game_title[i]);
+	hdd_copy_status("Making icons and backgrounds from inside the PSP and PS3 games : %d done so far, now %.60s.  Press O to stop (progress will be saved).", psp_job_n, list_game_title[i]);
 }
 // (12-17 user : "the PSP big picture is a stretched icon on a cover") the ICON0 was kept in a 260 x 300 cover frame : now kept
 // at its own shape. A file made in the old frame is cut down to its picture (the opaque part) once, no ISO read again
@@ -42928,7 +44822,9 @@ static void psp_i0_crop_old(const char *x)
 }
 static char *psp_i0_icon(int i)
 {
-	if(!is_psp(list_game_platform[i]) || !usable_id(list_game_ID[i])) return NULL;
+	// (12-25 user : "can the ps3 games that dont have covers use the icon from inside the game") PS3 games too
+	u8 ps3 = (list_game_platform[i] == ISO_PS3 || list_game_platform[i] == JB_PS3);
+	if((!ps3 && !is_psp(list_game_platform[i])) || !usable_id(list_game_ID[i])) return NULL;
 	char *gp = list_game_path[i];
 	if(gp == NULL || gp[0] != '/') return NULL;
 	char id[48], x[300];
@@ -42945,8 +44841,17 @@ static char *psp_i0_icon(int i)
 	mkdir(d, 0777);
 	if(strstr(x, "/xmbfit/") && !strchr(strstr(x, "/xmbfit/") + 8, '/')) ; else cov_path(x, sizeof(x), 1, id, "PNG");
 	int n = 0;
-	char *m = psp_icon0(gp, &n);
-	if(m == NULL) { if(++psp_i0_failed <= 20) flow_log("PSP icon from the ISO : no ICON0 read : %s", gp); return NULL; }
+	char *m = NULL;
+	if(ps3) {
+		char cp[600];
+		if(pic_cache_path(i, "ICON0", "png", cp) && path_info(cp) == _FILE) m = LoadFile(cp, &n); // (read before by ManaGunZ's own screens)
+		if(m == NULL && list_game_platform[i] == JB_PS3) {
+			snprintf(cp, sizeof(cp), "%s/PS3_GAME/ICON0.PNG", gp);
+			if(path_info(cp) == _FILE) m = LoadFile(cp, &n);
+		} else if(m == NULL) m = LoadFileFromISO(NO, gp, "/PS3_GAME/ICON0.PNG", &n);
+		if(m && n < 64) { free(m); m = NULL; }
+	} else m = psp_icon0(gp, &n);
+	if(m == NULL) { if(++psp_i0_failed <= 20) flow_log("icon from inside the game : no ICON0 read : %s", gp); return NULL; }
 	char tp[160];
 	snprintf(tp, sizeof(tp), "/dev_hdd0/tmp/mgz_i0_%s.png", list_game_ID[i]);
 	u8 ok = NO;
@@ -42956,15 +44861,15 @@ static char *psp_i0_icon(int i)
 		char xt[310];
 		snprintf(xt, sizeof(xt), "%s.tmp", x);
 		unlink(xt);
-		ok = (make_icon_fit_sz(&img, xt, img.width, img.height, 0, 0) == SUCCESS); // (its own shape, no cover frame)
+		ok = (make_icon_sq(&img, xt, NO) == SUCCESS);
 		if(ok) { unlink(x); ok = (rename(xt, x) == 0); }
 		if(!ok) unlink(xt);
 	}
 	FREE(img.bmp_out);
 	free(m);
 	unlink(tp);
-	if(!ok) { if(++psp_i0_failed <= 20) flow_log("PSP icon from the ISO : icon not made : %s", gp); return NULL; }
-	if(++psp_i0_made % 100 == 0) flow_log("PSP icons from the ISOs' ICON0 : %d made so far (%d failed)", psp_i0_made, psp_i0_failed);
+	if(!ok) { if(++psp_i0_failed <= 20) flow_log("icon from inside the game : icon not made : %s", gp); return NULL; }
+	if(++psp_i0_made % 100 == 0) flow_log("icons from inside the games : %d made so far (%d failed)", psp_i0_made, psp_i0_failed);
 	return strcpy_malloc(x);
 }
 // (12-11 user : "some backgrounds don't show up", the game's ISO has no PIC1.PNG : Avatar - The Last Airbender) a PSP game whose
@@ -43079,6 +44984,12 @@ void psp_bg_copy_for(int i, char *to)
 static char *xmb_game_icon_make(int i)
 {
 	u8 hp = list_game_havepic[i];
+	// (12-25 : 1885 of 2015 PS3 games had no picture on the XMB though theirs was in covers/xmbfit : the covers pkg made it, the game's
+	// cover wasn't marked as found) a fitted picture that's there is used, whatever the mark says (the folder's list is in memory)
+	if(list_game_platform[i] != ROM_GAME && usable_id(list_game_ID[i])) {
+		char xf[300];
+		if(cov_find(xf, sizeof(xf), 1, list_game_ID[i], "PNG") && dc_has(xf) == YES) return strcpy_malloc(xf);
+	}
 	if(!(hp & GAMEPIC_UNCHECKED) && !(hp & GAMEPIC_COVER2D)) return psp_i0_icon(i);
 	if(!usable_id(list_game_ID[i])) return NULL;
 	char p[256];
@@ -43090,7 +45001,6 @@ static char *xmb_game_icon_make(int i)
 	// (12-11 user : "a ton of PSP entries without a cover or an icon") not checked yet : the ICON0 icon too (it was only for the
 	// checked ones : most of the PSP games weren't checked, no icon) ; a cover found later has its own file and wins
 	if(!(hp & GAMEPIC_COVER2D)) { xmb_t_check += sysGetSystemTime() - tc; return psp_i0_icon(i); }
-	u8 ps3 = is_ps3(list_game_platform[i]);
 	// (user 12-03 : NES covers stretched wide : a ROM's cover too, at its own shape ; PS1 left as it was)
 	// (user 12-09 : every console's icon at its box's shape with see-through sides, PS1 too : its covers were shown stretched)
 	{ // (PSP's cover is tall too ; PS3 : see below)
@@ -43124,7 +45034,8 @@ static char *xmb_game_icon_make(int i)
 			char xt[310];
 			snprintf(xt, sizeof(xt), "%s.tmp", x);
 			unlink(xt);
-			ok = (make_icon_fit_sz(&img, xt, 260, 300, ps3 ? 237 : 0, ps3 ? 300 : 0) == SUCCESS);
+			ok = ((is_psp(list_game_platform[i]) || list_game_platform[i] == ROM_GAME) ? make_icon_fit_sz(&img, xt, 260, 300, 0, 0)
+				: make_icon_sq(&img, xt, is_ps1(list_game_platform[i]))) == SUCCESS;
 			if(ok) { unlink(x); ok = (rename(xt, x) == 0); }
 			if(!ok) unlink(xt);
 		}
@@ -43138,6 +45049,51 @@ static char *xmb_game_icon_make(int i)
 		}
 	}
 	return strcpy_malloc(p);
+}
+
+// the pictures made before (260x300, a PSP game's own at its size) made square, once (covers/xmbfit/square1.txt : all done). Their names stay :
+// the lists don't change. O stops it : the ones done stay, the others at the next run
+static void xmb_icons_square(int n)
+{
+	char mk[200], x[300], xt[310], p[300], id[48];
+	snprintf(mk, sizeof(mk), "/dev_hdd0/game/%s/USRDIR/covers/xmbfit/square1.txt", ManaGunZ_id);
+	if(path_info(mk) == _FILE) return;
+	int i, made = 0, bad = 0, all = 0, at = 0;
+	u64 t0 = sysGetSystemTime(), t_show = 0;
+	for(i = 0; i < n; i++) if(list_game_platform[i] != ROM_GAME && usable_id(list_game_ID[i])) all++;
+	for(i = 0; i < n && cancel == NO; i++) {
+		u8 plat = list_game_platform[i], psp = is_psp(plat);
+		if(plat == ROM_GAME || !usable_id(list_game_ID[i])) continue;
+		at++;
+		// (12-25 user : "show the number out of how many") the games gone through, the ones that needed nothing counted too : a run
+		// started again goes quickly to where the last one was stopped
+		if(sysGetSystemTime() - t_show > 1000000) {
+			t_show = sysGetSystemTime();
+			hdd_copy_status("Part 1/4 : fixing the pictures' shape for the XMB (one time) : %d of %d games (%d%%), now %.50s  (O : stop, progress is saved)", at, all, at * 100 / all, list_game_title[i]);
+		}
+		snprintf(id, sizeof(id), "%s%s", list_game_ID[i], psp ? "_I0" : "");
+		if(!cov_find(x, sizeof(x), 1, id, "PNG")) continue;
+		u8 h[24];
+		FILE *f = fopen(x, "rb");
+		if(f == NULL) continue;
+		size_t r = fread(h, 1, 24, f);
+		fclose(f);
+		if(r < 24 || memcmp(h + 12, "IHDR", 4) != 0) continue;
+		if(((h[18] << 8) | h[19]) == XMB_SQ && ((h[22] << 8) | h[23]) == XMB_SQ) continue;
+		if(!xmb_icons_paused) { pause_Load_GAMEPIC_max(5); xmb_icons_paused = YES; }
+		if(psp) { psp_i0_crop_old(x); snprintf(p, sizeof(p), "%s", x); }
+		else if(!cov_find(p, sizeof(p), 0, list_game_ID[i], "JPG")) continue; // (its cover isn't there any more : left as it is)
+		imgData img;
+		memset(&img, 0, sizeof(img));
+		snprintf(xt, sizeof(xt), "%s.tmp", x);
+		unlink(xt);
+		u8 ok = (imgLoadFromFile(p, &img, NO) == SUCCESS && img.bmp_out && make_icon_sq(&img, xt, is_ps1(plat)) == SUCCESS);
+		if(ok) { unlink(x); ok = (rename(xt, x) == 0); }
+		if(!ok) { unlink(xt); if(++bad <= 10) flow_log("XMB pictures : not made square : %s", p); } else made++;
+		FREE(img.bmp_out);
+	}
+	flow_log("XMB pictures : %d made square, %d failed, in %d ms%s", made, bad, (int) ((sysGetSystemTime() - t0) / 1000), cancel ? " (stopped)" : "");
+	if(cancel == NO) SaveFile(mk, "1", 1);
 }
 
 static int xmb_letter(char *title)
@@ -43186,6 +45142,7 @@ static const char *xmb_mount_lines(int i, const char *mnt)
 // the webMAN folders' items, kept for the Recently played folders (made at each game played, without
 // making the folders again) : MGZ_XML_DIR/mgz_items.txt, "path<TAB>console<TAB>item" lines
 static FILE *xmb_items_f = NULL;
+static u8 xmb_items_whole = NO; // (every list written)
 // and its index (setting/mgz_items.idx) : Recently played reads only its games' lines (the whole file, 62 MB, took ~90 s
 // on Frankie's HDD, at the folders job's end and after each game played) ; header : magic, the .txt's size, count ;
 // then (path hash, offset, length) sorted by hash
@@ -43264,6 +45221,8 @@ static char *xmb_folder_icon(int c)
 // the games' mount scripts : in webMAN's custom combo folder, as wm_custom_* : /play.ps3 runs those
 // right away (others are mounted, and a script run by a mount can't mount : "already mounting")
 #define MGZ_SCRIPT_PREFIX	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_"
+#include "iso_group.h"
+#define ISOG_BAT	"/dev_hdd0/tmp/wm_combo/wm_custom_mgz_s_"
 // a PSP game picked in the Games folder : webMAN maps this (no file) to its last_game.txt before it
 // starts ManaGunZ, which then mounts that game (psp_request_mount) and unmaps it
 #define MGZ_PSP_FLAG		"/dev_hdd0/tmp/mgz_psp_flag"
@@ -43383,6 +45342,7 @@ static void pspicon_write()
 		"fcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=" MGZ_PSP_ICON_LAST "\n" // (the startup puts it back : MGZ_PSP_ICON_LAST)
 		"if exist " MGZ_PS2_LAST "\ndel " MGZ_PS2_LAST "\nend if\n"
 		"if exist " MGZ_NTFS_LAST "\ndel " MGZ_NTFS_LAST "\nend if\n"
+		"del /dev_hdd0/tmp/mgz_boot_t1\ndel /dev_hdd0/tmp/mgz_boot_t2\n"
 		"if exist /dev_hdd0/game/MGZP00001/ICON0.PNG\ndel /dev_hdd0/game/MGZP00001/ICON0.PNG\nfcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/MGZP00001/ICON0.PNG\nend if\n"
 		"if exist /dev_hdd0/game/MGZM00001/ICON0.PNG\ndel /dev_hdd0/game/MGZM00001/ICON0.PNG\nfcopy /dev_hdd0/tmp/wm_icons/psp_icon.png=/dev_hdd0/game/MGZM00001/ICON0.PNG\nend if\n"
 		// (the game's music webMAN's mount copies : the XMB playing it while the emulator started = a black screen)
@@ -43425,6 +45385,7 @@ static void pspicon_write()
 			il += snprintf(ib + il, sizeof(ib) - il, "if exist /dev_hdd0/game/%s/PARAM.SFO\nfcopy /dev_hdd0/game/%s/USRDIR/sys/psp_launcher_icon.png=/dev_hdd0/game/%s/ICON0.PNG\n"
 				"del /dev_hdd0/game/%s/PIC0.PNG\ndel /dev_hdd0/game/%s/PIC1.PNG\ndel /dev_hdd0/game/%s/SND0.AT3\nend if\n", iid[q], ManaGunZ_id, iid[q], iid[q], iid[q], iid[q]);
 		SaveFile(MGZ_PSP_IDLE, ib, il);
+		{ static char wt[] = "while copying\nwait 2\nloop\n"; SaveFile(MGZ_PS2_WAIT, wt, strlen(wt)); }
 	}
 	{
 		char cb[900];
@@ -43796,7 +45757,8 @@ static void xd_thread(void *arg)
 	ch += xd_dir(MGZ_XML_DIR, "", ".xml", map); // (Recently played's too : they're there)
 	if(!xd_stop && xd_file(MGZ_XML_DIR "/mgz_items.txt", map, YES)) ch++;
 	if(!xd_stop) ch += xd_dir("/dev_hdd0/tmp/wm_combo", "wm_custom_mgz_", ".bat", map);
-	if(!xd_stop) ch += xd_dir("/dev_hdd0/tmp/mgz_bat", "", ".ps2", map); // (not .boot : they look on every drive already)
+	if(!xd_stop) ch += xd_dir("/dev_hdd0/tmp/mgz_bat", "", ".ps2", map); // (made before 637)
+	if(!xd_stop) ch += xd_dir(MGZ_PS2_DIR, "", ".ps2", map); // (not .boot : they look on every drive already)
 	if(!xd_stop) { if(xd_job.o) SaveFile(xd_job.sp, xd_job.out, xd_job.o); else Delete(xd_job.sp); }
 	flow_log("XMB drives : %d files changed (%d looked at) in %d ms%s", ch, xd_seen, (int) ((sysGetSystemTime() - xd_job.t0) / 1000), xd_stop ? " (stopped : the folders job)" : "");
 	(void) ch; // (no notice on screen : flow.log has it)
@@ -44018,6 +45980,10 @@ static void fc_open()
 	fc_close();
 	fc_hits = fc_made = fc_pending = 0;
 	char p[200]; fc_path(p, sizeof(p));
+	// (12-25 : not used any more. Its entries never matched when read back (the key compared one character too long), so every list was made
+	// again anyway, and each build added ~85 MB to it (172 MB on Frankie). All 74,189 entries are made in under 2 minutes without it)
+	if(path_info(p) == _FILE) { unlink(p); flow_log("folders cache : not needed any more : its file deleted"); }
+	return;
 	u64 g = fc_global() ^ ((u64) FOLDERS_ITEM_FORMAT * 0x9E3779B97F4A7C15ULL);
 	char hd[64]; int hl = snprintf(hd, sizeof(hd), "MGZFC2 %016llx\n", (unsigned long long) g);
 	u64 pos = 0;
@@ -44078,7 +46044,7 @@ static void fc_add(int i)
 	fputs(rec, fc_wf); fputs(xput_last, fc_wf); fputs("\n", fc_wf);
 	fc_pos_end += 43 + ln + 1;
 	fc_made++;
-	{ static u64 t_fcf = 0; u64 tn = sysGetSystemTime(); if(++fc_pending >= 100 || tn - t_fcf > 1000000ULL) { fflush(fc_wf); fc_pending = 0; t_fcf = tn; } } // (12-19 : also once a second : a stop loses at most 1 s of items)
+	{ static u64 t_fcf = 0; u64 tn = sysGetSystemTime(); fc_pending++; if(tn - t_fcf > 10000000ULL) { fflush(fc_wf); fc_pending = 0; t_fcf = sysGetSystemTime(); } } // (12-25 : every 10 s, from the end of the last one : 0.5-1 s each on this drive, most of a list's time) // (12-19 : also once a second : a stop loses at most 1 s of items)
 }
 // the game's item from before (same inputs) written in place of making it : YES when done
 static u8 fc_try(FILE *f, int i)
@@ -44094,6 +46060,8 @@ static u8 fc_try(FILE *f, int i)
 	if(fread(b, 1, ln, fc_rf) != ln) return NO;
 	b[ln] = 0;
 	if(ln < 16 || strncmp(b, "<T key=\"g", 10) != 0 || !isdigit((u8) b[10])) return NO;
+	// (a ROM's saved entry that runs its own script, a script not noted as right : made again, without one)
+	if(list_game_platform[i] == ROM_GAME && strstr(b, "/wm_custom_mgz_t2_")) { char sd[200]; snprintf(sd, sizeof(sd), ROM_XDISC_DIR "/%s", xmb_cur_base); if(!rom_old_script(sd, i)) return NO; }
 	{ char kk[8]; snprintf(kk, sizeof(kk), "%05d", i); memcpy(b + 10, kk, 5); } // (the game's number in the list now)
 	xput(f, "%s", b);
 	fc_reused_now = YES;
@@ -44185,6 +46153,24 @@ static u8 rom_webman_ok(char *path)
 // nothing written next to the ROMs). The pictures : MGZ_PIC0_DIR/<shortcut ID>.png, made once from <ROM>.png next to
 // the ROM or the game's cover ; none : the console's (sys_<system>.png, from USRDIR/sys/roms_icons)
 #define MGZ_PIC0_DIR "/dev_hdd0/tmp/mgz_pic0"
+// (12-25 : Game & Watch, Quake... had no icon : the rocket ; Vectrex's was a thin strip) the pictures made from the old icons
+// deleted once, made again from the new ones
+static void rom_icons_renew()
+{
+	static u8 done = NO;
+	static const char *S[] = {"VECTREX", "VECX", "QUAKE", "TYRQUAKE", "CAVESTORY", "NXENGINE", "GW", "GAMEANDWATCH", "GAME_&_WATCH", "CHANNELF", "FAIRCHILD"};
+	char p[200];
+	int k;
+	if(done) return;
+	done = YES;
+	if(path_info(MGZ_PIC0_DIR "/icons_v2") == _FILE) return;
+	mkdir(MGZ_PIC0_DIR, 0777);
+	for(k = 0; k < (int) (sizeof(S) / sizeof(S[0])); k++) {
+		snprintf(p, sizeof(p), MGZ_PIC0_DIR "/icon0_%s.png", S[k]); unlink(p);
+		snprintf(p, sizeof(p), MGZ_PIC0_DIR "/sys_%s.png", S[k]); unlink(p);
+	}
+	SaveFile(MGZ_PIC0_DIR "/icons_v2", "1", 1);
+}
 static char **pic0_names = NULL; // (the folder's names, read once a folders run : a look-up on Frankie's HDD ~50 ms)
 static int pic0_n = 0, pic0_made = 0;
 static int pic0_cmp(const void *a, const void *b) { return strcmp(*(char * const *) a, *(char * const *) b); }
@@ -44192,6 +46178,7 @@ static void pic0_set_free() { int k; if(pic0_names) { for(k = 0; k < pic0_n; k++
 static void pic0_set_load()
 {
 	pic0_set_free();
+	rom_icons_renew();
 	pic0_made = 0;
 	mkdir(MGZ_PIC0_DIR, 0777);
 	int cap = 1024;
@@ -44394,6 +46381,7 @@ static void rom_icon0_sys(const char *sys, char *out, int len)
 	snprintf(nm, sizeof(nm), "icon0_%s.png", sys);
 	{ char *q; for(q = nm; *q; q++) if(*q == ' ') *q = '_'; }
 	snprintf(out, len, MGZ_PIC0_DIR "/%s", nm);
+	rom_icons_renew();
 	static char made[64][80];
 	static int nmade = 0;
 	int k;
@@ -44489,10 +46477,11 @@ static void fan35_autoexec();
 static void rom_icon_boot_ensure()
 {
 	// (made again when it hasn't the 240p line yet)
-	if(path_info(MGZ_ROM_ICON_BOOT) == _FILE) { int n = 0; char *o = LoadFile(MGZ_ROM_ICON_BOOT, &n); u8 ok = (o && n > 0 && strstr(o, "mgz_ra_back.live") != NULL); FREE(o); if(ok) return; }
+	if(path_info(MGZ_ROM_ICON_BOOT) == _FILE) { int n = 0; char *o = LoadFile(MGZ_ROM_ICON_BOOT, &n); u8 ok = (o && n > 0 && strstr(o, "mgz_n64_back.bat") != NULL); FREE(o); if(ok) return; }
 	static const char *b = "; ManaGunZ : a ROM's 240p marker from before the restart taken away (else back on the XMB starts ManaGunZ)\n"
 		"del /dev_hdd0/tmp/mgz_240p.live\n"
 		"del /dev_hdd0/tmp/mgz_ra_back.live\n"
+		"del /dev_hdd0/tmp/mgz_n64_back.bat\n"
 		"; ManaGunZ : at a restart, webMAN's remount of the last ROM shows its console's icon (glass : only when mounted from the XMB)\n"
 		"if exist " MGZ_ROM_ICON_LAST "\n"
 		"del /dev_hdd0/tmp/wm_icons/ICON0.PNG\n"
@@ -44597,6 +46586,7 @@ static void xmb_pop_enc(const char *t, char *out, int len)
 	}
 	out[n] = 0;
 }
+static int xw_n_now = 0; // (ROM entries written with no file of their own)
 static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount, char **icon)
 {
 	fc_mount = mount; fc_icon = icon;
@@ -44616,7 +46606,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 	u8 has_launcher = NO; (void) is_psp; // (user 12-11 : the launcher only in the Game column's "PSP game" folder)
 	if(has_launcher) xmb_psp_launcher_item(f);
 	for(k = 0; k < n; k++) {
-		if(cancel == YES) { n = k; break; } // (O : the list stops here, its file still whole)
+		// (12-25 : O : the letter being written is finished (its page and its scripts go together), xmb_write_list stops after it)
 		if(xmb_prog_sys) {
 			xmb_prog_done++;
 			if(xmb_prog_done % 10 == 0 || xmb_prog_done == xmb_prog_total)
@@ -44634,7 +46624,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		int i = games[k];
 		char sid[10];
 		u64 xw_t0 = sysGetSystemTime();
-#define XWL(step) do { if(xmb_prog_sys && xmb_prog_done <= 3) flow_log("webMAN folders : ROMS / %s : game %d : %s", xmb_prog_sys, xmb_prog_done, step); } while(0)
+// (12-25 : a line in the log per step for each system's first 3 games : 0.3-0.5 s a line, ~20 s a system : taken out)
+#define XWL(step) do { } while(0)
 		XWL("its shortcut ID");
 		shortcut_title_id(list_game_path[i], sid);
 		XWL("shortcut ID made");
@@ -44696,6 +46687,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				(void) cn; (void) cc;
 				snprintf(pinfo, sizeof(pinfo), "%s", list_game_ID[i]); // (12-17 : its ID only : no rating)
 			}
+			char ntc[420] = ""; // (after the jump : nothing waits for it ; webMAN takes 2045 characters)
+			if(strlen(lhp) + strlen(lk) + strlen(bgq) + strlen(enc2) + 560 + 300 < 2000) rom_note_add(sid, list_game_path[i], MGZ_JUMP_DIR "/psp_last.bat", ntc, sizeof(ntc));
 			xput(f, "<T key=\"g%05d\" include=\"inc\">%s<P key=\"title\"><>%s</></P>"
 				"<P key=\"info\"><>%s</></P><P key=\"module_action\"><>%s/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/psp_last.bat%.0s%.0s"
 				"%s;/play.ps3" MGZ_SCRIPT_PREFIX "pspclear.bat;/remap_ps3" PSP_BG_CUR "&amp;to=%s;/mount.ps3%s;/wait.ps3?1"
@@ -44704,10 +46697,10 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				// own mount does (a copy, never a map : maps froze the XMB) ; the original is put back at the next start
 				// (autoexec.bat, from USRDIR/backup)
 				";/play.ps3" MGZ_SCRIPT_PREFIX "pspicon.bat" // (user 12-11 : "slow to jump" : no wait after it, the script's done when it returns)
-				"%s</></P></T>",
+				"%s%s</></P></T>",
 				i, ic, t, pinfo, lhp, sid + 2, sid, lk, bgq, enc2,
 				// (its own setting too : "PSP : jump to the PSP launcher" off : no PSP jump, the other consoles' still on)
-				(get_xmb_mount_jump() && get_jump_mounted()) ? ";/play.ps3" MGZ_JUMP_BAT : ""); // (12-11 user : the game's own jump : its list's launcher folder, opened)
+				(get_xmb_mount_jump() && get_jump_mounted()) ? ";/play.ps3" MGZ_JUMP_BAT : "", ntc); // (12-11 user : the game's own jump : its list's launcher folder, opened)
 			static u8 pspicon_made = NO;
 			if(!pspicon_made) { pspicon_made = YES; pspicon_write(); psp_jump_bat(NULL); } // (psp_last.bat : the PSP game folder, opened)
 			xmb_item_keep(i);
@@ -44716,7 +46709,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 		XWL("the mount command");
 		char *cmd = is_script ? "play.ps3" : "mount.ps3";
 		char pre[160] = "";
-		if(!is_script) snprintf(pre, sizeof(pre), "/remap_ps3" MGZ_JUMP_BAT "&amp;to=" MGZ_JUMP_DIR "/%.2s/%s.bat;", sid + 2, sid);
+		if(is_script && strncmp(mount[i], ISOG_BAT, strlen(ISOG_BAT)) == 0) snprintf(pre, sizeof(pre), "/remap_ps3" ISOG_SEL "/%s&amp;to=%s;", sid, mount[i]); // (its part of the shared script)
 		// a ROM : ManaGunZ starts it (it unpacks a .7z / .zip, maps RetroArch's folders, comes back after) :
 		// MGZ_ROM_REQUEST mapped to the ROM's jump script (its first line : "#MGZROM <path>", a remark for
 		// webMAN), then ManaGunZ started (webMAN's own ROM mount only opened RetroArch's menu)
@@ -44747,6 +46740,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 				// (12-18) a ROM on an NTFS drive : webMAN can't mount it ("error ntfs0:/ROMS/CPC/10th Frame (E).dsk" from the XMB : it mounts only PS3 /
 				// PS1 ISOs there) : through its system's ROM disc too, ManaGunZ starts it from the drive
 				if(strncmp(list_game_path[i], "/ntfs", 5) == 0) cd_img = YES;
+				// (12-25 : an exFAT drive or card the same : webMAN doesn't know ManaGunZ's /exFAT paths)
+				if(is_exFAT(list_game_path[i])) cd_img = YES;
 				XWL("which way (own core / system disc / webMAN)");
 				if(pkg_dir_there() && rom_sys_own_core(rsys) && !(cd_img && mk_there)) {
 					// arcade, 32X : webMAN's own mount (its launcher disc : the title, the game's picture), the launcher's
@@ -44796,7 +46791,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 						int tl = strlen(tt), k, hexonly = (tl > 0);
 						if(tl > 127) tl = 127;
 						while(tl > 0 && ((u8) tt[tl] & 0xC0) == 0x80) tl--; // (not cut in the middle of a UTF-8 character)
-						for(k = 0; k < tl; k++) if(!isxdigit((u8) tt[k])) hexonly = NO;
+						for(k = 0; k < tl; k++) if(!isxdigit((u8) tt[k]) && tt[k] != ' ' && tt[k] != '*') hexonly = NO; // (12-24 : webMAN's test takes spaces too : "19 42")
 						char te[600]; int el = 0;
 						for(k = 0; k < tl && el < (int) sizeof(te) - 4; k++) {
 							u8 c = (u8) tt[k];
@@ -44856,9 +46851,16 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					// (12-03 : the map isn't followed by webMAN's script : the system's title came instead ; now a script per game,
 					// its title's file named in it : MGZ_ROM_SFO/<ID>.bat, made once with it)
 					char tsfo[200] = "", tbat[200] = "";
+					char nowc[2400] = ""; u8 now_ok = NO;
 					u64 xw_t1 = sysGetSystemTime();
 					XWL("its title file (rom_title_sfo)");
-					if(rom_title_sfo(sd, list_game_ID[i], list_game_title[i], tsfo, sizeof(tsfo)) != SUCCESS) tsfo[0] = 0;
+					// (12-25 : a game without files of its own : its page's shared script, rom_grp_add)
+					// (and the ones with files of their own too since : the shared script notes the mount for Recently mounted, theirs doesn't)
+					if(rom_grp_add(sd, i, nowc, sizeof(nowc))) { snprintf(tbat, sizeof(tbat), "%s", rg_bat); now_ok = YES; }
+					if(now_ok) xw_n_now++;
+					else { nowc[0] = 0; tbat[0] = 0; }
+					if(now_ok) ;
+					else if(rom_title_sfo(sd, list_game_ID[i], list_game_title[i], tsfo, sizeof(tsfo)) != SUCCESS) tsfo[0] = 0;
 					else {
 						XWL("its title script (rom_title_bat)");
 						if(rom_title_bat(sd, list_game_ID[i], tsfo, list_game_path[i], tbat, sizeof(tbat)) != SUCCESS) tbat[0] = 0;
@@ -44881,8 +46883,8 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 					}
 					// (12-03 : 1 s waits tried : the disc mounted while the script was still copying, a black screen at the start :
 					// 2 s again)
-					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;/play.ps3%s;/wait.ps3?2;/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?1;/wait.ps3/dev_bdvd/PS3_GAME/PARAM.SFO"
-						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", tbat[0] ? tbat : gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
+					snprintf(ract, sizeof(ract), "/mount.ps3/unmount;%s/play.ps3%s;/wait.ps3?2;/mount.ps3/unmount;/wait.ps3?2;/remap_ps3%s/PS3_GAME/USRDIR/mgz_rom.txt&amp;to=%s;/mount.ps3%s;/wait.ps3?1;/wait.ps3/dev_bdvd/PS3_GAME/PARAM.SFO"
+						";/xmb.ps3$close_all_list;/xmb.ps3$focus_category%%20game;/xmb.ps3$focus_segment_index%%20seg_device", nowc, tbat[0] ? tbat : gb, sd, mount[i], sd); // (the disc spot, user 12-02 ; no waits between : faster ; unmounted twice : once from the XMB, Sega CD's disc stayed, PC Engine CD's didn't mount)
 				}
 				// (the launcher's launch.txt given back : an arcade / 32X entry pointed it at ManaGunZ)
 				else {
@@ -44923,6 +46925,7 @@ static void xmb_write_games(FILE *f, char *view, int *games, int n, char **mount
 			"src=\"xcb://0/query?cond=AGL+Game:Game.titleId %s\"/>", psp_launch_range());
 	for(k = 0; k < n; k++) xput(f, "<I class=\"type:x-xmb/module-action\" key=\"g%05d\" attr=\"g%05d\"/>", games[k], games[k]);
 	xput(f, "</I></V>");
+	rom_grp_flush();
 }
 
 // webMAN's Recently played folders (MGZ_XML_DIR/mgz_recent.xml) : a folder per console, the console played
@@ -45629,7 +47632,7 @@ static void make_recent_xml_list()
 	static char rsys[ROM_SYS_MAX][64];
 	int nrs = 0;
 	for(c = 0; c < 5; c++) {
-		if(recent_xml_stop && recent_xml_busy == 1) return; // (the background run : a game started)
+		if((recent_xml_stop && recent_xml_busy == 1) || (loading_cancel_ok == CANCEL_PLAIN && cancel == YES)) return; // (the background run : a game started ; O on the mount's screen)
 		char vid[32], what[8];
 		rx_status(c);
 		sprintf(vid, "seg_mgz_rc%d", c);
@@ -45673,7 +47676,7 @@ static void make_recent_xml_list()
 	}
 	for(st = 0; st < 64; st++) {
 		if(st != 0 && st != 31) continue;
-		if(recent_xml_stop && recent_xml_busy == 1) return; // (the background run : a game started)
+		if((recent_xml_stop && recent_xml_busy == 1) || (loading_cancel_ok == CANCEL_PLAIN && cancel == YES)) return; // (the background run : a game started ; O on the mount's screen)
 		rx_status(st ? 6 : 5);
 		u8 all = ((st & 31) == 31);
 		char mfile[128], cfile[128], to[128], t[120], d[160], key[24];
@@ -45998,7 +48001,7 @@ static void rom_title_ahead(int *games, int g)
 static void xmb_write_list(char *base, int c, int *games, int g, char **mount, char **icon)
 {
 	snprintf(xmb_cur_base, sizeof(xmb_cur_base), "%s", base);
-	rom_title_ahead(games, g);
+	(void) rom_title_ahead; // (12-25 : the ROMs without files of their own share their page's script, rom_grp_add : nothing to make ahead)
 	char path[200];
 	{
 		char png[160];
@@ -46010,6 +48013,7 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 	if(f == NULL) return;
 	xput(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
 	if(g <= XMB_PAGE) {
+		rom_grp_page(base);
 		xmb_write_games(f, "seg_mgz_root", games, g, mount, icon);
 		xput(f, "</X>\r\n");
 		fclose(f);
@@ -46047,6 +48051,7 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 	// each letter in its own file ; in pages when it's long
 	for(L = 0; L < 27; L++) {
 		if(!len[L]) continue;
+		if(cancel == YES) break; // (12-25 : the letters not reached keep their old files : they were emptied)
 		if(len[L] > 1) qsort(grp + start[L], len[L], sizeof(int), xmb_title_cmp); // (12-11 : by title, before it's cut into pages)
 		char jsave[96];
 		xmb_jump_push(li++, jsave);
@@ -46056,6 +48061,7 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 		if(fl == NULL) { xmb_jump_pop(jsave); continue; }
 		xput(fl, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
 		if(len[L] <= XMB_PAGE) {
+			{ char gp[80]; snprintf(gp, sizeof(gp), "%s_%02d", base, L); rom_grp_page(gp); }
 			xmb_write_games(fl, "seg_mgz_l", grp + start[L], len[L], mount, icon);
 		} else {
 			// (the games shared out evenly : 252 -> 126 + 126, not 250 + 2)
@@ -46093,6 +48099,7 @@ static void xmb_write_list(char *base, int c, int *games, int g, char **mount, c
 				xput(fp2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X version=\"1.0\">");
 				char psave[96];
 				xmb_jump_push(pg, psave);
+				{ char gp[80]; snprintf(gp, sizeof(gp), "%s_%02d_%02d", base, L, pg); rom_grp_page(gp); }
 				xmb_write_games(fp2, "seg_mgz_p", grp + start[L] + first, num, mount, icon);
 				xmb_jump_pop(psave);
 				xput(fp2, "</X>\r\n");
@@ -46312,7 +48319,9 @@ static u8 mf_save(char kind, char *id, char *path, char *mem, int len, u8 force)
 }
 static void mf_end()
 {
-	if(mf_new) {
+	// (12-25 : stopped : the scripts not reached stay known as done : they were forgotten, written again the next time)
+	if(cancel == YES) mf_checkpoint();
+	else if(mf_new) {
 		qsort(mf_new, mf_new_n, sizeof(mf_entry_t), mf_cmp);
 		int sz = 4 + mf_new_n * sizeof(mf_entry_t);
 		char *m = (char *) malloc(sz);
@@ -46327,6 +48336,94 @@ static void mf_end()
 	flow_log("webMAN folders : scripts written %d, unchanged %d", mf_written, mf_skipped);
 	FREE(mf_old); FREE(mf_new);
 	mf_old_n = mf_new_n = mf_new_cap = 0;
+}
+
+// the shared mount scripts (iso_group.h) : one filled at a time
+typedef struct { char id[10]; int i; } isog_q_t;
+static int isog_q_cmp(const void *a, const void *b) { return strcmp(((const isog_q_t *) a)->id, ((const isog_q_t *) b)->id); }
+static isog_t *isog = NULL;
+static int isog_i[N_ISOG], isog_files = 0, isog_games = 0, isog_own = 0;
+static char isog_key[3] = "";
+static u8 isog_begin()
+{
+	isog_files = isog_games = isog_own = 0; isog_key[0] = 0;
+	if(isog == NULL && (isog = (isog_t *) calloc(1, sizeof(isog_t))) == NULL) return NO;
+	isog->n = isog->used = isog->head = 0;
+	if(isog->body == NULL && (isog->body = (char *) malloc(ISOG_MAX + 1)) == NULL) { FREE(isog); return NO; }
+	return YES;
+}
+static void isog_flush(char **mount, u8 force)
+{
+	if(isog == NULL || isog->n == 0) return;
+	char bat[96], key[8]; int k;
+	snprintf(bat, sizeof(bat), ISOG_BAT "%s.bat", isog_key); snprintf(key, sizeof(key), "s_%s", isog_key);
+	char *t = (char *) malloc(ISOG_MAX + 1);
+	int l = t ? isog_text(isog, t) : 0;
+	u8 ok = (l > 0 && mf_save('B', key, bat, t, l, force) == SUCCESS);
+	FREE(t);
+	if(ok) isog_files++;
+	for(k = 0; k < isog->n; k++) {
+		char own[96];
+		if(!ok) { // (each its own, as before)
+			snprintf(own, sizeof(own), MGZ_SCRIPT_PREFIX "%s.bat", isog->id[k]);
+			if(mf_save('B', isog->id[k], own, isog->body + isog->at[k], isog->len[k], force) != SUCCESS) continue;
+			isog_own++;
+		} else isog_games++;
+		FREE(mount[isog_i[k]]);
+		mount[isog_i[k]] = strcpy_malloc(ok ? bat : own);
+	}
+	isog->n = isog->used = isog->head = 0;
+}
+// YES : the game's script is in the shared one being filled ; NO : it needs its own file
+static u8 isog_put(const char *sid, int i, const char *body, int len, char **mount, u8 force)
+{
+	if(isog == NULL) return NO;
+	if(strncmp(isog_key, sid + 2, 2)) { isog_flush(mount, force); snprintf(isog_key, sizeof(isog_key), "%.2s", sid + 2); }
+	if(!isog_add(isog, sid, body, len)) { isog_own++; return NO; }
+	isog_i[isog->n - 1] = i;
+	return YES;
+}
+static void isog_end(char **mount, u8 force, u8 whole)
+{
+	if(isog == NULL) return;
+	if(whole) isog_flush(mount, force);
+	flow_log("webMAN folders : mount scripts : %d games in %d shared files, %d with a file of their own", isog_games, isog_files, isog_own);
+	FREE(isog->body); FREE(isog);
+}
+
+void gp_log(char *f, int a, int b) { flow_log(f, a, b); } // (game_pack.c's)
+static u8 *gp_tpl = NULL;
+static u8 gp_begin()
+{
+	char sh[128];
+	if(gp_tpl == NULL) gp_tpl = fk_make_header("A.iso", 0, sh);
+	return gp_tpl && gp_tpl_save(gp_tpl, fk_iso_size);
+}
+// the lines for a game's drive map ; NO : no room
+static u8 gp_lines(int i, const char *mnt, char *out, int cap)
+{
+	out[0] = 0;
+	pk_t *e = mnt ? pk_get(list_game_path[i]) : NULL;
+	if(e == NULL) return YES;
+	char nm[WM_MAX_PATH_LEN], sh[128]; u8 *h = NULL, ok;
+	snprintf(nm, sizeof(nm), "%s", mnt); psp_url_decode(nm);
+	if(strncmp(nm, WM_MGZ_DIR, strlen(WM_MGZ_DIR))) return YES;
+	if(e->size) { const char *gf = strrchr(list_game_path[i], '/'); h = gp_tpl ? fk_make_header(gf ? gf + 1 : list_game_path[i], e->size, sh) : NULL; if(h == NULL) return NO; }
+	ok = gp_map_lines(e, list_game_path[i], nm, h, gp_tpl, fk_iso_size, out, cap);
+	free(h);
+	return ok;
+}
+// the games' jumps, shared : MGZ_JUMP_DIR/<xx>/j.bat writes the picked one's to MGZ_JUMP_CUR
+u8 jump_extract(const char *sid)
+{
+	char jp[96]; int sz = 0, l = 0;
+	snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%.2s/j.bat", sid + 2);
+	char *a = path_info(jp) == _FILE ? LoadFile(jp, &sz) : NULL;
+	if(a == NULL) return NO;
+	char *z = (char *) malloc(sz + 1); static char t[2600];
+	if(z) { memcpy(z, a, sz); z[sz] = 0; l = gp_find(z, sid, MGZ_JUMP_CUR, t, sizeof(t)); free(z); }
+	free(a);
+	return l > 0 && SaveFile(MGZ_JUMP_CUR, t, l) == SUCCESS;
 }
 
 //*******************************************************
@@ -46730,6 +48827,1051 @@ static void hdd_isos_delete_request(char *req)
 		xmb_notify_after(msg); // (said on the XMB, ManaGunZ gone : no box to close)
 	} else if(asked) flow_log("XMB : HDD ISO delete : not done (No, or it couldn't be deleted)");
 	exit(0); // (back to the XMB, where it was asked)
+}
+// ---------------------------------------------------------------------------------------------------------------------
+// (12-25 user) PS3 GAME DATA ON A FAT32 USB DRIVE. What works (50 Cent, on the PS3) : the PS3 makes the game data folder on the internal
+// HDD as always (PARAM.SFO, ICON0.PNG), only its USRDIR, where the game writes its files, is redirected :
+//   /dev_hdd0/game/<ID>/USRDIR -> /dev_usbNNN/GAMEI/<ID>/USRDIR    (USRDIR isn't made here : the PS3 makes it, through the redirect)
+// The whole /dev_hdd0/game redirected (webMAN's /extgd way) : Hot Shots Golf stayed at 0%, others 8002B603.
+// 8002B603 came each time the XMB's database still listed game data whose folder was gone (deleted over the network) : looked for here,
+// a database rebuild clears it (extd_db_left).
+// setting/ext_game_data.txt : "<ID> <title>" a line. The redirects are lost at a restart : MGZ_EXTD_BOOT (called by autoexec.bat) puts
+// them back, whatever number the drive has. A redirect is never taken away live (webMAN's unmap left the folder on the drive's root) :
+// a game taken out of the list keeps it until the PS3 restarts.
+#define MGZ_EXTD_MAX	16
+typedef struct { char id[12]; char title[84]; } extd_t;
+static extd_t extd[MGZ_EXTD_MAX];
+static int extd_n = -1;
+static void extd_path(char *o, int l) { snprintf(o, l, "/dev_hdd0/game/%s/USRDIR/setting/ext_game_data.txt", ManaGunZ_id); }
+static u8 extd_id_ok(const char *id) // (4 letters, 5 numbers : a PS3 disc's ID, nothing else gets in a path)
+{
+	int i;
+	if(id == NULL) return NO;
+	for(i = 0; i < 9; i++) if(i < 4 ? !(id[i] >= 'A' && id[i] <= 'Z') : !(id[i] >= '0' && id[i] <= '9')) return NO;
+	return id[9] == 0;
+}
+static void extd_load()
+{
+	if(extd_n >= 0) return;
+	extd_n = 0;
+	char p[128], l[160];
+	extd_path(p, sizeof(p));
+	FILE *f = fopen(p, "rb");
+	if(f == NULL) return;
+	while(extd_n < MGZ_EXTD_MAX && fgets(l, sizeof(l), f)) {
+		char *e = strpbrk(l, "\r\n"); if(e) *e = 0;
+		if(strlen(l) < 9) continue;
+		char id[12]; memcpy(id, l, 9); id[9] = 0;
+		if(!extd_id_ok(id)) continue;
+		strcpy(extd[extd_n].id, id);
+		snprintf(extd[extd_n].title, sizeof(extd[0].title), "%s", l[9] == ' ' ? l + 10 : id);
+		extd_n++;
+	}
+	fclose(f);
+}
+static int extd_find(const char *id)
+{
+	int i;
+	extd_load();
+	for(i = 0; i < extd_n; i++) if(strcmp(extd[i].id, id) == 0) return i;
+	return -1;
+}
+// the drive that has GAMEI/<ID> (-1 : none)
+static int extd_drive(const char *id)
+{
+	int u; char p[64];
+	for(u = 0; u < 8; u++) { snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/%s", u, id); if(path_info(p) == _DIRECTORY) return u; }
+	return -1;
+}
+// ---- GAMES READING WITH cellFsAio (Hot Shots Golf : black after its install). They open the "/dev_hdd0" queue ; the PS3's libfs.sprx looks for
+// the file's REAL drive (/dev_usb : redirected) in the opened queues : none, error. Changed copy : none = the first opened queue. Reads whose
+// drive has a queue : as before. Made here from the PS3's own file (never in the pkg), given to the games by a redirect, only on this firmware
+#define EXTD_LIBFS	"/dev_flash/sys/external/libfs.sprx"
+static u8 extd_all();
+// "4.93" : from the PS3's version file ("release:04.9300:"), "" when it can't be read
+static const char *extd_fw()
+{
+	static char v[8] = ""; int sz = 0, i;
+	if(v[0]) return v;
+	char *m = LoadFile("/dev_flash/vsh/etc/version.txt", &sz);
+	for(i = 0; m && i + 13 <= sz; i++) if(memcmp(m + i, "release:", 8) == 0) {
+		char *q = m + i + 8;
+		if(q[0] == '0' && q[1] >= '0' && q[1] <= '9' && q[2] == '.' && q[3] >= '0' && q[3] <= '9' && q[4] >= '0' && q[4] <= '9') { memcpy(v, q + 1, 4); v[4] = 0; }
+		break;
+	}
+	FREE(m);
+	return v;
+}
+static void extd_libfs_path(char *p, int l) { snprintf(p, l, "/dev_hdd0/tmp/mgz_link/libfs_%s.sprx", extd_fw()); }
+static u8 extd_libfs_make()
+{
+	static const u8 was[24] = {0x3f,0xe0,0x80,0x01,0x7f,0x03,0xc3,0x78,0x63,0xff,0x00,0x2f,0x48,0x00,0x1c,0xb9,0xe8,0x41,0x00,0x28,0x4b,0xff,0xfe,0xcc};
+	static const u8 now[24] = {0x80,0x17,0x00,0x00,0x2f,0x80,0x00,0x00,0x40,0x9e,0x00,0x28,0x3c,0x60,0x80,0x01,0x60,0x63,0x00,0x2f,0x48,0x00,0x00,0x38};
+	static u8 failed = NO;
+	if(extd_fw()[0] == 0) return NO;
+	char p[96], t0[100], t1[100], t2[100], t3[100], t4[100]; int sz = 0, i, at = -1, n = 0; u8 r = NO;
+	extd_libfs_path(p, sizeof(p));
+	if(path_info(p) == _FILE && get_size(p) > 20000) return YES;
+	if(failed) return NO;
+	failed = YES; // (once a start)
+	mkdir("/dev_hdd0/tmp/mgz_link", 0777);
+	snprintf(t0, sizeof(t0), "%s.0", p); snprintf(t1, sizeof(t1), "%s.1", p); snprintf(t2, sizeof(t2), "%s.2", p); snprintf(t3, sizeof(t3), "%s.3", p); snprintf(t4, sizeof(t4), "%s.try", p);
+	if(path_info(t4) == _FILE) { flow_log("ext game data : libfs : the last try never ended : not tried again"); return NO; } // (ManaGunZ must start)
+	SaveFile(t4, "1", 1);
+	char *m = NULL, *b = NULL;
+	if(CopyFile(EXTD_LIBFS, t0) == SUCCESS && Extract_SELF(t0, t1) != NOK) m = LoadFile(t1, &sz);
+	for(i = 0; m && i + 24 <= sz; i += 4) if(memcmp(m + i, was, 24) == 0) { at = i; n++; }
+	if(n == 0) for(i = 0; m && i + 24 <= sz; i += 4) if(memcmp(m + i, now, 24) == 0) { at = i; n++; } // (its redirect is on : read already changed)
+	if(n == 1) {
+		memcpy(m + at, now, 24);
+		sign_prx_ext = YES;
+		if(SaveFile(t1, m, sz) == SUCCESS && Sign_PRX(t1, t2) != NOK) { // (NOT unpacked again to compare : 12-25 ManaGunZ hung there, right after a signing)
+			flow_log("ext game data : libfs signed"); 
+			int z2 = 0; b = LoadFile(t2, &z2);
+			if(b && z2 > 20000 && memcmp(b, "SCE\0", 4) == 0) r = rename(t2, p) == 0;
+		}
+		sign_prx_ext = NO;
+	}
+	FREE(m); FREE(b);
+	unlink(t0); unlink(t1); unlink(t2); unlink(t3); unlink(t4);
+	flow_log("ext game data : libfs %s : %s (%d bytes, found %d times)", extd_fw(), r ? "changed copy made" : "NOT changed", sz, n);
+	return r;
+}
+static void extd_libfs_on() // (on now : for the games started until a restart, then the boot script)
+{
+	static u8 on = NO; char p[96];
+	if(on || !cobra || !extd_libfs_make()) return;
+	extd_libfs_path(p, sizeof(p));
+	sys_map_path(EXTD_LIBFS, p); on = YES;
+	flow_log("ext game data : libfs -> %s", p);
+}
+// the redirect on now, when its drive is there
+static u8 extd_map(const char *id)
+{
+	int u = extd_drive(id);
+	if(u < 0 || !cobra) return NO;
+	char a[80], b[80];
+	snprintf(a, sizeof(a), "/dev_hdd0/game/%s/USRDIR", id);
+	snprintf(b, sizeof(b), "/dev_usb%03d/GAMEI/%s/USRDIR", u, id);
+	sys_map_path(a, b);
+	extd_libfs_on();
+	flow_log("ext game data : %s -> %s", a, b);
+	return YES;
+}
+static void extd_save()
+{
+	static char t[MGZ_EXTD_MAX * 8 * 170 + 600];
+	char p[128];
+	int i, u, o = 0;
+	for(i = 0; i < extd_n; i++) o += snprintf(t + o, sizeof(t) - o, "%s %s\n", extd[i].id, extd[i].title);
+	extd_path(p, sizeof(p));
+	if(o) SaveFile(p, t, o); else if(path_info(p) == _FILE) Delete(p);
+	if(extd_n == 0 && !extd_all()) { if(path_info(MGZ_EXTD_BOOT) == _FILE) Delete(MGZ_EXTD_BOOT); if(path_info(MGZ_EXTD_FIRST) == _FILE) Delete(MGZ_EXTD_FIRST); fan35_autoexec(); return; }
+	// (nothing at all when ManaGunZ is gone ; one "if" at a time, webMAN's have no nesting)
+	o = snprintf(t, sizeof(t), "; ManaGunZ : PS3 game data on a USB drive, the redirects put back at a boot\nabort if not exist /dev_hdd0/game/%s/PARAM.SFO\n", ManaGunZ_id);
+	for(i = 0; i < extd_n; i++) for(u = 0; u < 8; u++)
+		o += snprintf(t + o, sizeof(t) - o, "if exist /dev_usb%03d/GAMEI/%s\nmap /dev_hdd0/game/%s/USRDIR=/dev_usb%03d/GAMEI/%s/USRDIR\nend if\n", u, extd[i].id, extd[i].id, u, extd[i].id);
+	mkdir("/dev_hdd0/tmp/mgz_link", 0777);
+	SaveFile(MGZ_EXTD_BOOT, t, o);
+	o = snprintf(t, sizeof(t), "; ManaGunZ : PS3 game data on a USB drive, the redirects at once at a boot\nabort if not exist /dev_hdd0/game/%s/PARAM.SFO\n", ManaGunZ_id);
+	for(i = 0; i < extd_n; i++) if((u = extd_drive(extd[i].id)) >= 0)
+		o += snprintf(t + o, sizeof(t) - o, "map /dev_hdd0/game/%s/USRDIR=/dev_usb%03d/GAMEI/%s/USRDIR\n", extd[i].id, u, extd[i].id);
+	char lp[96]; extd_libfs_path(lp, sizeof(lp));
+	if(path_info(lp) == _FILE) // (last : not there, or another firmware : the PS3's own is used)
+		o += snprintf(t + o, sizeof(t) - o, "abort if not exist %s\nabort if not Firmware %s\nmap " EXTD_LIBFS "=%s\n", lp, extd_fw(), lp);
+	SaveFile(MGZ_EXTD_FIRST, t, o);
+	fan35_autoexec();
+}
+static void extd_trash_start();
+void extd_start() { int i; extd_trash_start(); extd_load(); if(extd_n <= 0 && !extd_all()) return; extd_libfs_on(); for(i = 0; i < extd_n; i++) extd_map(extd[i].id); extd_save(); }
+// the XMB's database lists game data of this game (its ID, then "/dev_hdd0/game" a few bytes on : its save's entry has "-..." and home)
+static u8 extd_db_left(const char *id)
+{
+	int sz = 0, i, k;
+	char *m = LoadFile("/dev_hdd0/mms/db/metadata_db_hdd", &sz);
+	u8 r = NO;
+	if(m == NULL) return NO;
+	for(i = 0; i + 48 < sz && !r; i++) if(m[i] == id[0] && memcmp(m + i, id, 9) == 0 && m[i + 9] == 0)
+		for(k = 10; k < 28; k++) if(memcmp(m + i + k, "/dev_hdd0/game", 15) == 0) { r = YES; break; }
+	free(m);
+	return r;
+}
+static void extd_trash_halt();
+static void extd_rebuild_ask(const char *why)
+{
+	char q[700];
+	snprintf(q, sizeof(q), "%s\n\n%s", why, MTR("Rebuild the PS3's database now? The PS3 restarts by itself. Games and saves are kept, small things like playlists can be lost."));
+	if(DrawDialogYesNo(q) != YES) return;
+	char e[4] = {0, 0, 0x03, (char) 0xE9}; // (webMAN's /rebuild.ps3 does the same)
+	if(SaveFile("/dev_hdd0/mms/db.err", e, 4) != SUCCESS) { DrawDialogOK(MTR("The rebuild couldn't be started.")); return; }
+	flow_log("ext game data : the database rebuild asked for, the PS3 restarts");
+	extd_trash_halt(); // (the deleted data's files : stopped between two, not cut off by the restart ; it goes on at the next start)
+	Delete("/dev_hdd0/tmp/turnoff");
+	sleep(1);
+	lv2syscall4(379, 0x8201, 0, 0, 0);
+	sleep(20);
+}
+// the internal folder holds the game's own files (an install made before) : a redirect would hide them
+static u8 extd_internal_files(const char *id)
+{
+	char p[80];
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR", id);
+	return path_info(p) == _DIRECTORY && get_size(p) > 0;
+}
+static int extd_pick_drive()
+{
+	int u, n = 0, us[8]; char p[32], fr[24]; static char tx[8][96]; char *it[8];
+	for(u = 0; u < 8; u++) {
+		snprintf(p, sizeof(p), "/dev_usb%03d", u);
+		if(path_info(p) != _DIRECTORY) continue;
+		DeviceInfo_t di; char mp[34]; snprintf(mp, sizeof(mp), "%s/", p);
+		GetDeviceInfo(mp, &di);
+		size_text(di.FreeSpace, fr, sizeof(fr));
+		snprintf(tx[n], sizeof(tx[n]), "dev_usb%03d %.40s (%s)", u, di.Label, fr);
+		it[n] = tx[n]; us[n++] = u;
+	}
+	if(n == 0) { DrawDialogOK(MTR("No FAT32 USB drive found. Game data only works on FAT32 drives, not on NTFS or exFAT.")); return -1; }
+	if(n == 1) return us[0];
+	int w = ChooseFromList(MTR("Which drive?"), MTR("FAT32 drives and their free space"), it, NULL, n, 0);
+	return w < 0 ? -1 : us[w];
+}
+// one game's data deleted : its folder on the USB drive, then the small one the PS3 made on the internal HDD (its own files only,
+// never a folder in it : rmdir fails if anything else is there)
+// (12-25 user : "its taking forever" : 3,200 files, over 9 minutes on the USB drive) renamed into GAMEI/MGZ_DELETED (at once), its files
+// deleted by a thread, going on at the next start if ManaGunZ is closed before the end (the no-traces script takes the folder too)
+#define EXTD_TRASH "MGZ_DELETED"
+static volatile u8 extd_trash_run = NO, extd_trash_stop = NO, extd_trash_again = NO;
+static void extd_trash_rm(const char *p)
+{
+	if(extd_trash_stop) return;
+	DIR *d = opendir(p);
+	if(d == NULL) return;
+	struct dirent *e; char q[600]; int n;
+	do { // (again while something was deleted : a folder read while its files go can miss some)
+		n = 0;
+		while(!extd_trash_stop && (e = readdir(d))) {
+			if(strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+			if(snprintf(q, sizeof(q), "%s/%s", p, e->d_name) >= (int) sizeof(q)) continue;
+			if(sysLv2FsUnlink(q) == 0) { n++; continue; } // (a file ; a folder isn't deleted by it)
+			extd_trash_rm(q);
+			if(path_info(q) == _NOT_EXIST) n++;
+		}
+		closedir(d);
+		d = (n && !extd_trash_stop) ? opendir(p) : NULL;
+	} while(d);
+	if(!extd_trash_stop) rmdir((char *) p);
+}
+static void extd_trash_thread(void *a)
+{
+	int u; char p[64];
+	(void) a;
+	do {
+		extd_trash_again = NO;
+		for(u = 0; u < 8 && !extd_trash_stop; u++) {
+			snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/" EXTD_TRASH, u);
+			if(path_info(p) != _DIRECTORY) continue;
+			u64 t0 = sysGetSystemTime();
+			extd_trash_rm(p);
+			flow_log("ext game data : deleted data's files on usb%03d : %s, %d s", u, extd_trash_stop ? "stopped, goes on at the next start" : path_info(p) == _NOT_EXIST ? "all gone" : "some are left", (int) ((sysGetSystemTime() - t0) / 1000000));
+		}
+	} while(extd_trash_again && !extd_trash_stop);
+	extd_trash_run = NO;
+	sysThreadExit(0);
+}
+static void extd_trash_halt() { int i; extd_trash_stop = YES; for(i = 0; i < 1000 && extd_trash_run; i++) usleep(10000); }
+static void extd_trash_start()
+{
+	static u8 ae = NO; sys_ppu_thread_t id; int u; char p[64];
+	extd_trash_again = YES; __sync_synchronize();
+	if(extd_trash_run || extd_trash_stop) return;
+	for(u = 0; u < 8; u++) { snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/" EXTD_TRASH, u); if(path_info(p) == _DIRECTORY) break; }
+	if(u == 8) return;
+	if(!ae) { ae = YES; atexit(extd_trash_halt); }
+	extd_trash_run = YES;
+	if(sysThreadCreate(&id, extd_trash_thread, NULL, 1500, 0x20000, 0, "extd_del") != 0) extd_trash_run = NO;
+}
+static u8 extd_delete(const char *id, int u)
+{
+	char p[300], q[300];
+	if(!extd_id_ok(id) || u < 0 || u > 7) return NO;
+	snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/%s", u, id);
+	{
+		char g[64]; int k;
+		snprintf(g, sizeof(g), "/dev_usb%03d/GAMEI/" EXTD_TRASH, u); mkdir(g, 0777);
+		for(k = 0; k < 100; k++) { snprintf(q, sizeof(q), "%s/%s_%d", g, id, k); if(path_info(q) == _NOT_EXIST) break; }
+		if(rename(p, q) == 0 && path_info(p) == _NOT_EXIST) extd_trash_start();
+		else Delete(p); // (as before : file by file)
+	}
+	if(path_info(p) != _NOT_EXIST) return NO;
+	flow_log("ext game data : %s deleted", p);
+	if(extd_find(id) >= 0) mkdir(p, 0777); // (still chosen : its next install goes there again)
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s", id);
+	if(extd_internal_files(id)) return YES; // (an install on the internal HDD too : not touched)
+	DIR *d = opendir(p);
+	if(d) {
+		struct dirent *e;
+		while((e = readdir(d))) {
+			if(e->d_name[0] == '.') continue;
+			snprintf(q, sizeof(q), "%s/%s", p, e->d_name);
+			if(path_info(q) == _FILE) unlink(q);
+		}
+		closedir(d);
+		rmdir(p);
+	}
+	return YES;
+}
+// ---- (12-25 user : "the setting selected for using external hdd for all game data") every PS3 game, not a list : which ones install
+// data isn't known before, and a redirect does nothing for the ones that don't. Cobra holds about 32 redirects : one is made when a game is
+// mounted by ManaGunZ, or when it starts (webMAN runs wm_ingame/<ID>.bat then : mounted from the XMB too) ; the games that have files on the
+// drive go in the list above by themselves (their redirect is there from the boot on).
+// setting/ext_game_data_all.txt : on ; GAMEI/MGZ_ALL.TXT on the drive chosen (its number can change) ; setting/ext_ingame_ids.txt : the scripts made
+#define EXTD_MARK	"MGZ_ALL.TXT"
+typedef struct { char id[12]; char *path; char title[84]; } extj_t; // (copied from the game list : it can change while the thread runs)
+static int extd_all_c = -1;
+static volatile u8 extd_busy = NO;
+static void extd_set_path(char *o, int l, const char *n) { snprintf(o, l, "/dev_hdd0/game/%s/USRDIR/setting/%s", ManaGunZ_id, n); }
+static u8 extd_all()
+{
+	char p[128];
+	if(extd_all_c < 0) { extd_set_path(p, sizeof(p), "ext_game_data_all.txt"); extd_all_c = path_info(p) == _FILE; }
+	return extd_all_c;
+}
+static int extd_all_drive()
+{
+	int u; char p[64];
+	for(u = 0; u < 8; u++) { snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/" EXTD_MARK, u); if(path_info(p) == _FILE) return u; }
+	return -1;
+}
+static int extd_collect(extj_t **out)
+{
+	int i, n = 0;
+	extj_t *j = (extj_t *) calloc(game_number + 2, sizeof(extj_t));
+	*out = j;
+	if(j == NULL) return 0;
+	for(i = 0; i <= game_number; i++) {
+		if(!is_ps3(list_game_platform[i]) || !extd_id_ok(list_game_ID[i])) continue;
+		strcpy(j[n].id, list_game_ID[i]);
+		snprintf(j[n].title, sizeof(j[n].title), "%s", list_game_title[i] ? list_game_title[i] : list_game_ID[i]);
+		j[n].path = ((list_game_platform[i] == ISO_PS3 || list_game_platform[i] == JB_PS3) && list_game_path[i]) ? strdup(list_game_path[i]) : NULL;
+		n++;
+	}
+	return n;
+}
+static void extd_jfree(extj_t *j, int n) { int i; if(j) for(i = 0; i < n; i++) FREE(j[i].path); FREE(j); }
+#define EXTR_READY	"/dev_hdd0/tmp/mgz_link/usb_ready" // (a file named by its ID for each game made ready)
+// a game's script, run by webMAN when it starts
+static void extd_ingame_txt(const char *id, char *t, int l)
+{
+	int u, o = snprintf(t, l, MGZ_LINK_MARK " : PS3 game data on a USB drive\nabort if not exist /dev_hdd0/game/%s/PARAM.SFO\n", ManaGunZ_id);
+	for(u = 0; u < 8; u++) // (its files are there : used)
+		o += snprintf(t + o, l - o, "if exist /dev_usb%03d/GAMEI/%s/USRDIR\nmap /dev_hdd0/game/%s/USRDIR=/dev_usb%03d/GAMEI/%s/USRDIR\nend if\n", u, id, id, u, id);
+	o += snprintf(t + o, l - o, "abort if exist /dev_hdd0/game/%s\n", id); // (installed on the internal HDD : left there)
+	// (user : never on the internal HDD when it's on. The drive not there : redirected to nowhere, the install fails)
+	o += snprintf(t + o, l - o, "map /dev_hdd0/game/%s/USRDIR=/dev_usb000/GAMEI/%s/USRDIR\n", id, id);
+	for(u = 0; u < 8; u++)
+		o += snprintf(t + o, l - o, "if exist /dev_usb%03d/GAMEI/" EXTD_MARK "\nmd /dev_usb%03d/GAMEI/%s/\nmap /dev_hdd0/game/%s/USRDIR=/dev_usb%03d/GAMEI/%s/USRDIR\nend if\n", u, u, id, id, u, id);
+	o += snprintf(t + o, l - o, "if not exist " EXTR_READY "/%s\npopup This game is not ready for USB installs. Open ManaGunZ and answer Yes.\nend if\n", id);
+	for(u = 0; u < 8; u++) o += snprintf(t + o, l - o, "abort if exist /dev_usb%03d/GAMEI/" EXTD_MARK "\n", u);
+	o += snprintf(t + o, l - o, "popup The USB drive for PS3 game data is not connected.\n");
+}
+// all the scripts : made (on) or taken away ; nothing done when the games are the same as last time
+static void extd_ingame(extj_t *j, int n, u8 on)
+{
+	char ip[128], p[80]; int sz = 0, i, k, o = 0;
+	extd_set_path(ip, sizeof(ip), "ext_ingame_ids.txt");
+	u8 v2 = path_info(EXTR_READY) == _DIRECTORY; // (the scripts made by 482 and before : all written again, once)
+	char *old = LoadFile(ip, &sz), *ids = (char *) malloc(n * 10 + 2);
+	if(ids == NULL) { FREE(old); return; }
+	if(on) for(i = 0; i < n; i++) {
+		for(k = 0; k < o; k += 10) if(memcmp(ids + k, j[i].id, 9) == 0) break;
+		if(k < o) continue;
+		memcpy(ids + o, j[i].id, 9); ids[o + 9] = '\n'; o += 10;
+	}
+	if(v2 && old && o == sz && memcmp(old, ids, o) == 0) { FREE(old); free(ids); return; }
+	char id[12]; id[9] = 0;
+	for(i = 0; old && i + 10 <= sz; i += 10) { // (the ones not needed any more)
+		memcpy(id, old + i, 9);
+		if(!extd_id_ok(id)) continue;
+		for(k = 0; k < o; k += 10) if(memcmp(ids + k, id, 9) == 0) break;
+		if(k < o) continue;
+		snprintf(p, sizeof(p), "/dev_hdd0/tmp/wm_ingame/%s.bat", id);
+		if(path_info(p) == _FILE && uninst_file_has(p, MGZ_LINK_MARK)) unlink(p);
+	}
+	FREE(old);
+	mkdir("/dev_hdd0/tmp/wm_ingame", 0777);
+	char *t = (char *) malloc(8000);
+	if(t) for(i = 0; i < o; i += 10) {
+		memcpy(id, ids + i, 9);
+		extd_ingame_txt(id, t, 8000);
+		snprintf(p, sizeof(p), "/dev_hdd0/tmp/wm_ingame/%s.bat", id);
+		xl_hook(p, t);
+	}
+	FREE(t);
+	if(o) SaveFile(ip, ids, o); else if(path_info(ip) == _FILE) unlink(ip);
+	if(on) { mkdir("/dev_hdd0/tmp/mgz_link", 0777); mkdir(EXTR_READY, 0777); }
+	flow_log("ext game data : %d games' start scripts", o / 10);
+	free(ids);
+}
+// ---- FAT32 KEEPS EVEN SECONDS ONLY. 50 Cent (Unreal Engine 3) keeps the disc file's date with each copy : 16:00:19 on the disc is 16:00:18 on the
+// drive, taken as another file, 1.67 GB copied again. The ISO's odd seconds are made even (one byte a file, in its folder tables : nothing else),
+// ONLY when a file on the drive has that very date, a second less. setting/iso_dates_<ID>.txt : the ISO's path, its size, then "<offset> <second>" a
+// line : what puts them back
+typedef struct { char n[64]; s64 t; } extf_t;
+static volatile char extd_cur[12] = "", extd_skip[12] = ""; // (the game the background check is at ; the one being deleted : let go of)
+static volatile u8 extd_stop = NO; // (a game is being mounted, or ManaGunZ closes : the background check ends now)
+static u8 extd_halted() { return extd_stop || (extd_skip[0] && strcmp((char *) extd_skip, (char *) extd_cur) == 0); }
+static void extd_files(const char *dir, extf_t *f, int *n, int mx, int depth)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return;
+	struct dirent *e;
+	while((e = readdir(d)) && *n < mx && !extd_halted()) {
+		if(e->d_name[0] == '.') continue;
+		char p[400]; struct stat st;
+		if(snprintf(p, sizeof(p), "%s/%s", dir, e->d_name) >= (int) sizeof(p) || stat(p, &st) != 0) continue;
+		if(S_ISDIR(st.st_mode)) { if(depth < 7) extd_files(p, f, n, mx, depth + 1); continue; }
+		snprintf(f[*n].n, sizeof(f[0].n), "%s", e->d_name);
+		char *x = strstr(f[*n].n, "__time"); if(x && x[6] == 0) *x = 0; // (50 Cent's : the date is on an empty "<file>__time")
+		f[*n].t = (s64) st.st_mtime;
+		(*n)++;
+	}
+	closedir(d);
+}
+typedef struct { u64 off; s64 t; u8 sec; char n[64]; } isod_t;
+static s64 isod_time(const u8 *d) // (the record's date, in seconds since 1970, its time zone left out)
+{
+	int y = 1900 + d[0], m = d[1]; s64 e;
+	if(m <= 2) { y--; m += 12; }
+	e = 365LL * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d[2] - 1 - 719468;
+	return e * 86400 + d[3] * 3600 + d[4] * 60 + d[5];
+}
+// (MGZ_fseek gives the position back on NTFS, 0 on the others : 475 took it as a failure, no ISO on NTFS was read)
+static u8 isod_at(FILE *f, u64 off) { return fseek(f, off, SEEK_SET) >= 0; }
+static u32 isod_be(const u8 *b) { return ((u32) b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]; }
+static u32 isod_le(const u8 *b) { return ((u32) b[3] << 24) | (b[2] << 16) | (b[1] << 8) | b[0]; }
+// ---- A GAME'S PROGRAM MAY HAVE NO RIGHT TO USE USB DRIVES (its SELF's control flags : 0). Hot Shots Golf : the redirect was on, the PS3 refused
+// its files (80010009), it stayed at 0% for good. The flags are not encrypted : 2 bytes, the same as ManaGunZ's own and its cores' (12-25, it installs)
+#define ISOD_SELFS	96
+typedef struct { int n; u8 ue3; u64 off[ISOD_SELFS]; } isod_x; // (where the programs start ; Unreal Engine 3's folder is there)
+static u8 isod_is_self(const char *n) { int l = strlen(n); return strcasecmp(n, "EBOOT.BIN") == 0 || (l > 5 && strcasecmp(n + l - 5, ".self") == 0); }
+// the files with an odd second : -1 anything not as expected (nothing's written then)
+static int isod_scan(FILE *f, u64 size, isod_t **out, isod_x *x)
+{
+	int n = 0, mx = 1024, bad = 0, s, nd = 0, dn = 0;
+	typedef struct { u32 lba, len; u8 jo; } idir_t;
+	idir_t *q = (idir_t *) malloc(8192 * sizeof(idir_t));
+	isod_t *o = (isod_t *) malloc(mx * sizeof(isod_t));
+	u8 *v = (u8 *) malloc(2048), *b = NULL;
+	x->n = 0; x->ue3 = NO;
+	if(q == NULL || o == NULL || v == NULL) bad = 1;
+	for(s = 16; !bad && s < 64; s++) {
+		if(!isod_at(f, (u64) s * 2048) || fread(v, 1, 2048, f) != 2048) { bad = 1; break; }
+		if(memcmp(v + 1, "CD001", 5) != 0 || v[0] == 255) break;
+		if(v[0] == 1 || v[0] == 2) { q[nd].lba = isod_be(v + 162); q[nd].len = isod_be(v + 170); q[nd].jo = v[0] == 2; nd++; }
+	}
+	if(nd == 0) bad = 1;
+	for(; !bad && dn < nd; dn++) {
+		if(extd_halted()) { bad = 1; break; }
+		int k; u32 len = q[dn].len, a = 0;
+		for(k = 0; k < dn; k++) if(q[k].lba == q[dn].lba) break;
+		if(k < dn) continue;
+		u64 base = (u64) q[dn].lba * 2048;
+		if(len == 0 || (len & 2047) || len > (8 << 20) || base + len > size) { bad = 1; break; }
+		b = (u8 *) malloc(len);
+		if(b == NULL || !isod_at(f, base) || fread(b, 1, len, f) != len) { bad = 1; break; }
+		while(a < len) {
+			u8 *r = b + a; u32 rl = r[0];
+			if(rl == 0) { a = (a / 2048 + 1) * 2048; continue; }
+			if(rl < 34 || (a & 2047) + rl > 2048 || (u32) 33 + r[32] > rl || isod_le(r + 2) != isod_be(r + 6) || isod_le(r + 10) != isod_be(r + 14)) { bad = 1; break; }
+			if(!(r[32] == 1 && r[33] < 2)) {
+				if(r[25] & 2) {
+					if(nd >= 8192) { bad = 1; break; }
+					if(!q[dn].jo && r[32] == 9 && strncasecmp((char *) r + 33, "COOKEDPS3", 9) == 0) x->ue3 = YES;
+					q[nd].lba = isod_be(r + 6); q[nd].len = isod_be(r + 14); q[nd].jo = q[dn].jo; nd++;
+				} else {
+					if(r[19] < 1 || r[19] > 12 || r[20] < 1 || r[20] > 31 || r[21] > 23 || r[22] > 59 || r[23] > 59) { bad = 1; break; }
+					if(!q[dn].jo && r[32] > 5 && x->n < ISOD_SELFS) {
+						char nm[64]; int c, w = 0;
+						for(c = 0; c < r[32] && w < 63 && r[33 + c] != ';'; c++) nm[w++] = r[33 + c];
+						nm[w] = 0;
+						if(isod_is_self(nm)) x->off[x->n++] = (u64) isod_be(r + 6) * 2048;
+					}
+					if(r[23] & 1) {
+						if(n >= mx) { isod_t *t = (isod_t *) realloc(o, (mx *= 2) * sizeof(isod_t)); if(t == NULL) { bad = 1; break; } o = t; }
+						int c, w = 0;
+						for(c = q[dn].jo ? 1 : 0; c < r[32] && w < 63; c += q[dn].jo ? 2 : 1) { if(r[33 + c] == ';') break; o[n].n[w++] = r[33 + c]; }
+						o[n].n[w] = 0; o[n].off = base + a + 23; o[n].sec = r[23]; o[n].t = isod_time(r + 18); n++;
+					}
+				}
+			}
+			a += rl;
+		}
+		FREE(b);
+	}
+	FREE(b); FREE(v); FREE(q);
+	if(bad) { FREE(o); *out = NULL; return -1; }
+	*out = o;
+	return n;
+}
+// one byte in place : it must be <was> ; read back
+static u8 isod_put(FILE *f, u64 off, u8 was, u8 now)
+{
+	u8 c = 0;
+	if(!isod_at(f, off) || fread(&c, 1, 1, f) != 1 || c != was) return NO;
+	if(!isod_at(f, off) || fwrite(&now, 1, 1, f) != 1) return NO;
+	if(!isod_at(f, off) || fread(&c, 1, 1, f) != 1) return NO;
+	return c == now;
+}
+// an encrypted ISO (its key is one of the user's : dk_load) : its sectors decrypted, changed, encrypted again
+static dkey_t *extr_ks = NULL; static int extr_kn = -1; // (the user's disc keys, read when the first encrypted ISO is met)
+static void isod_crypt(u8 *b, u32 lba, const u8 *key, int mode) // (one sector)
+{
+	aes_context c; u8 iv[16], *o = (u8 *) malloc(2048);
+	if(o == NULL) return;
+	if(mode == AES_DECRYPT) aes_setkey_dec(&c, key, 128); else aes_setkey_enc(&c, key, 128);
+	dk_iv(lba, iv); aes_crypt_cbc(&c, mode, 2048, iv, b, o);
+	memcpy(b, o, 2048); free(o);
+}
+static u8 isod_undo_line(const char *t, int l)
+{
+	char p[140]; int k; extd_set_path(p, sizeof(p), "usb_right_undo.txt");
+	if(path_info(p) != _FILE) SaveFile(p, "", 0);
+	FILE *u = fopen(p, "ab");
+	if(u == NULL) return NO;
+	k = fwrite(t, 1, l, u) == (size_t) l; if(fclose(u) != 0) k = 0;
+	return k;
+}
+// the program at <base> : the right to use USB drives put on. 1 done, 0 nothing to do (has it, or not a disc game's program), -1 failed,
+// -2 can't be read (encrypted with no key that fits, or broken). key : the ISO's, *has once it's found
+// setting/usb_right_undo.txt : "<file>|<offset>|<byte that was there>" a line, or "<file>|<offset>|S<the whole sector, in hex>" (encrypted)
+static int isod_usb_right(FILE *f, FILE **w, const char *path, u64 base, u8 *key, u8 *has)
+{
+	static u8 h[10 * 2048]; u64 ai, ci, cl; u32 lba = base / 2048, k, need; int i; u8 enc = NO, *c;
+	if(!isod_at(f, base)) return -2;
+	i = fread(h, 1, 2048, f);
+	if(i < 0x70) return 0;
+	if(memcmp(h, "SCE\0", 4) != 0) {
+		if(memcmp(h, "\177ELF", 4) == 0 || base == 0 || i != 2048) return 0; // (not a SELF)
+		u8 o[2048]; memcpy(o, h, 2048);
+		if(*has) isod_crypt(o, lba, key, AES_DECRYPT);
+		if(!*has || memcmp(o, "SCE\0", 4) != 0) {
+			int hit = 0;
+			if(extr_kn < 0) { extr_ks = (dkey_t *) malloc(DK_MAX * sizeof(dkey_t)); extr_kn = extr_ks ? dk_load(extr_ks, NO) : 0; }
+			if(dk_try(h, lba, extr_ks, extr_kn, &hit) != 1) return -2;
+			memcpy(key, extr_ks[hit].k, 16); *has = YES;
+			memcpy(o, h, 2048); isod_crypt(o, lba, key, AES_DECRYPT);
+		}
+		memcpy(h, o, 2048); enc = YES;
+	}
+	if(h[10] != 0 || h[11] != 1) return 0;
+	ai = ((u64) isod_be(h + 0x28) << 32) | isod_be(h + 0x2C);
+	ci = ((u64) isod_be(h + 0x58) << 32) | isod_be(h + 0x5C);
+	cl = ((u64) isod_be(h + 0x60) << 32) | isod_be(h + 0x64);
+	if(ai < 0x70 || ai > 0x4000 || ci < 0x70 || ci > 0x4000 || cl < 48 || cl > 0x4000) return 0;
+	need = ((ai + 16 > ci + 48 ? ai + 16 : ci + 48) + 2047) / 2048;
+	for(k = 1; k < need; k++) {
+		if(!isod_at(f, base + k * 2048) || fread(h + k * 2048, 1, 2048, f) < 1) return 0;
+		if(enc) isod_crypt(h + k * 2048, lba + k, key, AES_DECRYPT);
+	}
+	c = h + ci;
+	if(isod_be(h + ai + 12) != 4 || isod_be(c) != 1 || isod_be(c + 4) != 48) return 0; // (an application, the disc kind ; its control flags)
+	if(c[16] & 0x40) return 0;
+	if(*w == NULL && (*w = fopen(path, "rb+")) == NULL) { flow_log("ext game data : can't be opened to write : %s", path); return -1; }
+	if(!enc) {
+		char t[1300]; int l = 0;
+		for(i = 0; i < 32; i += 31) if((l += snprintf(t + l, sizeof(t) - l, "%s|%llu|%d\n", path, (unsigned long long) (base + ci + 16 + i), c[16 + i])) >= (int) sizeof(t)) return -1;
+		if(!isod_undo_line(t, l)) { flow_log("ext game data : the undo list can't be written"); return -1; }
+		if(((c[47] & 2) || isod_put(*w, base + ci + 47, c[47], c[47] | 2)) && isod_put(*w, base + ci + 16, c[16], c[16] | 0x40)) return 1;
+		flow_log("ext game data : writing didn't work : %s", path);
+		return -1;
+	}
+	c[16] |= 0x40; c[47] |= 2;
+	for(k = (ci + 16) / 2048; k <= (ci + 47) / 2048; k++) {
+		u8 was[2048], now[2048], *q = h + k * 2048; u64 at = base + k * 2048; int l; char *t = (char *) malloc(5400);
+		if(t == NULL || !isod_at(f, at) || fread(was, 1, 2048, f) != 2048) { FREE(t); return -1; }
+		l = snprintf(t, 1200, "%s|%llu|S", path, (unsigned long long) at);
+		if(l >= 1200) { free(t); return -1; }
+		for(i = 0; i < 2048; i++) l += sprintf(t + l, "%02x", was[i]);
+		t[l++] = '\n';
+		i = isod_undo_line(t, l); free(t);
+		if(!i) return -1;
+		isod_crypt(q, lba + k, key, AES_ENCRYPT);
+		if(!isod_at(*w, at) || fwrite(q, 1, 2048, *w) != 2048 || fflush(*w) != 0 || !isod_at(*w, at) || fread(now, 1, 2048, *w) != 2048 || memcmp(now, q, 2048) != 0) {
+			flow_log("ext game data : writing didn't work (encrypted) : %s", path);
+			if(isod_at(*w, at)) fwrite(was, 1, 2048, *w); // (what was there, back)
+			return -1;
+		}
+	}
+	return 1;
+}
+// iso_dates_<ID>.ok : this ISO (path, size, date) has no odd second left : not read again at each start
+static u8 extd_ok_line(const char *iso, char *t, int l)
+{
+	struct stat st;
+	if(stat((char *) iso, &st) != 0 || st.st_size == 0 || st.st_mtime == 0) return NO;
+	return snprintf(t, l, "%s\n%llu\n%lld\n", iso, (unsigned long long) st.st_size, (long long) st.st_mtime) < l;
+}
+static u8 extd_dates_ok(const char *id, const char *iso, u8 set)
+{
+	char p[140], nm[40], t[1200]; int z = 0; u8 r;
+	snprintf(nm, sizeof(nm), "iso_dates_%s.ok", id); extd_set_path(p, sizeof(p), nm);
+	if(!set && path_info(p) != _FILE) return NO;
+	if(!extd_ok_line(iso, t, sizeof(t))) return NO;
+	if(set) return SaveFile(p, t, strlen(t)) == SUCCESS;
+	char *m = LoadFile(p, &z);
+	r = m && z == (int) strlen(t) && memcmp(m, t, z) == 0;
+	FREE(m);
+	return r;
+}
+// the ISO's odd seconds made even, what puts them back saved first
+static u8 extd_dates_put(const char *id, const char *iso, u64 size, isod_t *o, int n, int hit)
+{
+	char up[140], nm[40]; int i, done = 0; FILE *fp;
+	if(n < 0) { flow_log("ext game data : %s : the ISO's file table isn't as expected, nothing changed : %s", id, iso); return NO; }
+	if(!hit) { flow_log("ext game data : %s : its dates : %d odd in the ISO, none that matters", id, n); return NO; }
+	// what puts them back : saved first
+	snprintf(nm, sizeof(nm), "iso_dates_%s.txt", id); extd_set_path(up, sizeof(up), nm);
+	int osz = 0, l = 0; char hd[1200];
+	snprintf(hd, sizeof(hd), "%s\n%llu\n", iso, (unsigned long long) size);
+	char *old = LoadFile(up, &osz);
+	if(old && (osz < (int) strlen(hd) || memcmp(old, hd, strlen(hd)) != 0)) { FREE(old); osz = 0; } // (another ISO's)
+	char *t = (char *) malloc(osz + strlen(hd) + n * 32 + 8);
+	if(t == NULL) { FREE(old); return NO; }
+	if(old) { memcpy(t, old, osz); l = osz; } else l = sprintf(t, "%s", hd);
+	for(i = 0; i < n; i++) l += sprintf(t + l, "%llu %d\n", (unsigned long long) o[i].off, o[i].sec);
+	FREE(old);
+	u8 ok = SaveFile(up, t, l) == SUCCESS && get_size(up) == (u64) l;
+	free(t);
+	if(ok && (fp = fopen((char *) iso, "rb+"))) {
+		for(i = 0; i < n; i++) { if(!isod_put(fp, o[i].off, o[i].sec, o[i].sec - 1)) break; done++; }
+		fclose(fp);
+	}
+	flow_log("ext game data : %s : %d of %d dates in the ISO made even : %s", id, done, n, iso);
+	if(done > 0 && done == n) extd_dates_ok(id, iso, YES);
+	return done > 0 && done == n;
+}
+// YES : the ISO's dates were put right
+static u8 extd_dates(const char *id, const char *iso)
+{
+	char dir[64]; int u = extd_drive(id), nf = 0, n, i, k, hit = 0;
+	if(u < 0 || iso == NULL) return NO;
+	int il = strlen(iso);
+	if(il < 5 || strcasecmp(iso + il - 4, ".iso") != 0) return NO; // (in one piece only)
+	if(extd_dates_ok(id, iso, NO)) return NO;
+	u64 size = get_size((char *) iso);
+	isod_t *o = NULL;
+	FILE *fp = fopen((char *) iso, "rb");
+	if(fp == NULL) return NO;
+	isod_x x;
+	n = isod_scan(fp, size, &o, &x);
+	fclose(fp);
+	// (12-26 user : "its hanging at mounting" : Golf's thousands of installed files looked at one by one, minutes : only Unreal Engine 3 needs it)
+	if(n >= 0 && !x.ue3) { FREE(o); extd_dates_ok(id, iso, YES); return NO; }
+	extf_t *f = (extf_t *) malloc(6000 * sizeof(extf_t));
+	if(f == NULL) { FREE(o); return NO; }
+	snprintf(dir, sizeof(dir), "/dev_usb%03d/GAMEI/%s/USRDIR", u, id);
+	extd_files(dir, f, &nf, 6000, 0);
+	if(nf == 0) { free(f); FREE(o); return NO; }
+	for(i = 0; i < n && !hit; i++) for(k = 0; k < nf; k++) {
+		s64 df = f[k].t - (o[i].t - 1); // (0, or a time zone : half hours, 14 h at most)
+		if(df % 1800 == 0 && df <= 50400 && df >= -50400 && strcasecmp(f[k].n, o[i].n) == 0) { hit = 1; flow_log("ext game data : %s : %s is a second off on the drive (FAT32)", id, o[i].n); break; }
+	}
+	free(f);
+	if(extd_halted()) { FREE(o); return NO; }
+	if(n == 0) extd_dates_ok(id, iso, YES);
+	extd_dates_put(id, iso, size, o, n, hit);
+	FREE(o);
+	return hit;
+}
+// (the dates stay even once the data is deleted : 50 Cent plays well from its ISO then, without an install. User : "it should be automatic")
+// ---- BEFORE A GAME'S FIRST INSTALL (user : no going back and forth) : its programs' right to use USB drives, and the dates of the Unreal Engine 3
+// games. Once an ISO : setting/usb_right_ok.bin has a number for each one done (its path, size and date)
+static u64 *extr_ok; static int extr_n = -1, extr_mx;
+static volatile u8 extr_run = NO, extr_stop = NO;
+static volatile int extr_need = 0; // (games not made ready yet : asked about in the main screen)
+static u8 extr_asked = NO, extr_no = NO;
+static const char *extr_rel(const char *p) // (without its drive : the drives' numbers change)
+{
+	const char *q = p[0] == '/' ? p + 1 : p; q = strchr(q, '/');
+	return q ? q : p;
+}
+static u64 extr_hash(const char *t) { u64 h = 14695981039346656037ULL; int i; for(i = 0; t[i]; i++) { h ^= (u8) t[i]; h *= 1099511628211ULL; } return h ? h : 1; }
+static u64 extr_key_path(const char *iso) { return extr_hash(extr_rel(iso)); } // (its name only : no drive read at a start)
+static u64 extr_key(const char *iso)
+{
+	struct stat st; char t[1200];
+	if(stat((char *) iso, &st) != 0) return 0;
+	snprintf(t, sizeof(t), "%s|%llu|%lld", extr_rel(iso), (unsigned long long) st.st_size, (long long) st.st_mtime);
+	return extr_hash(t);
+}
+static u8 extr_known(u64 k)
+{
+	int i;
+	if(extr_n < 0) {
+		char p[140]; int z = 0; extr_n = 0; extd_set_path(p, sizeof(p), "usb_right_ok2.bin");
+		char *m = path_info(p) == _FILE ? LoadFile(p, &z) : NULL;
+		extr_mx = z / 8 + 9000; extr_ok = (u64 *) malloc(extr_mx * 8);
+		if(extr_ok == NULL) extr_mx = 0; else if(m) { extr_n = z / 8; memcpy(extr_ok, m, extr_n * 8); }
+		FREE(m);
+	}
+	for(i = 0; i < extr_n; i++) if(extr_ok[i] == k) return YES;
+	return NO;
+}
+static void extr_add(u64 k)
+{
+	char p[140]; extd_set_path(p, sizeof(p), "usb_right_ok2.bin");
+	if(k == 0 || extr_known(k) || extr_n >= extr_mx) return;
+	extr_ok[extr_n++] = k;
+	FILE *f = fopen(p, "ab"); if(f) { fwrite(&k, 1, 8, f); fclose(f); }
+}
+static void extr_mark(const char *id)
+{
+	char p[80]; snprintf(p, sizeof(p), EXTR_READY "/%s", id);
+	if(path_info(p) == _FILE) return;
+	mkdir("/dev_hdd0/tmp/mgz_link", 0777); mkdir(EXTR_READY, 0777); SaveFile(p, "1", 1);
+}
+// a folder game : its programs' files (-1 : one failed)
+static int extr_dir(const char *dir, int depth, int *all)
+{
+	DIR *d = opendir(dir); struct dirent *e; int c = 0, bad = 0;
+	if(d == NULL) return -1;
+	while(!bad && (e = readdir(d))) {
+		char p[600]; struct stat st; int k;
+		if(e->d_name[0] == '.' || snprintf(p, sizeof(p), "%s/%s", dir, e->d_name) >= (int) sizeof(p) || stat(p, &st) != 0) continue;
+		if(S_ISDIR(st.st_mode)) { if(depth < 6) { k = extr_dir(p, depth + 1, all); if(k < 0) bad = 1; else c += k; } continue; }
+		if(!isod_is_self(e->d_name)) continue;
+		FILE *f = fopen(p, "rb"), *w = NULL;
+		if(f == NULL) { bad = 1; break; }
+		(*all)++;
+		u8 key[16], has = NO;
+		k = isod_usb_right(f, &w, p, 0, key, &has);
+		fclose(f); if(w && fclose(w) != 0) k = -1;
+		if(k < 0) bad = 1; else c += k;
+	}
+	closedir(d);
+	return bad ? -1 : c;
+}
+static int extr_iso(const char *id, const char *iso) // (the programs changed ; -1 : not done)
+{
+	int il = strlen(iso), n, i, c = 0, bad = 0; isod_t *o = NULL; isod_x x; FILE *f, *w = NULL;
+	struct stat sd;
+	if(stat((char *) iso, &sd) == 0 && S_ISDIR(sd.st_mode)) {
+		char u[600]; int all = 0; u64 kd = extr_key(iso);
+		if(extr_known(kd)) return 0;
+		snprintf(u, sizeof(u), "%s/PS3_GAME/USRDIR", iso);
+		c = extr_dir(u, 0, &all);
+		if(c) flow_log("ext game data : %s : USB right put on %d of %d programs (folder) : %s", id, c, all, iso);
+		if(c >= 0) extr_mark(id);
+		extr_add(extr_key(iso)); extr_add(extr_key_path(iso));
+		return c;
+	}
+	if(il < 5 || strcasecmp(iso + il - 4, ".iso") != 0) return 0; // (in one piece only)
+	u64 k = extr_key(iso);
+	if(k == 0) return 0;
+	if(extr_known(k)) return 0;
+	if((f = fopen((char *) iso, "rb")) == NULL) return -1;
+	u64 size = get_size((char *) iso);
+	n = isod_scan(f, size, &o, &x);
+	u8 key[16], has = NO; int un = 0;
+	for(i = 0; n >= 0 && i < x.n; i++) { int r = isod_usb_right(f, &w, iso, x.off[i], key, &has); if(r > 0) c++; if(r == -2) un++; if(r == -1) { bad = 1; break; } }
+	if(!bad && x.n > 0 && un == x.n) bad = 2; // (none of its programs can be read)
+	fclose(f);
+	if(w && fclose(w) != 0) bad = 1;
+	if(n > 0 && x.ue3 && !bad) extd_dates_put(id, iso, size, o, n, YES);
+	FREE(o);
+	if(c || bad || n < 0) flow_log("ext game data : %s : USB right put on %d of %d programs%s : %s", id, c, n < 0 ? 0 : x.n, bad == 2 ? " (encrypted and no key fits, or broken)" : bad ? " (FAILED)" : has ? " (encrypted ISO)" : n < 0 ? " (its file table isn't as expected)" : "", iso);
+	if(!bad && n >= 0) extr_mark(id); else { char mp[80]; snprintf(mp, sizeof(mp), EXTR_READY "/%s", id); if(path_info(mp) == _FILE) unlink(mp); }
+	extr_add(extr_key(iso)); extr_add(extr_key_path(iso)); // (one that can't be : not asked about at each start) // (after : a change may give the ISO a new date)
+	return bad || n < 0 ? -1 : c;
+}
+static int extr_want(const char *id, const char *iso) // (1 : it can be made ready and isn't yet)
+{
+	struct stat st; int l = strlen(iso);
+	if(stat((char *) iso, &st) != 0 || (!S_ISDIR(st.st_mode) && (l < 5 || strcasecmp(iso + l - 4, ".iso") != 0))) return 0;
+	u64 k = extr_key(iso);
+	if(k == 0) return 0;
+	if(extr_known(k)) { extr_add(extr_key_path(iso)); return 0; }
+	return 1;
+}
+static int extr_new(const char *id, const char *iso) { return !extr_known(extr_key_path(iso)) && extr_want(id, iso); } // (a start : only the ones never seen are looked at)
+static void extr_halt() { int w; extr_stop = YES; for(w = 0; extr_run && w < 600; w++) usleep(50000); } // (the ISO it's at is finished first)
+static volatile u8 extd_dating = NO; // (the background check still has dates to look at)
+static void extd_dates_wait() { int w; for(w = 0; extd_dating && w < 600; w++) usleep(50000); } // (30 s at most ; ManaGunZ closing too, atexit)
+// a PS3 game being mounted by ManaGunZ
+void extd_on_mount(const char *path)
+{
+	int i, u;
+	if(!cobra || path == NULL) return;
+	for(i = 0; i <= game_number; i++) if(list_game_path[i] && strcmp(list_game_path[i], path) == 0) break;
+	if(i > game_number || !is_ps3(list_game_platform[i]) || !extd_id_ok(list_game_ID[i])) return;
+	char id[12], p[80]; strcpy(id, list_game_ID[i]);
+	if(extd_find(id) < 0) {
+		if(!extd_all()) return;
+		snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/%s/USRDIR", (u = extd_drive(id)) < 0 ? 0 : u, id);
+		if(u < 0 || path_info(p) != _DIRECTORY) {
+			snprintf(p, sizeof(p), "/dev_hdd0/game/%s", id);
+			if(path_info(p) != _NOT_EXIST) return; // (installed on the internal HDD : left there)
+			if((u = extd_all_drive()) < 0) return;
+			snprintf(p, sizeof(p), "/dev_usb%03d/GAMEI/%s", u, id); mkdir(p, 0777);
+		}
+	}
+	extd_map(id);
+	extd_stop = YES; // (the sizes and dates of the installed games : not now)
+	extd_dates_wait();
+	extd_stop = NO;
+	extr_halt();
+	if(!extr_no && extd_all()) extr_iso(id, list_game_path[i]);
+	if(list_game_platform[i] == ISO_PS3) extd_dates(id, list_game_path[i]);
+}
+static extj_t *extd_bj; static int extd_bn;
+static struct { char id[12]; int u; u64 sz; } extd_sz[64]; static volatile int extd_szn = 0;
+static u64 extd_size(const char *dir, int depth)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return 0;
+	struct dirent *e; u64 z = 0;
+	while((e = readdir(d)) && !extd_halted()) {
+		char p[400]; struct stat st;
+		if(strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+		if(snprintf(p, sizeof(p), "%s/%s", dir, e->d_name) >= (int) sizeof(p) || stat(p, &st) != 0) continue;
+		if(!S_ISDIR(st.st_mode)) z += st.st_size; else if(depth < 9) z += extd_size(p, depth + 1);
+	}
+	closedir(d);
+	return z;
+}
+static u8 extd_has_files(const char *dir) // (anything in it : no sizes read)
+{
+	DIR *d = opendir(dir);
+	if(d == NULL) return NO;
+	struct dirent *e; u8 r = NO;
+	while(!r && (e = readdir(d))) r = strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0;
+	closedir(d);
+	return r;
+}
+static void extd_bg(void *a)
+{
+	int u, i; u8 added = NO;
+	(void) a;
+	extd_load();
+	for(u = 0; u < 8; u++) {
+		char g[40]; snprintf(g, sizeof(g), "/dev_usb%03d/GAMEI", u);
+		DIR *d = opendir(g);
+		if(d == NULL) continue;
+		struct dirent *e;
+		while((e = readdir(d))) {
+			if(!extd_id_ok(e->d_name)) continue;
+			char p[80]; int k = extd_find(e->d_name);
+			strcpy((char *) extd_cur, e->d_name); __sync_synchronize();
+			if(extd_halted()) continue;
+			snprintf(p, sizeof(p), "%s/%s/USRDIR", g, e->d_name);
+			if(path_info(p) != _DIRECTORY || (k < 0 && !extd_all())) continue; // (nothing installed ; not in use)
+			if(extd_szn < 64) {
+				u64 z = extd_size(p, 0);
+				if(extd_halted()) continue;
+				strcpy(extd_sz[extd_szn].id, e->d_name); extd_sz[extd_szn].u = u; extd_sz[extd_szn].sz = z; __sync_synchronize(); extd_szn++;
+			}
+			for(i = 0; i < extd_bn; i++) if(strcmp(extd_bj[i].id, e->d_name) == 0) {
+				if(k < 0 && extd_n < MGZ_EXTD_MAX) { strcpy(extd[extd_n].id, extd_bj[i].id); snprintf(extd[extd_n].title, sizeof(extd[0].title), "%s", extd_bj[i].title); k = extd_n++; extd_map(extd[k].id); added = YES; }
+				if(extd_bj[i].path) extd_dates(extd_bj[i].id, extd_bj[i].path);
+			}
+		}
+		closedir(d);
+	}
+	extd_cur[0] = 0;
+	if(added) extd_save();
+	extd_dating = NO;
+	extd_ingame(extd_bj, extd_bn, extd_all()); // (last : 1900+ small files when the list changed)
+	extj_t *j = extd_bj; int jn = extd_bn, done = 0;
+	extd_bj = NULL; extr_run = extd_all(); __sync_synchronize();
+	extd_busy = NO; // (the lists needn't wait for the rest)
+	for(i = 0; extr_run && i < jn && !extr_stop; i++) if(j[i].path) { int w = extr_want(j[i].id, j[i].path); if(w) done++; }
+	if(extr_run && !extr_stop) { if(done) flow_log("ext game data : %d of %d PS3 games not ready for USB installs yet", done, jn); extr_need = done; }
+	extr_run = NO;
+	extd_jfree(j, jn);
+	sysThreadExit(0);
+}
+void extd_bg_start()
+{
+	char p[128]; extd_set_path(p, sizeof(p), "ext_ingame_ids.txt");
+	if(!cobra || extd_busy || extr_run) return;
+	extd_load();
+	if(!extd_all() && extd_n == 0 && path_info(p) != _FILE) return;
+	extd_busy = YES; extd_dating = YES; extd_szn = 0; extr_stop = NO; extd_stop = NO;
+	static u8 ae = NO; if(!ae) { ae = YES; atexit(extr_halt); atexit(extd_dates_wait); }
+	extd_bn = extd_collect(&extd_bj);
+	sys_ppu_thread_t id;
+	if(sysThreadCreate(&id, extd_bg, NULL, 1400, 0x20000, 0, "extd") != 0) { extd_jfree(extd_bj, extd_bn); extd_bj = NULL; extd_dating = NO; extd_busy = NO; }
+}
+static void extd_wait() { if(!extd_busy) return; start_loading(); print_load(MTR("Checking the game data on the USB drives...")); while(extd_busy) usleep(100000); end_loading(); }
+void extd_bg_start();
+static void extd_all_toggle()
+{
+	char p[128], m[64]; int u;
+	extd_set_path(p, sizeof(p), "ext_game_data_all.txt");
+	extj_t *j = NULL; int n;
+	if(!extd_all()) {
+		if((u = extd_pick_drive()) < 0) return;
+		int v;
+		for(v = 0; v < 8; v++) { snprintf(m, sizeof(m), "/dev_usb%03d/GAMEI/" EXTD_MARK, v); if(v != u && path_info(m) == _FILE) unlink(m); }
+		snprintf(m, sizeof(m), "/dev_usb%03d/GAMEI", u); mkdir(m, 0777);
+		snprintf(m, sizeof(m), "/dev_usb%03d/GAMEI/" EXTD_MARK, u);
+		static char *note = "ManaGunZ : PS3 games install their game data to this drive. Don't delete this file.\r\n";
+		if(SaveFile(m, note, strlen(note)) != SUCCESS || SaveFile(p, "1", 1) != SUCCESS) { DrawDialogOK(MTR("Couldn't write to the USB drive.")); return; }
+		extd_all_c = YES;
+	} else {
+		unlink(p);
+		for(u = 0; u < 8; u++) { snprintf(m, sizeof(m), "/dev_usb%03d/GAMEI/" EXTD_MARK, u); if(path_info(m) == _FILE) unlink(m); }
+		extd_all_c = NO;
+	}
+	start_loading();
+	print_load(MTR("Preparing the PS3 games..."));
+	extd_load();
+	if(extd_all()) extd_libfs_on();
+	extd_save();
+	n = extd_collect(&j);
+	extd_ingame(j, n, extd_all());
+	extd_jfree(j, n);
+	end_loading();
+	extr_asked = NO; extr_no = NO; extr_need = 0;
+	if(extd_all()) extr_rescan = YES; else extr_halt(); // (the games' ISOs made ready now, not at the next start)
+}
+// (user) ManaGunZ opened with games not ready : asked, what each answer does said, then a progress bar
+void extr_ask()
+{
+	if(extr_rescan && !extd_busy && !extr_run) {
+		// (12-25 user : "why doesnt it ask after the scan completed" : it was counted in the background first, minutes, nothing on the screen : counted now, then asked)
+		extr_rescan = NO;
+		if(extd_all()) { void extr_start(); drive_job_begin("ext game data (the count)"); start_loading(); extr_start(); end_loading(); drive_job_end(); extd_bg_start(); }
+		return;
+	}
+	if(extr_need <= 0 || extr_asked || extr_run || !extd_all()) return;
+	extr_asked = YES;
+	char yp[140]; extd_set_path(yp, sizeof(yp), "usb_right_yes.txt");
+	u8 known = path_info(yp) == _FILE; // (user : new games done with the scan. Yes said once : not asked again)
+	static char q[900]; int i, n, m = 0, d = 0, bad = 0, w; extj_t *j = NULL;
+	snprintf(q, sizeof(q), MTR("%d PS3 games aren't ready to install game data to the USB drive. Get them ready now?\n\nYes: this changes the game files on your drives, once:\n- It turns on each game's permission to use USB drives.\n- In some games (Unreal Engine 3), file times at an odd second go back one second (FAT32 only stores even ones).\nThe old values are saved.\n\nNo: nothing is changed. Some games will stop at 0%% when they install. You will be asked again at the next start, as long as \"" EXTD_ON_TXT "\" is on."), extr_need);
+	if(!known) {
+		if(DrawDialogYesNo(q) != YES) { extr_no = YES; return; }
+		SaveFile(yp, "1", 1);
+	}
+	static char bn[480]; int bl = 0; bn[0] = 0;
+	extr_no = NO; cancel = NO;
+	start_loading();
+	usleep(50000); // (Draw_Loading puts cancel back to NO as it starts)
+	loading_cancel_ok = CANCEL_KEEPS;
+	prog_bar1_value = 0;
+	print_load(MTR("Getting your PS3 games ready"));
+	drive_job_begin("ext game data");
+	n = extd_collect(&j);
+	w = extr_need;
+	u64 t0 = sysGetSystemTime(), last = 0;
+	for(i = 0; i < n && cancel != YES; i++) {
+		if(j[i].path == NULL || !extr_want(j[i].id, j[i].path)) continue;
+		if(m < 12) flow_log("ext game data : getting ready : %.200s", j[i].path); // (12-25 : it stood at 1 of 2014, nothing said where)
+		u64 tg0 = sysGetSystemTime();
+		int xr = extr_iso(j[i].id, j[i].path);
+		if(sysGetSystemTime() - tg0 > 5000000) flow_log("ext game data : slow : %d s : %.200s", (int) ((sysGetSystemTime() - tg0) / 1000000), j[i].path);
+		if(xr < 0) {
+			if(bl < (int) sizeof(bn) - 90) bl += snprintf(bn + bl, sizeof(bn) - bl, "%.60s\n", j[i].title);
+			char fp[140]; extd_set_path(fp, sizeof(fp), "usb_not_ready.txt");
+			FILE *ff = fopen(fp, bad ? "ab" : "wb"); if(ff) { fputs(j[i].path, ff); fputs("\n", ff); fclose(ff); }
+			bad++;
+		}
+		m++;
+		if(m > w) w = m;
+		prog_bar1_value = (s64) m * 100 / w;
+		u64 now = sysGetSystemTime();
+		if(now - last > 1000000) {
+			last = now; d = (int) ((now - t0) / 1000000 * (w - m) / m);
+			if(m < 5) print_load(MTR("%d of %d games ready"), m, w);
+			else print_load(MTR("%d of %d games ready, about %d min %d s left"), m, w, d / 60, d % 60);
+		}
+	}
+	u8 stopped = cancel == YES; loading_cancel_ok = 0; cancel = NO;
+	drive_job_end();
+	extd_jfree(j, n);
+	prog_bar1_value = -1;
+	end_loading();
+	flow_log("ext game data : %d games looked at in %d s, %d couldn't be made ready%s", m, (int) ((sysGetSystemTime() - t0) / 1000000), bad, stopped ? " (stopped)" : "");
+	extr_need = stopped ? w - m : 0;
+	if(stopped) snprintf(q, sizeof(q), MTR("Stopped. %d games are ready, %d are left. ManaGunZ asks again the next time you open it."), m - bad, extr_need);
+	else if(bad) snprintf(q, sizeof(q), MTR("Done. %d games are ready. %d couldn't be read or changed: their ISOs are broken, or encrypted with no key that fits, or write protected."), m - bad, bad);
+	else snprintf(q, sizeof(q), "%s", MTR("All your PS3 games are ready. They install their game data to the USB drive."));
+	if(known && !stopped && !bad) { show_msg(MTR("New PS3 games are ready for USB installs")); return; }
+	DrawDialogOK(q);
+	if(bad && bad <= 6 && !stopped) DrawDialogOK(bn);
+}
+// ManaGunZ is starting, the games are listed : asked now, before the main screen
+void extr_start()
+{
+	int i, n, c = 0; extj_t *j = NULL; u64 t0 = sysGetSystemTime();
+	if(!cobra || !extd_all()) return;
+	print_load(MTR("Checking your PS3 games for USB installs"));
+	n = extd_collect(&j);
+	for(i = 0; i < n; i++) if(j[i].path && extr_new(j[i].id, j[i].path)) c++;
+	extd_jfree(j, n);
+	flow_log("ext game data : at the start : %d of %d PS3 games not ready (%d ms)", c, n, (int) ((sysGetSystemTime() - t0) / 1000));
+	extr_need = c; extr_asked = NO; extr_rescan = NO;
+	if(c == 0) return;
+	end_loading();
+	extr_ask();
+	start_loading();
+}
+int extd_setting(int toggle) { if(toggle) { extd_wait(); extd_all_toggle(); } return extd_all() ? YES : NO; }
+void extd_quit_wait() { if(!extd_dating) return; extd_stop = YES; start_loading(); print_load(MTR("Finishing the game data check...")); extd_dates_wait(); end_loading(); }
+void ext_game_data_menu()
+{
+	int def = 0;
+	while(1) {
+		extd_load();
+		static char ids[64][12], lb[64][128], tt[64][84];
+		int us[64], n = 0, u, k; char *items[64]; u64 sz[64];
+		for(u = 0; u < 8; u++) {
+			char g[40]; snprintf(g, sizeof(g), "/dev_usb%03d/GAMEI", u);
+			DIR *d = opendir(g);
+			if(d == NULL) continue;
+			struct dirent *e;
+			while((e = readdir(d)) && n < 64) {
+				if(!extd_id_ok(e->d_name)) continue;
+				char p[300]; snprintf(p, sizeof(p), "%s/%s/USRDIR", g, e->d_name);
+				if(path_info(p) != _DIRECTORY) continue; // (GAMEI/<ID> alone : made for the next install)
+				u8 none = !extd_has_files(p);
+				strcpy(ids[n], e->d_name); us[n] = u; sz[n] = 0;
+				for(k = 0; k < extd_szn; k++) if(extd_sz[k].u == u && strcmp(extd_sz[k].id, ids[n]) == 0) sz[n] = extd_sz[k].sz;
+				if(none) sz[n] = 1;
+				tt[n][0] = 0;
+				k = extd_find(ids[n]);
+				if(k >= 0) strcpy(tt[n], extd[k].title);
+				else for(k = 0; k <= game_number; k++) if(list_game_ID[k] && strcmp(list_game_ID[k], ids[n]) == 0) { snprintf(tt[n], sizeof(tt[n]), "%s", list_game_title[k]); break; }
+				if(tt[n][0] == 0) strcpy(tt[n], ids[n]);
+				n++;
+			}
+			closedir(d);
+		}
+		if(n == 0) { DrawDialogOK(MTR("No PS3 game data on the USB drives.")); return; }
+		for(k = 0; k < n; k++) {
+			char s[24]; size_text(sz[k], s, sizeof(s));
+			if(sz[k] == 1) snprintf(lb[k], sizeof(lb[0]), "%.50s  (%s)", tt[k], MTR("empty"));
+			else if(sz[k]) snprintf(lb[k], sizeof(lb[0]), "%.50s  (%s)", tt[k], s); else snprintf(lb[k], sizeof(lb[0]), "%.50s", tt[k]); // (its size not read yet)
+			items[k] = lb[k];
+		}
+		int w = ChooseFromList(MTR("Delete PS3 game data"), NULL, items, NULL, n, def);
+		if(w < 0) return;
+		def = w;
+		char m[500];
+		snprintf(m, sizeof(m), MTR("Delete the game data of %.80s? Its saves are kept."), tt[w]);
+		if(DrawDialogYesNo(m) != YES) continue;
+		start_loading();
+		print_load(MTR("Deleting %s"), tt[w]);
+		strcpy((char *) extd_skip, ids[w]); __sync_synchronize();
+		while(extd_halted()) usleep(5000); // (the background check lets go of it)
+		u8 ok = extd_delete(ids[w], us[w]);
+		extd_skip[0] = 0;
+		end_loading();
+		if(!ok) { DrawDialogOK(MTR("Some files couldn't be deleted.")); continue; }
+		if(extd_db_left(ids[w])) extd_rebuild_ask(MTR("Deleted. The PS3 still lists this game data, and until that is cleared the next install can give error 8002B603."));
+		else DrawDialogOK(MTR("Deleted."));
+	}
 }
 // (12-17) the XMB's "Tools" folder (webMAN folders, ManaGunZ Mod > Tools) : Scan games, Set up covers / icons, both, Refresh XMB
 // entries. An item maps a flag to a one-line file (as the ISOs on internal HDD ones do) and starts ManaGunZ, which runs it
@@ -47335,6 +50477,19 @@ void webman_mygames_patch()
 	char *t = realloc(m, sz + 1);
 	if(t == NULL) { free(m); return; }
 	m = t; m[sz] = 0;
+	// (12-20 user : "on a fresh install it has the Games MGZ Mod folder in webMAN Games, with nothing in it, and I didn't make
+	// folders yet") no folders made (no wm_custom.xml) : no entry anywhere, ours taken out of webMAN's file if it's there
+	if(path_info(WM_CUSTOM_XML) != _FILE) {
+		char *t1 = strstr(m, "<T key=\"wm_custom\">"), *t2 = t1 ? strstr(t1, "</T>") : NULL;
+		if(t1 && t2) { t2 += 4; memmove(t1, t2, strlen(t2) + 1); }
+		char *q1 = strstr(m, "<Q class=\"type:x-xmb/folder-pixmap\" key=\"wm_custom\""), *q2 = q1 ? strstr(q1, "/>") : NULL;
+		if(q1 && q2) { q2 += 2; memmove(q1, q2, strlen(q2) + 1); }
+		int nl = strlen(m);
+		if(nl != sz) { unlink(WM_MYGAMES_XML); SaveFile(WM_MYGAMES_XML, m, nl); flow_log("webMAN's Games MGZ Mod entry : taken out (no folders made yet)"); }
+		unlink(MGZ_MYGAMES_COPY);
+		fb_gamecol(NULL, "");
+		free(m); return;
+	}
 	char *a = strstr(m, "<T key=\"wm_custom\">");
 	// (taken out by Settings "Games MGZ Mod folder in the Game column", now off : put back, after webMAN's items, with its link)
 	if(a == NULL && !get_folder_gamecol() && strstr(m, "</A>") && strstr(m, "<I>")) {
@@ -47792,9 +50947,14 @@ static void p1c_record(int i)
 {
 	if(p1c_wf == NULL || p1c_mount[i] == NULL) return;
 	u8 final = (list_game_platform[i] == ROM_GAME) || (p1c_icon[i] && strstr(p1c_icon[i], "/xmbfit/"));
-	if(!final) return; // (a game without its fitted icon is worked out each time : the list of the ones the PC tool needs)
-	const char *ic = p1c_icon[i] ? p1c_icon[i] : "";
+	// (450 : a game without its fitted icon wasn't saved at all, its webMAN map made again at each run, ~0.9 s for each of ~6700 games) :
+	// saved with "?" for its icon : its map is used again, only its icon is looked for each time
+	const char *ic = final ? (p1c_icon[i] ? p1c_icon[i] : "") : "?";
 	p1c_ent_t *e = p1c_find(i);
+	if(e && strcmp(e->mount, p1c_mount[i]) == 0 && strcmp(e->icon, ic) != 0 && (strcmp(e->icon, "?") == 0 || strstr(e->icon, "_I0.PNG") || !final)) {
+		if(!final) return; // (its fitted icon isn't there now : the saved one is kept, as before)
+		e = NULL; // (it has its icon now : saved with it, not a difference)
+	}
 	if(e) {
 		p1c_checked++;
 		if(strcmp(e->mount, p1c_mount[i]) != 0 || strcmp(e->icon, ic) != 0) {
@@ -47804,7 +50964,7 @@ static void p1c_record(int i)
 	}
 	char line[2600];
 	int l = snprintf(line, sizeof(line), "%016llx\t%s\t%s\n", (unsigned long long) p1c_key(i), p1c_mount[i], ic);
-	if(l > 0 && l < (int) sizeof(line)) { fputs(line, p1c_wf); p1c_written++; { static u64 t_fl = 0; u64 tn = sysGetSystemTime(); if(tn - t_fl > 1000000ULL) { fflush(p1c_wf); t_fl = tn; } } } // (299 flushed every game : ~25 ms each on this drive, 27-35 s per 1000 games : now once a second, a stop loses at most 1 s) // (12-19 user : saved after every single game : a cancel or a power-off at any moment keeps all the games done)
+	if(l > 0 && l < (int) sizeof(line)) { fputs(line, p1c_wf); p1c_written++; { static u64 t_fl = 0; u64 tn = sysGetSystemTime(); if(tn - t_fl > 10000000ULL) { fflush(p1c_wf); t_fl = sysGetSystemTime(); } } } // (299 flushed every game : ~25 ms each on this drive, 27-35 s per 1000 games : now once a second, a stop loses at most 1 s) // (12-19 user : saved after every single game : a cancel or a power-off at any moment keeps all the games done)
 }
 static void p1c_close()
 {
@@ -47816,9 +50976,15 @@ static void p1c_close()
 static void make_webman_xml_i(char *report, int rlen, u8 new_scripts);
 static void make_webman_xml(char *report, int rlen, u8 new_scripts)
 {
+	write_setting(); // (a long job : the settings changed just before it are kept whatever happens)
 	wmx_busy = YES;
+	wmx_part = 0;
+	drive_job_begin("webMAN folders");
 	make_webman_xml_i(report, rlen, new_scripts);
+	drive_job_end();
+	wmx_part = 0;
 	wmx_busy = NO;
+	mgz_uninstall_again(); // (the clean-up list, with what was just made)
 }
 static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 {
@@ -47846,6 +51012,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 	u8 cancel_ok_was = loading_cancel_ok;
 	if(loading_cancel_ok == 0) loading_cancel_ok = CANCEL_KEEPS; // (O stops it : the progress made is saved)
 	wmi_on = YES; // (the NTFS / exFAT maps' index : wmi_save at the end)
+	pk_load();
 	u64 wmi_t0 = sysGetSystemTime();
 	psp_job_n = 0;
 	flow_log("webMAN folders : asked (the drive-number fix %s)", xd_busy ? "busy : stopped first" : "not running");
@@ -47880,7 +51047,9 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 	mkdir(MGZ_XML_DIR, 0777);
 	{ char ip[160]; items_idx_path(ip); Delete(ip); } // (the old index : not for the new file)
 	FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; xmb_items_off = 0;
-	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.txt", "wb");
+	// (12-25 : a stopped job left it with the games reached only : the others vanished from Recently mounted. The old one until the new is whole)
+	xmb_items_whole = NO;
+	xmb_items_f = fopen(MGZ_XML_DIR "/mgz_items.new", "wb");
 	// (12-03 : it hung here once with nothing in the log : each step logged with its time)
 	u64 ts = sysGetSystemTime();
 	flow_log("webMAN folders : started (mgz_items.txt opened %s)", xmb_items_f ? "ok" : "FAILED");
@@ -47904,12 +51073,17 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 	eta_begin(&eta);
 	u64 p1_map = 0, p1_path = 0, p1_icon = 0, p1_t;  // (12-19 : where part 1's 2000 s go : the map, the path look-up, the icon)
 	int p1_nmap = 0, p1_npath = 0;
+	xmb_icons_square(n);
+	eta_begin(&eta);
 	p1c_open(n, mount, icon); // (12-19 : the games worked out at an earlier run : used again while nothing they depend on changed)
 	if(new_scripts && p1c_use) { p1c_use = NO; flow_log("part 1 memory : not used (Make all new scripts : every game worked out again)"); }
 	int p1c_pass, p1c_started1 = NO;
-	for(p1c_pass = 0; p1c_pass < 2 && cancel == NO; p1c_pass++)
+	const u8 p1_two = p1c_use; // (12-25 user : "seems stalled" : nothing saved = nothing to check : one pass, in order)
+	u64 p1_shown = 0;
+	for(p1c_pass = p1_two ? 0 : 1; p1c_pass < 2 && cancel == NO; p1c_pass++)
 	for(i = 0; i < n && cancel == NO; i++) {
-		{
+		if(strcmp(list_game_path[i], "/dev_bdvd") == 0) continue; // (12-25 user : "a random ROMS game in the # folder of PS3") the disc mounted during the job is no game of the folders
+		if(p1_two) {
 			// (pass 0 : the ~1 in 400 games always worked out again, checked against what was saved ; pass 1 : the others)
 			u8 smp = p1c_sample(i);
 			if(p1c_pass == 0 && !smp) continue;
@@ -47967,21 +51141,31 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 			flow_log("webMAN folders : part 1, %d games : the last %d took %llu ms, icons made %d, looks %llu ms ; so far : maps %llu ms (%d), paths %llu ms (%d), icons %llu ms", i, i - i_last, (tn - t_last) / 1000, xmb_icons_made, xmb_t_check / 1000, p1_map / 1000, p1_nmap, p1_path / 1000, p1_npath, p1_icon / 1000);
 			t_last = tn; i_last = i;
 		}
-		if(i % 200 == 0 || i < 400 || (i % 20 == 0 && i < 4000)) { // (12-17 : the first games are slow (each covers folder read once) : the counter moved at every one)
+		if(i % 200 == 0 || i < 400 || (i % 20 == 0 && i < 4000) || sysGetSystemTime() - p1_shown > 1000000) { p1_shown = sysGetSystemTime(); // (and at least once a second) // (12-17 : the first games are slow (each covers folder read once) : the counter moved at every one)
 			prog_bar1_value = i * 100 / n;
 			eta_text(&eta, i, n, YES, left, sizeof(left));
-			hdd_copy_status("Part 1 of 2 : %d / %d games%s  (O : stop, progress will be saved)", i, n, left); // (the same start as the line below : the numbers stay put)
+			hdd_copy_status("Part 1/4 : %d / %d games%s  (O : stop, progress will be saved)", i, n, left); // (the same start as the line below : the numbers stay put)
 		}
 		// a game worked out at an earlier run, nothing it depends on changed since : as it was
 		if(p1c_pass == 1 && p1c_use) {
 			p1c_ent_t *pe = p1c_find(i);
 			// (12-19 : Volleyball's map file deleted, the memory kept giving its path : nothing made) a saved webMAN map file must still be there
-			if(pe && strstr(pe->mount, "/wmtmp/")) {
+			if(pe && strstr(pe->mount, "/tmp/wmtmp/mgz/")) pe = NULL; // (its map in the old folder : made again in WM_MGZ_DIR)
+			if(pe && (strstr(pe->mount, "/wmtmp/") || strstr(pe->mount, "/ntfs_maps/"))) {
 				char dp[WM_MAX_PATH_LEN]; snprintf(dp, sizeof(dp), "%s", pe->mount); psp_url_decode(dp);
-				if(path_info(dp) != _FILE) { flow_log("part 1 memory : its webMAN file is gone : worked out again : %s", list_game_path[i]); pe = NULL; }
+				if(pk_get(list_game_path[i]) == NULL && path_info(dp) != _FILE) { flow_log("part 1 memory : its webMAN file is gone : worked out again : %s", list_game_path[i]); pe = NULL; }
 			}
 			if(pe) {
 				mount[i] = strcpy_malloc(pe->mount);
+				// (or saved with the picture from inside the game : a cover came since)
+				if(strcmp(pe->icon, "?") == 0 || (strstr(pe->icon, "_I0.PNG") && (list_game_havepic[i] & GAMEPIC_COVER2D))) { // (saved without its fitted icon : only the icon looked for)
+					p1_t = sysGetSystemTime();
+					icon[i] = xmb_game_icon(i);
+					p1_icon += sysGetSystemTime() - p1_t;
+					ok_n++; p1c_hits++;
+					p1c_record(i);
+					continue;
+				}
 				icon[i] = pe->icon[0] ? strcpy_malloc(pe->icon) : NULL;
 				ok_n++; p1c_hits++;
 				continue;
@@ -48031,7 +51215,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 			// each one shown and logged : a big ISO on exFAT takes a while to map (the screen looked stuck)
 			prog_bar1_value = i * 100 / n;
 			eta_text(&eta, i, n, YES, left, sizeof(left));
-			hdd_copy_status("Part 1 of 2 : %d / %d games%s  (O : stop, progress will be saved)  -  preparing for webMAN (%s) : %.50s", i, n, left,
+			hdd_copy_status("Part 1/4 : %d / %d games%s  (O : stop, progress will be saved)  -  preparing for webMAN (%s) : %.50s", i, n, left,
 				is_ntfs(gp) ? "NTFS" : "exFAT", list_game_title[i]);
 			flow_log("webMAN folders : preparing %s", gp);
 			u64 tg = sysGetSystemTime();
@@ -48055,6 +51239,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 		p1c_record(i);
 	}
 	p1c_close();
+	wmx_part = 2;
 	flow_log("webMAN folders : part 1 : maps %llu ms (%d games), paths %llu ms (%d games), icons %llu ms", p1_map / 1000, p1_nmap, p1_path / 1000, p1_npath, p1_icon / 1000);
 	xmb_icons_done(); // (the cover thread going on : the PS2 icons made)
 	wm_path_no_make = NO;
@@ -48068,7 +51253,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 			flow_log("webMAN folders : %d games' entries with their drive's new USB number", sw);
 		}
 	}
-	wmi_save();
+	pk_save(); wmi_save();
 	prog_bar1_value = -1;
 	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled.\n"); goto end; }
 
@@ -48085,7 +51270,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 		// new_scripts : all made again (after an update of ManaGunZ) ; else only the missing ones.
 		// (all new : each one is written over, nothing deleted first : deleting ~9000 files while
 		// listing the folder hung on the loading screen)
-		char *bat_dir = "/dev_hdd0/tmp/mgz_bat"; // the startup scripts' copies (.boot)
+		char *bat_dir = MGZ_PS2_DIR; // the startup scripts' copies (.boot), the PS2 games' remounts (.ps2)
 		mkdir(bat_dir, 0777);
 		mkdir("/dev_hdd0/tmp/wm_combo", 0777); // the games' scripts (MGZ_SCRIPT_PREFIX)
 		int nb = 0;
@@ -48094,11 +51279,21 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 		mkdir(MGZ_JUMP_DIR, 0777);
 		mf_begin();
 		// the scripts made before the jump : all made again once (they map the jump script now)
-		if(path_info(MGZ_JUMP_DIR "/.scripts_v1") != _FILE) new_scripts = YES;
+		if(path_info(MGZ_JUMP_DIR "/.scripts_v2") != _FILE) new_scripts = YES;
 		int nb_total = 0; // (the scripts to go through : the time left)
 		for(i = 0; i < n; i++) if(mount[i] && list_game_platform[i] != ROM_GAME && xmb_console(i) != 3) nb_total++;
 		eta_begin(&eta);
-		for(i = 0; i < n && cancel == NO; i++) {
+		// (12-25 : the scripts in shared files, iso_group.h : the games in their IDs' order, those of a file one after the other)
+		isog_q_t *iq = (isog_q_t *) malloc((n > 0 ? n : 1) * sizeof(isog_q_t));
+		int qi, qn = iq ? 0 : n;
+		if(iq) {
+			for(i = 0; i < n; i++) if(mount[i] && list_game_platform[i] != ROM_GAME && xmb_console(i) != 3) { shortcut_title_id(list_game_path[i], iq[qn].id); iq[qn++].i = i; }
+			qsort(iq, qn, sizeof(isog_q_t), isog_q_cmp);
+			if(gp_begin() == NO) flow_log("webMAN folders : the PS2 templates couldn't be written");
+			if(isog_begin() == NO) flow_log("webMAN folders : a script per game (no memory for the shared ones)");
+		}
+		for(qi = 0; qi < qn && cancel == NO; qi++) {
+			i = iq ? iq[qi].i : qi;
 			if(mount[i] == NULL) continue;
 			if(list_game_platform[i] == ROM_GAME) continue; // (RetroArch's : mounted by webMAN's PKGLAUNCH, no script)
 			// PSP : no script, its mount and jump are webMAN commands in a row (xmb_write_games) : with
@@ -48108,7 +51303,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 			if(nb % 200 == 0) {
 				prog_bar1_value = nb_total ? nb * 100 / nb_total : i * 100 / n;
 				eta_text(&eta, nb, nb_total, NO, left, sizeof(left));
-				hdd_copy_status("Part 2 of 2 : %d / %d games%s  (O : stop, progress will be saved)  -  scripts", nb, nb_total, left);
+				hdd_copy_status("Part 2/4 : %d / %d games%s  (O : stop, progress will be saved)  -  scripts", nb, nb_total, left);
 			}
 			char bat[96], sid[10], boot[64];
 			static char body[16384];
@@ -48172,7 +51367,8 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 				// again a second later when its icon wasn't there yet
 				// (the last game isn't a PSP game any more : the launchers' icon isn't put back at startup, mgz_psp_icon_last ;
 				// a PS2 game : its remount kept for the restart after it's quit, MGZ_PS2_LAST ; another : that one gone)
-				char ps2l[600];
+				static char ps2l[2600], mapl[12000];
+				if(!gp_lines(i, mount[i], mapl, sizeof(mapl))) { flow_log("webMAN folders : no room for its map : %s", list_game_path[i]); FREE(mount[i]); continue; }
 				// (a copy made now : once it's done, the updating popup off and "Copied" said : MGZ_POPUP_ON is there only then)
 				char done_l[700] = "";
 				if(mark[0]) {
@@ -48182,40 +51378,54 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 					char tt[120];
 					snprintf(tt, sizeof(tt), "%.100s", list_game_title[i]);
 					{ char *q; for(q = tt; *q; q++) if(*q == ';' || *q == '\n' || *q == '\r') *q = ' '; } // (";" : webMAN's separator)
-					// (no "if" inside another : webMAN's scripts : a jump past it instead)
-					snprintf(done_l, sizeof(done_l), "while copying\nwait 2\nloop\nif not exist " MGZ_POPUP_ON "\ngoto mgzcopied\nend if\n"
-						"/popup.ps3*\ndel " MGZ_POPUP_ON "\nif exist /dev_hdd0/PS2ISO/%s\npopup Copied to the internal HDD : %s\nend if\n:mgzcopied\n", cn2, tt);
+					// (12-26, tested on Frankie : after a mount, webMAN's "goto" and "loop" end the script (the file isn't read again) : the jump to the
+					// disc and Recently mounted never came for a PS2 game. The wait is in a script of its own, called (that one works) ; no "goto" here)
+					// (a title with "if " in it would end webMAN's skipping at the wrong place : not said)
+					if(strcasestr(tt, "if ") || strcasestr(tt, "else")) strcpy(tt, "PS2 game");
+					snprintf(done_l, sizeof(done_l), "call " MGZ_PS2_WAIT "\nif exist " MGZ_POPUP_ON "\n/popup.ps3*\nend if\n"
+						"if not exist /dev_hdd0/PS2ISO/%s\ndel " MGZ_POPUP_ON "\nend if\n"
+						"if exist " MGZ_POPUP_ON "\npopup Copied to the internal HDD : %s\ndel " MGZ_POPUP_ON "\nend if\n", cn2, tt);
 				}
 				if(xmb_console(i) == 1) {
 					char pf[96], pb[1300];
 					snprintf(pf, sizeof(pf), "%s/%s.ps2", bat_dir, sid);
 					int pl = snprintf(pb, sizeof(pb), "if not exist /dev_bdvd/SYSTEM.CNF\n/mount.ps3%s\nend if\n", mount[i]);
-					if(pl > 0 && pl < (int) sizeof(pb)) mf_save('P', sid, pf, pb, pl, new_scripts);
-					snprintf(ps2l, sizeof(ps2l), "fcopy %s=" MGZ_PS2_LAST "\n", pf);
+					// (12-26 : written by the script itself, no file a game)
+					if(pl <= 0 || pl >= (int) sizeof(pb)) ps2l[0] = 0;
+					else if(gp_text(ps2l, sizeof(ps2l), MGZ_PS2_LAST, pb, pl) == 0) { mf_save('P', sid, pf, pb, pl, new_scripts); snprintf(ps2l, sizeof(ps2l), "fcopy %s=" MGZ_PS2_LAST "\n", pf); }
 				} else strcpy(ps2l, "if exist " MGZ_PS2_LAST "\ndel " MGZ_PS2_LAST "\nend if\n");
 				len = snprintf(body, sizeof(body), "if exist " MGZ_PSP_ICON_LAST "\ndel " MGZ_PSP_ICON_LAST "\nend if\ncall " MGZ_PSP_IDLE "\n%s"
-					"%s%smap " MGZ_JUMP_BAT "=" MGZ_JUMP_DIR "/%.2s/%s.bat\n"
-					"%swait 1\nlwait %s\nwait 1\n%s/xmb.ps3$close_all_list\n"
+					"%s%s"
+					// (its jump : written by the shared file of its group ; its name exists for that moment only)
+					"map " ISOG_SEL "/%s=" MGZ_PSP_IDLE "\ncall " MGZ_JUMP_DIR "/%.2s/j.bat\nunmap " ISOG_SEL "/%s\nmap " MGZ_JUMP_BAT "=" MGZ_JUMP_CUR "\n"
+					"%s%swait 1\nlwait %s\nwait 1\n%s/xmb.ps3$close_all_list\n"
 					"/xmb.ps3$focus_category%%20game\n/xmb.ps3$focus_segment_index%%20seg_device\nwait 1\n"
 					"/xmb.ps3$focus_segment_index%%20seg_device\n",
-					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid + 2, sid, xmb_mount_lines(i, mount[i]),
+					ps2l, boot_ok ? "del " MGZ_AUTOEXEC "\n" : "", mark, sid, sid + 2, sid, mapl, xmb_mount_lines(i, mount[i]),
 					// (12-11 user : the jump came before a slow mount (/dev_bdvd is always there) : the disc's own file waited for)
 					xmb_console(i) == 1 ? "/dev_bdvd/SYSTEM.CNF" : (strstr(mount[i], "PS3ISO") || strstr(mount[i], "/GAMES/") || strstr(mount[i], "/GAMEZ/")) ? "/dev_bdvd/PS3_GAME/PARAM.SFO" : "/dev_bdvd",
 					done_l);
 			}
+			// (12-25 : the mount noted for Recently mounted : webMAN's own list has its last 5 only)
+			if(len > 0 && len < (int) sizeof(body) - 1600) len += mount_note_line(list_game_path[i], body + len, sizeof(body) - len);
+			if(iq && isog_put(sid, i, body, len, mount, new_scripts)) { nb++; continue; }
 			if(mf_save('B', sid, bat, body, len, new_scripts) == SUCCESS) {
 				FREE(mount[i]);
 				mount[i] = strcpy_malloc(bat);
 				nb++;
 			}
 		}
+		// (stopped : the file being filled isn't written : without all its games, the entries there now would lose theirs)
+		if(iq) isog_end(mount, new_scripts, cancel == NO);
+		FREE(iq);
 		prog_bar1_value = -1;
 	}
 
 	// the files of the old folders first (their number changes with the lists) : the names listed
 	// first, deleted after (deleting while listing a folder can make the listing start over)
 	// (stopped in part 2 : the old folders stay as they are)
-	if(cancel == YES) { snprintf(report, rlen, "webMAN folders : cancelled (the XMB's folders kept as they were).\n"); goto end; }
+	if(cancel == YES) { mf_end(); // (the last scripts written noted too)
+	 snprintf(report, rlen, "webMAN folders : cancelled (the XMB's folders kept as they were).\n"); goto end; }
 	// from here to the folder lists written : no stop (O) : stopped half-way, the XMB's folders would point at files not
 	// written yet. It takes seconds.
 	// (12-19 user : "now that it saves progress it should have a cancel button") O now stops here too : the lists written stay (each file whole),
@@ -48255,13 +51465,19 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 	// file (PS1 : 6441 games, the folder was empty) : no file has more than XMB_PAGE games ; past
 	// that, a folder per first letter, each in its own file, and a letter past XMB_PAGE in pages.
 	xmb_jump = (char **) calloc(n, sizeof(char *));
+	wmx_part = 3;
 	xmb_jp[0] = 0;
 	int ci = 0; // the consoles' indexes in Games MGZmod > Games
-	for(c = 0; c < 4 && cancel == NO; c++) {
+	for(c = 0; c < 4; c++) {
 		int g = 0;
 		for(i = 0; i < n; i++) if(mount[i] && xmb_console(i) == c) games[g++] = i;
 		count[c] = g;
 		if(g == 0) continue;
+		if(cancel == YES) { // (12-25 : stopped before this one : its old list kept, and its place in the folder)
+			char op[200]; snprintf(op, sizeof(op), "%s/mgz_%s.xml", MGZ_XML_DIR, cons[c]);
+			if(path_info(op) != _FILE) count[c] = 0;
+			ci++; continue;
+		}
 		hdd_copy_status("Folder lists and icons : %s  (O : stop, progress will be saved)", names[c]);
 		char csave[96];
 		xmb_jump_push(ci++, csave);
@@ -48305,7 +51521,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 			for(kk = 0; kk < rom_sys_n && kk < ROM_SYS_MAX; kk++) if(gcnt[kk] > 3000) po[pn++] = kk;
 			static char rom_tb[ROM_SYS_MAX][900]; static char rom_qs[ROM_SYS_MAX][64]; u8 rom_made[ROM_SYS_MAX];
 			memset(rom_made, 0, sizeof(rom_made));
-			for(pp = 0; pp < pn && cancel == NO; pp++) {
+			for(pp = 0; pp < pn; pp++) {
 				kk = po[pp];
 				k = ko[kk];
 				int g = 0;
@@ -48316,6 +51532,10 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 				for(a = 0; rom_sys[k][a] && a < 31; a++) low[a] = isalnum((u8) rom_sys[k][a]) ? tolower((u8) rom_sys[k][a]) : '_';
 				low[a] = 0;
 				snprintf(base, sizeof(base), "rom_%s", low);
+				// (12-25 : stopped before this one : its old list kept, and its place in the folder : they went missing)
+				u8 kept = (cancel == YES);
+				if(kept) { char op[200]; snprintf(op, sizeof(op), "%s/mgz_%s.xml", MGZ_XML_DIR, base); if(path_info(op) != _FILE) continue; }
+				if(!kept) {
 				hdd_copy_status("Folder lists and icons : ROMS / %s  (O : stop, progress will be saved)", rom_sys[k]);
 				flow_log("webMAN folders : ROMS / %s : %d games ; its disc first", rom_sys[k], g);
 				u64 tdisc = sysGetSystemTime();
@@ -48335,8 +51555,9 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 				xmb_prog_sys = rom_sys[k]; xmb_prog_total = g; xmb_prog_done = 0; pic0_made_at = pic0_made;
 				xmb_write_list(base, 4, games, g, mount, icon);
 				xmb_prog_sys = NULL;
-				flow_log("webMAN folders : ROMS / %s : %d games in %d s, %d pictures made%s", rom_sys[k], g, (int) ((sysGetSystemTime() - ts0) / 1000000), pic0_made - pic0_made_at, cancel == YES ? " (cancelled)" : "");
+				flow_log("webMAN folders : ROMS / %s : %d games in %d s, %d entries without files of their own so far, %d pictures made%s", rom_sys[k], g, (int) ((sysGetSystemTime() - ts0) / 1000000), xw_n_now, pic0_made - pic0_made_at, cancel == YES ? " (cancelled)" : "");
 				xmb_jump_pop(rsave);
+				}
 				// the system's icon : RetroArch's, else its default
 				char ip[256], ie[300], te[160];
 				snprintf(ip, sizeof(ip), "%s/%s.png", roms_icons, rom_sys_label(rom_sys[k]));
@@ -48461,13 +51682,17 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 	}
 
 	flow_log("webMAN folders : lists and icons done ; the index files written");
-	xmb_lists_done = YES;
+	flow_log("webMAN folders : ROM entries in shared scripts : %d games, %d scripts written, %d the same, %d not written", rg_games, rg_files, rg_same, rg_bad);
+	rg_games = rg_files = rg_same = rg_bad = 0; FREE(rg_b); rg_n = 0;
+	xmb_items_whole = (cancel == NO);
+	xmb_lists_done = (cancel == NO); // (12-25 : stopped in the lists : the old files not reached were deleted)
 	xmb_old_files_note();
 	loading_cancel_ok = CANCEL_KEEPS; // (the jump scripts : O stops them, the progress made is saved)
 
 	// each game's jump script : the Game column, webMAN Games, My Games' Games MGZmod (its place in
 	// webMAN's list, read from webMAN's mygames.xml), then the folders down to the game
 	{
+		wmx_part = 4;
 		mkdir(MGZ_JUMP_DIR, 0777);
 		int wmi = 2; // webMAN : Setup, its PSP list, then ours
 		int sz = 0;
@@ -48496,6 +51721,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 		// ROMs : no file each (~96000 files took hours) : one file per sub-folder, MGZ_JUMP_DIR/<xx>/roms.txt, a line
 		// per ROM : "<ID>\t<path>\t<jump script, | : a line break>" ; its XMB item writes its ID to MGZ_ROM_WANT
 		// (webMAN's /write.ps3) and starts ManaGunZ, which finds it there (rom_request_launch)
+		isog_q_t *jq = (isog_q_t *) malloc((n > 0 ? n : 1) * sizeof(isog_q_t)); int jn = 0;
 		short *rom_si = (short *) malloc(n * sizeof(short));
 		int rom_n = 0;
 		eta_begin(&eta);
@@ -48517,11 +51743,34 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 				if(si >= 0) sub_made[si] = 1;
 			}
 			if(list_game_platform[i] == ROM_GAME && rom_si && si >= 0) { rom_si[i] = si; rom_n++; continue; } // (below)
-			int l = jump_build(i, wmi, jb, sizeof(jb));
-			snprintf(jp, sizeof(jp), MGZ_JUMP_DIR "/%.2s/%s.bat", sid + 2, sid);
-			mf_save('J', sid, jp, jb, l, new_scripts);
+			(void) jp;
+			if(jq && xmb_console(i) != 3) { strcpy(jq[jn].id, sid); jq[jn++].i = i; } // (below ; PSP : one jump for all, psp_jump_bat)
 			nj++;
 		}
+		// the games' jumps, in shared files (12-26)
+		if(jq && jn && cancel == NO) {
+			isog_t *g = (isog_t *) calloc(1, sizeof(isog_t)); char *t = (char *) malloc(ISOG_MAX + 1); int k, lost = 0, nf = 0;
+			if(g) g->body = (char *) malloc(ISOG_MAX + 1);
+			qsort(jq, jn, sizeof(isog_q_t), isog_q_cmp);
+			if(g && g->body && t) for(k = 0; k <= jn && cancel == NO; k++) {
+				if(k == jn || (k && strncmp(jq[k].id + 2, jq[k - 1].id + 2, 2))) {
+					if(g->n) {
+						char jp2[96], key[8]; snprintf(jp2, sizeof(jp2), MGZ_JUMP_DIR "/%.2s/j.bat", jq[k - 1].id + 2); snprintf(key, sizeof(key), "j_%.2s", jq[k - 1].id + 2);
+						int tl = isog_text_or(g, t, "/write.ps3?f=" MGZ_JUMP_CUR "&t=/xmb.ps3$focus_category%2520game|\n");
+						if(tl > 0) { mf_save('J', key, jp2, t, tl, new_scripts); nf++; } else lost += g->n;
+					}
+					g->n = g->used = g->head = 0;
+					if(k == jn) break;
+				}
+				static char jl[6000];
+				int l = jump_build(jq[k].i, wmi, jb, sizeof(jb)), z = gp_text(jl, sizeof(jl), MGZ_JUMP_CUR, jb, l);
+				if(z == 0 || !isog_add(g, jq[k].id, jl, z)) lost++;
+			}
+			flow_log("webMAN folders : jumps : %d games in %d shared files, %d without", jn, nf, lost);
+			if(g) FREE(g->body);
+			FREE(g); FREE(t);
+		}
+		FREE(jq);
 		// the ROMs' files : by sub-folder
 		if(rom_n && cancel == NO) {
 			int *ord = (int *) malloc(rom_n * sizeof(int));
@@ -48574,7 +51823,7 @@ static void make_webman_xml_i(char *report, int rlen, u8 new_scripts)
 		}
 		prog_bar1_value = -1;
 		// (stopped : the marker not written, every script made again next time)
-		if(cancel == NO) SaveFile(MGZ_JUMP_DIR "/.scripts_v1", "1", 1);
+		if(cancel == NO) SaveFile(MGZ_JUMP_DIR "/.scripts_v2", "1", 1);
 		mf_end();
 		// the old single folder (~100000 files) : deleted in the background once the new ones are all there
 		if(cancel == NO && path_info(MGZ_JUMP_DIR_OLD) == _DIRECTORY) {
@@ -48653,15 +51902,20 @@ end:
 	xmb_old_files_clean(cancel == YES);
 	flow_log("webMAN folders : the old folder files cleaned in %d ms", (int) ((sysGetSystemTime() - t_end) / 1000)); // (the old folder files : now, only when it wasn't stopped)
 	loading_cancel_ok = cancel_ok_was;
-	wmi_save(); // (stopped in part 1 : the maps checked so far kept)
-	wmi_on = NO;
+	pk_save(); wmi_save(); // (stopped in part 1 : the maps checked so far kept)
+	wmi_on = NO; pk_free();
 	flow_log("folders cache : %d games read back, %d made now", fc_hits, fc_made);
 	fc_close();
 	dc_end();
 	pic0_jobs_busy = NO;
 	xmb_icons_done(); // (also when stopped before the end : the cover thread resumed)
-	u8 items_made = (xmb_items_f != NULL);
-	if(xmb_items_f) { u8 cok = (fclose(xmb_items_f) == 0); xmb_items_f = NULL; if(cok) xmb_items_idx_write(); else { FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; } }
+	u8 items_made = (xmb_items_f != NULL && xmb_items_whole);
+	if(xmb_items_f) {
+		u8 cok = (fclose(xmb_items_f) == 0); xmb_items_f = NULL;
+		if(cok && xmb_items_whole) { unlink(MGZ_XML_DIR "/mgz_items.txt"); rename(MGZ_XML_DIR "/mgz_items.new", MGZ_XML_DIR "/mgz_items.txt"); cok = (path_info(MGZ_XML_DIR "/mgz_items.txt") == _FILE); }
+		else { cok = NO; unlink(MGZ_XML_DIR "/mgz_items.new"); }
+		flow_log("webMAN folders : mgz_items.txt : %s", cok ? "the new one" : xmb_items_whole ? "NOT written" : "stopped : the old one kept");
+		if(cok) xmb_items_idx_write(); else { FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; } }
 	if(xd_after_folders) { xd_after_folders = NO; xmb_drives_quiet = YES; xmb_drives_check(); xmb_drives_quiet = NO; }
 	// (in the background : it took 7 min on Frankie to change 2 of its 161 files, Settings waited for it)
 	// (12-03 : it read the 95 MB items file under Settings, every small read waited minutes : left for the next start, the
@@ -49030,8 +52284,8 @@ void XMB_shortcuts()
 		// made from the current game list (no "Scan games first" question : Settings > Scan games does that)
 		char *it3[2] = {MTR("Make scripts only for changed game paths (Added/Deleted title paths) (Faster)"), MTR("Make all new scripts")};
 		char *he3[2] = {
-			MTR("Only new and changed games' scripts are written, the rest are kept. Faster."),
-			MTR("Every game's script made again (once after ManaGunZ is updated).")};
+			MTR("Only new and changed games' scripts are written, the rest are kept. Faster. It uses the current games list: run Scan games first if you added, moved or deleted games."),
+			MTR("Every game's script is made again. Slower: only needed if games stop mounting from the XMB. It uses the current games list: run Scan games first if you added, moved or deleted games.")};
 		int ns = ChooseFromList(MTR("webMAN XMB folders : the mount scripts"), MTR("O : cancel"), it3, he3, 2, 0);
 		if(ns < 0) return;
 		char r[600] = {0};
@@ -49832,7 +53086,7 @@ int init_ManaGunZ()
 			if(((ra_quit || ra_return) && rom_xdisc_was) || pkg_rom[0]) rom_disc_started = YES;
 			flow_log("ROM disc : ManaGunZ started from it%s : left mounted", ra_quit ? " (back from RetroArch's Quit)" : ra_return ? " (back from RetroArch)" : "");
 			{ char hp[160]; sprintf(hp, "/dev_hdd0/game/%s/USRDIR/setting/ra_launch_history.txt", ManaGunZ_id); FILE *hf = fopen(hp, "ab");
-			  if(hf) { fprintf(hf, "uptime %llu s : ManaGunZ start with the ROM disc : ra_quit %d ra_return %d rom_disc_was %d rom_xdisc_was %d rom_disc_boot %d pkg_rom %d -> rom_disc_started %d\n", (unsigned long long)(sysGetSystemTime() / 1000000), ra_quit, ra_return, rom_disc_was, rom_xdisc_was, rom_disc_boot, pkg_rom[0] != 0, rom_disc_started); fclose(hf); } }
+			  if(hf) { char hl[320]; snprintf(hl, sizeof(hl), "uptime %llu s : ManaGunZ start with the ROM disc : ra_quit %d ra_return %d rom_disc_was %d rom_xdisc_was %d rom_disc_boot %d pkg_rom %d -> rom_disc_started %d\n", (unsigned long long)(sysGetSystemTime() / 1000000), ra_quit, ra_return, rom_disc_was, rom_xdisc_was, rom_disc_boot, pkg_rom[0] != 0, rom_disc_started); fputs(hl, hf); fclose(hf); } }
 		}
 		{sys_map_path("/dev_flash/sys/external/libfs.sprx", NULL);}
 		{sys_map_path("/dev_flash/vsh/module/explore_plugin.sprx", NULL);}
@@ -50097,6 +53351,8 @@ u8 HoldCircleDelay()
 		if(start==0) return NO;
 		
 		u64 end = nTime();
+		// (a slow frame isn't time held : one press while ManaGunZ was busy counted as seconds, and it quit)
+		if(WaitToUnload && end > WaitToUnload && end - WaitToUnload > n_ms(200)) { start += end - WaitToUnload - n_ms(16); SetHold(BUTTON_CIRCLE, start); }
 		
 		TimeCircle = end - start;
 		
@@ -53315,6 +56571,13 @@ void show_msg_RootDisplay()
 
 //**** Option ****
 
+static u8 fm_same_drive(const char *a, const char *b) // ("/exFAT130:/x" and "/exFAT130:/y" ; as Move does it)
+{
+	if(*a == '/') a++;
+	if(*b == '/') b++;
+	int la = strcspn(a, "/"), lb = strcspn(b, "/");
+	return la > 0 && la == lb && strncmp(a, b, la) == 0;
+}
 // Undo move / copy : the last paste's
 static void undo_clear()
 {
@@ -53497,8 +56760,11 @@ void Option(char *item)
 			undo_add(copy_src, copy_dst, existed);
 			
 		} else {
+			// (12-24 user : N64 folders moved on the same SD card took minutes : every file's size was added up first. A move on the same
+			// drive is only a rename : nothing to add up)
 			start_gathering();
 			for(i=0; i<=option_copy_N; i++){
+				if(option_cut == YES && fm_same_drive(option_copy[i], pdst)) continue;
 				get_size(option_copy[i]);
 			}
 			end_gathering();
@@ -54772,6 +58038,14 @@ u8 window_input()
 						read_game_setting(-1);
 						if( MountGame(IsoPath) == SUCCESS) {
 							finalize_FileExplorer();
+							if(ps3_direct_eb[0]) {
+								end_Load_GAMEPIC();
+								end_load_CURPIC();
+								sysModuleUnload(SYSMODULE_PNGDEC);
+								sysModuleUnload(SYSMODULE_JPGDEC);
+								ioPadEnd();
+								ps3_direct_go();
+							}
 							exit(0);
 						}
 					}
@@ -55634,6 +58908,9 @@ void Draw_HELP()
 	if(item_is(STR_WM_CHECK)) {
 		help_wrap(x, y, 780, 18, MTR("Shows what webMAN MOD needs to mount the last game at startup, and what's missing."));
 	} else
+	if(item_is(MTR(DRIVE_OUT_TXT))) {
+		help_wrap(x, y, 780, 18, MTR(DRIVE_OUT_HELP));
+	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
 		help_wrap(x, y, 780, 18, STR_SCAN_NEW_GAMES_HELP);
 	} else
@@ -55660,6 +58937,12 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_HDD_KEEP)) {
 		help_wrap(x, y, 780, 18, STR_HDD_KEEP_HELP);
+	} else
+	if(item_is(MTR(EXTD_ON_TXT))) {
+		help_wrap(x, y, 780, 18, MTR(EXTD_ON_HELP));
+	} else
+	if(item_is(MTR(EXTD_TXT))) {
+		help_wrap(x, y, 780, 18, MTR(EXTD_HELP));
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		help_wrap(x, y, 780, 18, STR_HDD_COPIES_HELP);
@@ -55694,6 +58977,15 @@ void Draw_HELP()
 	if(item_is(STR_DIRECT_ALL)) {
 		help_wrap(x, y, 780, 18, STR_DIRECT_ALL_HELP);
 	} else
+	if(item_is(MTR(DIRECT_PS3_TXT))) {
+		help_wrap(x, y, 780, 18, MTR("On: a PS3 game picked in ManaGunZ starts right after it's mounted, without going to the XMB. Off: it's only mounted. If a game stays on a black screen, turn this off and start that game from its disc icon on the XMB."));
+	} else
+	if(item_is(MTR(XMB_BIGICON_TXT))) {
+		help_wrap(x, y, 780, 18, MTR("On: the selected game's icon stays as large as it is when you press Triangle. Off: the normal size."));
+	} else
+	if(item_is(MTR(XMB_KEEPCOVER_TXT))) {
+		help_wrap(x, y, 780, 18, MTR("On: the XMB view keeps the selected game's large cover on the right. Off: only the small icons are shown."));
+	} else
 	if(item_is(STR_FOLDER_GAMECOL)) {
 		help_wrap(x, y, 780, 18, STR_FOLDER_GAMECOL_HELP);
 	} else
@@ -55710,7 +59002,9 @@ void Draw_HELP()
 		help_wrap(x, y, 780, 18, STR_JUMP_LAST_HELP);
 	} else
 	if(item_is(STR_ROM_240P)) {
-		help_wrap(x, y, 780, 18, STR_ROM_240P_HELP);
+		if(ITEMS_VALUE_POSITION[ITEMS_POSITION] == ROM240_CHOSEN)
+			help_wrap(x, y, 780, 18, MTR("Press X on \"Chosen consoles\" to tick the consoles to play in 240p. Game & Watch games don't have 240p, so they aren't in the list."));
+		else help_wrap(x, y, 780, 18, STR_ROM_240P_HELP);
 	} else
 	if(item_is(STR_RA_43)) {
 		help_wrap(x, y, 780, 18, STR_RA_43_HELP);
@@ -55825,6 +59119,9 @@ void Draw_HELP()
 	} else
 	if(item_is(STR_CLEAN_SYSCALL)) {
 		help_wrap(x, y, 780, 18, STR_CLEAN_SYSCALL_DESC);
+	} else
+	if(item_is(MTR(PD_XMB_TXT))) {
+		help_wrap(x, y, 780, 18, MTR("For a game that stays on a black screen with direct boot. On: ManaGunZ mounts it and goes to the XMB. Start it there from its disc icon."));
 	} else
 	if(item_is(STR_DIRECT_BOOT)) {
 		help_wrap(x, y, 780, 18, STR_DIRECT_BOOT_DESC);
@@ -60758,6 +64055,10 @@ void init_PS3_GAME_MENU()
 	
 	add_item_MENU(STR_DIRECT_BOOT, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = direct_boot;
+	if(list_game_ID[position] && strlen(list_game_ID[position]) >= 9) {
+		add_item_MENU(MTR(PD_XMB_TXT), ITEM_TOGGLE);
+		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = pd_xmb_listed(list_game_ID[position]);
+	}
 	
 	if(PEEKnPOKE) {
 		add_item_MENU(STR_CLEAN_SYSCALL, ITEM_TOGGLE);
@@ -60767,8 +64068,10 @@ void init_PS3_GAME_MENU()
 		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = change_IDPS;
 	}
 	
+	if(!cobra) { // (Cobra : automatic for every game, ext_game_data_menu)
 	add_item_MENU(STR_EXT_GAME_DATA, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = ext_game_data;
+	}
 	
 	if(iso || HEN) {
 		add_item_MENU(STR_PAYLOAD, ITEM_LOCKED);
@@ -60953,6 +64256,9 @@ void init_PS3_GAME_MENU()
 
 void PS3_GAME_MENU_UPDATE()
 {
+	if(item_is(MTR(PD_XMB_TXT))) {
+		pd_xmb_set(list_game_ID[position], ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
 	if(item_is(STR_DIRECT_BOOT)) {
 		direct_boot = ITEMS_VALUE_POSITION[ITEMS_POSITION];
 	} else 
@@ -62740,6 +66046,17 @@ void close_SETTINGS()
 	free_MENU();
 }
 
+// (an exFAT drive's port : 128-130 are the PS3's own card slots, not USB)
+static const char *exfat_port(char *mp)
+{
+	static char t[16];
+	int i = exFAT_get_idx(mp);
+	if(i == 130) return "SD card";
+	if(i == 129) return "CompactFlash";
+	if(i == 128) return "Memory Stick";
+	snprintf(t, sizeof(t), "dev_usb%03d", i);
+	return t;
+}
 char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 {
 	if(str_format==NULL) return NULL;
@@ -62797,7 +66114,7 @@ char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 				sprintf(Row, "dev_usb%03d", NTFS_Test_Device(MountPoint));
 			} else
 			if( exFAT ) {
-				sprintf(Row, "dev_usb%03d", exFAT_get_idx(MountPoint));
+				sprintf(Row, "%s", exfat_port(MountPoint));
 			} 
 			else {
 				strcpy(Row, MountPoint);
@@ -62810,7 +66127,7 @@ char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 				sprintf(Row, "dev_usb%03d:%s", NTFS_Test_Device(MountPoint), MountPoint);
 			} else
 			if( exFAT ) {
-				sprintf(Row, "dev_usb%03d;%s", exFAT_get_idx(MountPoint), MountPoint);
+				sprintf(Row, "%s;%s", exfat_port(MountPoint), MountPoint);
 			} 
 			else {
 				strcpy(Row, MountPoint);
@@ -62833,7 +66150,7 @@ char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 					sprintf(Row, "%s (dev_usb%03d:%s)", DeviceInfo.Label, NTFS_Test_Device(MountPoint), MountPoint);
 				} else
 				if( exFAT ) {
-					sprintf(Row, "%s (dev_usb%03d:%s)", DeviceInfo.Label, exFAT_get_idx(MountPoint), MountPoint);
+					sprintf(Row, "%s (%s:%s)", DeviceInfo.Label, exfat_port(MountPoint), MountPoint);
 				} 
 				else {
 					sprintf(Row, "%s (%s)", DeviceInfo.Label, MountPoint);
@@ -62844,7 +66161,7 @@ char *FM_GetContent(char *str_format, char *MountPoint, DeviceInfo_t DeviceInfo)
 					sprintf(Row, "dev_usb%03d:%s", NTFS_Test_Device(MountPoint), MountPoint);
 				} else
 				if( exFAT ) {
-					sprintf(Row, "dev_usb%03d:%s", exFAT_get_idx(MountPoint), MountPoint);
+					sprintf(Row, "%s:%s", exfat_port(MountPoint), MountPoint);
 				} else
 				{
 					strcpy(Row, MountPoint);
@@ -63079,8 +66396,11 @@ static void init_SETTINGS_items()
 		GAMELIST_prev_path(prev);
 		if(path_info(prev) == _FILE) add_item_MENU(STR_RESTORE_GAMELIST, ITEM_TEXTBOX);
 	}
+	add_item_MENU(MTR(DRIVE_OUT_TXT), ITEM_TEXTBOX);
 	add_item_MENU(STR_DIRECT_ALL, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_all();
+	add_item_MENU(MTR(DIRECT_PS3_TXT), ITEM_TOGGLE);
+	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_direct_ps3();
 
 // RETROARCH & ROMS
 	st_step(__LINE__);
@@ -63089,7 +66409,12 @@ static void init_SETTINGS_items()
 	// (12-19 user : "Use 4:3 aspect ratio in RetroArch" is gone : RetroArch follows the PS3's own TV type)
 	add_item_MENU(STR_DISC_KEYS, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_disc_keys();
-	add_item_MENU(STR_ROM_240P, ITEM_TOGGLE);
+	add_item_MENU(STR_ROM_240P, ITEM_TEXTBOX);
+	add_item_value_MENU(MTR("Off"));
+	add_item_value_MENU(MTR("On"));
+	add_item_value_MENU(MTR("On except Vectrex and Game & Watch"));
+	add_item_value_MENU(MTR("Chosen consoles"));
+	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_rom_240p();
 	add_item_MENU(STR_RA_PAD, ITEM_TOGGLE);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_ra_pad();
@@ -63159,7 +66484,7 @@ static void init_SETTINGS_items()
 	add_title_MENU(STR_SEC_RECENT);
 	
 	add_item_MENU(STR_RECENT_N, ITEM_TEXTBOX);
-	for(i = 0; i < 7; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
+	for(i = 0; i < RECENT_NCH; i++) add_item_value_MENU((char *) RECENT_LABELS[i]);
 	ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_recent_choice();
 	ITEMS_VALUE_SHOW[ITEMS_NUMBER] = YES;
 	add_item_MENU(STR_RECENT_CLEAR, ITEM_TEXTBOX);
@@ -63171,6 +66496,11 @@ static void init_SETTINGS_items()
 	add_title_MENU(STR_SEC_DRIVES);
 	
 	add_item_MENU(STR_HDD_COPIES, ITEM_TEXTBOX);
+	if(cobra) {
+		add_item_MENU(MTR(EXTD_ON_TXT), ITEM_TOGGLE);
+		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = extd_setting(NO);
+		add_item_MENU(MTR(EXTD_TXT), ITEM_TEXTBOX);
+	}
 	add_item_MENU(STR_HDD_KEEP, ITEM_TEXTBOX); // (Unlimited, 1, 2 ... 127 : left / right)
 	add_item_value_MENU(STR_MGZ_UNLIM);
 	for(i = 1; i <= 127; i++) { char v[8]; sprintf(v, "%d", i); add_item_value_MENU(v); }
@@ -63285,6 +66615,12 @@ static void init_SETTINGS_items()
 			add_item_MENU(STR_SHOW_GAMECASE, ITEM_TOGGLE);
 			ITEMS_VALUE_POSITION[ITEMS_NUMBER] = Show_GameCase;
 		}
+	}
+	if(UI_position==XMB) { // (12-23 user : "the toggle to keep the large cover icon in the XMB clone")
+		add_item_MENU(MTR(XMB_KEEPCOVER_TXT), ITEM_TOGGLE);
+		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_bigcover();
+		add_item_MENU(MTR(XMB_BIGICON_TXT), ITEM_TOGGLE);
+		ITEMS_VALUE_POSITION[ITEMS_NUMBER] = get_xmb_bigicon();
 	}
 	
 	if(UI_position==FLOW || UI_position==XMB) {
@@ -63702,11 +67038,22 @@ void update_SETTINGS()
 	if(item_is(STR_HDD_KEEP)) {
 		set_hdd_keep(ITEMS_VALUE_POSITION[ITEMS_POSITION]); // (0 : unlimited ; applied at the next copy / start)
 	} else
+	if(item_is(MTR(EXTD_ON_TXT))) {
+		if(ITEMS_VALUE_POSITION[ITEMS_POSITION] != extd_setting(NO)) ITEMS_VALUE_POSITION[ITEMS_POSITION] = extd_setting(YES); // (no drive : stays off)
+	} else
 	if(item_is(STR_JUMP_LAST)) {
 		set_jump_last(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
 	if(item_is(STR_ROM_240P)) {
-		set_rom_240p(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+		int v = ITEMS_VALUE_POSITION[ITEMS_POSITION];
+		if(v != ROM240_CHOSEN) set_rom_240p(v < ROM240_CHOSEN ? v : ROM240_ON);
+		else if(get_rom_240p() != ROM240_CHOSEN) {
+			// (in the open list of values : asked at X (SETTINGS_CROSS) ; reached with Square / Triangle : asked now ; left with O : as before)
+			if(MENU_LVL != LVL_VALUE) {
+				if(NewPad(BUTTON_SQUARE) || NewPad(BUTTON_TRIANGLE)) rom_240p_choose();
+				ITEMS_VALUE_POSITION[ITEMS_POSITION] = get_rom_240p();
+			}
+		}
 	} else
 	if(item_is(STR_RA_43)) {
 		set_ra_43(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
@@ -63758,6 +67105,15 @@ void update_SETTINGS()
 	if(item_is(STR_DIRECT_ALL)) {
 		set_direct_all(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
+	if(item_is(MTR(DIRECT_PS3_TXT))) {
+		set_direct_ps3(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(MTR(XMB_KEEPCOVER_TXT))) {
+		set_xmb_bigcover(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
+	if(item_is(MTR(XMB_BIGICON_TXT))) {
+		set_xmb_bigicon(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
+	} else
 	if(item_is(STR_FOLDER_GAMECOL)) {
 		set_folder_gamecol(ITEMS_VALUE_POSITION[ITEMS_POSITION] ? YES : NO);
 	} else
@@ -63791,6 +67147,7 @@ void update_SETTINGS()
 	} else 
 	if(item_is(STR_XMB_PRIO)) {
 		XMB_priority = ITEMS_VALUE_POSITION[ITEMS_POSITION];
+		write_setting(); // (12-25 user : "chose to pin, it isn't pinned" : saved only when Settings closed, a freeze in a job started there lost it)
 	} else 
 	if(item_is(STR_SIDE_MENU)) {
 		Use_SideMenu = ITEMS_VALUE_POSITION[ITEMS_POSITION];
@@ -63873,7 +67230,7 @@ void update_SETTINGS()
 		if(ok == SUCCESS) {
 			if(on) Delete(WM_LASTGAME_OFF_FLAG);
 			else {
-				mkdir(WM_MGZ_DIR, 0777);
+				mkdir("/dev_hdd0/tmp/wmtmp", 0777); mkdir("/dev_hdd0/tmp/wmtmp/mgz", 0777);
 				FILE *ff = fopen(WM_LASTGAME_OFF_FLAG, "wb");
 				if(ff) fclose(ff);
 			}
@@ -64122,6 +67479,111 @@ int settings_scan_games()
 
 // (user 12-11) Settings "Scan games, then covers list for the PC" : the scan, then (not stopped) the games still missing a
 // cover listed : the drive picker asks for a FAT32 USB drive (plugged in then) and puts the list and the PC tool on it
+// (12-25 user : "add the option to remove a drive's games from the list") the drives in the game list (connected or not) with their
+// games, ticked ones taken out of the list : no file touched. The list before is kept ("Restore previous game list backup")
+#define DRIVE_OUT_MAX	40
+#define DRIVE_OUT_KINDS	120	// (the user's ROM drive : 40)
+typedef struct { char name[48]; int n; u8 here; int nk; char kind[DRIVE_OUT_KINDS][24]; int kn[DRIVE_OUT_KINDS]; } drive_out_t;
+static u8 drive_out_name(const char *p, char *out, int len)
+{
+	if(p == NULL || p[0] != '/') return NO;
+	const char *e = strchr(p + 1, '/');
+	int l = e ? (int) (e - p - 1) : 0;
+	if(l <= 0 || l >= len) return NO;
+	memcpy(out, p + 1, l); out[l] = 0;
+	return YES;
+}
+static int drive_out_cmp(const void *a, const void *b)
+{
+	const drive_out_t *x = (const drive_out_t *) a, *y = (const drive_out_t *) b;
+	if(x->here != y->here) return x->here ? 1 : -1; // (the ones not connected first)
+	return y->n - x->n;
+}
+static void drive_games_remove()
+{
+	static const char *PK[] = {"?", "PS3", "PS2", "PS1", "PSP", "PS3", "PS2", "PS1", "PSP"};
+	static char txt[DRIVE_OUT_MAX][160];
+	char *items[DRIVE_OUT_MAX], nm[48];
+	u8 ticked[DRIVE_OUT_MAX];
+	int nd = 0, d, k, lost = 0;
+	s64 i;
+	drive_out_t *D = (drive_out_t *) calloc(DRIVE_OUT_MAX, sizeof(drive_out_t));
+	if(D == NULL) return;
+	start_loading(); refresh_devices_if_changed(); end_loading(); // (connected or not : now)
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] == BDVD || !drive_out_name(list_game_path[i], nm, sizeof(nm))) continue;
+		for(d = 0; d < nd && strcmp(D[d].name, nm) != 0; d++);
+		if(d == nd) {
+			if(nd == DRIVE_OUT_MAX) { lost++; continue; }
+			strcpy(D[d].name, nm);
+			D[d].here = rom_drive_here(list_game_path[i]);
+			nd++;
+		}
+		D[d].n++;
+		char kd[64];
+		if(list_game_platform[i] == ROM_GAME) rom_system(list_game_path[i], kd, sizeof(kd));
+		else snprintf(kd, sizeof(kd), "%s", list_game_platform[i] <= ISO_PSP ? PK[list_game_platform[i]] : "?");
+		kd[23] = 0;
+		for(k = 0; k < D[d].nk && strcmp(D[d].kind[k], kd) != 0; k++);
+		if(k == D[d].nk) { if(k == DRIVE_OUT_KINDS) continue; strcpy(D[d].kind[k], kd); D[d].nk++; }
+		D[d].kn[k]++;
+	}
+	if(lost) flow_log("drive's games out : more than %d drives in the list", DRIVE_OUT_MAX);
+	if(nd == 0) { free(D); show_msg(MTR("The game list is empty.")); return; }
+	qsort(D, nd, sizeof(drive_out_t), drive_out_cmp);
+	for(d = 0; d < nd; d++) {
+		int nl = strlen(D[d].name);
+		if(nl > 1 && D[d].name[nl - 1] == ':') nl--; // ("exFAT130:")
+		int l = snprintf(txt[d], sizeof(txt[d]), "%.*s%s : %d (", nl, D[d].name, D[d].here ? "" : MTR(" (not connected)"), D[d].n), t;
+		for(t = 0; t < 3; t++) { // (its three biggest systems)
+			int b = -1;
+			for(k = 0; k < D[d].nk; k++) if(D[d].kn[k] > 0 && (b < 0 || D[d].kn[k] > D[d].kn[b])) b = k;
+			if(b < 0) break;
+			l += snprintf(txt[d] + l, sizeof(txt[d]) - l, "%s%s", t ? ", " : "", D[d].kind[b]);
+			D[d].kn[b] = 0;
+		}
+		snprintf(txt[d] + l, sizeof(txt[d]) - l, "%s)", D[d].nk > 3 ? "..." : "");
+		items[d] = txt[d];
+	}
+	memset(ticked, 0, sizeof(ticked));
+	int c = ChooseManyFromList(MTR(DRIVE_OUT_TXT), MTR("Only the list changes : no file is deleted"), items, nd, ticked, MTR("Remove from the list"));
+	int out = 0; u8 any_here = NO;
+	if(c > 0) for(d = 0; d < nd; d++) if(ticked[d]) { out += D[d].n; if(D[d].here) any_here = YES; }
+	if(out == 0) { free(D); return; }
+	char msg[480];
+	snprintf(msg, sizeof(msg), MTR("Take %d games out of the list ?\n\nNo file is deleted. The list as it is now is kept as a backup."), out);
+	if(any_here) { int l = strlen(msg); snprintf(msg + l, sizeof(msg) - l, "\n\n%s", MTR("One of these drives is connected : its games come back at the next scan that includes it.")); }
+	if(DrawDialogYesNo(msg) != YES) { free(D); return; }
+	u8 *del = (u8 *) calloc(game_number + 2, 1);
+	if(del == NULL) { free(D); return; }
+	start_loading();
+	print_head(MTR(DRIVE_OUT_TXT));
+	pause_Load_GAMEPIC();
+	glc_wait(); // (a save under way : finished first)
+	{
+		char prev[128], cur[256];
+		GAMELIST_prev_path(prev); GAMELIST_cache_path(cur);
+		copy_cancel = NO;
+		Delete(prev);
+		if(CopyFile(cur, prev) != SUCCESS) { Delete(prev); flow_log("drive's games out : no backup made of the list"); }
+	}
+	for(i = 0; i <= game_number; i++) {
+		if(list_game_platform[i] == BDVD || !drive_out_name(list_game_path[i], nm, sizeof(nm))) continue;
+		for(d = 0; d < nd; d++) if(ticked[d] && strcmp(D[d].name, nm) == 0) { del[i] = 1; break; }
+	}
+	out = remove_GAMELIST_many(del);
+	if(position < 0) position = 0;
+	for(d = 0; d < nd; d++) if(ticked[d]) flow_log("drive's games out : %s : %d games", D[d].name, D[d].n);
+	sort_GAMELIST(); // (sorted and saved)
+	resume_Load_GAMEPIC();
+	end_loading();
+	free(del); free(D);
+	init_Load_GAMEPIC();
+	init_SETTINGS();
+	snprintf(msg, sizeof(msg), MTR("%d games taken out of the list, %d left."), out, (int) game_number + 1);
+	show_msg(msg);
+}
+
 static void scan_then_covers_list()
 {
 	if(settings_scan_games() != SUCCESS) return;
@@ -64274,6 +67736,12 @@ u8 SETTINGS_CROSS()
 			show_msg(msg);
 		}
 	} else
+	if(item_is(STR_ROM_240P)) {
+		// (12-24 user : the consoles are asked when "Chosen consoles" is picked, no setting of their own)
+		if(ITEMS_VALUE_POSITION[ITEMS_POSITION] == ROM240_CHOSEN) rom_240p_choose();
+		ITEMS_VALUE_POSITION[ITEMS_POSITION] = get_rom_240p();
+		MENU_LVL = LVL_ITEMS;
+	} else
 	if(item_is(STR_RECHECK_COVERS)) {
 		recheck_all_covers();
 		show_msg(MTR("Checking the covers : it runs in the background (top right corner)."));
@@ -64284,6 +67752,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_SCAN_NEW_GAMES)) {
 		settings_scan_games();
+	} else
+	if(item_is(MTR(DRIVE_OUT_TXT))) {
+		drive_games_remove();
 	} else
 	if(item_is(STR_SCAN_COVERS)) {
 		scan_then_covers_list();
@@ -64320,6 +67791,9 @@ u8 SETTINGS_CROSS()
 	} else
 	if(item_is(STR_HDD_COPIES)) {
 		hdd_copies_menu();
+	} else
+	if(item_is(MTR(EXTD_TXT))) {
+		ext_game_data_menu();
 	} else
 	if(item_is(STR_DEL_PKGS)) {
 		delete_package_files();
@@ -68623,7 +72097,7 @@ void Draw_XMB_LINES()
 		// (12-17 user : Brainpipe "a nice cover, then a stretched icon") the slot's picture was an 80 x 80 icon, a square one is
 		// "a cover" by its shape : drawn in the tall cover frame it was stretched. The real cover (big) wins when it's loaded ; a
 		// PSP picture that isn't taller than wide isn't drawn in the frame at all
-		if(gp2d && big) gp2d = NO;
+		if(gp2d && (big || !get_xmb_bigcover())) gp2d = NO; // (the setting off : no large picture at all)
 		if(gp2d && (list_game_platform[position] == ISO_PSP || list_game_platform[position] == JB_PSP) && GAMEPIC[bslot].width >= GAMEPIC[bslot].height) gp2d = NO;
 		{ // (12-17 user : "the cover was right, then a stretched icon" : what the big picture is made from, a line at each change)
 			static int lg_pos = -1, lg_type = -1, lg_w = -1, lg_h = -1, lg_cw = -1, lg_ch = -1, lg_big = -1, lg_gp = -1;
@@ -68743,7 +72217,7 @@ void update_XMB_LINES()
 	TranslateTo(&ITEM_moveX[XMB_V_position[XMB_H_position]], x);
 	TranslateTo(&ITEM_moveY[XMB_V_position[XMB_H_position]], y);
 	
-	if(MENU) 
+	if(MENU || (get_xmb_bigicon() && XMB_H_position != XMB_COLUMN_SETTINGS)) // (12-24 user : the triangle menu's large icon, kept)
 		TranslateTo(&ITEM_moveZ[XMB_V_position[XMB_H_position]], 0.0);
 	else 
 		TranslateTo(&ITEM_moveZ[XMB_V_position[XMB_H_position]], 10.0);
@@ -69232,6 +72706,7 @@ void input_MAIN()
 
 	// O held : ManaGunZ quits (the XMB's ROMS folders : left / right, not O)
 	if(HoldCircleDelay()) {
+		extd_quit_wait();
 		//end_PlugAndPlay();
 		//end_MemMonitor();
 		end_Load_GAMEPIC();
@@ -69314,8 +72789,9 @@ void input_MAIN()
 #endif
 			if(keep_loading) {
 				print_load(" ");
-				print_load(MTR("Game mounted : going back to the XMB."));
-				print_load(MTR("The game will be there in a few seconds (the screen may stay black for a moment)."));
+				if(ps3_direct_eb[0]) print_load(MTR("Game mounted. Starting it now."));
+				else print_load(MTR("Game mounted : going back to the XMB."));
+				if(!ps3_direct_eb[0]) print_load(MTR("The game will be there in a few seconds (the screen may stay black for a moment)."));
 			} else end_loading();
 
 #ifdef RPCS3
@@ -69353,6 +72829,7 @@ void input_MAIN()
 					// doesn't come back if the launcher starts
 					glc_wait(); sysProcessExitSpawn2(psp_launcher, NULL, NULL, NULL, 0, 64, SYS_PROCESS_SPAWN_STACK_SIZE_128K);
 				}
+				ps3_direct_go();
 				exit(0);
 			} else {
 				// say why instead of doing nothing
@@ -69730,7 +73207,7 @@ void Draw_MAIN_input()
 			
 			x = DrawTAG(x, y, 0, tagbox_min_width, INPUT_SIZE, "exFAT");
 			
-			sprintf(tag_str, "USB%d", exFAT_get_idx(list_game_path[position]));
+			{ int xi = exFAT_get_idx(list_game_path[position]); if(xi == 130) strcpy(tag_str, "SD"); else if(xi == 129) strcpy(tag_str, "CF"); else if(xi == 128) strcpy(tag_str, "MS"); else sprintf(tag_str, "USB%d", xi); };
 			x = DrawTAG(x, y, 0, tagbox_min_width, INPUT_SIZE, tag_str);
 		} else
 		if( strstr(list_game_path[position], "/dev_sd") != NULL) {
@@ -70750,9 +74227,10 @@ int main(int argc, char *argv[])
 		snprintf(az, sizeof(az), "%s/assets.zip", ud);
 		if(path_info(az) == _FILE) {
 			print_load("Unpacking RetroArch & PS2 config assets (first launch)...");
-			if(ExtractZip(az, ud) == SUCCESS) {
-				sysLv2FsUnlink(az);
-			}
+			loading_no_cancel = YES; cancel = NO;
+			u8 xz = ExtractZip(az, ud);
+			loading_no_cancel = NO;
+			if(xz == SUCCESS) sysLv2FsUnlink(az);
 			prog_bar1_value = -1;
 			prog_bar2_value = -1;
 		}
@@ -70959,6 +74437,8 @@ int main(int argc, char *argv[])
 	start_t("scan_dir read");
 	int cache_ret = load_saved_list(NO, cache_reason);
 	start_t("saved list checked");
+	if(cache_ret == SUCCESS || cache_ret == GAMELIST_STALE) psp_pack_check();
+	unlink("/dev_hdd0/tmp/mgz_direct.live"); // (builds 407-410)
 	u8 chose_rescan = NO; // "Rescan everything" picked at the question below
 
 	u8 new_games = NO; // the list got games it didn't have : their covers are downloaded
@@ -71189,11 +74669,12 @@ int main(int argc, char *argv[])
 	{ void xmb_drives_check(); xmb_drives_check(); }
 	{ void mgz_ra_migrate(); mgz_ra_migrate(); }
 	{ void boot_gamecol_drop(); boot_gamecol_drop(); }
-	{ void xl_link_boot_check(); xl_link_boot_check(); void fan35_autoexec_pub(); fan35_autoexec_pub(); } // (the drives' links at a boot : link_boot.bat in autoexec.bat) // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
+	{ void xl_link_boot_check(); xl_link_boot_check(); void extd_start(); extd_start(); void fan35_autoexec_pub(); fan35_autoexec_pub(); } // (the drives' links at a boot : link_boot.bat in autoexec.bat) // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
 	if(path_info("/dev_hdd0/tmp/mgz_speedtest.req") == _FILE) { Delete("/dev_hdd0/tmp/mgz_speedtest.req"); void hdd_speed_test(u8 quiet); hdd_speed_test(YES); } // (asked for from a PC)
 	{ void xmb_old_files_launch(); xmb_old_files_launch(); } // (a folders job that didn't finish : its old files) // (RetroArch CE's system files and saves : to ManaGunZ's own RetroArch folder) // (a USB drive's number changed : the XMB's entries follow)
 	print_load(MTR("Covers added from the PC"));
 	covers_added_check(); // covers put on the PS3 by the PC tool : their games checked again (still on the loading screen)
+	{ void extr_start(); extr_start(); } // (PS3 games not ready for USB installs : asked before the main screen)
 
 	end_loading();
 
@@ -71244,6 +74725,7 @@ int main(int argc, char *argv[])
 		}
 
 		scene = SCENE_MAIN;
+		if(MENU == NO && filter == NO) { void extr_ask(); extr_ask(); } // (PS3 games not ready for USB installs)
 		
 		MAIN_STEP("cls");
 		cls();

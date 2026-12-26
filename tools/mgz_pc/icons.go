@@ -1,10 +1,11 @@
-// The webMAN XMB folders' icons (ManaGunZ's xmb_game_icon) : a PS2 / PSP / PS3 game's 2D cover at its box's shape in a
-// transparent 260x300 PNG, covers/xmbfit/<ID>.PNG. Made on the PS3 they took most of the "webMAN XMB folders" time
+// The webMAN XMB folders' icons (ManaGunZ's xmb_game_icon) : a PS1 / PS2 / PSP / PS3 game's 2D cover at its box's shape in a
+// transparent PNG, covers/xmbfit/<ID>.PNG. Made on the PS3 they took most of the "webMAN XMB folders" time
 // (a cover read, resized and saved as a PNG each) : made here and put in the covers pkg, the PS3 finds them made.
 package main
 
 import (
 	"image"
+	"image/color"
 	"image/draw"
 	"image/jpeg"
 	"image/png"
@@ -18,9 +19,9 @@ func iconSystem(system string) bool {
 	return system == "PS1" || system == "PS2" || system == "PSP" || system == "PS3"
 }
 
-// make_icon_fit_sz(img, dst, 260, 300, PS3 ? 237 : 0, PS3 ? 300 : 0) : the cover fitted in 260x300 at its own shape,
-// centred, opaque, the rest transparent ; a PS3 cover (stored 260x300) narrowed to a Blu-ray case's 237x300
-func makeXMBIcon(cover, out string, ps3 bool) error {
+// as make_icon_fit_sz / make_icon_sq on the PS3 : a PSP cover fitted in a transparent 260x300 at its own shape ; PS1 / PS2 / PS3 on a
+// transparent 300x300 (the XMB draws these pictures in a square), PS1 with the left strip of a CD case, which its covers don't have
+func makeXMBIcon(cover, out string, system string) error {
 	f, err := os.Open(cover)
 	if err != nil {
 		return err
@@ -30,19 +31,34 @@ func makeXMBIcon(cover, out string, ps3 bool) error {
 	if err != nil {
 		return err
 	}
-	const W, H = 260, 300
+	W, H, mw, mh := 300, 300, 296, 292
+	if system == "PSP" {
+		W, H, mw, mh = 260, 300, 260, 300
+	}
 	b := src.Bounds()
-	w, h := W, b.Dy()*W/b.Dx()
-	if h > H {
-		h = H
-		w = b.Dx() * H / b.Dy()
+	w, h := mw, b.Dy()*mw/b.Dx()
+	if h > mh {
+		h = mh
+		w = b.Dx() * mh / b.Dy()
 	}
-	if ps3 {
-		w, h = 237, 300
+	if system == "PS1" {
+		w, h = 258, 258
 	}
-	small := resize(src, w, h)
+	x, y := (W-w)/2, (H-h)/2
 	dst := image.NewRGBA(image.Rect(0, 0, W, H))
-	draw.Draw(dst, image.Rect((W-w)/2, (H-h)/2, (W-w)/2+w, (H-h)/2+h), small, image.Point{}, draw.Src)
+	if system == "PS1" {
+		x = 40
+		for j := 0; j < h; j++ {
+			for i := 2; i < 40; i++ {
+				c := uint8(0x3A - 0x26*j/h)
+				if i >= 38 {
+					c = 0x6A
+				}
+				dst.SetRGBA(i, y+j, color.RGBA{c, c, c, 255})
+			}
+		}
+	}
+	draw.Draw(dst, image.Rect(x, y, x+w, y+h), resize(src, w, h), image.Point{}, draw.Src)
 	if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
 		return err
 	}
@@ -78,7 +94,7 @@ func makeIcons(games []game, coversDir string) int {
 		if ost, err := os.Stat(out); err == nil && !ost.ModTime().Before(cst.ModTime()) {
 			continue
 		}
-		if makeXMBIcon(cover, out, g.system == "PS3") == nil {
+		if makeXMBIcon(cover, out, g.system) == nil {
 			n++
 			if n%200 == 0 {
 				setProgress("Making the XMB icons", n, 0)
@@ -166,7 +182,7 @@ func iconsForGames(todo []game, coversDir, work string, jobs int) int {
 						}
 					}
 				}
-				if cover != "" && makeXMBIcon(cover, filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG"), g.system == "PS3") == nil {
+				if cover != "" && makeXMBIcon(cover, filepath.Join(coversDir, "xmbfit", covSub(id), id+".PNG"), g.system) == nil {
 					ok = true
 				}
 				if cover != "" && strings.HasPrefix(cover, work) {

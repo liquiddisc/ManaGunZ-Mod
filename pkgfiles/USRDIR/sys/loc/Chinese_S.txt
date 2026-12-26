@@ -450,7 +450,7 @@ STR_RA_43_HELP				{上:RetroArch相片为4:3(为SD电视机:复合/组件为480i
 STR_ROM_240P_HELP				{上:在一发ROM播放的同时,PS3的480i(576i)在AV Multi Out(SCART,复合,组件)上作为240p(288p)发送,与旧的控制台一样,为一台CRT电视. 当ManaGunZ Mod返回时(退出到XMB的游戏会为此通过ManaGunZ Mod)恢复正常,或者在下一次重启时恢复正常. 需要Evilnat 4.93 CEX + Cobra 和 PS3 设置为 AV 多相上的480i / 576i ; HDMI : 无变化. 警告:没有照片? 重启PS3. 基于Gabarsolon的CRT Toolset研究. 游戏中:按住 Select + L2 + R2 1 秒可关闭 240p,再按一次可重新开启.}
 STR_XMB_MOUNT_JUMP_HELP				{上: 从 webMAN 文件夹上挂起一个游戏, 将 XMB 移动到它一次( 盘点; PSP: 启动器) 。 ROMs:PS3本身总是移动到PLAYSTATION 3点,没有再添加了. 在更改后再次运行 webMAN 文件夹 。}
 STR_BOOT_GAMECOL_HELP				{开：开机时 XMB 跳到游戏栏。硬盘挂载后：等慢速硬盘（如集线器上的 NTFS）挂载后只跳一次，不会跳两次，但稍晚一些。关：不跳转。}
-STR_FAN35_HELP				{上:webMAN的动态风扇,持有率在20%至35%之间(游戏中也是如此;webMAN1.47.48在每次开机时被补入内存;其过热警告会停留). 关闭:webMAN自己的25%到80%. 警告：仅适用于 slim 和 super slim PS3。fat PS3(CECHA 至 CECHQ)发热大得多：风扇限制在 35% 时可能过热并损坏(YLOD)。fat PS3 用户：请保持关闭。}
+STR_FAN35_HELP				{上:webMAN的动态风扇,持有率在25%至35%之间(游戏中也是如此;webMAN1.47.48在每次开机时被补入内存;其过热警告会停留). 关闭:webMAN自己的25%到80%. 警告：仅适用于 slim 和 super slim PS3。fat PS3(CECHA 至 CECHQ)发热大得多：风扇限制在 35% 时可能过热并损坏(YLOD)。fat PS3 用户：请保持关闭。}
 STR_BG_LOG_HELP				{上:显示游戏列表右上角的小活性日志(Loading covers, checking covers...). 关闭: 隐藏( 任务仍在运行) 。}
 STR_RA_COMBO_HELP				{上:在街机或32X游戏中,将L1+L2+R1+R2握住一秒钟以保存并回放到ManaGunZ Mod. 关闭:按钮不做额外的。}
 STR_RA_QUIT_MGZ_HELP				{RetroArch在ManaGunZ自己的核心中去的地方:回到游戏开始的地方,总是XMB,或者总是ManaGunZ. L1+L2+R1+R2组合总是去ManaGunZ. PS > 退出游戏总是回到XMB。}
@@ -487,8 +487,8 @@ MGZ_D57BBF9B				{扫描游戏}
 MGZ_D7CEAF66				{%d捷径pkgs(每个约100KB):这是很多XMB图标,每个pkg被一个接一个地安装. 继续?}
 MGZ_9A81FE3A				{O: 取消}
 MGZ_BBB78B05				{webMAN XMB文件夹:挂载脚本}
-MGZ_888A22AA				{每款游戏的剧本再作(在ManaGunZ更新后).}
-MGZ_CDB4C9BF				{只有新作和已更改的游戏剧本被写出,其余保存. 快点}
+MGZ_48443D95				{重新生成每个游戏的脚本。较慢：仅在游戏无法从 XMB 挂载时才需要。使用当前的游戏列表：如果添加、移动或删除了游戏，请先运行“扫描游戏”。}
+MGZ_6EF4E304				{只写入新增和已更改游戏的脚本，其余保留。更快。使用当前的游戏列表：如果添加、移动或删除了游戏，请先运行“扫描游戏”。}
 MGZ_835E1A22				{制作全部新脚本}
 MGZ_DC857831				{仅为已更改的游戏路径制作脚本( 添加/Deleted 标题路径) (更快)}
 MGZ_70258037				{XMB 快捷键}
@@ -988,3 +988,56 @@ MGZ_03F2F96A				{在 XMB 中跳到已挂载的游戏}
 MGZ_24A4308C				{最近挂载的文件夹 : %d / 7 文件 %s}
 MGZ_9423FFFB				{游戏无法运行？请尝试在电脑上修复该驱动器（Windows 下用 chkdsk /f）。}
 MGZ_B3D9DE4B				{也可以试试上面的驱动器选项。}
+MGZ_17B747ED				{取消（将保存进度）}
+MGZ_ABBC3D42				{正在取消：正在保存进度}
+MGZ_66128A84				{O：停止扫描（正在保存进度）}
+MGZ_6F271438				{正在等待 USB 驱动器... %d}
+MGZ_D7CF2704				{选择要扫描封面的驱动器。取消勾选要跳过的驱动器。}
+MGZ_61F97EA2				{正在读取您的 PS3 光盘密钥（仅一次）：%d}
+MGZ_2150E98E				{此 ISO 已加密，Cobra 无法使用其密钥（以 00 开头）。请在电脑上解密该 ISO。}
+MGZ_745AA531				{此 ISO 已损坏：它被解密了两次，EBOOT.BIN 无法使用。需要在电脑上替换或修复。}
+MGZ_9BBFF864				{Cobra 已被关闭（因此 webMAN 和插件没有加载）：ManaGunZ 已重新开启它。\n\n请重启 PS3 以加载。}
+MGZ_48990171				{[不需要] }
+MGZ_0D0DF5DF				{游戏位于 ROMS/%s。此主机无需 BIOS 文件。}
+MGZ_1EB09342				{所需的 BIOS 文件}
+MGZ_61FEAD4E				{BIOS 备份：%s}
+MGZ_805BF5F7				{BIOS 备份到 %s}
+MGZ_CF07F3F8				{找不到此 ROM。\n\n请重新扫描游戏（设置，扫描游戏），然后在 Games MGZmod 中再次选择该游戏。}
+MGZ_06AFDEE5				{使用 240p 的主机}
+MGZ_6A0A1E04				{240p 仅用于勾选的主机（方块键：全选 / 全不选）。}
+MGZ_4D2D5D68				{保存}
+MGZ_8A6979E4				{已保存}
+MGZ_FB1948FE				{240p：关}
+MGZ_BB997E5F				{正在检查游戏能否直接启动（仅第一次）}
+MGZ_39721EC7				{之前没有备份，因此没有可恢复的内容。}
+MGZ_8DC21305				{已复制}
+MGZ_3E43E2F2				{已相同}
+MGZ_E0ACCFB4				{失败}
+MGZ_3AADB4A5				{更改将在下次启动游戏时生效。}
+MGZ_B83E58C1				{开：在 ManaGunZ 中选择的 PS3 游戏挂载后立即启动，不经过 XMB。关：仅挂载。如果游戏停在黑屏，请关闭此选项并从 XMB 启动该游戏。直接启动会禁用游戏数据安装：要安装游戏数据，请先从 XMB 启动游戏。}
+MGZ_BA3A46B7				{开：所选游戏的图标保持按下三角键时的大小。关：正常大小。}
+MGZ_26998AAF				{开：XMB 视图在右侧保留所选游戏的大封面。关：仅显示小图标。}
+MGZ_C1894670				{开：挂载后自动在 XMB 上选中 PS3、PS2 或 PS1 光盘图标（不会启动游戏）。}
+MGZ_061879AB				{在“所选主机”上按 X，勾选使用 240p 的主机。Game & Watch 游戏没有 240p，因此不在列表中。}
+MGZ_BE62FD0C				{+ 添加文件夹（按 X）}
+MGZ_0DC6B4AA				{关}
+MGZ_60E47DF0				{开}
+MGZ_7770D9AC				{开（Vectrex 和 Game & Watch 除外）}
+MGZ_53DBF267				{所选主机}
+MGZ_31346A7B				{游戏列表为空。}
+MGZ_3B6FCB0C				{ （未连接）}
+MGZ_ADED23A5				{仅更改列表：不会删除任何文件}
+MGZ_78CDBC28				{从列表中移除}
+MGZ_CE2292BA				{从列表中移除 %d 个游戏？\n\n不会删除任何文件。当前列表会保留备份。}
+MGZ_E272C266				{其中一个驱动器已连接：下次扫描该驱动器时，其游戏会重新出现。}
+MGZ_AF7DEF9A				{已从列表中移除 %d 个游戏，剩余 %d 个。}
+MGZ_CB5E96A1				{所有游戏都有封面：无需列表。}
+MGZ_23AB41D7				{电脑工具用封面列表}
+MGZ_AC83BEEC				{游戏已挂载，正在启动。}
+MGZ_0A5AD54A				{从列表中移除某个驱动器的游戏}
+MGZ_732F919F				{将所勾选驱动器的全部游戏从 ManaGunZ 列表中移除，适用于不再使用的驱动器或存储卡。文件仍保留在驱动器上：不会删除任何内容。原列表会保留备份。}
+MGZ_62DF896A				{直接启动 PS3 游戏}
+MGZ_5A66859A				{在 XMB 视图中保持所选图标为大图标}
+MGZ_40926B63				{在 XMB 视图中保留大封面}
+MGZ_E42956E4				{游戏有英文名时在 XMB 中显示英文名}
+MGZ_BA00DA8B				{从 XMB 启动此游戏}

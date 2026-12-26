@@ -71,6 +71,9 @@ CONSOLES = [
         [], [("gba_bios.bin", "the real BIOS : the start-up logo, a few games run better")]),
     ("Pokemon Mini", "POKEMINI", "PokeMini", "no file mandatory : the core has a free BIOS",
         [], [("bios.min", "the real BIOS")]),
+    ("Fairchild Channel F", "CHANNELF", "FreeChaF", "",
+        [("sl31253.bin", "first file"), ("sl31254.bin", "second file")],
+        [("sl90025.bin", "Channel F II : in place of sl31253.bin")]),
 ]
 
 entries, system = [], ""

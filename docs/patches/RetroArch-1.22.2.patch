@@ -1,0 +1,884 @@
+--- a/frontend/drivers/platform_ps3.c
++++ b/frontend/drivers/platform_ps3.c
+@@ -1,3 +1,4 @@
++#include <stdarg.h>
+ /*  RetroArch - A frontend for libretro.
+  *  Copyright (C) 2010-2014 - Hans-Kristian Arntzen
+  *  Copyright (C) 2011-2017 - Daniel De Matteis
+@@ -15,6 +16,8 @@
+  */
+ 
+ #include <stdio.h>
++#include <unistd.h>
++#include <sysutil/video.h>
+ 
+ #include <sys/process.h>
+ #if !defined(__PSL1GHT__)
+@@ -38,6 +41,9 @@
+ 
+ #include <compat/strl.h>
+ #include <string/stdstring.h>
++#include <dirent.h>
++#include <errno.h>
++#include <stdio.h>
+ #include <streams/file_stream.h>
+ #include <file/file_path.h>
+ #ifndef IS_SALAMANDER
+@@ -94,8 +100,19 @@
+ #ifndef IS_SALAMANDER
+ static enum frontend_fork ps3_fork_mode = FRONTEND_FORK_NONE;
+ 
++#ifdef __PSL1GHT__
++/* ManaGunZ Mod : "play home" (its setting "RetroArch : Quit back to ManaGunZ Mod" on) : every quit goes back to
++ * ManaGunZ, not the XMB */
++static int mgz_sys_exit = 0;
++int mgz_quit_home(void);
++#endif
+ static void frontend_ps3_shutdown(bool unused)
+ {
++#ifdef __PSL1GHT__
++   /* (not at PS button > Quit Game : starting another program then switched the PS3 off) */
++   if (!mgz_sys_exit && mgz_quit_home())
++      return;
++#endif
+    sysProcessExit(0);
+ }
+ #endif
+@@ -115,6 +132,9 @@
+       case CELL_SYSUTIL_REQUEST_EXITGAME:
+          {
+             frontend_ctx_driver_t *frontend = frontend_get_ptr();
++#ifdef __PSL1GHT__
++            mgz_sys_exit = 1;
++#endif
+ 
+             if (frontend)
+                frontend->shutdown = frontend_ps3_shutdown;
+@@ -205,6 +225,13 @@
+ 		       "USRDIR", sizeof(g_defaults.dirs[DEFAULT_DIR_PORT]));
+ }
+ 
++#ifdef __PSL1GHT__
++/* libntfs_ext (ManaGunZ Mod's NTFS reader) */
++extern int ntfsMountAll(void **mounts, unsigned int flags);
++extern void NTFS_init_system_io(void);
++/* libmgzexfat (ManaGunZ Mod's exFAT reader, read only) */
++extern int mgz_exfat_init(const char *path);
++#endif
+ static void frontend_ps3_get_env(int *argc, char *argv[],
+       void *args, void *params_data)
+ {
+@@ -236,6 +263,21 @@
+ #endif
+ 
+ #ifdef __PSL1GHT__
++   /* ManaGunZ Mod : a game on an NTFS drive ("/ntfs0:/ROMS/..." : ManaGunZ gives its own mount's path) : the drive mounted
++    * here, read only (the process ManaGunZ ran in is gone with its mounts) ; the game is read from the drive, no copy */
++   if (argc && *argc > 1 && argv[1] && strncmp(argv[1], "/ntfs", 5) == 0)
++   {
++      void *mgz_mounts = NULL;
++      /* NTFS_SHOW_HIDDEN_FILES | NTFS_SHOW_SYSTEM_FILES | NTFS_IGNORE_HIBERFILE | NTFS_READ_ONLY */
++      int n = ntfsMountAll(&mgz_mounts, 0x1 | 0x2 | 0x10 | 0x20);
++      /* the library's hook into the C library's file calls (open, stat, opendir... for "ntfs0:/" names) : the other files go on to the
++       * system's own calls */
++      NTFS_init_system_io();
++      RARCH_LOG("[ManaGunZ] NTFS drives mounted for %s : %d\n", argv[1], n);
++   }
++   /* a game on an exFAT drive or card ("/exFAT130:/ROMS/..." : 130 the SD slot, 129 CompactFlash) : read from there too */
++   if (argc && *argc > 1 && argv[1] && strncmp(argv[1], "/exFAT", 6) == 0)
++      RARCH_LOG("[ManaGunZ] exFAT drive for %s : %d (0 : mounted)\n", argv[1], mgz_exfat_init(argv[1]));
+    use_app_path(content_info_path);
+ #else
+    memset(&size, 0, sizeof(size));
+@@ -432,6 +474,367 @@
+    return ret;
+ }
+ 
++#ifdef __PSL1GHT__
++/* ManaGunZ Mod : started by ManaGunZ with its control file (setting/mgz_ra_ctl.txt : "play" or "test <frames>"),
++ * RetroArch reports to it (setting/mgz_ra_result.txt) and goes back to it :
++ *   the content didn't load : "failed", back to ManaGunZ at once (it starts the next core) ;
++ *   it loaded : "loaded" (play : the game goes on) ; test : after <frames> frames "ran <fps>", back to ManaGunZ.
++ * Started another way (no control file) : nothing changes. */
++#include <features/features_cpu.h>
++#include "../../input/input_driver.h"
++#include "../../retroarch.h"
++#include "../../command.h"
++/* ManaGunZ Mod (12-11) : its folder MANAGUNZM (the Mod's), else MANAGUNZ0 (older installs) : the one with ManaGunZ.self */
++static char mgz_id[10] = "";
++static char mgz_dir_s[96], mgz_ctl_s[128], mgz_result_s[128], mgz_self_s[96];
++static void mgz_paths(void)
++{
++   static const char *ids[2] = { "MANAGUNZM", "MANAGUNZ0" };
++   int i;
++   if (mgz_id[0])
++      return;
++   strcpy(mgz_id, ids[0]);
++   for (i = 0; i < 2; i++)
++   {
++      char p[96];
++      FILE *f;
++      snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", ids[i]);
++      f = fopen(p, "rb");
++      if (f) { fclose(f); strcpy(mgz_id, ids[i]); break; }
++   }
++   snprintf(mgz_dir_s, sizeof(mgz_dir_s), "/dev_hdd0/game/%s/USRDIR/setting/", mgz_id);
++   snprintf(mgz_ctl_s, sizeof(mgz_ctl_s), "%smgz_ra_ctl.txt", mgz_dir_s);
++   snprintf(mgz_result_s, sizeof(mgz_result_s), "%smgz_ra_result.txt", mgz_dir_s);
++   snprintf(mgz_self_s, sizeof(mgz_self_s), "/dev_hdd0/game/%s/USRDIR/ManaGunZ.self", mgz_id);
++}
++#define MGZ_DIR    (mgz_paths(), mgz_dir_s)
++#define MGZ_CTL    (mgz_paths(), mgz_ctl_s)
++#define MGZ_RESULT (mgz_paths(), mgz_result_s)
++#define MGZ_SELF   (mgz_paths(), mgz_self_s)
++static int mgz_state            = -1; /* -1 not read, 0 off, 1 play, 2 test */
++static int mgz_home             = 0;  /* its setting on : back to ManaGunZ at Quit RetroArch */
++static int mgz_combo            = 0;  /* "combo" : L1+L2+R1+R2 held a second : back to ManaGunZ */
++static int mgz_force_home       = 0;  /* (the combo was held : this quit goes back to ManaGunZ) */
++static unsigned mgz_combo_frames = 0;
++
++/* (12-11 user : a mid-game combo, L3+L2 held a second : 240p on / off) ManaGunZ set the 240p timing before the game and
++ * left its words in /dev_hdd0/tmp/mgz_240p_words.txt ("w <addr> <240p> <stock>", "h <head flag>") ; webMAN puts the stock
++ * words back a few seconds in (the picture stays 240p until the output is set up again). Here : the words wanted written
++ * (lv1, PS3MAPI), the head's "programmed" mark cleared, the output set up again with RetroArch's own settings (its
++ * format changed and back) ; after 240p on : the stock words back (the XMB normal after the game) */
++#include <ppu-lv2.h>
++static uint64_t mgz_lv1_peek(uint64_t a) { lv2syscall3(8, 0x7777, 0x1008, a); return_to_user_prog(uint64_t); }
++static void mgz_lv1_poke(uint64_t a, uint64_t v) { lv2syscall4(8, 0x7777, 0x1009, a, v); }
++static int mgz_240_on = 1;
++static int mgz_240_words(uint64_t *ad, uint64_t *pa, uint64_t *st, int max, uint64_t *head)
++{
++   char l[128]; int n = 0;
++   FILE *f = fopen("/dev_hdd0/tmp/mgz_240p_words.txt", "rb");
++   *head = 0;
++   if (!f) return -1;
++   while (fgets(l, sizeof(l), f))
++   {
++      unsigned long long a = 0, p = 0, s2 = 0;
++      if (l[0] == 'w' && n < max && sscanf(l + 2, "%llx %llx %llx", &a, &p, &s2) == 3
++            && a >= 0x1000 && a < 0x02000000ULL && !(a & 7))
++      { ad[n] = a; pa[n] = p; st[n] = s2; n++; }
++      else if (l[0] == 'h' && sscanf(l + 2, "%llx", &a) == 1 && a >= 0x1000 && a < 0x02000000ULL && !(a & 7))
++         *head = a;
++   }
++   fclose(f);
++   return n;
++}
++static void mgz_240_head_clear(uint64_t head)
++{
++   uint64_t cur, next;
++   if (!head) return;
++   cur  = mgz_lv1_peek(head);
++   next = ((uint32_t)cur == 2) ? (cur & 0xffffffff00000000ULL) : ((cur >> 32) == 2) ? (cur & 0xffffffffULL) : cur;
++   if (next != cur) mgz_lv1_poke(head, next);
++}
++static void mgz_240_reconf(void)
++{
++   videoConfiguration cfg, c2;
++   int t;
++   memset(&cfg, 0, sizeof(cfg));
++   if (videoGetConfiguration(0, &cfg, NULL) != 0)
++      return;
++   c2 = cfg;
++   c2.format = (cfg.format == VIDEO_BUFFER_FORMAT_XRGB) ? VIDEO_BUFFER_FORMAT_XBGR : VIDEO_BUFFER_FORMAT_XRGB;
++   videoConfigure(0, &c2, NULL, 0);
++   usleep(100000);
++   videoConfigure(0, &cfg, NULL, 0);
++   for (t = 0; t < 30; t++)
++   {
++      videoState vs;
++      if (videoGetState(0, 0, &vs) == 0 && vs.state == 0) break;
++      usleep(50000);
++   }
++}
++static void mgz_240_log(const char *fmt, ...)
++{
++   FILE *f = fopen("/dev_hdd0/tmp/mgz_240p_combo.log", "ab");
++   va_list ap;
++   if (!f) return;
++   va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
++   fputs("\n", f);
++   fclose(f);
++}
++static void mgz_240p_toggle(void)
++{
++   uint64_t ad[64], pa[64], st[64], head;
++   int n, i;
++   FILE *f = fopen("/dev_hdd0/tmp/mgz_240p.on", "rb");
++   if (!f)
++   {
++      mgz_240_log("combo held : 240p wasn't on for this game (no mgz_240p.on)");
++      return;
++   }
++   fclose(f);
++   n = mgz_240_words(ad, pa, st, 64, &head);
++   mgz_240_log("combo held : %d words, head %llx, 240p %s now", n, (unsigned long long)head, mgz_240_on ? "on" : "off");
++   if (n <= 0)
++      return;
++   if (mgz_240_on)
++   {
++      for (i = 0; i < n; i++) mgz_lv1_poke(ad[i], st[i]);
++      mgz_240_head_clear(head);
++      mgz_240_reconf();
++      mgz_240_on = 0;
++      mgz_240_log("  off : stock words written (first %llx = %llx), output set up again", (unsigned long long)ad[0], (unsigned long long)mgz_lv1_peek(ad[0]));
++   }
++   else
++   {
++      for (i = 0; i < n; i++) mgz_lv1_poke(ad[i], pa[i]);
++      mgz_240_head_clear(head);
++      mgz_240_reconf();
++      for (i = 0; i < n; i++) mgz_lv1_poke(ad[i], st[i]);
++      mgz_240_head_clear(head);
++      mgz_240_on = 1;
++      mgz_240_log("  on : 240p words written, output set up again, stock words back");
++   }
++}
++int mgz_pad_240                 = 0;  /* (the pad driver : Select+L2+R2 down : 240p on / off) */
++uint64_t mgz_pad_bits           = 0;  /* (player 1's buttons : the combo log) */
++int mgz_pad_combo               = 0;  /* (the pad driver : L1+L2+R1+R2 all down) */
++static unsigned mgz_test_frames = 0;
++static unsigned mgz_frames      = 0;
++static retro_time_t mgz_t0      = 0;
++static void mgz_read_ctl(void)
++{
++   FILE *f;
++   char line[64];
++   if (mgz_state >= 0)
++      return;
++   mgz_state = 0;
++   f = fopen(MGZ_CTL, "rb");
++   if (!f)
++      return;
++   memset(line, 0, sizeof(line));
++   fread(line, 1, sizeof(line) - 1, f);
++   fclose(f);
++   remove(MGZ_CTL); /* (once : a later start from RetroArch's own menu is a normal one) */
++   if (!strncmp(line, "test", 4))
++   {
++      mgz_state       = 2;
++      mgz_test_frames = (unsigned)strtoul(line + 4, NULL, 10);
++      if (mgz_test_frames < 60)
++         mgz_test_frames = 600;
++   }
++   else if (!strncmp(line, "play", 4))
++      mgz_state = 1;
++   if (strstr(line, "home"))
++      mgz_home = 1;
++   if (strstr(line, "combo"))
++      mgz_combo = 1;
++}
++static void mgz_write_result(const char *s)
++{
++   FILE *f = fopen(MGZ_RESULT, "wb");
++   if (!f)
++      return;
++   fputs(s, f);
++   fclose(f);
++}
++static void mgz_return(void)
++{
++   const char *argv[4] = { (mgz_paths(), mgz_id), "mgz_ra_return", mgz_home ? "mgz_ra_home" : NULL, NULL };
++   frontend_ps3_exec_exitspawn(MGZ_SELF, argv, NULL);
++}
++int mgz_combo_enabled(void)
++{
++   mgz_read_ctl();
++   return mgz_state == 1 && mgz_combo;
++}
++int mgz_is_home(void)
++{
++   mgz_read_ctl();
++   return mgz_state == 1 && mgz_home;
++}
++int mgz_quit_home(void)
++{
++   const char *argv[3] = { (mgz_paths(), mgz_id), "mgz_ra_quit", NULL };
++   mgz_read_ctl();
++   if (mgz_state != 1 || !(mgz_home || mgz_force_home))
++      return 0;
++   frontend_ps3_exec_exitspawn(MGZ_SELF, argv, NULL);
++   return 1;
++}
++void mgz_content_result(bool loaded)
++{
++   mgz_read_ctl();
++   if (mgz_state <= 0)
++      return;
++   if (!loaded)
++   {
++      mgz_write_result("failed\n");
++      mgz_return();
++      return;
++   }
++   mgz_write_result("loaded\n");
++}
++unsigned long long mgz_core_us = 0;
++/* ManaGunZ Mod (12-11) : the XMB's Recently launched folders, bundled by ManaGunZ (one file) : the changed ones
++ * written here, in a low-priority thread, while the game runs (each : .tmp then renamed, never half written) */
++#define MGZ_BUNDLE "/dev_hdd0/tmp/mgz_recent_bundle.bin"
++static char *mgz_load(const char *p, long *sz)
++{
++   FILE *f = fopen(p, "rb"); char *b; long n;
++   if (!f) return NULL;
++   fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
++   b = (char*)malloc(n > 0 ? n : 1);
++   if (b && n > 0 && fread(b, 1, n, f) != (size_t)n) { free(b); b = NULL; }
++   fclose(f); *sz = n; return b;
++}
++static void mgz_bundle_thread(void *a)
++{
++   long sz = 0, k = 4; char *b = mgz_load(MGZ_BUNDLE, &sz);
++   (void)a;
++   if (b && sz >= 4 && memcmp(b, "MGZB", 4) == 0)
++   {
++      while (k + 8 <= sz)
++      {
++         uint32_t pl, dl; char p[300], t[310]; long osz = 0; char *o;
++         memcpy(&pl, b + k, 4); k += 4; if (pl >= 300 || k + (long)pl + 4 > sz) break;
++         memcpy(p, b + k, pl); p[pl] = 0; k += pl;
++         memcpy(&dl, b + k, 4); k += 4; if (k + (long)dl > sz) break;
++         o = mgz_load(p, &osz);
++         if (!o || osz != (long)dl || memcmp(o, b + k, dl) != 0)
++         {
++            FILE *f;
++            snprintf(t, sizeof(t), "%s.tmp", p);
++            f = fopen(t, "wb");
++            if (f)
++            {
++               int ok = (dl == 0 || fwrite(b + k, 1, dl, f) == dl);
++               fclose(f);
++               if (ok) { remove(p); rename(t, p); } else remove(t);
++            }
++         }
++         free(o); k += dl;
++         usleep(4000); /* (user 12-11 : a stutter at the start) a pause after each file : the game's sound thread keeps its time */
++      }
++   }
++   free(b);
++   if (b) remove(MGZ_BUNDLE);
++   sysThreadExit(0);
++}
++static char mgz_fps_path[160], mgz_fps_text[128];
++static void mgz_fps_thread(void *a)
++{
++   FILE *f = fopen(mgz_fps_path, "wb");
++   (void)a;
++   if (f) { fputs(mgz_fps_text, f); fclose(f); }
++   sysThreadExit(0);
++}
++void mgz_frame_tick(void)
++{
++   {
++      static unsigned bn = 0;
++      if (++bn == 120)
++      {
++         sys_ppu_thread_t id;
++         FILE *f = fopen(MGZ_BUNDLE, "rb");
++         if (f) { fclose(f); sysThreadCreate(&id, mgz_bundle_thread, NULL, 3000, 0x8000, 0, "mgz_bundle"); }
++      }
++   }
++   /* ManaGunZ Mod (12-11, the Virtual Boy's sound) : the real frames per second while playing, frames 300 to 900
++    * (after the start), written once to setting/mgz_ra_fps.txt */
++   {
++      static unsigned n = 0;
++      static retro_time_t f0 = 0;
++      static unsigned long long c0 = 0;
++      n++;
++      if (n == 300)
++      {
++         f0 = cpu_features_get_time_usec();
++         c0 = mgz_core_us;
++      }
++      else if (n == 900 && f0)
++      {
++         /* (user 12-11 : a stutter about 18 s in) written by a thread of its own : the game never waits for the drive */
++         sys_ppu_thread_t id;
++         double secs = (double)(cpu_features_get_time_usec() - f0) / 1000000.0;
++         mgz_paths();
++         snprintf(mgz_fps_path, sizeof(mgz_fps_path), "%smgz_ra_fps.txt", mgz_dir_s);
++         snprintf(mgz_fps_text, sizeof(mgz_fps_text), "fps %.2f core_ms %.2f frame_ms %.2f\n", secs > 0 ? 600.0 / secs : 0.0,
++               (double)(mgz_core_us - c0) / 600.0 / 1000.0, secs * 1000.0 / 600.0);
++         sysThreadCreate(&id, mgz_fps_thread, NULL, 3000, 0x4000, 0, "mgz_fps");
++      }
++   }
++   {
++      /* (each hold : once ; let go before the next) */
++      static unsigned f240 = 0, held240 = 0;
++      f240++;
++      static int seen240 = 0;
++      if (mgz_pad_240 && !seen240) { seen240 = 1; mgz_240_log("combo : the four buttons seen (frame %u)", f240); }
++      if (!mgz_pad_240) seen240 = 0;
++      {
++         /* (the log : player 1's buttons once each time L2 and R2 are both down, to see what comes through) */
++         static int lr = 0;
++         const uint64_t l2r2 = (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_L2) | (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_R2);
++         if ((mgz_pad_bits & l2r2) == l2r2) { if (!lr) { lr = 1; mgz_240_log("L2+R2 down : buttons %llx (frame %u)", (unsigned long long)mgz_pad_bits, f240); } }
++         else lr = 0;
++      }
++      if (mgz_pad_240 && f240 > 120)
++      {
++         if (++held240 == 45) mgz_240p_toggle();
++      }
++      else
++         held240 = 0;
++   }
++   if (mgz_state == 1 && mgz_combo && !mgz_force_home)
++   {
++      /* L1+L2+R1+R2 held a second (player 1) : RetroArch's Quit (as Quit RetroArch : its saves written, back to
++       * ManaGunZ ; a shutdown request didn't come back to it) */
++      if (mgz_pad_combo)
++      {
++         if (++mgz_combo_frames >= 45)
++         {
++            mgz_force_home = 1;
++            command_event(CMD_EVENT_QUIT, NULL);
++         }
++      }
++      else
++         mgz_combo_frames = 0;
++      return;
++   }
++   if (mgz_state != 2)
++      return;
++   if (mgz_frames == 0)
++      mgz_t0 = cpu_features_get_time_usec();
++   if (++mgz_frames >= mgz_test_frames)
++   {
++      char s[64];
++      double secs = (double)(cpu_features_get_time_usec() - mgz_t0) / 1000000.0;
++      snprintf(s, sizeof(s), "ran %.1f\n", secs > 0 ? (double)mgz_frames / secs : 0.0);
++      mgz_write_result(s);
++      mgz_state = 0;
++      mgz_return();
++   }
++}
++#endif
++
+ static void frontend_ps3_exec(const char *path, bool should_load_game)
+ {
+ #ifndef IS_SALAMANDER
+--- a/gfx/drivers/rsx_gfx.c
++++ b/gfx/drivers/rsx_gfx.c
+@@ -102,6 +102,7 @@
+    u32 mag_filter;
+    u32 width;
+    u32 height;
++   u32 alloc_size;   /* ManaGunZ Mod : what data holds */
+ } rsx_texture_t;
+ 
+ #ifdef HAVE_OVERLAY
+@@ -1045,7 +1046,7 @@
+  * VIDEO DRIVER
+  */
+ 
+-static void rsx_load_texture_data(rsx_t* rsx, rsx_texture_t *texture,
++static bool rsx_load_texture_data(rsx_t* rsx, rsx_texture_t *texture,
+       const void *frame, unsigned width, unsigned height, unsigned pitch,
+       bool rgb32, bool menu, enum texture_filter_type filter_type)
+ {
+@@ -1053,10 +1054,25 @@
+    u32 mag_filter, min_filter;
+    const u8 *data         = (u8*)frame;
+ 
+-   if (!texture->data)
++   /* ManaGunZ Mod (12-25, Game & Watch : a black screen on its 2nd frame) : the texture was made for the screen's height and
++    * the first frame's pitch : a taller picture (759 lines), or a wider one later, was copied over the next blocks of the
++    * video memory, the allocator's own list too. Its size kept ; made again when the picture needs more. */
+    {
+-      texture->data       = (u32*)rsxMemalign(128, texture->height * pitch);
+-      rsxAddressToOffset(texture->data, &texture->offset);
++      u32 need = height * pitch;
++      if (!texture->data || need > texture->alloc_size)
++      {
++         u32 size = texture->height * pitch;
++         if (size < need)
++            size  = need;
++         if (texture->data)
++            rsxFree(texture->data);
++         texture->alloc_size = 0;
++         texture->data       = (u32*)rsxMemalign(128, size);
++         if (!texture->data)
++            return false;
++         texture->alloc_size = size;
++         rsxAddressToOffset(texture->data, &texture->offset);
++      }
+    }
+ 
+    texbuffer              = (u8*)texture->data;
+@@ -1104,6 +1120,7 @@
+    texture->mag_filter    = mag_filter;
+    texture->wrap_s        = GCM_TEXTURE_CLAMP_TO_EDGE;
+    texture->wrap_t        = GCM_TEXTURE_CLAMP_TO_EDGE;
++   return true;
+ }
+ 
+ static void rsx_set_projection(rsx_t *rsx,
+@@ -1551,10 +1568,12 @@
+    for (i = 0; i < RSX_MAX_TEXTURES; i++)
+    {
+       rsx->texture[i].data   = NULL;
++      rsx->texture[i].alloc_size = 0;
+       rsx->texture[i].height = rsx->height;
+       rsx->texture[i].width  = rsx->width;
+    }
+    rsx->menu_texture.data    = NULL;
++   rsx->menu_texture.alloc_size = 0;
+    rsx->menu_texture.height  = rsx->height;
+    rsx->menu_texture.width   = rsx->width;
+ 
+@@ -1701,6 +1720,7 @@
+    texture->width                 = image->width;
+    texture->height                = image->height;
+    texture->data                  = (u32*)rsxMemalign(128, (image->height * image->width*4));
++   texture->alloc_size            = image->height * image->width * 4;
+    rsxAddressToOffset(texture->data, &texture->offset);
+    rsx_load_texture_data(rsx, texture, image->pixels, image->width, image->height, image->width*4, true, false, filter_type);
+ 
+@@ -2311,17 +2331,19 @@
+    if (frame && width && height)
+    {
+       gcm->tex_index  = ((gcm->tex_index + 1) % RSX_MAX_TEXTURES);
+-      rsx_load_texture_data(gcm,
++      if (rsx_load_texture_data(gcm,
+             &gcm->texture[gcm->tex_index],
+             frame, width, height, pitch, gcm->rgb32, false,
+             gcm->smooth
+             ? TEXTURE_FILTER_LINEAR
+-            : TEXTURE_FILTER_NEAREST);
++            : TEXTURE_FILTER_NEAREST))
++      {
+       /* TODO/FIXME - pipeline ID being used here is RSX_SHADER_MENU,
+        * shouldn't this be RSX_SHADER_STOCK_BLEND instead? */
+       rsx_set_texture(gcm, &gcm->texture[gcm->tex_index]);
+       rsx_draw_vertices(gcm);
+       draw = true;
++      }
+    }
+ 
+ #ifdef HAVE_MENU
+--- a/input/drivers_joypad/ps3_joypad.c
++++ b/input/drivers_joypad/ps3_joypad.c
+@@ -241,6 +241,32 @@
+          uint8_t rsy = (uint8_t)(state_tmp.button[CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_Y]);
+          analog_state[port][RETRO_DEVICE_INDEX_ANALOG_LEFT ][RETRO_DEVICE_ID_ANALOG_X] = convert_u8_to_s16(lsx);
+          analog_state[port][RETRO_DEVICE_INDEX_ANALOG_LEFT ][RETRO_DEVICE_ID_ANALOG_Y] = convert_u8_to_s16(lsy);
++#ifdef __PSL1GHT__
++         if (port == 0)
++         {
++            /* ManaGunZ Mod : L1+L2+R1+R2 together (its combo on) : not given to the game (nothing in it reacts),
++             * held : back to ManaGunZ (mgz_frame_tick) */
++            extern int mgz_pad_combo;
++            extern int mgz_combo_enabled(void);
++            const uint64_t m = (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_L) | (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_L2)
++                             | (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_R) | (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_R2);
++            mgz_pad_combo = ((*state_cur & m) == m) && mgz_combo_enabled();
++            {
++               /* (12-11 user) Select+L2+R2 together : 240p on / off (held a second : mgz_frame_tick) ; the three not given to
++                * the game while they're all down */
++               extern int mgz_pad_240;
++               extern uint64_t mgz_pad_bits;
++               const uint64_t m2 = (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) | (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_L2)
++                                 | (UINT64_C(1) << RETRO_DEVICE_ID_JOYPAD_R2);
++               mgz_pad_bits = *state_cur;
++               mgz_pad_240 = ((*state_cur & m2) == m2);
++               if (mgz_pad_240)
++                  *state_cur &= ~m2;
++            }
++            if (mgz_pad_combo)
++               *state_cur &= ~m;
++         }
++#endif
+          analog_state[port][RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_X] = convert_u8_to_s16(rsx);
+          analog_state[port][RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_Y] = convert_u8_to_s16(rsy);
+ 
+--- a/libretro-common/streams/file_stream.c
++++ b/libretro-common/streams/file_stream.c
+@@ -23,6 +23,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <errno.h>
+ #include <stdarg.h>
+ #include <ctype.h>
+ 
+@@ -596,14 +597,27 @@
+    RFILE *file              = filestream_open(path,
+          RETRO_VFS_FILE_ACCESS_READ,
+          RETRO_VFS_FILE_ACCESS_HINT_NONE);
++#if 0 /* (PSL1GHT read debug : off) */
++   FILE *dbg = fopen("/dev_hdd0/game/SSNE10001/USRDIR/ra_read_debug.txt", "a");
++   if (dbg)
++      fprintf(dbg, "read %s : open %s (errno %d)\n", path, file ? "ok" : "FAILED", errno);
++#define RA_DBG(...) do { if (dbg) { fprintf(dbg, __VA_ARGS__); fflush(dbg); } } while (0)
++#define RA_DBG_END() do { if (dbg) { fclose(dbg); dbg = NULL; } } while (0)
++#else
++#define RA_DBG(...)
++#define RA_DBG_END()
++#endif
+ 
+    if (!file)
+    {
++      RA_DBG_END();
+       *buf = NULL;
+       return 0;
+    }
+ 
+-   if ((content_buf_size = filestream_get_size(file)) < 0)
++   content_buf_size = filestream_get_size(file);
++   RA_DBG("  size %lld (errno %d)\n", (long long)content_buf_size, errno);
++   if (content_buf_size < 0)
+       goto error;
+ 
+    if (!(content_buf = malloc((size_t)(content_buf_size + 1))))
+@@ -611,8 +625,10 @@
+    if ((int64_t)(uint64_t)(content_buf_size + 1) != (content_buf_size + 1))
+       goto error;
+ 
+-   if ((ret = filestream_read(file, content_buf, (int64_t)content_buf_size)) <
+-         0)
++   ret = filestream_read(file, content_buf, (int64_t)content_buf_size);
++   RA_DBG("  read %lld (errno %d)\n", (long long)ret, errno);
++   RA_DBG_END();
++   if (ret < 0)
+       goto error;
+ 
+    if (filestream_close(file) != 0)
+@@ -630,6 +646,7 @@
+    return 1;
+ 
+ error:
++   RA_DBG_END();
+    if (filestream_close(file) != 0)
+       free(file);
+    if (content_buf)
+--- a/libretro-common/vfs/vfs_implementation.c
++++ b/libretro-common/vfs/vfs_implementation.c
+@@ -393,6 +393,11 @@
+ 
+    if (path)
+       stream->orig_path = strdup(path);
++#ifdef __PSL1GHT__
++   /* ManaGunZ Mod : "/ntfs0:/..." is "ntfs0:/..." for libntfs_ext's device (a leading slash is an lv2 path) */
++   if (path && strncmp(path, "/ntfs", 5) == 0)
++      path++;
++#endif
+ 
+ #ifdef HAVE_MMAP
+    if (stream->hints & RETRO_VFS_FILE_ACCESS_HINT_FREQUENT_ACCESS && mode == RETRO_VFS_FILE_ACCESS_READ)
+@@ -617,6 +622,15 @@
+       stream->size = retro_vfs_file_tell_impl(stream);
+ 
+       retro_vfs_file_seek_internal(stream, 0, SEEK_SET);
++#ifdef __PSL1GHT__
++      /* PSL1GHT : seek to the end / tell can give 0 on lv2 files ; the size from lv2 */
++      if (stream->size <= 0)
++      {
++         sysFSStat st;
++         if (sysFsStat(path, &st) >= 0)
++            stream->size = (int64_t)st.st_size;
++      }
++#endif
+    }
+    return stream;
+ 
+@@ -1027,6 +1041,21 @@
+       /* Lowlevel Lv2 */
+       sysFSStat stat_buf;
+ 
++#ifdef __PSL1GHT__
++      /* ManaGunZ Mod : an NTFS drive ("/ntfs0:/...") : lv2 doesn't know it, the C library's stat does (libntfs_ext) */
++      /* (and an exFAT one, "/exFAT130:/..." : libmgzexfat) */
++      if (strncmp(path, "/ntfs", 5) == 0 || strncmp(path, "/exFAT", 6) == 0)
++      {
++         struct stat ntfs_st;
++         if (stat(path + 1, &ntfs_st) < 0)
++            return 0;
++         if (size)
++            *size = (int32_t)ntfs_st.st_size;
++         if (S_ISDIR(ntfs_st.st_mode))
++            ret  |= RETRO_VFS_STAT_IS_DIRECTORY;
++         return ret;
++      }
++#endif
+       if (sysFsStat(path, &stat_buf) < 0)
+          return 0;
+ 
+--- a/Makefile.psl1ght
++++ b/Makefile.psl1ght
+@@ -28,7 +28,7 @@
+ CORE_PATH    = pkg/psl1ght/pkg/USRDIR/cores/CORE.SELF
+ 
+ INCLUDE += -I. -Ideps -Ideps/stb -Ilibretro-common/include/compat/zlib -Ilibretro-common/include $(LIBPSL1GHT_INC) -Iinclude -Idefines -I$(PORTLIBS)/include -I$(PORTLIBS)/include/freetype2
+-LIBDIRS += -L. -L$(PORTLIBS)/lib
++LIBDIRS += -L. -L$(PORTLIBS)/lib -L$(MGZ_SRC)/libntfs_ext -L$(MGZ_SRC)/libexfat_ro/old
+ 
+ ifeq ($(HAVE_STATIC_DUMMY),1)
+    DEFINES += -DHAVE_STATIC_DUMMY
+@@ -40,7 +40,7 @@
+ MACHDEP := -D__PSL1GHT__ -D__PS3__ -mcpu=cell
+ CFLAGS += -Wall $(DEFINES) $(MACHDEP) $(INCLUDE)
+ LDFLAGS := $(MACHDEP)
+-LIBS += -lrt -laudio -lrsx -lgcm_sys -lnet -lio -lsysutil -lsysmodule -lm -ljpgdec -lpngdec -llv2 -lnet -lnetctl -lsysfs -lfreetype -lcamera -lgem -lspurs
++LIBS += -lrt -laudio -lrsx -lgcm_sys -lnet -lio -lsysutil -lsysmodule -lm -ljpgdec -lpngdec -llv2 -lnet -lnetctl -lsysfs -lfreetype -lcamera -lgem -lspurs -lntfs_ext -lmgzexfat
+ 
+ # system platform
+ system_platform = unix
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -5138,6 +5138,8 @@
+          }
+          break;
+       case CMD_EVENT_DISK_EJECT_TOGGLE:
++         /* ManaGunZ : the disc keys act on a 3 second hold (runloop.c, mgz_disc_hold_poll) : a press does nothing */
++         break;
+          {
+             rarch_system_info_t *sys_info = &runloop_st->system;
+ 
+@@ -5179,6 +5181,8 @@
+          }
+          break;
+       case CMD_EVENT_DISK_NEXT:
++         /* ManaGunZ : the disc keys act on a 3 second hold (runloop.c, mgz_disc_hold_poll) : a press does nothing */
++         break;
+          {
+             rarch_system_info_t *sys_info = &runloop_st->system;
+ 
+@@ -5207,6 +5211,8 @@
+          }
+          break;
+       case CMD_EVENT_DISK_PREV:
++         /* ManaGunZ : the disc keys act on a 3 second hold (runloop.c, mgz_disc_hold_poll) : a press does nothing */
++         break;
+          {
+             rarch_system_info_t *sys_info = &runloop_st->system;
+ 
+--- a/runloop.c
++++ b/runloop.c
+@@ -7164,6 +7164,77 @@
+  * button input in order to wake up the loop,
+  * -1 if we forcibly quit out of the RetroArch iteration loop.
+  **/
++/* ManaGunZ : the disc keys on a 3 second hold, so pressing every button to see what it does swaps nothing :
++ * R1 + R2 held : the next disc ; L1 + L2 held : the previous one (the same on every system). The tray is ejected,
++ * the disc set and the tray closed, all in one go. After a swap the keys must be let go before another. */
++#define MGZ_HOLD_US 3000000
++static void mgz_disc_hold_poll(retro_time_t now)
++{
++   static retro_time_t t_next = 0, t_prev = 0;
++   static bool done_next = false, done_prev = false, hint_n = false, hint_p = false;
++   static retro_time_t t_chk = 0;
++   static bool keys_off = false;
++   rarch_system_info_t *si = &runloop_state.system;
++   bool hn, hp;
++   /* the ManaGunZ setting "Disc swap keys" : off when its marker file is there (looked at every 2 s) */
++   if (t_chk == 0 || (now - t_chk) > 2000000)
++   {
++      t_chk = now;
++      keys_off = path_is_valid("/dev_hdd0/game/SSNE10001/USRDIR/mgz_disc_keys_off");
++   }
++   if (keys_off || !disk_control_enabled(&si->disk_control))
++   {
++      t_next = t_prev = 0; done_next = done_prev = false;
++      return;
++   }
++   hp = input_driver_state_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L)  != 0
++     && input_driver_state_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2) != 0;
++   hn = input_driver_state_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R)  != 0
++     && input_driver_state_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2) != 0;
++   if (!hn) { t_next = 0; done_next = false; hint_n = false; }
++   else if (t_next == 0) t_next = now;
++   if (!hp) { t_prev = 0; done_prev = false; hint_p = false; }
++   else if (t_prev == 0) t_prev = now;
++   /* the hint after half a second held : what the hold is for, and that it must go on */
++   if (hn && !done_next && !hint_n && (now - t_next) >= 500000)
++   {
++      static const char m1[] = "Keep holding R1 + R2 : next disc";
++      hint_n = true;
++      runloop_msg_queue_push(m1, sizeof(m1) - 1, 1, 150, true, NULL, MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
++   }
++   if (hp && !done_prev && !hint_p && (now - t_prev) >= 500000)
++   {
++      static const char m2[] = "Keep holding L1 + L2 : previous disc";
++      hint_p = true;
++      runloop_msg_queue_push(m2, sizeof(m2) - 1, 1, 150, true, NULL, MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
++   }
++   if ((hn && !done_next && (now - t_next) >= MGZ_HOLD_US)
++    || (hp && !done_prev && (now - t_prev) >= MGZ_HOLD_US))
++   {
++      bool back = hp;
++      unsigned n = 0, ix = 0;
++      if (si->disk_control.cb.get_num_images && si->disk_control.cb.get_image_index)
++      {
++         n  = si->disk_control.cb.get_num_images();
++         ix = si->disk_control.cb.get_image_index();
++      }
++      if (back) done_prev = true; else done_next = true;
++      if (n > 1 && n != UINT_MAX)
++      {
++         if (!disk_control_get_eject_state(&si->disk_control))
++            disk_control_set_eject_state(&si->disk_control, true, false);
++         disk_control_set_index(&si->disk_control, back ? (ix + n - 1) % n : (ix + 1) % n, true);
++         disk_control_set_eject_state(&si->disk_control, false, true);
++         {
++            char dm[64];
++            unsigned nw = back ? (ix + n - 1) % n : (ix + 1) % n;
++            size_t dl = (size_t) snprintf(dm, sizeof(dm), "Disc %u of %u", nw + 1, n);
++            runloop_msg_queue_push(dm, dl, 1, 240, true, NULL, MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
++         }
++      }
++   }
++}
++
+ int runloop_iterate(void)
+ {
+    input_driver_state_t         *input_st = input_state_get_ptr();
+@@ -7176,6 +7247,7 @@
+    runloop_state_t *runloop_st            = &runloop_state;
+    bool vrr_runloop_enable                = settings->bools.vrr_runloop_enable;
+    retro_time_t current_time              = cpu_features_get_time_usec();
++   mgz_disc_hold_poll(current_time);
+ #ifdef HAVE_MENU
+ #ifdef HAVE_NETWORKING
+    bool netplay_is_enabled                = netplay_driver_ctl(RARCH_NETPLAY_CTL_IS_ENABLED, NULL);
+@@ -7402,7 +7474,24 @@
+          preempt_run(runloop_st->preempt_data, runloop_st);
+       else
+ #endif
++#ifdef __PSL1GHT__
++      {
++         /* ManaGunZ Mod : the core's own time per frame (mgz_frame_tick writes it with the fps) */
++         extern unsigned long long mgz_core_us;
++         retro_time_t c0 = cpu_features_get_time_usec();
+          core_run();
++         mgz_core_us += (unsigned long long)(cpu_features_get_time_usec() - c0);
++      }
++#else
++         core_run();
++#endif
++#ifdef __PSL1GHT__
++      {
++         /* ManaGunZ Mod : test mode, the frames counted (back to ManaGunZ after them, with the speed) */
++         extern void mgz_frame_tick(void);
++         mgz_frame_tick();
++      }
++#endif
+    }
+ 
+    /* Increment runtime tick counter after each call to
+--- a/tasks/task_content.c
++++ b/tasks/task_content.c
+@@ -3162,5 +3162,13 @@
+       free(err_string);
+    }
+ 
++#ifdef __PSL1GHT__
++   {
++      /* ManaGunZ Mod : the result told (it didn't load : back to ManaGunZ, which starts the next core) */
++      extern void mgz_content_result(bool loaded);
++      mgz_content_result(ret);
++   }
++#endif
++
+    return ret;
+ }

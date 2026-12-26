@@ -6,12 +6,16 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 )
 
@@ -149,6 +153,122 @@ func nameMatch(title, repo string) string {
 	for _, n := range cands[1:] {
 		if score(n) > score(best) {
 			best = n
+		}
+	}
+	return best
+}
+
+// ---- Vectrex, Channel F, ZX81... : their files' names are far from libretro's, matched to the pictures really there
+// (same rules as ManaGunZ's thumb_bare / thumb_find_loose)
+
+// (GitHub's list : libretro's own site was found empty on 2026-12-24)
+func thumbsURL(repo, kind string) string {
+	return "https://raw.githubusercontent.com/libretro-thumbnails/" + repo + "/master/" + kind + "/"
+}
+
+type thumbList struct {
+	once  sync.Once
+	names []string
+}
+
+var (
+	tlMu    sync.Mutex
+	tlLists = map[string]*thumbList{}
+	tlHref  = regexp.MustCompile(`"path": *("(?:[^"\\]|\\.)*\.png")`)
+)
+
+func thumbNames(repo, kind string) []string {
+	tlMu.Lock()
+	l := tlLists[repo+"/"+kind]
+	if l == nil {
+		l = &thumbList{}
+		tlLists[repo+"/"+kind] = l
+	}
+	tlMu.Unlock()
+	l.once.Do(func() {
+		c := http.Client{Timeout: 60 * time.Second}
+		for try := 0; try < 2 && l.names == nil; try++ {
+			r, err := c.Get("https://api.github.com/repos/libretro-thumbnails/" + repo + "/git/trees/master:" + kind)
+			if err != nil {
+				continue
+			}
+			b, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+			r.Body.Close()
+			if err != nil || r.StatusCode != 200 {
+				continue
+			}
+			for _, m := range tlHref.FindAllStringSubmatch(string(b), -1) {
+				if n, err := strconv.Unquote(m[1]); err == nil {
+					l.names = append(l.names, strings.TrimSuffix(n, ".png"))
+				}
+			}
+		}
+	})
+	return l.names
+}
+
+// letters and digits up to the first bracket, without "the" and "and" ; the part before the first " - " too
+func looseKey(s string) (full, sub string) {
+	if p := "fairchild channel f "; len(s) > len(p) && strings.EqualFold(s[:len(p)], p) {
+		s = s[len(p):]
+	}
+	if i := strings.IndexAny(s, "(["); i > 0 {
+		s = s[:i]
+	}
+	key := func(s string) string {
+		var o strings.Builder
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
+			if w != "the" && w != "and" {
+				o.WriteString(w)
+			}
+		}
+		return o.String()
+	}
+	full = key(s)
+	if i := strings.Index(s, " - "); i > 0 {
+		sub = key(s[:i])
+	}
+	return
+}
+
+func listMatch(name, title, repo, kind string) string {
+	a, _ := looseKey(name)
+	if len(a) < 3 {
+		return ""
+	}
+	boston := strings.Contains(strings.ToLower(title), "boston")
+	if a == "cleansweep" && boston {
+		a = "mrbostoncleansweep"
+	}
+	if a == "narrowescape" {
+		a = "3dnarrowescape"
+	}
+	want := nameRegion(title)
+	best, bs := "", 0
+	for _, n := range thumbNames(repo, kind) {
+		full, sub := looseKey(n)
+		sc := 0
+		if full == a {
+			sc = 1000
+		} else if sub != a {
+			continue
+		}
+		if want != "" && nameRegion(n) == want {
+			sc += 100
+		}
+		if strings.Contains(n, "USA") || strings.Contains(n, "World") {
+			sc += 10
+		}
+		for _, bad := range []string{"(Proto", "(Beta", "(Demo", "(Sample", "(Alt", "Homebrew", "(HB"} {
+			if strings.Contains(n, bad) {
+				sc -= 50
+			}
+		}
+		if boston != strings.Contains(n, "Boston") {
+			sc -= 200
+		}
+		if best == "" || sc > bs {
+			best, bs = n, sc
 		}
 	}
 	return best

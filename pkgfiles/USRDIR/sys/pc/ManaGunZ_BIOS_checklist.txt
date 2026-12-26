@@ -146,6 +146,13 @@ Pokemon Mini  -  games in ROMS/POKEMINI  -  core : PokeMini
   Variants (also work) :
     [ ] bios.min                                4 KB        MD5 1e4fb124a3a886865acb574f388c803d   (the real BIOS)
 
+Fairchild Channel F  -  games in ROMS/CHANNELF  -  core : FreeChaF
+  Mandatory :
+    [ ] sl31253.bin                             1 KB        MD5 ac9804d4c0e9d07e33472e3726ed15c3   (first file)
+    [ ] sl31254.bin                             1 KB        MD5 da98f4bb3242ab80d76629021bb27585   (second file)
+  Variants (also work) :
+    [ ] sl90025.bin                             1 KB        MD5 95d339631d867c8f1d15a5f2ec26069d   (Channel F II : in place of sl31253.bin)
+
 
 PART 2 : every BIOS file ManaGunZ Mod recognises (libretro's list)
 ------------------------------------------------------------------

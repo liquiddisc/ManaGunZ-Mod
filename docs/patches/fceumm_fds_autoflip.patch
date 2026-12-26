@@ -1,0 +1,109 @@
+--- src/fds.c.orig
++++ src/fds.c
+@@ -162,6 +162,56 @@
+ 		}
+ }
+ 
++/* ManaGunZ Mod : automatic disk flip (as Mesen does it).
++ * 1. The BIOS routine at $E445 (CheckDiskHeader) compares the inserted disk's header with the 10 bytes at the
++ *    pointer in $00/$01 (0xFF : any) : just before it runs, the one side that matches them is inserted.
++ * 2. A game polling $4032 (disk status) in a tight loop for 3 s without reading the disk ("set side B",
++ *    "eject the disk") : the disk is ejected, and 1 s later the next side is inserted (1. then corrects it). */
++int fds_auto_flip = 1;
++static uint64_t af_poll_start = 0, af_last_poll = 0, af_eject_at = 0;
++static uint32_t af_polls = 0;
++static uint8_t af_ejected = 0, af_prev = 0;
++/* the ejects in a row with no disk read between them (the game still asking) : each one held out longer, 1 s, 2 s,
++ * 3 s, then 4 s (a game that missed a short one sees a longer one) ; a disk read : back to 1 s */
++static uint8_t af_tries = 0;
++#define AF_CPU_HZ 1789773ULL
++static uint64_t af_now(void) { return timestampbase + timestamp; }
++static int af_header_pos(int side) {
++	int i;
++	if (!diskdata[side]) return -1;
++	for (i = 0; i < 64; i++)
++		if (!memcmp(diskdata[side] + i, "*NINTENDO-HVC*", 14)) return i + 14;
++	return -1;
++}
++static uint8_t af_peek(uint32_t a) {
++	if (a < 0x2000) return RAM[a & 0x7FF];
++	if (a >= 0x6000) return CartBR(a);
++	return 0xFF; /* (registers : not read, a read can change them) */
++}
++static DECLFR(FDSBiosE445) {
++	/* (no X.PC == 0xE445 test : the CPU keeps its PC in a local while it runs, X.PC is stale and the hook never ran ;
++	 * the BIOS code isn't read as data, a read of $E445 is its run) */
++	if (fds_auto_flip && A == 0xE445 && TotalSides > 1) {
++		uint32_t buf = RAM[0] | (RAM[1] << 8);
++		uint8_t want[10];
++		int i, j, hits = 0, hit = -1;
++		for (i = 0; i < 10; i++) want[i] = (buf + i == 0xE445) ? 0xFF : af_peek((buf + i) & 0xFFFF);
++		for (j = 0; j < (int)TotalSides; j++) {
++			int p = af_header_pos(j), ok = 1;
++			if (p < 0) continue;
++			for (i = 0; i < 10; i++)
++				if (want[i] != 0xFF && want[i] != diskdata[j][p + i]) { ok = 0; break; }
++			if (ok) { hits++; hit = j; }
++		}
++		if (hits == 1 && InDisk != hit) {
++			InDisk = SelectDisk = hit;
++			af_ejected = 0;
++			FCEU_DispMessage(RETRO_LOG_INFO, 2000, "Disk %d Side %s inserted (auto)", 1 + (hit >> 1), (hit & 1) ? "B" : "A");
++		}
++	}
++	return CartBR(A);
++}
++
+ static void FDSInit(void) {
+ 	memset(FDSRegs, 0, sizeof(FDSRegs));
+ 	writeskip = DiskPtr = DiskSeekIRQ = 0;
+@@ -183,6 +233,8 @@
+ 
+ 	SetWriteHandler(0x6000, 0xDFFF, CartBW);
+ 	SetReadHandler(0x6000, 0xFFFF, CartBR);
++	SetReadHandler(0xE445, 0xE445, FDSBiosE445);
++	af_poll_start = af_last_poll = af_eject_at = 0; af_polls = 0; af_ejected = 0; af_tries = 0;
+ 
+ 	IRQCount = IRQLatch = IRQa = 0;
+ 
+@@ -265,6 +317,8 @@
+ static DECLFR(FDSRead4031) {
+ 	uint8_t ret = 0xff;
+ 
++	af_poll_start = 0;
++	af_tries = 0;
+ 	if (FDS_DISK_INSERTED && mapperFDS_control & 0x04) {
+ 		mapperFDS_diskaccess = 1;
+ 		ret = 0;
+@@ -302,6 +356,31 @@
+ static DECLFR(FDSRead4032) {
+ 	uint8_t ret;
+ 
++	if (fds_auto_flip && TotalSides > 1) {
++		uint64_t now = af_now();
++		if (af_ejected) { /* ejected by the flip : the next side in after 1 s */
++			/* (held out 1 s, then 2, 3, 4 s while the game keeps asking : with 0.5 s some games didn't see it taken out,
++			 * Bishoujo Control flipped A B A B for ever, Aspic for 28 s) */
++			if (now - af_eject_at > (uint64_t)af_tries * AF_CPU_HZ) {
++				InDisk = SelectDisk = (af_prev + 1) % TotalSides;
++				af_ejected = 0; af_poll_start = 0;
++				FCEU_DispMessage(RETRO_LOG_INFO, 2000, "Disk %d Side %s inserted (auto)", 1 + (InDisk >> 1), (InDisk & 1) ? "B" : "A");
++			}
++		} else if (InDisk != 255) {
++			/* waiting on a prompt ("set side B") : the status read in every frame for 3 s, the disk never read
++			 * (a frame : 29780 CPU cycles ; a frame without a status read, or a disk read, starts it again) */
++			uint64_t frame = now / 29780;
++			if (!af_poll_start || frame > af_last_poll + 1) { af_poll_start = now; af_polls = 0; }
++			if (frame != af_last_poll) af_polls++;
++			af_last_poll = frame;
++			if (now - af_poll_start > 2 * AF_CPU_HZ && af_polls >= 110) {
++				af_prev = InDisk; InDisk = 255; af_ejected = 1; af_eject_at = now; af_poll_start = 0;
++				if (af_tries < 4) af_tries++;
++				FCEU_DispMessage(RETRO_LOG_INFO, 2000, "Disk ejected (auto)");
++			}
++		}
++	}
++
+ 	ret = X.DB & ~7;
+ 	if (InDisk == 255)
+ 		ret |= 5;

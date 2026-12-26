@@ -387,6 +387,8 @@ func mameOnlyRun(roots []string) {
 	for _, root := range roots {
 		logf("\n%s\n", root)
 		s := &scanner{start: time.Now()}
+		doom := &scanner{start: time.Now()}
+		var quake []string
 		for _, r := range []string{"ROMS", "ROMS_1", "ROMS_2", "ROMS_3", "ROMS_4"} {
 			abs := findDir(root, r)
 			if abs == "" {
@@ -397,6 +399,12 @@ func mameOnlyRun(roots []string) {
 				continue
 			}
 			for _, e := range ents {
+				if e.IsDir() && isDoomSys(e.Name()) {
+					doom.walkROMs(filepath.Join(abs, e.Name()), r+"/"+e.Name(), 1)
+				}
+				if e.IsDir() && isQuakeSys(e.Name()) {
+					quake = append(quake, filepath.Join(abs, e.Name()))
+				}
 				if e.IsDir() && isArcadeSys(e.Name()) {
 					if guiMode {
 						setProgress("Listing the arcade zips in "+r+"/"+e.Name(), 0, 0)
@@ -407,9 +415,15 @@ func mameOnlyRun(roots []string) {
 		}
 		if len(s.games) == 0 {
 			logln("  no MAME / arcade folder in ROMS")
-			continue
+		} else {
+			s.mameCheck(root)
 		}
-		s.mameCheck(root)
+		if !stopping() {
+			doom.doomCheck(root)
+		}
+		if !stopping() {
+			quakeCheckDrive(root, quake)
+		}
 	}
 	if moveMame {
 		logln("\nMake the games list again for these drives (Create the games list, 'Read only changed game paths' ticked : quick) : the moved zips are still in their last list.")

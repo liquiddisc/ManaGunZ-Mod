@@ -27,3 +27,11 @@ snes9x2010
 stella2014
 theodore
 vba_next
+vice_x64
+mednafen_supergrafx
+vecx
+tyrquake
+nxengine
+81
+freechaf
+gw

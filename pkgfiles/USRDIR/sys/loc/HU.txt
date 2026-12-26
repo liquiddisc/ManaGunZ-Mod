@@ -450,7 +450,7 @@ STR_RA_43_HELP				{On: RetroArch kép 4: 3 (SD TV: kompozit / komponens 480i). K
 STR_ROM_240P_HELP				{On: while a ROM plays, the PS3's 480i (576i) on AV Multi Out (SCART, composite, component) is sent as 240p (288p), as the old consoles did, for a CRT TV. Back to normal when ManaGunZ Mod is back (a game quit to the XMB goes through ManaGunZ Mod for it), or at the next restart. Needs Evilnat 4.93 CEX + Cobra and the PS3 set to 480i / 576i on AV Multi; HDMI : nothing changes. EXPERIMENTAL : no picture ? Restart the PS3. Based on Gabarsolon's CRT Toolset research. Játék közben: tartsd lenyomva a Select + L2 + R2 gombot 1 másodpercig a 240p kikapcsolásához, majd újra a visszakapcsolásához.}
 STR_XMB_MOUNT_JUMP_HELP				{On: a webMAN mappák egy játéka egyszer mozgatja a XMB-et (a lemez helye; a PSP: a kilövő). ROMs: maga a PS3 mindig a PLAYSTATION 3 helyre lép, nincs több hozzáadás. Futtasd újra a webMAN mappákat, miután megváltoztattad.}
 STR_BOOT_GAMECOL_HELP				{Be: induláskor az XMB a Játék oszlopra ugrik. Ha a meghajtók csatlakoztak: egy ugrás a lassú meghajtók (pl. hubon lévő NTFS) után, második ugrás nélkül, de kicsit később. Ki: nincs ugrás.}
-STR_FAN35_HELP				{A webMAN dinamikus ventilátora 20% és 35% között van (a játékokban is; a webMAN 1.47.48-at minden indításkor befoltozzák a memóriában; a túlmelegedés figyelmeztető jele marad). A webMAN saját 25-80% -a. FIGYELEM : csak slim és super slim PS3-hoz. A fat PS3 (CECHA–CECHQ) sokkal jobban melegszik : 35%-ra korlátozott ventilátorral túlmelegedhet és tönkremehet (YLOD). Fat PS3 tulajdonosok : hagyják kikapcsolva.}
+STR_FAN35_HELP				{A webMAN dinamikus ventilátora 25% és 35% között van (a játékokban is; a webMAN 1.47.48-at minden indításkor befoltozzák a memóriában; a túlmelegedés figyelmeztető jele marad). A webMAN saját 25-80% -a. FIGYELEM : csak slim és super slim PS3-hoz. A fat PS3 (CECHA–CECHQ) sokkal jobban melegszik : 35%-ra korlátozott ventilátorral túlmelegedhet és tönkremehet (YLOD). Fat PS3 tulajdonosok : hagyják kikapcsolva.}
 STR_BG_LOG_HELP				{On: mutatja a kis tevékenység napló a jobb felső jobb oldalán a játék (rakodó borítók, ellenőrzési borítók...). Off: rejtett (a feladatok még mindig fut).}
 STR_RA_COMBO_HELP				{On: egy játékteremben vagy 32X játékban tartsa a L1+L2+R1+R2-et egy másodpercre, hogy megmentse, és menjen vissza a ManaGunZ Mod-re. A gombok nem tesznek semmit.}
 STR_RA_QUIT_MGZ_HELP				{Ahol a kilépés RetroArch a ManaGunZ saját magjába kerül: vissza, ahol a játék kezdődött, mindig XMB, vagy mindig ManaGunZ. A L1+L2+R1+R2 kombináció mindig a ManaGunZ-re megy. PS > Kilépés a játékból mindig az XMB-re visz.}
@@ -487,8 +487,8 @@ MGZ_D57BBF9B				{Keresés}
 MGZ_D7CEAF66				{%d rövidebb pkgs (körülbelül 100 KB egyenként): ez egy csomó XMB ikonok, és minden pkg telepítve egyesével. Tovább?}
 MGZ_9A81FE3A				{O: törölje}
 MGZ_BBB78B05				{webMAN XMB mappák: a mount szkriptek}
-MGZ_888A22AA				{Minden játék forgatókönyve újra készült (egyszer a ManaGunZ frissítése után).}
-MGZ_CDB4C9BF				{Csak az új és megváltozott játékok szkriptek vannak megírva, a többi van megtartva. Gyorsabban.}
+MGZ_48443D95				{Minden játék szkriptje újra elkészül. Lassabb: csak akkor kell, ha a játékok már nem csatolódnak az XMB-ből. A jelenlegi játéklistát használja: előbb futtasd ezt: "Keresés", ha játékokat adtál hozzá, helyeztél át vagy töröltél.}
+MGZ_6EF4E304				{Csak az új és módosított játékok szkriptjei íródnak ki, a többi megmarad. Gyorsabb. A jelenlegi játéklistát használja: előbb futtasd ezt: "Keresés", ha játékokat adtál hozzá, helyeztél át vagy töröltél.}
 MGZ_835E1A22				{Minden új szkript készítése}
 MGZ_DC857831				{A szkriptek csak a megváltozott játékutak (Added/Deleted cím utak) (Gyorsabb)}
 MGZ_70258037				{XMB rövidítések}
@@ -988,3 +988,56 @@ MGZ_03F2F96A				{Ugrás a csatolt játékhoz az XMB-ben}
 MGZ_24A4308C				{Nemrég szerelt mappák: %d / 7 fájl%s}
 MGZ_9423FFFB				{Nem indulnak a játékok? Próbáld megjavítani a meghajtót egy PC-n (Windowson: chkdsk /f).}
 MGZ_B3D9DE4B				{Próbáld ki a fenti meghajtó-beállításokat is.}
+MGZ_17B747ED				{Mégse (az állapot mentésre kerül)}
+MGZ_ABBC3D42				{Megszakítás: az állapot mentése}
+MGZ_66128A84				{O: a keresés leállítása (az állapot mentése)}
+MGZ_6F271438				{Várakozás az USB-meghajtókra... %d}
+MGZ_D7CF2704				{Válaszd ki, mely meghajtókon keressen borítókat. Vedd ki a pipát a kihagyandóknál.}
+MGZ_61F97EA2				{PS3-lemezeid kulcsainak olvasása (csak egyszer): %d}
+MGZ_2150E98E				{Ez az ISO titkosított, és a Cobra nem tudja használni a kulcsát (00-val kezdődik). Fejtsd vissza az ISO-t számítógépen.}
+MGZ_745AA531				{Ez az ISO hibás: kétszer lett visszafejtve, ezért az EBOOT.BIN használhatatlan. Számítógépen kell cserélni vagy javítani.}
+MGZ_9BBFF864				{A Cobra ki volt kapcsolva (ezért a webMAN és a bővítmények nem töltődtek be): a ManaGunZ újra bekapcsolta.\n\nIndítsd újra a PS3-at a betöltéséhez.}
+MGZ_48990171				{[nem szükséges] }
+MGZ_0D0DF5DF				{Játékok itt: ROMS/%s. Ez a konzol BIOS-fájl nélkül is működik.}
+MGZ_1EB09342				{Szükséges BIOS-fájlok}
+MGZ_61FEAD4E				{BIOS biztonsági mentés: %s}
+MGZ_805BF5F7				{BIOS biztonsági mentés ide: %s}
+MGZ_CF07F3F8				{Ez a ROM nem található.\n\nKeresd meg újra a játékokat (Beállítások, Játékok keresése), majd válaszd ki ismét a játékot a Games MGZmod mappában.}
+MGZ_06AFDEE5				{240p-ben játszott konzolok}
+MGZ_6A0A1E04				{A 240p csak a bejelölt konzoloknál működik (Négyzet: mind / egyik sem).}
+MGZ_4D2D5D68				{Mentés}
+MGZ_8A6979E4				{Mentve}
+MGZ_FB1948FE				{240p: ki}
+MGZ_BB997E5F				{Annak ellenőrzése, hogy a játék közvetlenül indítható-e (csak első alkalommal)}
+MGZ_39721EC7				{Korábban nem készült mentés, így nincs mit visszaállítani.}
+MGZ_8DC21305				{Másolva}
+MGZ_3E43E2F2				{már megegyezik}
+MGZ_E0ACCFB4				{sikertelen}
+MGZ_3AADB4A5				{A változás a következő játékindításkor látszik.}
+MGZ_B83E58C1				{Be: a ManaGunZ-ben kiválasztott PS3-játék a csatolás után azonnal elindul, az XMB kihagyásával. Ki: csak csatolja. Ha egy játék fekete képernyőn marad, kapcsold ki ezt, és indítsd a játékot az XMB-ről. A közvetlen indítás letiltja a játékadatok telepítését: ehhez előbb az XMB-ről indítsd a játékot.}
+MGZ_BA3A46B7				{Be: a kiválasztott játék ikonja akkora marad, mint a Háromszög megnyomásakor. Ki: normál méret.}
+MGZ_26998AAF				{Be: az XMB nézet jobb oldalon megtartja a kiválasztott játék nagy borítóját. Ki: csak a kis ikonok látszanak.}
+MGZ_C1894670				{Be: csatolás után automatikusan kijelöli az XMB-n a PS3-, PS2- vagy PS1-lemez ikonját (a játékot nem indítja el).}
+MGZ_061879AB				{Nyomj X-et a 'Kiválasztott konzolok' soron a 240p-ben játszott konzolok bejelöléséhez. A Game & Watch játékoknak nincs 240p módjuk, ezért nincsenek a listában.}
+MGZ_BE62FD0C				{+ Mappa hozzáadása (nyomj X-et)}
+MGZ_0DC6B4AA				{Ki}
+MGZ_60E47DF0				{Be}
+MGZ_7770D9AC				{Be, kivéve Vectrex és Game & Watch}
+MGZ_53DBF267				{Kiválasztott konzolok}
+MGZ_31346A7B				{A játéklista üres.}
+MGZ_3B6FCB0C				{ (nincs csatlakoztatva)}
+MGZ_ADED23A5				{Csak a lista változik: egyetlen fájl sem törlődik}
+MGZ_78CDBC28				{Eltávolítás a listából}
+MGZ_CE2292BA				{Eltávolítasz %d játékot a listából?\n\nEgyetlen fájl sem törlődik. A jelenlegi listáról másolat marad.}
+MGZ_E272C266				{Az egyik ilyen meghajtó csatlakoztatva van: játékai a következő, azt is érintő kereséskor visszakerülnek.}
+MGZ_AF7DEF9A				{%d játék eltávolítva a listából, %d maradt.}
+MGZ_CB5E96A1				{Minden játéknak van borítója: nincs szükség listára.}
+MGZ_23AB41D7				{Borítólista a PC-s eszközhöz}
+MGZ_AC83BEEC				{Játék csatolva. Indítás folyamatban.}
+MGZ_0A5AD54A				{Egy meghajtó játékainak eltávolítása a listából}
+MGZ_732F919F				{A bejelölt meghajtók összes játékát kiveszi a ManaGunZ listájából, ha egy meghajtót vagy kártyát már nem használsz. A fájlok a meghajtón maradnak: semmi sem törlődik. Az előző listáról másolat marad.}
+MGZ_62DF896A				{PS3-játékok közvetlen indítása}
+MGZ_5A66859A				{A kiválasztott ikon maradjon nagy az XMB nézetben}
+MGZ_40926B63				{A nagy borító maradjon az XMB nézetben}
+MGZ_E42956E4				{Angol nevek az XMB-n, ha a játéknak van}
+MGZ_BA00DA8B				{A játék indítása az XMB-ről}

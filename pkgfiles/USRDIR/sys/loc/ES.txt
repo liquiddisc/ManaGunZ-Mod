@@ -448,7 +448,7 @@ STR_RA_43_HELP				{En: la imagen de RetroArch es 4:3 (para TV SD: composite / co
 STR_ROM_240P_HELP				{En: mientras juega un ROM, el 480i de PS3 (576i) en AV Multi Out (SCART, compuesto, componente) se envía como 240p (288p), como lo hicieron las viejas consolas, para un televisor CRT. Volver a la normalidad cuando ManaGunZ Mod está de vuelta (un juego para dejar el XMB pasa por ManaGunZ Mod para él), o en el siguiente reinicio. Necesita Evilnat 4.93 CEX + Cobra y el PS3 fijado en 480i / 576i en AV Multi; HDMI : nada cambia. EXPERIMENTAL : ninguna foto? Reinicie el PS3. Basado en la investigación CRT Toolset de Gabarsolon. Durante un juego: mantén Select + L2 + R2 durante 1 segundo para desactivar el 240p, y otra vez para volver a activarlo.}
 STR_XMB_MOUNT_JUMP_HELP				{En: montar un juego de las carpetas webMAN mueve el XMB una vez (el spot de disco; PSP: el lanzador). ROMs: el PS3 se mueve siempre al punto PLAYSTATION 3, nada más se añade. Ejecute las carpetas webMAN de nuevo después de cambiarlo.}
 STR_BOOT_GAMECOL_HELP				{Sí: el XMB va a la columna de juegos al arrancar. Cuando los discos estén montados: un solo salto tras montarse los discos lentos (p. ej. NTFS tras un hub), sin segundo salto, pero algo más tarde. No: sin salto.}
-STR_FAN35_HELP				{Sobre: El ventilador dinámico de webMAN, sostenido entre el 20% y el 35% (también en juegos; webMAN 1.47.48 se remplaza en memoria en cada inicio; su advertencia de sobrecalentamiento permanece). Fuera: el propio webMAN del 25% al 80%. ADVERTENCIA : solo para PS3 slim y super slim. Una PS3 fat (CECHA a CECHQ) se calienta mucho más : con el ventilador limitado al 35% puede sobrecalentarse y averiarse (el YLOD). Si tienes una PS3 fat : déjalo desactivado.}
+STR_FAN35_HELP				{Sobre: El ventilador dinámico de webMAN, sostenido entre el 25% y el 35% (también en juegos; webMAN 1.47.48 se remplaza en memoria en cada inicio; su advertencia de sobrecalentamiento permanece). Fuera: el propio webMAN del 25% al 80%. ADVERTENCIA : solo para PS3 slim y super slim. Una PS3 fat (CECHA a CECHQ) se calienta mucho más : con el ventilador limitado al 35% puede sobrecalentarse y averiarse (el YLOD). Si tienes una PS3 fat : déjalo desactivado.}
 STR_BG_LOG_HELP				{En: muestra el pequeño registro de actividad en la parte superior derecha de la lista de juego (Cubiertas de carga, Cubiertas...). Off: ocultos (las tareas todavía funcionan).}
 STR_RA_COMBO_HELP				{En: en un juego de arcade o 32X, mantenga L1+L2+R1+R2 por un segundo para guardar y volver a ManaGunZ Mod. Los botones no hacen nada extra.}
 STR_RA_QUIT_MGZ_HELP				{Donde Quit RetroArch va en los propios núcleos de ManaGunZ: atrás donde se inició el juego, siempre el XMB, o siempre ManaGunZ. El combo L1+L2+R1+R2 siempre va a ManaGunZ. PS > Salir del juego siempre vuelve al XMB.}
@@ -485,8 +485,8 @@ MGZ_D57BBF9B				{Escáner juegos}
 MGZ_D7CEAF66				{%d atajo pkgs (unos 100 KB cada uno) : es un montón de iconos XMB, y cada pkg se instala uno por uno. ¿Vamos?}
 MGZ_9A81FE3A				{O : cancelación}
 MGZ_BBB78B05				{Carpetas webMAN XMB : los scripts de montaje}
-MGZ_888A22AA				{Cada script del juego hecho de nuevo (una vez después de ManaGunZ es actualizado).}
-MGZ_CDB4C9BF				{Sólo los scripts de juegos nuevos y cambiados están escritos, el resto se guardan. Más rápido.}
+MGZ_48443D95				{Se vuelve a crear el script de cada juego. Más lento: solo hace falta si los juegos dejan de montarse desde el XMB. Usa la lista de juegos actual: ejecuta primero «Escáner juegos» si has añadido, movido o borrado juegos.}
+MGZ_6EF4E304				{Solo se escriben los scripts de los juegos nuevos o modificados, el resto se conserva. Más rápido. Usa la lista de juegos actual: ejecuta primero «Escáner juegos» si has añadido, movido o borrado juegos.}
 MGZ_835E1A22				{Hacer todos los nuevos scripts}
 MGZ_DC857831				{Hacer scripts sólo para caminos de juego cambiados (Agregado/Deleted ruta de título) (Más rápido)}
 MGZ_70258037				{Atajos XMB}
@@ -986,3 +986,56 @@ MGZ_03F2F96A				{Ir al juego montado en el XMB}
 MGZ_24A4308C				{Carpetas montadas recientemente : %d / 7 archivos%s}
 MGZ_9423FFFB				{¿Los juegos no funcionan? Prueba a reparar la unidad en un PC (en Windows, chkdsk /f).}
 MGZ_B3D9DE4B				{Prueba también las opciones de unidad de arriba.}
+MGZ_17B747ED				{Cancelar (se guardará el progreso)}
+MGZ_ABBC3D42				{Cancelando: guardando el progreso}
+MGZ_66128A84				{O: detiene la búsqueda (guardando el progreso)}
+MGZ_6F271438				{Esperando las unidades USB... %d}
+MGZ_D7CF2704				{Elige en qué unidades buscar carátulas. Desmarca las que quieras omitir.}
+MGZ_61F97EA2				{Leyendo las claves de tus discos PS3 (solo una vez): %d}
+MGZ_2150E98E				{Esta ISO está cifrada y Cobra no puede usar su clave (empieza por 00). Descifra la ISO en un PC.}
+MGZ_745AA531				{Esta ISO está dañada: se descifró dos veces y su EBOOT.BIN no sirve. Hay que sustituirla o repararla en un PC.}
+MGZ_9BBFF864				{Cobra estaba desactivado (por eso no cargaron webMAN ni los plugins): ManaGunZ lo ha activado de nuevo.\n\nReinicia la PS3 para cargarlo.}
+MGZ_48990171				{[no necesario] }
+MGZ_0D0DF5DF				{Juegos en ROMS/%s. Esta consola funciona sin ningún archivo BIOS.}
+MGZ_1EB09342				{Archivos BIOS necesarios}
+MGZ_61FEAD4E				{Copia de seguridad de BIOS: %s}
+MGZ_805BF5F7				{Copia de seguridad de BIOS en %s}
+MGZ_CF07F3F8				{No se encontró esta ROM.\n\nBusca los juegos otra vez (Ajustes, Buscar juegos) y elige de nuevo el juego en Games MGZmod.}
+MGZ_06AFDEE5				{Consolas para jugar en 240p}
+MGZ_6A0A1E04				{240p se usa solo en las consolas marcadas (Cuadrado: todas / ninguna).}
+MGZ_4D2D5D68				{Guardar}
+MGZ_8A6979E4				{Guardado}
+MGZ_FB1948FE				{240p: no}
+MGZ_BB997E5F				{Comprobando si el juego puede arrancar directamente (solo la primera vez)}
+MGZ_39721EC7				{No había ninguna copia de seguridad, así que no hay nada que restaurar.}
+MGZ_8DC21305				{Copiado}
+MGZ_3E43E2F2				{ya es igual}
+MGZ_E0ACCFB4				{error}
+MGZ_3AADB4A5				{El cambio se verá al iniciar el próximo juego.}
+MGZ_B83E58C1				{Sí: un juego de PS3 elegido en ManaGunZ arranca en cuanto se monta, sin pasar por el XMB. No: solo se monta. Si un juego se queda en pantalla negra, desactiva esto e inícialo desde el XMB. El arranque directo desactiva la instalación de datos del juego: para instalarlos, inicia primero el juego desde el XMB.}
+MGZ_BA3A46B7				{Sí: el icono del juego elegido se queda tan grande como al pulsar Triángulo. No: tamaño normal.}
+MGZ_26998AAF				{Sí: la vista XMB mantiene la carátula grande del juego elegido a la derecha. No: solo se ven los iconos pequeños.}
+MGZ_C1894670				{Sí: tras montar un juego, selecciona automáticamente en el XMB el icono del disco PS3, PS2 o PS1 (no inicia el juego).}
+MGZ_061879AB				{Pulsa X en 'Consolas elegidas' para marcar las consolas que se juegan en 240p. Los juegos de Game & Watch no tienen 240p, por eso no están en la lista.}
+MGZ_BE62FD0C				{+ Añadir una carpeta (pulsa X)}
+MGZ_0DC6B4AA				{No}
+MGZ_60E47DF0				{Sí}
+MGZ_7770D9AC				{Sí, excepto Vectrex y Game & Watch}
+MGZ_53DBF267				{Consolas elegidas}
+MGZ_31346A7B				{La lista de juegos está vacía.}
+MGZ_3B6FCB0C				{ (no conectada)}
+MGZ_ADED23A5				{Solo cambia la lista: no se borra ningún archivo}
+MGZ_78CDBC28				{Quitar de la lista}
+MGZ_CE2292BA				{¿Quitar %d juegos de la lista?\n\nNo se borra ningún archivo. Se guarda una copia de la lista actual.}
+MGZ_E272C266				{Una de estas unidades está conectada: sus juegos volverán en la próxima búsqueda que la incluya.}
+MGZ_AF7DEF9A				{%d juegos quitados de la lista, quedan %d.}
+MGZ_CB5E96A1				{Todos los juegos tienen carátula: no hace falta ninguna lista.}
+MGZ_23AB41D7				{Lista de carátulas para la herramienta de PC}
+MGZ_AC83BEEC				{Juego montado. Iniciándolo.}
+MGZ_0A5AD54A				{Quitar de la lista los juegos de una unidad}
+MGZ_732F919F				{Quita de la lista de ManaGunZ todos los juegos de las unidades marcadas, por si ya no usas esa unidad o tarjeta. Los archivos siguen en la unidad: no se borra nada. Se guarda una copia de la lista anterior.}
+MGZ_62DF896A				{Arranque directo de juegos PS3}
+MGZ_5A66859A				{Mantener grande el icono elegido en la vista XMB}
+MGZ_40926B63				{Mantener la carátula grande en la vista XMB}
+MGZ_E42956E4				{Nombres en inglés en el XMB si el juego tiene uno}
+MGZ_BA00DA8B				{Iniciar este juego desde el XMB}

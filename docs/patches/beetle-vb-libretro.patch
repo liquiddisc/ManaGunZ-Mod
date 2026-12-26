@@ -1,0 +1,14 @@
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -900,9 +900,8 @@
+ 
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+    {
+-      if (strcmp(var.value, "disabled") == 0)
+-         setting_vb_right_analog_to_digital = false;
+-      else if (strcmp(var.value, "enabled") == 0)
++      /* ManaGunZ Mod : the right stick is the right d-pad, always (it was only on L2 L3 R2 R3) */
++      if (strcmp(var.value, "enabled") == 0 || strcmp(var.value, "disabled") == 0)
+       {
+          setting_vb_right_analog_to_digital = true;
+          setting_vb_right_invert_x = false;

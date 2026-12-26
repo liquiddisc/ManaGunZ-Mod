@@ -1,0 +1,62 @@
+--- cap32_retro_events.c.orig
++++ libretro-cap32-master/libretro/retro_events.c
+@@ -98,8 +98,8 @@
+ t_button_cfg btnPAD[MAX_PADPLAYERS];
+ 
+ const t_button_cfg cfgPAD[MAX_PADCFG] = {
+-   {{ // DEFAULT CFG ( AUTO )
+-   CPC_KEY_JOY_FIRE2,   // B
++   {{ // DEFAULT CFG ( AUTO ) (ManaGunZ Mod : Cross = fire 1, Circle = fire 2)
++   CPC_KEY_JOY_FIRE1,   // B
+    CPC_KEY_SPACE,       // Y
+    CPC_KEY_NULL,        // SELECT
+    CPC_KEY_NULL,        // START
+@@ -107,7 +107,7 @@
+    CPC_KEY_JOY_DOWN,    // DDOWN
+    CPC_KEY_JOY_LEFT,    // DLEFT
+    CPC_KEY_JOY_RIGHT,   // DRIGHT
+-   CPC_KEY_JOY_FIRE1,   // A
++   CPC_KEY_JOY_FIRE2,   // A
+    CPC_KEY_JOY_FIRE3,   // X
+    //---------------------
+    CPC_KEY_CONTROL,     // L
+@@ -149,8 +149,8 @@
+    CPC_KEY_R,           // L2
+    CPC_KEY_U,           // R2
+    }},
+-   {{ // JOYSTICK PLAYER 1 CFG
+-   CPC_KEY_JOY_FIRE2,   // B
++   {{ // JOYSTICK PLAYER 1 CFG (ManaGunZ Mod : Cross = fire 1, the one every game uses ; Circle = fire 2)
++   CPC_KEY_JOY_FIRE1,   // B
+    CPC_KEY_NULL,        // Y
+    CPC_KEY_NULL,        // SELECT
+    CPC_KEY_NULL,        // START
+@@ -158,7 +158,7 @@
+    CPC_KEY_JOY_DOWN,    // DDOWN
+    CPC_KEY_JOY_LEFT,    // DLEFT
+    CPC_KEY_JOY_RIGHT,   // DRIGHT
+-   CPC_KEY_JOY_FIRE1,   // A
++   CPC_KEY_JOY_FIRE2,   // A
+    CPC_KEY_NULL,        // X
+    //---------------------
+    CPC_KEY_NULL,        // L
+@@ -166,8 +166,8 @@
+    CPC_KEY_NULL,        // L2
+    CPC_KEY_NULL,        // R2
+    }},
+-   {{ // JOYSTICK PLAYER 2 CFG
+-   CPC_KEY_JOY2_FIRE2,  // B
++   {{ // JOYSTICK PLAYER 2 CFG (Cross = fire 1)
++   CPC_KEY_JOY2_FIRE1,  // B
+    CPC_KEY_SPACE,       // Y
+    CPC_KEY_S,           // SELECT
+    CPC_KEY_J,           // START
+@@ -175,7 +175,7 @@
+    CPC_KEY_JOY2_DOWN,   // DDOWN
+    CPC_KEY_JOY2_LEFT,   // DLEFT
+    CPC_KEY_JOY2_RIGHT,  // DRIGHT
+-   CPC_KEY_JOY2_FIRE1,  // A
++   CPC_KEY_JOY2_FIRE2,  // A
+    CPC_KEY_X,           // X
+    //---------------------
+    CPC_KEY_NULL,        // L

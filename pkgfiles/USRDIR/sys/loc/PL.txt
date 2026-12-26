@@ -451,7 +451,7 @@ STR_RA_43_HELP				{Włączone: Obraz RetroArch jest 4: 3 (dla telewizorów SD: k
 STR_ROM_240P_HELP				{Podczas gry ROM, 480i PS3 (576i) na AV Multi Out (SCART, kompozyt, komponent) jest wysyłana jako 240p (288p), jak stare konsole, dla telewizora CRT. Powrót do normy, gdy ManaGunZ Mod jest z powrotem (gra przejść do XMB przechodzi przez ManaGunZ Mod dla niego), lub przy następnym ponownym uruchomieniu. Potrzebuje Evilnat 4.93 CEX + Cobra i PS3 ustawione na 480i / 576i na AV Multi; HDMI: nic się nie zmienia. EKSPERYMENTAL: bez obrazu? Uruchom PS3. Na podstawie badań CRT Toolset Gabarsolon. W trakcie gry: przytrzymaj Select + L2 + R2 przez 1 sekundę, aby wyłączyć 240p, i ponownie, aby je włączyć.}
 STR_XMB_MOUNT_JUMP_HELP				{Na: montaż gry z folderów webMAN przesuwa XMB do niego raz (miejsce na dysku; PSP: wyrzutnia). ROMs: sam PS3 zawsze przenosi się do miejsca PLAYSTATION 3, nic więcej nie jest dodawane. Uruchom ponownie foldery webMAN po zmianie.}
 STR_BOOT_GAMECOL_HELP				{Wł.: XMB przechodzi do kolumny Gry przy starcie. Po zamontowaniu dysków: jeden skok po wolnych dyskach (np. NTFS za hubem), bez drugiego skoku, ale trochę później. Wył.: bez skoku.}
-STR_FAN35_HELP				{Włącza: dynamiczny wentylator webMAN, który mieści się w przedziale od 20% do 35% (w grach także; webMAN 1.47.48 jest naprawiany w pamięci na każdym starcie; jego ostrzeżenie o przegrzaniu pozostaje). Off: webMAN własne 25% do 80%. UWAGA : tylko dla PS3 slim i super slim. PS3 fat (CECHA do CECHQ) grzeje się znacznie bardziej : z wentylatorem ograniczonym do 35% może się przegrzać i zepsuć (YLOD). Posiadacze PS3 fat : zostawcie to wyłączone.}
+STR_FAN35_HELP				{Włącza: dynamiczny wentylator webMAN, który mieści się w przedziale od 25% do 35% (w grach także; webMAN 1.47.48 jest naprawiany w pamięci na każdym starcie; jego ostrzeżenie o przegrzaniu pozostaje). Off: webMAN własne 25% do 80%. UWAGA : tylko dla PS3 slim i super slim. PS3 fat (CECHA do CECHQ) grzeje się znacznie bardziej : z wentylatorem ograniczonym do 35% może się przegrzać i zepsuć (YLOD). Posiadacze PS3 fat : zostawcie to wyłączone.}
 STR_BG_LOG_HELP				{Na: pokazuje mały dziennik aktywności w prawym górnym rogu listy gier (Wczytywanie okładek, Sprawdzanie okładek...). Wyłącz: ukryte (zadania nadal działają).}
 STR_RA_COMBO_HELP				{Na: w grze zręcznościowej lub 32X, przytrzymaj L1+L2+R1+R2 na sekundę, aby zapisać i wrócić do ManaGunZ Mod. Wyłączone: przyciski nie robią nic ekstra.}
 STR_RA_QUIT_MGZ_HELP				{Gdzie zakończyć RetroArch idzie we własnych rdzeni ManaGunZ: tam, gdzie gra została uruchomiona, zawsze XMB, lub zawsze ManaGunZ. Kombinacja L1+L2+R1+R2 zawsze idzie do ManaGunZ. PS > Zakończ grę zawsze wraca do XMB.}
@@ -488,8 +488,8 @@ MGZ_D57BBF9B				{Gry skanujące}
 MGZ_D7CEAF66				{%d skrót pkgs (około 100 KB każdy): to dużo ikon XMB, a każdy pkg jest zainstalowany jeden po drugim. Dalej?}
 MGZ_9A81FE3A				{O: anuluj}
 MGZ_BBB78B05				{Foldery webMAN XMB: skrypty montowania}
-MGZ_888A22AA				{Skrypt każdej gry zrobiony ponownie (raz po aktualizacji ManaGunZ).}
-MGZ_CDB4C9BF				{Tylko nowe i zmienione skrypty gier są napisane, reszta jest przechowywana. Szybciej.}
+MGZ_48443D95				{Skrypt każdej gry jest tworzony od nowa. Wolniej: potrzebne tylko, gdy gry przestają się montować z XMB. Używa bieżącej listy gier: najpierw uruchom "Gry skanujące", jeśli dodano, przeniesiono lub usunięto gry.}
+MGZ_6EF4E304				{Zapisywane są tylko skrypty nowych i zmienionych gier, reszta zostaje. Szybciej. Używa bieżącej listy gier: najpierw uruchom "Gry skanujące", jeśli dodano, przeniesiono lub usunięto gry.}
 MGZ_835E1A22				{Dodać wszystkie nowe skrypty}
 MGZ_DC857831				{Wykonaj skrypty tylko dla zmienionych ścieżek gry (ścieżki tytułowe AddedzQ0X) (Szybciej)}
 MGZ_70258037				{Skróty XMB}
@@ -989,3 +989,56 @@ MGZ_03F2F96A				{Przejdź do zamontowanej gry w XMB}
 MGZ_24A4308C				{Ostatnio zamontowane foldery: %d / 7 plików %s}
 MGZ_9423FFFB				{Gry nie działają? Spróbuj naprawić dysk na komputerze (w Windows: chkdsk /f).}
 MGZ_B3D9DE4B				{Wypróbuj też opcje dysku powyżej.}
+MGZ_17B747ED				{Anuluj (postęp zostanie zapisany)}
+MGZ_ABBC3D42				{Anulowanie: zapisywanie postępu}
+MGZ_66128A84				{O: zatrzymanie skanowania (zapisywanie postępu)}
+MGZ_6F271438				{Oczekiwanie na dyski USB... %d}
+MGZ_D7CF2704				{Wybierz dyski, na których szukać okładek. Odznacz te, które pominąć.}
+MGZ_61F97EA2				{Odczyt kluczy twoich płyt PS3 (tylko raz): %d}
+MGZ_2150E98E				{Ten ISO jest zaszyfrowany, a Cobra nie może użyć jego klucza (zaczyna się od 00). Odszyfruj ISO na komputerze.}
+MGZ_745AA531				{Ten ISO jest uszkodzony: odszyfrowano go dwa razy i jego EBOOT.BIN jest bezużyteczny. Trzeba go zastąpić lub naprawić na komputerze.}
+MGZ_9BBFF864				{Cobra była wyłączona (dlatego webMAN i wtyczki się nie wczytały): ManaGunZ włączył ją ponownie.\n\nUruchom ponownie PS3, aby ją wczytać.}
+MGZ_48990171				{[niepotrzebne] }
+MGZ_0D0DF5DF				{Gry w ROMS/%s. Ta konsola działa bez pliku BIOS.}
+MGZ_1EB09342				{Potrzebne pliki BIOS}
+MGZ_61FEAD4E				{Kopia zapasowa BIOS: %s}
+MGZ_805BF5F7				{Kopia zapasowa BIOS do %s}
+MGZ_CF07F3F8				{Nie znaleziono tego ROM-u.\n\nPrzeskanuj gry ponownie (Ustawienia, Skanuj gry), a potem wybierz grę jeszcze raz w Games MGZmod.}
+MGZ_06AFDEE5				{Konsole do gry w 240p}
+MGZ_6A0A1E04				{240p działa tylko dla zaznaczonych konsol (Kwadrat: wszystkie / żadna).}
+MGZ_4D2D5D68				{Zapisz}
+MGZ_8A6979E4				{Zapisano}
+MGZ_FB1948FE				{240p: wył.}
+MGZ_BB997E5F				{Sprawdzanie, czy gra może uruchomić się bezpośrednio (tylko za pierwszym razem)}
+MGZ_39721EC7				{Nie wykonano wcześniej kopii, więc nie ma czego przywracać.}
+MGZ_8DC21305				{Skopiowano}
+MGZ_3E43E2F2				{już takie same}
+MGZ_E0ACCFB4				{błąd}
+MGZ_3AADB4A5				{Zmiana będzie widoczna przy następnym uruchomieniu gry.}
+MGZ_B83E58C1				{Wł.: gra PS3 wybrana w ManaGunZ uruchamia się zaraz po zamontowaniu, bez przechodzenia do XMB. Wył.: gra jest tylko montowana. Jeśli gra zatrzyma się na czarnym ekranie, wyłącz tę opcję i uruchom grę z XMB. Bezpośredni start wyłącza instalację danych gry: aby je zainstalować, uruchom najpierw grę z XMB.}
+MGZ_BA3A46B7				{Wł.: ikona wybranej gry pozostaje tak duża jak po naciśnięciu Trójkąta. Wył.: zwykły rozmiar.}
+MGZ_26998AAF				{Wł.: widok XMB zachowuje po prawej dużą okładkę wybranej gry. Wył.: widać tylko małe ikony.}
+MGZ_C1894670				{Wł.: po zamontowaniu automatycznie wybiera w XMB ikonę płyty PS3, PS2 lub PS1 (nie uruchamia gry).}
+MGZ_061879AB				{Naciśnij X na 'Wybrane konsole', aby zaznaczyć konsole do gry w 240p. Gry Game & Watch nie mają 240p, więc nie ma ich na liście.}
+MGZ_BE62FD0C				{+ Dodaj folder (naciśnij X)}
+MGZ_0DC6B4AA				{Wył.}
+MGZ_60E47DF0				{Wł.}
+MGZ_7770D9AC				{Wł. oprócz Vectrex i Game & Watch}
+MGZ_53DBF267				{Wybrane konsole}
+MGZ_31346A7B				{Lista gier jest pusta.}
+MGZ_3B6FCB0C				{ (niepodłączony)}
+MGZ_ADED23A5				{Zmienia się tylko lista: żaden plik nie jest usuwany}
+MGZ_78CDBC28				{Usuń z listy}
+MGZ_CE2292BA				{Usunąć z listy gry (%d)?\n\nŻaden plik nie zostanie usunięty. Zachowana zostanie kopia obecnej listy.}
+MGZ_E272C266				{Jeden z tych dysków jest podłączony: jego gry wrócą przy następnym skanowaniu tego dysku.}
+MGZ_AF7DEF9A				{Gry usunięte z listy: %d, pozostało: %d.}
+MGZ_CB5E96A1				{Każda gra ma okładkę: lista nie jest potrzebna.}
+MGZ_23AB41D7				{Lista okładek dla narzędzia PC}
+MGZ_AC83BEEC				{Gra zamontowana. Uruchamianie.}
+MGZ_0A5AD54A				{Usuń z listy gry z dysku}
+MGZ_732F919F				{Usuwa z listy ManaGunZ wszystkie gry z zaznaczonych dysków, gdy nie używasz już danego dysku lub karty. Pliki zostają na dysku: nic nie jest kasowane. Zachowana zostaje kopia poprzedniej listy.}
+MGZ_62DF896A				{Bezpośredni start gier PS3}
+MGZ_5A66859A				{Zachowaj dużą wybraną ikonę w widoku XMB}
+MGZ_40926B63				{Zachowaj dużą okładkę w widoku XMB}
+MGZ_E42956E4				{Angielskie nazwy w XMB, jeśli gra je ma}
+MGZ_BA00DA8B				{Uruchom tę grę z XMB}

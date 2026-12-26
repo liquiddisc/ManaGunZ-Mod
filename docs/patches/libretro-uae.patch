@@ -1,0 +1,27 @@
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -1934,7 +1934,7 @@
+             { "both", "Both Analogs" },
+             { NULL, NULL },
+          },
+-         "both"
++         "right"
+       },
+       {
+          "puae_analogmouse_deadzone",
+@@ -8743,6 +8743,15 @@
+    };
+ 
+    environ_cb(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &mmap);
++
++   /* ManaGunZ Mod : a game on several floppies : which buttons swap them (most games load the other disks from the
++      external drives by themselves : MultiDrive) */
++   if (dc && dc->count > 1)
++   {
++      snprintf(retro_message_msg, sizeof(retro_message_msg),
++            "%d disks loaded. If the game asks for another disk : hold R1 + R2 for 3 seconds (next) or L1 + L2 (previous)", dc->count);
++      retro_message = true;
++   }
+    return true;
+ }
+ 

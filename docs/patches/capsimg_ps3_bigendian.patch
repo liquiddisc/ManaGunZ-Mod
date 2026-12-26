@@ -1,0 +1,13 @@
+--- ps3obj/stdafx.h.orig
++++ CAPSImg/stdafx.h
+@@ -45,7 +45,10 @@
+ //-- Linux changes
+ 
+ 
++// (PS3 : big-endian : INTEL only on a little-endian CPU)
++#if defined(__LITTLE_ENDIAN__) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+ #define INTEL
++#endif
+ #define MAX_FILENAMELEN (MAX_PATH*2)
+ 
+ // external definitions

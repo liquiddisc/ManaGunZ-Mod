@@ -1,0 +1,11 @@
+--- build/Makefile.common.orig
++++ build/Makefile.common
+@@ -46,6 +46,8 @@
+ # linked platforms, where the frontend does not export libretro-common
+ # symbols. Keep it outside the STATIC_LINKING guard below.
+ SOURCES_C += $(LIBRETRO_COMM_DIR)/streams/memory_stream.c
++# ManaGunZ Mod: RetroArch 1.22.2 (PSL1GHT) has no encoding_deflate; msu1_pack needs rinflate_*
++SOURCES_C += $(LIBRETRO_COMM_DIR)/encodings/encoding_deflate.c
+ 
+ # The threaded PPU.  Like memory_stream these are consumed by the core
+ # itself rather than by the frontend, so they stay outside the

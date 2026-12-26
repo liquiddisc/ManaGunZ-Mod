@@ -579,20 +579,20 @@ footer{display:flex;justify-content:flex-end}
 
 <div class="tabs">
  <button class="tab on" data-t="pkg">Download covers</button>
- <button class="tab" data-t="tools">MAME ROMs &amp; fragmented games</button>
+ <button class="tab" data-t="tools">MAME / Doom / Quake &amp; fragmented games</button>
 </div>
 
 <div class="card hidden" id="t-tools">
- <h2>MAME ROMs &amp; fragmented games</h2>
+ <h2>MAME / Doom / Quake &amp; fragmented games</h2>
  <p>Select the drives to scan, then choose a tool below.</p>
  <h3 style="margin:18px 0 4px">Drives</h3>
  <div id="drives">Looking for the drives ...</div>
  <button class="small" id="gbrowse" type="button">Browse...</button>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
-  <h3 style="margin:0 0 6px">MAME ROMs</h3>
-  <div class="row sub">Scans MAME .zip files on selected drives against ManaGunZ Mod's arcade cores, then logs duplicates and incompatible ROMs to ROMS/MAME_check.txt.</div>
-  <div class="row"><label><input type="checkbox" id="mamemove"> Move incompatible and duplicate ROMs to MAME_not_working at the drive's root</label></div>
-  <div class="row"><button class="small" id="mameonly">Check MAME ROMs</button></div>
+  <h3 style="margin:0 0 6px">MAME, Doom and Quake ROMs</h3>
+  <div class="row sub">Scans MAME .zip files on selected drives against ManaGunZ Mod's arcade cores, then logs duplicates and incompatible ROMs to ROMS/MAME_check.txt. Doom files are checked against PrBoom, the core that runs them, and logged to ROMS/Doom_check.txt. Quake games are checked against TyrQuake: see ROMS/Quake_check.txt (none is moved).</div>
+  <div class="row"><label><input type="checkbox" id="mamemove"> Move incompatible and duplicate ROMs to MAME_not_working and Doom_not_working at the drive's root</label></div>
+  <div class="row"><button class="small" id="mameonly">Check MAME, Doom and Quake ROMs</button></div>
  </div>
  <div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
   <h3 style="margin:0 0 6px">Fragmented games</h3>
@@ -769,7 +769,7 @@ async function poll(){
  const cn=$('closenote');
  if(s.running){ cn.style.display='block'; cn.textContent =
    (s.kind==='frag'||s.kind==='fraglist') ? 'Closing this tab stops safely: games already fixed stay fixed, and the game being copied keeps its original (the unfinished copy is deleted).'
-   : s.kind==='mame' ? 'Closing this tab: the program finishes checking the MAME ROMs first, then closes.'
+   : s.kind==='mame' ? 'Closing this tab: the program finishes checking the MAME, Doom and Quake ROMs first, then closes.'
    : 'Closing this tab: the program finishes making the covers pkg first (so you don\'t get a broken one), then closes.'; }
  else cn.style.display='none';
  if(s.finished && !s.running){

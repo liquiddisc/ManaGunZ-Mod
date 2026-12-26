@@ -454,7 +454,7 @@ STR_RA_43_HELP				{On: forces 4:3 aspect ratio in RetroArch for SD/CRT TVs. Off:
 STR_ROM_240P_HELP				{On: while a ROM plays, the PS3's 480i (576i) on AV Multi Out (SCART, composite, component) is sent as 240p (288p), as the old consoles did, for a CRT TV. Back to normal when ManaGunZ Mod is back (a game quit to the XMB goes through ManaGunZ Mod for it), or at the next restart. Needs Evilnat 4.93 CEX + Cobra and the PS3 set to 480i / 576i on AV Multi; HDMI : nothing changes. EXPERIMENTAL : no picture ? Restart the PS3. Based on Gabarsolon's CRT Toolset research. During a game : hold Select + L2 + R2 for 1 second to switch 240p off, and again to switch it back on.}
 STR_XMB_MOUNT_JUMP_HELP				{On: moves the XMB cursor to the mounted disc icon after mounting from webMAN folders. Re-create webMAN folders after changing.}
 STR_BOOT_GAMECOL_HELP				{On: jumps to the XMB Game column at boot. "Once drives are mounted" waits for slow USB hubs first. Off: stays on default XMB column.}
-STR_FAN35_HELP				{On: webMAN's dynamic fan, held between 20% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%. WARNING : only for the slim and super slim PS3s. A fat PS3 (CECHA to CECHQ) runs much hotter : with the fan held at 35% it can overheat and fail (the YLOD). Fat PS3 owners : leave this off.}
+STR_FAN35_HELP				{On: webMAN's dynamic fan, held between 25% and 35% (in games too; webMAN 1.47.48 is patched in memory at each start; its overheat warning stays). Off: webMAN's own 25% to 80%. WARNING : only for the slim and super slim PS3s. A fat PS3 (CECHA to CECHQ) runs much hotter : with the fan held at 35% it can overheat and fail (the YLOD). Fat PS3 owners : leave this off.}
 STR_BG_LOG_HELP				{On: shows background task status (loading/checking covers) in the top-right corner. Off: hides the text while tasks still run.}
 STR_RA_COMBO_HELP				{On: hold L1+L2+R1+R2 for 1 second in arcade/32X games to save and return to ManaGunZ Mod.}
 STR_RA_QUIT_MGZ_HELP				{Choose whether quitting RetroArch returns to the XMB, ManaGunZ Mod, or wherever the ROM was launched from.}
@@ -491,8 +491,8 @@ MGZ_D57BBF9B				{Scan games}
 MGZ_D7CEAF66				{%d shortcut pkgs (about 100 KB each) : that's a lot of XMB icons, and each pkg is installed one by one. Go on ?}
 MGZ_9A81FE3A				{O : cancel}
 MGZ_BBB78B05				{webMAN XMB folders : the mount scripts}
-MGZ_888A22AA				{Every game's script made again (once after ManaGunZ is updated).}
-MGZ_CDB4C9BF				{Only new and changed games' scripts are written, the rest are kept. Faster.}
+MGZ_48443D95				{Every game's script is made again. Slower: only needed if games stop mounting from the XMB. It uses the current games list: run Scan games first if you added, moved or deleted games.}
+MGZ_6EF4E304				{Only new and changed games' scripts are written, the rest are kept. Faster. It uses the current games list: run Scan games first if you added, moved or deleted games.}
 MGZ_835E1A22				{Make all new scripts}
 MGZ_DC857831				{Make scripts only for changed game paths (Added/Deleted title paths) (Faster)}
 MGZ_70258037				{XMB shortcuts}
@@ -988,3 +988,88 @@ MGZ_03F2F96A				{Jump to the mounted game on the XMB}
 MGZ_24A4308C				{Recently mounted folders : %d / 7 files%s}
 MGZ_9423FFFB				{Games not running? Try repairing the drive on a PC (on Windows, chkdsk /f).}
 MGZ_B3D9DE4B				{Also try the drive options above.}
+MGZ_17B747ED				{Cancel (progress will be saved)}
+MGZ_ABBC3D42				{Cancelling : progress is saving}
+MGZ_66128A84				{O : stopping the scan (progress is saving)}
+MGZ_6F271438				{Waiting for the USB drives... %d}
+MGZ_D7CF2704				{Choose which drives to scan for cover artwork. Untick the ones to leave out.}
+MGZ_963B6673				{The ManaGunZ PC tool is on : %s%s\n\n1. Quit ManaGunZ Mod, turn the PS3 off and plug the drive into your PC.\n2. Windows : open the drive and double-click mgz_windows.exe : its window opens in the web browser.\n   Linux : double-click mgz_linux, or run ./mgz_linux in a terminal in the drive's folder.\n3. The tab 'Download covers and title screens' makes a pkg of the missing covers.\n   The tab 'MAME ROMs and fragmented games' finds MAME ROMs that won't run and fixes fragmented games.\n\nSettings > Clear exports deletes the tool from the drives.}
+MGZ_EDD9499F				{Covers list : the ROMs' checksums for the PC tool : %d / %d%s  (O : stop, progress will be saved)}
+MGZ_EA9153AA				{Covers pkg : putting the new icons on the XMB folders : %d files done, %d icons  (O : stop, the rest at the next start)}
+MGZ_3AE6029E				{about %d seconds}
+MGZ_410658EA				{about %d minutes}
+MGZ_5D23F93A				{A covers pkg was installed.\n\nPut its covers in ManaGunZ%s now ?\n\nIt takes %s. O stops it : the rest is done next time.\n\nNo : asked again at the next start.}
+MGZ_B0C0154A				{ and its new icons on the XMB folders}
+MGZ_DD54ECE5				{Covers pkg : putting the new icons on the XMB folders' games}
+MGZ_22C09C23				{Covers installed.\n\n%d games now show their covers in ManaGunZ Mod.\n%d icons on the XMB were updated. Quit ManaGunZ Mod to see them. You don't need to build anything.\n\nAdded new games? To put them on the XMB, go to Settings > %s > %s.}
+MGZ_FDC9047B				{Covers installed.\n\n%d games now show their covers in ManaGunZ Mod.\nThe icons on the XMB are already up to date. You don't need to build anything.\n\nAdded new games? To put them on the XMB, go to Settings > %s > %s.}
+MGZ_8A6B1824				{Covers installed.\n\n%d games now show their covers in ManaGunZ Mod.\n\nYour games aren't on the XMB yet. To add them with their covers, go to Settings > %s > %s.}
+MGZ_61F97EA2				{Reading your PS3 disc keys (only once): %d}
+MGZ_2150E98E				{This ISO is encrypted, and Cobra can't use its key (it starts with 00). Decrypt the ISO on a PC.}
+MGZ_745AA531				{This ISO is broken: it was decrypted twice, so its EBOOT.BIN is garbage. It has to be replaced or repaired on a PC.}
+MGZ_E38715EF				{This ISO is encrypted or broken: its EBOOT.BIN can't be read, and none of your %d disc keys fits.}
+MGZ_0A4997C1				{This ISO is encrypted or broken: its EBOOT.BIN can't be read. If it's encrypted, put its .dkey file in a folder named Keys on a drive (%d keys found).}
+MGZ_9BBFF864				{Cobra was switched off (so webMAN and the plugins didn't load) : ManaGunZ switched it on again.\n\nRestart the PS3 to load it.}
+MGZ_48990171				{[not needed] }
+MGZ_0D0DF5DF				{Games in ROMS/%s. This console works without any BIOS file.}
+MGZ_C7CFD8BE				{Games in ROMS/%s. File%s : %s (%s)%s. Put %s in a folder named BIOS at the root of a USB drive, then Settings > ROMS : place the BIOS files (the names can differ : they are recognised by their contents).}
+MGZ_3B59A34F				{ : one is enough}
+MGZ_E8FE72BA				{ : optional, some games run better with it}
+MGZ_E422E7E3				{them}
+MGZ_47388410				{it}
+MGZ_E7B6A7D0				{%d of %d systems have their BIOS. Systems not listed need none. Not included with ManaGunZ : copy your own console's.}
+MGZ_1EB09342				{BIOS files needed}
+MGZ_61FEAD4E				{BIOS backup : %s}
+MGZ_0D96FBB3				{the BIOS backup}
+MGZ_805BF5F7				{BIOS backup to %s}
+MGZ_3705980B				{%s%d BIOS files backed up (%s), %d of them in libretro's BIOS list%s.\n\nIn %s, with BIOS_list.txt (their MD5s).\n\nTo put them back : ROMS : place the BIOS files. For your own archive : don't share them.}
+MGZ_EC92B1A8				{Stopped (O). }
+MGZ_DC1EDBB6				{, some couldn't be copied (the drive full ?)}
+MGZ_1D24714C				{Move the %d MAME ROMs that won't run into a ROMS_moved/MAME folder on the same drive ?\n\n(Nothing is deleted : you can put them back. BIOS sets and the ones only missing their parent zip are kept.%s)}
+MGZ_B05B231A				{ Some are on a drive that isn't connected : not moved.}
+MGZ_A3CEF57B				{%d zips moved into ROMS_moved/MAME on their drive (%d not moved).\n\nScan the ROMS folder again to take them out of the list (until then they're hidden).}
+MGZ_CF07F3F8				{This ROM couldn't be found.\n\nScan the games again (Settings, Scan games), then pick the game again in Games MGZmod.}
+MGZ_06AFDEE5				{Consoles to play in 240p}
+MGZ_6A0A1E04				{240p is used for the ticked consoles only (Square: all / none).}
+MGZ_4D2D5D68				{Save}
+MGZ_8A6979E4				{Saved}
+MGZ_FB1948FE				{240p: off}
+MGZ_BB997E5F				{Checking if the game can start directly (first time only)}
+MGZ_A507BF7C				{Folder lists and icons : ROMS / %s : %d / %d games  (O : stop, progress will be saved)}
+MGZ_639BDAD8				{Folder lists and icons : %s : %d / %d games  (O : stop, progress will be saved)}
+MGZ_60ABA8FF				{Games kept per console in the XMB's Recently mounted (0 : 500, the most)}
+MGZ_186EE5FD				{Folder lists and icons : ROMS / %s : title files %d / %d games  (O : stop, progress will be saved)}
+MGZ_39721EC7				{Nothing was backed up before, so there is nothing to put back.}
+MGZ_8DC21305				{Copied}
+MGZ_3E43E2F2				{already the same}
+MGZ_E0ACCFB4				{failed}
+MGZ_3AADB4A5				{A change shows at the next game start.}
+MGZ_BA3A46B7				{On: the selected game's icon stays as large as it is when you press Triangle. Off: the normal size.}
+MGZ_26998AAF				{On: the XMB view keeps the selected game's large cover on the right. Off: only the small icons are shown.}
+MGZ_C1894670				{On: selects the mounted PS3, PS2, or PS1 disc icon on the XMB automatically after mounting (does not launch the game).}
+MGZ_061879AB				{Press X on "Chosen consoles" to tick the consoles to play in 240p. Game & Watch games don't have 240p, so they aren't in the list.}
+MGZ_BE62FD0C				{+ Add a folder (press X)}
+MGZ_0DC6B4AA				{Off}
+MGZ_60E47DF0				{On}
+MGZ_7770D9AC				{On except Vectrex and Game & Watch}
+MGZ_53DBF267				{Chosen consoles}
+MGZ_31346A7B				{The game list is empty.}
+MGZ_3B6FCB0C				{ (not connected)}
+MGZ_ADED23A5				{Only the list changes : no file is deleted}
+MGZ_78CDBC28				{Remove from the list}
+MGZ_CE2292BA				{Take %d games out of the list ?\n\nNo file is deleted. The list as it is now is kept as a backup.}
+MGZ_E272C266				{One of these drives is connected : its games come back at the next scan that includes it.}
+MGZ_AF7DEF9A				{%d games taken out of the list, %d left.}
+MGZ_CB5E96A1				{Every game has its cover : no list needed.}
+MGZ_22882F91				{%.300s\n\nOn the PC : plug in the drive, open it and start mgz_windows.exe (Linux : mgz_linux), the tab 'Make a covers .pkg'. Then install the MGZModCovers.pkg it makes on the PS3.}
+MGZ_23AB41D7				{Covers download list for PC tool}
+MGZ_938E77FB				{Windows + Linux PC tool will be placed on thumb drive with the cover list file.}
+MGZ_AC83BEEC				{Game mounted. Starting it now.}
+MGZ_0A5AD54A				{Remove a drive's games from the list}
+MGZ_732F919F				{Takes every game of the drives you tick out of ManaGunZ's list, for a drive or a card you don't use any more. The files stay on the drive : nothing is deleted. The list as it was is kept as a backup.}
+MGZ_62DF896A				{Direct-boot PS3 games}
+MGZ_5A66859A				{Keep the selected icon large in the XMB view}
+MGZ_40926B63				{Keep the large cover in the XMB view}
+MGZ_E42956E4				{English names in the XMB where the game has one}
+MGZ_A333C90D				{On (the default): a PS3 game with a Japanese, Russian or Chinese title shows its English title (when the game has one) on its XMB entry the next time you run Build XMB games-list entries/shortcuts. Off: the XMB shows the game's own title in its original language. PSP games, PS1 games and ROMs have no English title inside them and stay as they are. Files are not renamed.}
+MGZ_BA00DA8B				{Start this game from the XMB}

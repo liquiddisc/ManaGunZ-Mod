@@ -451,7 +451,7 @@ STR_RA_43_HELP				{Aan: RetroArch's foto is 4:3 (voor SD TV's: composiet / compo
 STR_ROM_240P_HELP				{Op: terwijl een ROM speelt, de PS3 480i (576i) op AV Multi Out (SCART, composiet, component) wordt verzonden als 240p (288p), zoals de oude consoles deden, voor een CRT TV. Terug naar normaal wanneer ManaGunZ Mod terug is (een spel stopt met de XMB gaat door ManaGunZ Mod ervoor), of bij de volgende herstart. Heeft Evilnat 4.93 CEX + Cobra nodig en de PS3 ingesteld op 480i / 576i op AV Multi; HDMI: er verandert niets. EXPERIMENTEEL: geen foto ? Herstart de PS3. Gebaseerd op Gabarsolon's CRT Toolset onderzoek. Tijdens een spel: houd Select + L2 + R2 1 seconde ingedrukt om 240p uit te zetten, en nog eens om het weer aan te zetten.}
 STR_XMB_MOUNT_JUMP_HELP				{Aan: het aankoppelen van een spel uit de webMAN-mappen verplaatst de XMB er eenmaal naar (de schijfspot; PSP: de launcher). ROMs: de PS3 zelf beweegt altijd naar de PLAYSTATION 3 spot, er wordt niets meer toegevoegd. Start de webMAN-mappen opnieuw na het wijzigen ervan.}
 STR_BOOT_GAMECOL_HELP				{Aan: het XMB gaat bij het opstarten naar de Game-kolom. Zodra de schijven gekoppeld zijn: één sprong na trage schijven (bv. NTFS achter een hub), geen tweede sprong, wel iets later. Uit: geen sprong.}
-STR_FAN35_HELP				{Aan: webMAN's dynamische ventilator, gehouden tussen 20% en 35% (ook in games; webMAN 1.47.48 is gepatcht in het geheugen bij elke start; de oververhitte waarschuwing blijft). Uit: webMAN's eigen 25% tot 80%. WAARSCHUWING : alleen voor de slim en super slim PS3. Een fat PS3 (CECHA tot CECHQ) wordt veel heter : met de ventilator op maximaal 35% kan hij oververhit raken en kapotgaan (de YLOD). Heb je een fat PS3 : laat dit uit.}
+STR_FAN35_HELP				{Aan: webMAN's dynamische ventilator, gehouden tussen 25% en 35% (ook in games; webMAN 1.47.48 is gepatcht in het geheugen bij elke start; de oververhitte waarschuwing blijft). Uit: webMAN's eigen 25% tot 80%. WAARSCHUWING : alleen voor de slim en super slim PS3. Een fat PS3 (CECHA tot CECHQ) wordt veel heter : met de ventilator op maximaal 35% kan hij oververhit raken en kapotgaan (de YLOD). Heb je een fat PS3 : laat dit uit.}
 STR_BG_LOG_HELP				{Aan: toont de kleine activiteit log in de rechterbovenhoek van de game lijst (Load covers, Checking covers...). Uit: verborgen (de taken lopen nog steeds).}
 STR_RA_COMBO_HELP				{Aan: in een arcade of 32X spel, houd L1+L2+R1+R2 voor een seconde op te slaan en ga terug naar ManaGunZ Mod. Uit: de knoppen doen niets extra.}
 STR_RA_QUIT_MGZ_HELP				{Waar Afsluiten RetroArch gaat in ManaGunZ eigen cores: terug waar het spel werd gestart, altijd de XMB, of altijd ManaGunZ. De L1+L2+R1+R2 combo gaat altijd naar ManaGunZ. PS > Spel afsluiten gaat altijd naar de XMB.}
@@ -488,8 +488,8 @@ MGZ_D57BBF9B				{Scan games}
 MGZ_D7CEAF66				{%d snelkoppeling pkgs (ongeveer 100 KB elk): dat is veel XMB pictogrammen, en elke pkg wordt een voor een geïnstalleerd. Ga je door?}
 MGZ_9A81FE3A				{O: annuleren}
 MGZ_BBB78B05				{webMAN XMB mappen: de mount scripts}
-MGZ_888A22AA				{Elk spel script opnieuw gemaakt (eenmaal na ManaGunZ is bijgewerkt).}
-MGZ_CDB4C9BF				{Alleen nieuwe en gewijzigde games' scripts zijn geschreven, de rest worden bewaard. Sneller.}
+MGZ_48443D95				{Het script van elke game wordt opnieuw gemaakt. Trager: alleen nodig als games niet meer vanuit de XMB laden. Dit gebruikt de huidige gamelijst: voer eerst "Scan games" uit als je games hebt toegevoegd, verplaatst of verwijderd.}
+MGZ_6EF4E304				{Alleen de scripts van nieuwe en gewijzigde games worden geschreven, de rest blijft. Sneller. Dit gebruikt de huidige gamelijst: voer eerst "Scan games" uit als je games hebt toegevoegd, verplaatst of verwijderd.}
 MGZ_835E1A22				{Alle nieuwe scripts maken}
 MGZ_DC857831				{Maak scripts alleen voor gewijzigde spelpaden (Added/Deleted titelpaden) (Faster)}
 MGZ_70258037				{XMB-sneltoetsen}
@@ -989,3 +989,56 @@ MGZ_03F2F96A				{Naar het gekoppelde spel in het XMB gaan}
 MGZ_24A4308C				{Recentelijk gemounte mappen: %d / 7 bestanden%s}
 MGZ_9423FFFB				{Werken games niet? Probeer de schijf op een pc te repareren (in Windows: chkdsk /f).}
 MGZ_B3D9DE4B				{Probeer ook de schijfopties hierboven.}
+MGZ_17B747ED				{Annuleren (voortgang wordt bewaard)}
+MGZ_ABBC3D42				{Annuleren: voortgang wordt bewaard}
+MGZ_66128A84				{O: scan stoppen (voortgang wordt bewaard)}
+MGZ_6F271438				{Wachten op de USB-schijven... %d}
+MGZ_D7CF2704				{Kies op welke schijven naar covers wordt gezocht. Vink uit wat je wilt overslaan.}
+MGZ_61F97EA2				{Sleutels van je PS3-schijven lezen (eenmalig): %d}
+MGZ_2150E98E				{Deze ISO is versleuteld en Cobra kan de sleutel niet gebruiken (begint met 00). Ontsleutel de ISO op een pc.}
+MGZ_745AA531				{Deze ISO is kapot: hij is twee keer ontsleuteld, waardoor EBOOT.BIN onbruikbaar is. Vervang of herstel hem op een pc.}
+MGZ_9BBFF864				{Cobra stond uit (webMAN en de plugins zijn dus niet geladen): ManaGunZ heeft het weer ingeschakeld.\n\nHerstart de PS3 om het te laden.}
+MGZ_48990171				{[niet nodig] }
+MGZ_0D0DF5DF				{Games in ROMS/%s. Deze console werkt zonder BIOS-bestand.}
+MGZ_1EB09342				{Benodigde BIOS-bestanden}
+MGZ_61FEAD4E				{BIOS-back-up: %s}
+MGZ_805BF5F7				{BIOS-back-up naar %s}
+MGZ_CF07F3F8				{Deze ROM is niet gevonden.\n\nScan de games opnieuw (Instellingen, Games scannen) en kies de game daarna opnieuw in Games MGZmod.}
+MGZ_06AFDEE5				{Consoles voor 240p}
+MGZ_6A0A1E04				{240p wordt alleen gebruikt voor de aangevinkte consoles (Vierkant: alle / geen).}
+MGZ_4D2D5D68				{Opslaan}
+MGZ_8A6979E4				{Opgeslagen}
+MGZ_FB1948FE				{240p: uit}
+MGZ_BB997E5F				{Controleren of de game direct kan starten (alleen de eerste keer)}
+MGZ_39721EC7				{Er was geen back-up gemaakt, dus er is niets om terug te zetten.}
+MGZ_8DC21305				{Gekopieerd}
+MGZ_3E43E2F2				{al hetzelfde}
+MGZ_E0ACCFB4				{mislukt}
+MGZ_3AADB4A5				{De wijziging is zichtbaar bij de volgende start van een game.}
+MGZ_B83E58C1				{Aan: een PS3-game die je in ManaGunZ kiest, start direct na het mounten, zonder naar de XMB te gaan. Uit: de game wordt alleen gemount. Blijft een game op een zwart scherm staan, zet dit dan uit en start hem vanaf de XMB. Direct starten schakelt de installatie van gamedata uit: start de game daarvoor eerst vanaf de XMB.}
+MGZ_BA3A46B7				{Aan: het pictogram van de gekozen game blijft zo groot als wanneer je op Driehoek drukt. Uit: normale grootte.}
+MGZ_26998AAF				{Aan: de XMB-weergave houdt de grote cover van de gekozen game rechts in beeld. Uit: alleen de kleine pictogrammen.}
+MGZ_C1894670				{Aan: selecteert na het mounten automatisch het PS3-, PS2- of PS1-schijfpictogram op de XMB (start de game niet).}
+MGZ_061879AB				{Druk op X bij 'Gekozen consoles' om de consoles voor 240p aan te vinken. Game & Watch-games hebben geen 240p en staan daarom niet in de lijst.}
+MGZ_BE62FD0C				{+ Map toevoegen (druk op X)}
+MGZ_0DC6B4AA				{Uit}
+MGZ_60E47DF0				{Aan}
+MGZ_7770D9AC				{Aan behalve Vectrex en Game & Watch}
+MGZ_53DBF267				{Gekozen consoles}
+MGZ_31346A7B				{De gamelijst is leeg.}
+MGZ_3B6FCB0C				{ (niet aangesloten)}
+MGZ_ADED23A5				{Alleen de lijst verandert: er wordt geen bestand verwijderd}
+MGZ_78CDBC28				{Uit de lijst halen}
+MGZ_CE2292BA				{%d games uit de lijst halen?\n\nEr wordt geen bestand verwijderd. Van de huidige lijst blijft een back-up bewaard.}
+MGZ_E272C266				{Een van deze schijven is aangesloten: de games komen terug bij de volgende scan van die schijf.}
+MGZ_AF7DEF9A				{%d games uit de lijst gehaald, %d over.}
+MGZ_CB5E96A1				{Elke game heeft een cover: geen lijst nodig.}
+MGZ_23AB41D7				{Coverlijst voor de pc-tool}
+MGZ_AC83BEEC				{Game gemount. Wordt nu gestart.}
+MGZ_0A5AD54A				{Games van een schijf uit de lijst halen}
+MGZ_732F919F				{Haalt alle games van de aangevinkte schijven uit de lijst van ManaGunZ, voor een schijf of kaart die je niet meer gebruikt. De bestanden blijven op de schijf: er wordt niets verwijderd. Van de oude lijst blijft een back-up bewaard.}
+MGZ_62DF896A				{PS3-games direct starten}
+MGZ_5A66859A				{Gekozen pictogram groot houden in de XMB-weergave}
+MGZ_40926B63				{Grote cover houden in de XMB-weergave}
+MGZ_E42956E4				{Engelse namen in de XMB als de game die heeft}
+MGZ_BA00DA8B				{Deze game vanaf de XMB starten}

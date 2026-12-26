@@ -1,0 +1,1196 @@
+diff --git a/docs/ritmo-rcp.md b/docs/ritmo-rcp.md
+index ff201c6..32b35ad 100644
+--- a/docs/ritmo-rcp.md
++++ b/docs/ritmo-rcp.md
+@@ -128,3 +128,12 @@ audio espera a que termine la gráfica retenida).
+   que lo cronometre: ares no lo hace.
+ - Cesión de la tarea gráfica retenida al audio (`osSpTaskYield`).
+ - Vigilante 8: 2nd Offense (sin respaldo en la Mac): `rsp-ritmo-<código>`.
++
++## Relleno del RDP (ManaGunZ)
++
++Beetle Adventure Racing (NNS?) mueve los autos de la introducción un paso por
++cuadro dibujado y aquí llegaba a 60 cuadros/s. `gfx_fill` (rcp.h) retrasa solo
++la interrupción del DP de las tareas grandes hasta 1,08 campos después de su
++arranque: 30 cuadros/s fijos, el RSP queda libre a su hora y las tareas de
++audio no cambian. Que la consola vaya a 30 no está medido en una real.
++`sin-relleno-rdp` lo apaga; en el host, `SALSA64_RELLENO_MS=18`.
+diff --git a/lib/rsxkit/include/rsxkit/fpgen.h b/lib/rsxkit/include/rsxkit/fpgen.h
+index 79c70ac..13a3690 100644
+--- a/lib/rsxkit/include/rsxkit/fpgen.h
++++ b/lib/rsxkit/include/rsxkit/fpgen.h
+@@ -75,7 +75,11 @@ typedef struct rsxkit_fp_desc {
+ 	uint8_t ntex;    /* texturas que muestrea: 0, 1 o 2 */
+ 	uint8_t nterms;  /* 1..RSXKIT_FP_MAX_TERMS */
+ 	uint8_t affine;  /* 1: los X_j se leen sin corrección de perspectiva (arriba) */
+-	uint8_t pad;
++	/* (ManaGunZ) 1: la textura 0 es una profundidad Z24S8 leída como
++	 * A8R8G8B8 y la 1, una tabla de una fila: T0 vale la tabla en
++	 * u = z.arg · X_7.xyz (el último varying lleva los pesos). Con ntex = 2,
++	 * hasta 6 términos y sin T1 entre los factores. */
++	uint8_t zlut;
+ 	uint8_t factors[RSXKIT_FP_MAX_TERMS][RSXKIT_FP_MAX_FACTORS];
+ } rsxkit_fp_desc;
+ 
+@@ -94,7 +98,7 @@ typedef struct rsxkit_fp_info {
+ 
+ /* Instrucciones como máximo que emite un programa: 2 TEX + por término
+  * hasta 3 MUL/MOV + 1 MAD. */
+-#define RSXKIT_FP_MAX_INSNS (2 + RSXKIT_FP_MAX_TERMS * (RSXKIT_FP_MAX_FACTORS))
++#define RSXKIT_FP_MAX_INSNS (3 + RSXKIT_FP_MAX_TERMS * (RSXKIT_FP_MAX_FACTORS))
+ #define RSXKIT_FP_MAX_WORDS (4 * RSXKIT_FP_MAX_INSNS)
+ 
+ /* Emite el programa de `d` en `words` (hasta `max_words` palabras, en el
+diff --git a/lib/rsxkit/include/rsxkit/rsxkit.h b/lib/rsxkit/include/rsxkit/rsxkit.h
+index bb66273..8c66e8f 100644
+--- a/lib/rsxkit/include/rsxkit/rsxkit.h
++++ b/lib/rsxkit/include/rsxkit/rsxkit.h
+@@ -373,6 +373,12 @@ static inline rsxkit_target *rsxkit_target_create_rgba(uint32_t width, uint32_t
+ void rsxkit_target_destroy(rsxkit_target *t);
+ void rsxkit_target_size(const rsxkit_target *t, uint32_t *width, uint32_t *height);
+ rsxkit_depth *rsxkit_depth_create(uint32_t width, uint32_t height);
++/* (ManaGunZ) Las filas [y0, y0 + rows) de una profundidad como textura
++ * A8R8G8B8 de `width` píxeles de ancho: z en A (alto), R y G; el stencil en
++ * B. height = 0 si no caben. Va con rsxkit_texture_sync y sin esa
++ * profundidad ligada. */
++typedef struct rsxkit_texture rsxkit_texture;
++void rsxkit_depth_texture(const rsxkit_depth *d, uint32_t y0, uint32_t rows, uint32_t width, struct rsxkit_texture *out);
+ void rsxkit_depth_destroy(rsxkit_depth *d);
+ /* Carga en la profundidad `d` una imagen de w × h palabras de 32 bits de la
+  * memoria principal mapeada (offset alineado a 64, pitch múltiplo de 64):
+@@ -589,6 +595,7 @@ typedef struct rsxkit_draw {
+ 	uint8_t ntex;       /* texturas: 0, 1 o 2 */
+ 	uint8_t fog;
+ 	uint8_t nterms;     /* 0: combinación lineal fija; si no, términos con `factors` */
++	uint8_t zlut;       /* (ManaGunZ) rsxkit_fp_desc.zlut: tex[0] profundidad, tex[1] tabla; k[6][0] los pesos */
+ 	/* Distinto de 0: antes de los triángulos, sus aristas como líneas de
+ 	 * edges/8 píxeles de ancho de la superficie (modo de polígono LINE, un
+ 	 * poco más atrás en z) con el mismo estado. Los triángulos pintan
+diff --git a/lib/rsxkit/src/draw3d.c b/lib/rsxkit/src/draw3d.c
+index d3a04bd..4436b10 100644
+--- a/lib/rsxkit/src/draw3d.c
++++ b/lib/rsxkit/src/draw3d.c
+@@ -641,6 +641,7 @@ static void draw_triangles(const rsxkit_draw *d, uint32_t first, uint32_t count)
+ 		desc.ntex = (uint8_t)ntex;
+ 		desc.nterms = d->nterms > RSXKIT_K_TERMS ? RSXKIT_K_TERMS : d->nterms;
+ 		desc.affine = (uint8_t)affine_on;
++		desc.zlut = d->zlut;
+ 		memcpy(desc.factors, d->factors, sizeof desc.factors);
+ 		const struct rsxkit_fp_cached *fc = rsxkit_fp_lookup(&desc);
+ 		if (!fc)
+diff --git a/lib/rsxkit/src/fpgen.c b/lib/rsxkit/src/fpgen.c
+index fb9a7af..29130e0 100644
+--- a/lib/rsxkit/src/fpgen.c
++++ b/lib/rsxkit/src/fpgen.c
+@@ -42,6 +42,7 @@
+ #define OPC_MUL 0x02u
+ #define OPC_ADD 0x03u
+ #define OPC_MAD 0x04u
++#define OPC_DP3 0x05u
+ #define OPC_TEX 0x17u
+ 
+ #define SRC_TEMP     0x0u
+@@ -52,6 +53,8 @@
+ #define SWZ_XYZW     0xE4u  /* 0, 1, 2, 3 */
+ #define SWZ_WWWW     0xFFu
+ #define SWZ_ZWZW     0xEEu
++#define SWZ_WXYZ     0x93u  /* 3, 0, 1, 2 */
++#define SWZ_XXXX     0x00u
+ /* Palabra 1: condición siempre verdadera con swizzle identidad. */
+ #define SRC0_COND    (7u << 18 | SWZ_XYZW << 21)
+ /* Palabra 3 cuando se lee un TEXCOORD. */
+@@ -67,11 +70,14 @@
+ #define H_TEX0   3
+ #define H_TEX1   4
+ #define H_PROD   5
++#define R_ZLUT   3          /* R3 (H6 y H7): la z y su coordenada en la tabla, fp32 */
++#define DST_R(i) (0x40 | (i))
+ 
+ struct opnd {
+ 	uint8_t input;  /* 0: temporal H `index`; si no, registro de entrada */
+ 	uint8_t index;
+ 	uint8_t swz;
++	uint8_t full;   /* el temporal es R `index` (fp32) */
+ };
+ 
+ struct emit {
+@@ -83,16 +89,17 @@ struct emit {
+ 	int affine;  /* las lecturas de X_j (TEXCOORD1..7) sin corrección de perspectiva */
+ };
+ 
+-static const struct opnd none = { 0, 0, SWZ_XYZW };
++static const struct opnd none = { 0, 0, SWZ_XYZW, 0 };
+ 
+ static uint32_t src_word(const struct opnd *s)
+ {
+ 	if (s->input)
+ 		return SRC_INPUT | SRC_SWZ(s->swz);
+-	return SRC_TEMP | SRC_INDEX(s->index) | SRC_HALF | SRC_SWZ(s->swz);
++	return SRC_TEMP | SRC_INDEX(s->index) | (s->full ? 0 : SRC_HALF) | SRC_SWZ(s->swz);
+ }
+ 
+-/* dst < 0: R0 (salida, precisión completa); si no, el temporal H dst. */
++/* dst < 0: R0 (salida, precisión completa); DST_R(i), el temporal Ri en
++ * fp32; si no, el temporal H dst. */
+ static void insn(struct emit *e, uint32_t opc, int dst, int sat, int end, const struct opnd *s0,
+ 		 const struct opnd *s1, const struct opnd *s2, uint32_t unit)
+ {
+@@ -115,10 +122,14 @@ static void insn(struct emit *e, uint32_t opc, int dst, int sat, int end, const
+ 	}
+ 	uint32_t w0 = OP_OPCODE(opc) | OP_MASK_XYZW | OP_INPUT(input) | OP_UNIT(unit) | (end ? OP_END : 0) |
+ 		      (sat ? OP_SAT : 0);
+-	if (opc != OPC_TEX)
++	if (opc != OPC_TEX && (dst < 0 || dst < DST_R(0)))
+ 		w0 |= OP_PREC_FP16;
+ 	if (dst < 0) {
+ 		w0 |= OP_DST(REG_OUT);
++	} else if (dst >= DST_R(0)) {
++		w0 |= OP_DST(dst - DST_R(0));
++		if (2 * (dst - DST_R(0)) + 1 > e->max_h)
++			e->max_h = 2 * (dst - DST_R(0)) + 1;
+ 	} else {
+ 		w0 |= OP_DST(dst) | OP_DST_HALF;
+ 		if (dst > e->max_h)
+@@ -180,7 +191,9 @@ static int term_factors(const rsxkit_fp_desc *d, unsigned j)
+ 
+ static int desc_valid(const rsxkit_fp_desc *d)
+ {
+-	if (d->ntex > 2 || d->nterms < 1 || d->nterms > RSXKIT_FP_MAX_TERMS || d->affine > 1 || d->pad)
++	if (d->ntex > 2 || d->nterms < 1 || d->nterms > RSXKIT_FP_MAX_TERMS || d->affine > 1 || d->zlut > 1)
++		return 0;
++	if (d->zlut && (d->ntex != 2 || d->nterms >= RSXKIT_FP_MAX_TERMS))
+ 		return 0;
+ 	for (unsigned j = 0; j < RSXKIT_FP_MAX_TERMS; j++) {
+ 		int n = term_factors(d, j);
+@@ -188,7 +201,7 @@ static int desc_valid(const rsxkit_fp_desc *d)
+ 			return 0;
+ 		for (int k = 0; k < n; k++) {
+ 			struct opnd o;
+-			if (factor_opnd(d->factors[j][k], d->ntex, &o) != 0)
++			if (factor_opnd(d->factors[j][k], d->zlut ? 1 : d->ntex, &o) != 0)
+ 				return 0;
+ 		}
+ 	}
+@@ -228,10 +241,16 @@ int rsxkit_fpgen_emit(const rsxkit_fp_desc *d, uint32_t *words, uint32_t max_wor
+ 	if (!desc_valid(d))
+ 		return RSXKIT_FP_EDESC;
+ 	struct emit e = { words, 0, max_words, 0, 0, 0, d->affine };
+-	struct opnd uv = { IN_TC(0), 0, SWZ_XYZW }, uv2 = { IN_TC(0), 0, SWZ_ZWZW };
+-	if (d->ntex >= 1)
++	struct opnd uv = { IN_TC(0), 0, SWZ_XYZW, 0 }, uv2 = { IN_TC(0), 0, SWZ_ZWZW, 0 };
++	if (d->zlut) {
++		struct opnd z = { 0, R_ZLUT, SWZ_WXYZ, 1 }, u = { 0, R_ZLUT, SWZ_XXXX, 1 };
++		struct opnd weights = { IN_TC(RSXKIT_FP_MAX_TERMS), 0, SWZ_XYZW, 0 };
++		insn(&e, OPC_TEX, DST_R(R_ZLUT), 0, 0, &uv, &none, &none, 0);
++		insn(&e, OPC_DP3, DST_R(R_ZLUT), 0, 0, &z, &weights, &none, 0);
++		insn(&e, OPC_TEX, H_TEX0, 0, 0, &u, &none, &none, 1);
++	} else if (d->ntex >= 1)
+ 		insn(&e, OPC_TEX, H_TEX0, 0, 0, &uv, &none, &none, 0);
+-	if (d->ntex >= 2)
++	if (d->ntex >= 2 && !d->zlut)
+ 		insn(&e, OPC_TEX, H_TEX1, 0, 0, &uv2, &none, &none, 1);
+ 	/* H3 y H4 se cuentan aunque solo los escriba TEX. */
+ 	if (d->ntex >= 1 && e.max_h < H_TEX0)
+@@ -239,12 +258,12 @@ int rsxkit_fpgen_emit(const rsxkit_fp_desc *d, uint32_t *words, uint32_t max_wor
+ 	if (d->ntex >= 2 && e.max_h < H_TEX1)
+ 		e.max_h = H_TEX1;
+ 
+-	struct opnd acc = { 0, H_ACC, SWZ_XYZW }, prod = { 0, H_PROD, SWZ_XYZW };
++	struct opnd acc = { 0, H_ACC, SWZ_XYZW, 0 }, prod = { 0, H_PROD, SWZ_XYZW, 0 };
+ 	for (unsigned j = 0; j < d->nterms; j++) {
+ 		int n = term_factors(d, j);
+ 		int first = j == 0, last = j + 1 == d->nterms;
+ 		int dst = last ? -1 : H_ACC;
+-		struct opnd x = { IN_TC(j + 1), 0, SWZ_XYZW };
++		struct opnd x = { IN_TC(j + 1), 0, SWZ_XYZW, 0 };
+ 		struct opnd f[RSXKIT_FP_MAX_FACTORS];
+ 		memset(f, 0, sizeof f);
+ 		for (int k = 0; k < n; k++)
+diff --git a/lib/rsxkit/src/target.c b/lib/rsxkit/src/target.c
+index 0853085..9be4cdc 100644
+--- a/lib/rsxkit/src/target.c
++++ b/lib/rsxkit/src/target.c
+@@ -439,6 +439,20 @@ void rsxkit_target_texture(const rsxkit_target *t, uint32_t y0, uint32_t rows, r
+ 	out->format = t->alpha ? RSXKIT_ARGB8888 : RSXKIT_XRGB8888;
+ }
+ 
++void rsxkit_depth_texture(const rsxkit_depth *d, uint32_t y0, uint32_t rows, uint32_t width, rsxkit_texture *out)
++{
++	memset(out, 0, sizeof *out);
++	if (!d || !d->used || !rows || y0 >= d->h || rows > d->h - y0 || !width || width > d->w)
++		return;
++	out->offset = d->offset + y0 * d->pitch;
++	out->pitch = d->pitch;
++	out->width = (uint16_t)width;
++	out->height = (uint16_t)rows;
++	out->location = RSXKIT_MEM_LOCAL;
++	out->format = RSXKIT_ARGB8888;
++	out->filter = RSXKIT_FILTER_NEAREST;
++}
++
+ void rsxkit_texture_sync(void)
+ {
+ 	struct rsxkit_state *g = &rsxkit_g;
+diff --git a/src/core/rcp.h b/src/core/rcp.h
+index 94923b2..88f857a 100644
+--- a/src/core/rcp.h
++++ b/src/core/rcp.h
+@@ -367,6 +367,11 @@ struct salsa64_rsp {
+ 	 * (el RSP real, medido en ares); si no, el juego que no espera el
+ 	 * retrazo dibuja cuadros de más y su lógica corre más rápido. */
+ 	uint32_t gfx_model;
++	/* (ManaGunZ) Relleno del RDP: la interrupción del DP de una tarea
++	 * grande (estimación del RSP de gfx_fill_min ciclos o más) no llega
++	 * antes de gfx_start + gfx_fill; el RSP queda libre a su hora, así que
++	 * el audio no espera. 0: apagado. */
++	uint32_t gfx_fill, gfx_fill_min;
+ 	uint64_t gfx_start;     /* ciclo en que arrancó la tarea gráfica en curso */
+ 	/* Interrupción del DP retenida: el RDP terminó (SYNC_FULL) mientras
+ 	 * estaba congelado (DPC_STATUS FREEZE); llega al descongelarlo. */
+diff --git a/src/core/rsp.c b/src/core/rsp.c
+index b370ab6..8bc8165 100644
+--- a/src/core/rsp.c
++++ b/src/core/rsp.c
+@@ -189,8 +189,13 @@ finished:
+ 	 * salsa64_rsp_start para las tareas con un microcódigo sin HLE. */
+ 	if (flags & SALSA64_GFX_CUT)
+ 		rsp->stats.cut++;
+-	if (flags & (SALSA64_GFX_FULLSYNC | SALSA64_GFX_CUT))
++	if (flags & (SALSA64_GFX_FULLSYNC | SALSA64_GFX_CUT)) {
++		uint64_t end = rsp->gfx_start + rsp->gfx_fill;
++		if (rsp->gfx_fill && end > when && rsp->gfx && rsp->gfx->cycles &&
++		    rsp->gfx->cycles(rsp->gfx->ctx) >= rsp->gfx_fill_min)
++			when = end;
+ 		dp_sync_at(bus, when);
++	}
+ }
+ 
+ #ifdef SALSA64_DEBUG_DP
+diff --git a/src/frontend/Makefile b/src/frontend/Makefile
+index 0bfdc73..ab45a60 100644
+--- a/src/frontend/Makefile
++++ b/src/frontend/Makefile
+@@ -104,7 +104,7 @@ gfx4_STACK_ARGS := $(GFX_STACK_LIBC)
+ gfx5_STACK_ARGS := --ignore gfx_dl_f3d --edge gfx_dl_f3dex2:acclaim_command $(GFX_STACK_LIBC)
+ ZLIB_PREFIX ?= $(PS3DEV)/portlibs/ppu
+ CFLAGS  := -I$(ZLIB_PREFIX)/include -ffp-contract=off -fno-math-errno $(RC_DEFS) $(RC_INC)
+-LIBS    := -lrsx -lgcm_sys -laudio -lio -lfontFT -lfont -lsysutil -lhttp -lhttputil -lssl -lnetctl -lnet -lsysmodule -lrt -llv2 -lm -lz
++LIBS    := -L$(HOME)/ps3build/src/libexfat_ro/new -lmgzexfat -L$(HOME)/ps3build/src/libntfs_ext13 -lmgzntfs -lrsx -lgcm_sys -laudio -lio -lfontFT -lfont -lsysutil -lhttp -lhttputil -lssl -lnetctl -lnet -lsysmodule -lrt -llv2 -lm -lz
+ # Caché del recompilador al final del segmento de texto (docs/rec-ppe.md).
+ LDFLAGS := -L$(ZLIB_PREFIX)/lib -T $(abspath $(R))/mk/rec-cache.ld -T lv2.ld
+ 
+diff --git a/src/frontend/main.c b/src/frontend/main.c
+index 439e124..bf80244 100644
+--- a/src/frontend/main.c
++++ b/src/frontend/main.c
+@@ -326,6 +326,7 @@ SYS_PROCESS_PARAM(1001, 0x100000);
+ #define ROM_FILE_MAX 0x0FC00000u          /* 252 MB: todo el espacio del cartucho (0x10000000–0x1FBFFFFF) */
+ #define ROM_PAGE_SHIFT 18u                /* páginas de 256 KB */
+ #define ROM_CACHE_MB 32u                  /* caché de páginas por omisión */
++#define ROM_TIGHT_CACHE (24u << 20)      /* (ManaGunZ) la caché cuando la ROM entera no cupo: deja memoria al juego */
+ #define ROM_HEAD     4096u                /* la cabecera y el IPL3, siempre en memoria */
+ #define ROM_PAGED_FLAG SALSA64_DATA_DIR "/rom-paginada"  /* existe: aun las ROMs pequeñas van por fragmentos */
+ #define ROM_CACHE_CFG  SALSA64_DATA_DIR "/rom-cache"     /* MB de la caché (1 a 128), una cifra */
+@@ -1601,9 +1602,11 @@ static unsigned rom_cache_mb_cfg(void)
+ }
+ 
+ /* Abre `path` por fragmentos; devuelve la cabecera (rom_head) o NULL sin dejar nada reservado. */
+-static uint8_t *rom_open_paged(FILE *f, const char *path, uint32_t len, bool forced)
++static uint8_t *rom_open_paged(FILE *f, const char *path, uint32_t len, bool forced, bool tight)
+ {
+ 	size_t cache_bytes = (size_t)rom_cache_mb_cfg() << 20;
++	if (tight && cache_bytes > ROM_TIGHT_CACHE)
++		cache_bytes = ROM_TIGHT_CACHE;
+ 	if (cache_bytes > (((size_t)len + (1u << 20) - 1) & ~((size_t)(1u << 20) - 1)))
+ 		cache_bytes = ((size_t)len + (1u << 20) - 1) & ~((size_t)(1u << 20) - 1);
+ 	uint8_t *head = memalign(128, ROM_HEAD);
+@@ -1690,13 +1693,24 @@ static uint8_t *read_rom_file(const char *path, uint8_t *buf, uint32_t cap, uint
+ 	uint8_t *dst = NULL;
+ 	bool forced = !buf && file_exists(ROM_PAGED_FLAG);
+ 	if (!buf && len >= 0x1000 && (uint64_t)len <= ROM_FILE_MAX && (forced || (uint64_t)len > ROM_MAX) && !rom_head) {
+-		dst = rom_open_paged(f, path, (uint32_t)len, forced);
++		dst = rom_open_paged(f, path, (uint32_t)len, forced, false);
+ 		if (dst) {
+ 			*size = (uint32_t)len;
+ 			return dst;  /* el archivo queda abierto hasta rom_free */
+ 		}
+ 	} else if (len >= 0x1000 && (uint32_t)len <= (buf ? cap : ROM_MAX) && fseek(f, 0, SEEK_SET) == 0) {
+ 		dst = buf ? buf : rom_alloc((size_t)len);
++		if (!dst && !buf && rom_no_memory && !rom_head) {
++			/* (ManaGunZ) Hacks de 40 a 64 MB (B3313, 48 MB) con ~34 MB libres:
++			 * si no cabe entera, por fragmentos, como las de más de ROM_MAX. */
++			salsa64_log("ROM %s: no cabe entera, se lee por fragmentos", path);
++			rom_no_memory = false;
++			dst = rom_open_paged(f, path, (uint32_t)len, false, true);
++			if (dst) {
++				*size = (uint32_t)len;
++				return dst;
++			}
++		}
+ 		if (dst && fread(dst, 1, (size_t)len, f) != (size_t)len) {
+ 			if (!buf)
+ 				rom_free(dst);
+@@ -5669,6 +5683,15 @@ static const char *const RITMO_RCP_JUEGOS[] = {
+ 	"NSW",  /* Star Wars: Shadows of the Empire (todas las regiones) */
+ };
+ 
++/* (ManaGunZ) Relleno del RDP (rcp.h, gfx_fill): juegos que en la consola
++ * dibujan a 30 cuadros/s porque el RDP tarda más de un campo, y que aquí
++ * dibujaban hasta 60 (el doble de trabajo). Medido en el host con Beetle
++ * Adventure Racing: 30 cuadros/s fijos y las mismas tareas de audio.
++ * sin-relleno-rdp lo apaga. */
++static const char *const RELLENO_RDP_JUEGOS[] = {
++	"NNS",  /* Beetle Adventure Racing! (todas las regiones) */
++};
++
+ static bool ritmo_pct(const char *path, unsigned *pct)
+ {
+ 	FILE *f = fopen(path, "r");
+@@ -5702,6 +5725,16 @@ static void ritmo_rcp_setup(const uint8_t *rom)
+ 	if (file_exists(SALSA64_DATA_DIR "/sin-rsp-ritmo"))
+ 		pct = 0, why = "sin-rsp-ritmo";
+ 	n64.bus.rsp.gfx_model = pct;
++	n64.bus.rsp.gfx_fill = 0;
++	n64.bus.rsp.gfx_fill_min = 140000;
++	for (size_t i = 0; i < sizeof RELLENO_RDP_JUEGOS / sizeof RELLENO_RDP_JUEGOS[0]; i++)
++		if (!strncmp(code, RELLENO_RDP_JUEGOS[i], strlen(RELLENO_RDP_JUEGOS[i])))
++			/* 1,08 campos: 18 ms a 60 Hz, 21,6 ms a 50 Hz. */
++			n64.bus.rsp.gfx_fill = strchr("DFIPSUXY", code[3]) && code[3] ? 2025000 : 1687500;
++	if (file_exists(SALSA64_DATA_DIR "/sin-relleno-rdp"))
++		n64.bus.rsp.gfx_fill = 0;
++	salsa64_log("RDP: relleno de las tareas grandes %.1f ms de N64%s", n64.bus.rsp.gfx_fill / 93750.0,
++		    n64.bus.rsp.gfx_fill ? "" : " (apagado)");
+ 	if (pct)
+ 		salsa64_log("RSP: ritmo del RCP al %u %% (%s; código %s)", pct, why, code);
+ 	else
+@@ -7127,13 +7160,32 @@ static enum game_end menu_open(const struct rom_entry *e)
+ #define DIRECT_ROM_MAX 250
+ static char direct_rom[DIRECT_ROM_MAX + 1];
+ static const char *direct_from = "";
++/* ManaGunZ Mod: argv[2] "home:<self>" = the program that started this game; leaving the game goes back to it, not to the ROM menu.
++ * Never after the PS button's "Quit Game" (app_quit): that one has to reach the XMB. */
++static char mgz_home[192];
++static bool mgz_back;
++extern int mgz_exfat_init(const char *path);
++extern int ntfsMountAll(void **mounts, unsigned int flags);  /* libntfs_ext */
++extern void NTFS_init_system_io(void);
+ 
+ static void direct_request(int argc, char **argv)
+ {
+ 	direct_rom[0] = '\0';
++	if (argc > 2 && argv && argv[2] && !strncmp(argv[2], "home:/", 6))
++		snprintf(mgz_home, sizeof mgz_home, "%s", argv[2] + 5);
+ 	if (argc > 1 && argv && argv[1] && argv[1][0]) {
+ 		snprintf(direct_rom, sizeof direct_rom, "%s", argv[1]);
+ 		direct_from = "argv";
++		/* ManaGunZ Mod: a game on an exFAT drive or card (the PS3 can't read exFAT): read from there by libmgzexfat */
++		int xr = mgz_exfat_init(direct_rom);
++		if (xr >= 0)
++			salsa64_log("ManaGunZ Mod: exFAT drive: %d (0: mounted)", xr);
++		if (!strncmp(direct_rom, "/ntfs", 5)) {  /* an NTFS drive the same, read only (hidden, system files, hibernated drives too) */
++			void *mounts = NULL;
++			int n = ntfsMountAll(&mounts, 0x1 | 0x2 | 0x10 | 0x20);
++			NTFS_init_system_io();
++			salsa64_log("ManaGunZ Mod: NTFS drives mounted: %d", n);
++		}
+ 	} else {
+ 		char txt[96];
+ 		snprintf(txt, sizeof txt, "/dev_hdd0/game/%s/rom.txt", salsa64_appid);
+@@ -7201,6 +7253,10 @@ static bool direct_launch(void)
+ 	snprintf(path, sizeof path, "%s", direct_rom);
+ 	enum game_end end = menu_open_path(path, &one->e[0]);
+ 	romlist_free(one);
++	if (mgz_home[0] && end != GAME_FAILED && !app_quit) {
++		mgz_back = true;
++		return true;
++	}
+ 	return end == GAME_QUIT || app_quit;
+ }
+ 
+@@ -7972,7 +8028,7 @@ int main(int argc, char **argv)
+ 		 * (intro_run, en menu_loop); sin ella, todo en el principal. */
+ 		/* En la prueba automática no hay secuencia, salvo con el archivo intro-prueba. */
+ 		if ((!pres.autotest || file_exists(INTRO_TEST_PATH)) && !file_exists(INTRO_OFF_PATH) &&
+-		    ui_init_once() == RSXKIT_OK)
++		    argc < 3 && ui_init_once() == RSXKIT_OK)
+ 			preload_start();
+ 		direct_request(argc, argv);
+ 		salsa64_log("sin %s: menú", EMBED_PATH);
+@@ -7997,6 +8053,10 @@ int main(int argc, char **argv)
+ 	}
+ 	salsa64_log("salida normal%s", app_quit ? " («Salir del juego» del sistema)" : "");
+ 	salsa64_ps3_fastmem_stop();
++	if (mgz_back && !app_quit)
++		salsa64_log("ManaGunZ Mod: back to %s", mgz_home);
+ 	salsa64_log_shutdown();
++	if (mgz_back && !app_quit)
++		sysProcessExitSpawn2(mgz_home, NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+ 	return status;
+ }
+diff --git a/src/frontend/padmap.c b/src/frontend/padmap.c
+index e445d5b..73f11d8 100644
+--- a/src/frontend/padmap.c
++++ b/src/frontend/padmap.c
+@@ -56,6 +56,10 @@ void salsa64_padmap_default(struct salsa64_padmap *map)
+ 	};
+ 	memcpy(map->source, def, sizeof def);
+ 	memset(map->source2, SALSA64_DS3_NONE, sizeof map->source2);
++	/* ManaGunZ Mod : the buttons left free : R2 = Z too, Triangle / Circle = C up / C down (the right stick still does all 4) */
++	map->source2[SALSA64_IN_Z] = SALSA64_DS3_R2;
++	map->source[SALSA64_IN_C_UP] = SALSA64_DS3_TRIANGLE;
++	map->source[SALSA64_IN_C_DOWN] = SALSA64_DS3_CIRCLE;
+ 	map->deadzone = 12;
+ 	map->range = 80;      /* lo que da un control original a fondo */
+ 	map->c_threshold = 64;
+diff --git a/src/frontend/pausectl.c b/src/frontend/pausectl.c
+index 4b8c58f..3838c3d 100644
+--- a/src/frontend/pausectl.c
++++ b/src/frontend/pausectl.c
+@@ -16,6 +16,9 @@
+ #define BIT(b) (1u << (b))
+ #define QUIT   (BIT(SALSA64_DS3_START) | BIT(SALSA64_DS3_SELECT))
+ #define OPEN   (BIT(SALSA64_DS3_SQUARE) | BIT(SALSA64_DS3_SELECT))
++/* ManaGunZ Mod : L1 + L2 + R1 + R2 held for about a second leaves the game, as in its RetroArch cores (no question) */
++#define LEAVE  (BIT(SALSA64_DS3_L1) | BIT(SALSA64_DS3_L2) | BIT(SALSA64_DS3_R1) | BIT(SALSA64_DS3_R2))
++#define LEAVE_TURNS 45u
+ #define HOLD_FIRST  18u  /* vueltas antes de que ↑↓ repitan */
+ #define HOLD_EVERY  3u
+ 
+@@ -68,6 +71,11 @@ enum pausectl_action pausectl_pads(struct pausectl *p, const uint32_t raw[PAUSEC
+ 		now[i] = b;
+ 	}
+ 
++	bool leave = false;
++	for (unsigned i = 0; i < PAUSECTL_PORTS; i++)
++		leave |= (p->prev[i] & LEAVE) == LEAVE;
++	p->leave_n = leave && in_game && !sys ? p->leave_n + 1 : 0;
++
+ 	bool was = p->dialog, was_panel = p->panel, was_menu = p->menu, was_image = p->image;
+ 	bool was_accessory = p->accessory, denied_now = false;
+ 	if (!sys && in_game) {
+@@ -246,6 +254,10 @@ enum pausectl_action pausectl_pads(struct pausectl *p, const uint32_t raw[PAUSEC
+ 			}
+ 		}
+ 	}
++	if (p->leave_n == LEAVE_TURNS) {
++		p->dialog = p->panel = p->menu = p->image = p->accessory = false;
++		act = PAUSECTL_EXIT;
++	}
+ 	if (p->dialog != was || p->panel != was_panel || p->menu != was_menu || p->image != was_image ||
+ 	    p->accessory != was_accessory || denied_now || act != PAUSECTL_NONE)
+ 		for (unsigned i = 0; i < PAUSECTL_PORTS; i++)
+diff --git a/src/frontend/pausectl.h b/src/frontend/pausectl.h
+index 1f55329..f05975d 100644
+--- a/src/frontend/pausectl.h
++++ b/src/frontend/pausectl.h
+@@ -98,6 +98,7 @@ struct pausectl {
+ 	bool ach_avail;
+ 	unsigned ach_rows;
+ 	int panel_sel, toggle;
++	uint32_t leave_n;  /* ManaGunZ Mod : L1 + L2 + R1 + R2, turns held */
+ 	uint32_t hold_bit, hold_n;  /* dirección mantenida y cuántas vueltas*/
+ 	uint32_t prev[PAUSECTL_PORTS];     /* botones de la vuelta anterior */
+ 	uint32_t swallow[PAUSECTL_PORTS];  /* no llegan al juego hasta soltarse */
+diff --git a/src/host/raster.c b/src/host/raster.c
+index 31c503a..13690e5 100644
+--- a/src/host/raster.c
++++ b/src/host/raster.c
+@@ -231,12 +231,22 @@ struct texsrc {
+ 	const uint32_t *pix; /* su imagen, o la copia (scratch) si es el ligado */
+ 	uint32_t x0, y0;     /* texel (0, 0) de la textura dentro del destino */
+ 	const uint8_t *data; /* con slot = -1: los texels RGBA8888 */
++	const float *zpix;   /* GFX_TEX_ZLUT: la profundidad que indexa la paleta de data */
+ };
+ 
+ static void fetch(const struct gfx_tex *t, const struct texsrc *s, int x, int y, float out[4])
+ {
+ 	x = wrap(x, t->width, GFX_TEX_WRAP_S(t->flags));
+ 	y = wrap(y, t->height, GFX_TEX_WRAP_T(t->flags));
++	if (s->zpix) {
++		uint32_t px = s->x0 + (uint32_t)x, py = s->y0 + (uint32_t)y;
++		float z = s->zpix[(py < RASTER_H ? py : RASTER_H - 1) * RASTER_W + (px < RASTER_W ? px : RASTER_W - 1)];
++		uint32_t z24 = z <= 0.0f ? 0 : z >= 1.0f ? 0xFFFFFFu : (uint32_t)(z * 16777215.0f + 0.5f);
++		const uint8_t *c = s->data + 16u * rdp_z12_to_index(z24 >> 12);
++		for (int k = 0; k < 4; k++)
++			out[k] = c[k] / 255.0f;
++		return;
++	}
+ 	if (s->slot >= 0) {
+ 		uint32_t px = s->x0 + (uint32_t)x, py = s->y0 + (uint32_t)y;
+ 		if (px >= RASTER_W)
+@@ -627,6 +637,7 @@ static int texture_source(const struct gfx_job *job, const struct texmem *m, con
+ 	s->slot = -1;
+ 	s->intensity = false;
+ 	s->data = m->base[t->where & 1] + t->offset;
++	s->zpix = NULL;
+ 	int i = -1;
+ 	uint32_t x0 = 0, y0 = 0;
+ 	enum rdp_texsrc src = RDP_TEXSRC_NONE;
+@@ -1058,7 +1069,16 @@ void raster_task(const struct gfx_job *job, const struct gfx_result *res)
+ 			struct texsrc src[2];
+ 			for (int i = 0; i < 2; i++) {
+ 				src[i].slot = -1;
+-				if (i < d->ntex) {
++				src[i].zpix = NULL;
++				if (i < d->ntex && (d->tex[i].where & GFX_TEX_ZLUT)) {
++					/* Como rdp.c (texture_from_depth). */
++					uint32_t px = (d->tex[i].src_addr - d->zimg) / 2;
++					uint32_t pitch = d->tex[i].src_pitch ? d->tex[i].src_pitch : 1;
++					src[i].data = m.base[d->tex[i].where & 1] + d->tex[i].offset;
++					src[i].zpix = get_depth(d->zimg)->z;
++					src[i].x0 = px % pitch;
++					src[i].y0 = px / pitch;
++				} else if (i < d->ntex) {
+ 					int k = texture_source(job, &m, &d->tex[i], i, cur, &src[i]);
+ 					if (k < 0 && raster_trace_fb && d->tex[i].src_addr) {
+ 						int j = locate_any(d->tex[i].src_addr);
+diff --git a/src/host/run.c b/src/host/run.c
+index 4435b65..9db479a 100644
+--- a/src/host/run.c
++++ b/src/host/run.c
+@@ -1228,7 +1228,7 @@ static void trace_draw_extra(const struct gfx_draw *d)
+ 	const char *dir = getenv("SALSA64_GFX_TEXDUMP");
+ 	for (int ti = 0; dir && ti < d->ntex; ti++) {
+ 		const struct gfx_tex *tx = &d->tex[ti];
+-		if (tx->where == GFX_TEX_TARGET)
++		if (tx->where >= GFX_TEX_TARGET)
+ 			continue;  /* sin texels: se lee de un destino */
+ 		const uint8_t *base = (tx->where == GFX_TEX_CACHE ? gfx_cache : gfx_tex) + tx->offset;
+ 		char name[512];
+@@ -3271,6 +3271,8 @@ static int raster_dump_buf(uint8_t *buf, size_t size, const char *path, const ch
+ 				x->width = salsa64_rd16((uint8_t *)&x->width);
+ 				x->height = salsa64_rd16((uint8_t *)&x->height);
+ 				x->pitch = salsa64_rd16((uint8_t *)&x->pitch);
++				swap32s(&x->src_pitch, 4);  /* deshace: 16 bits y dos de 8 */
++				x->src_pitch = salsa64_rd16((uint8_t *)&x->src_pitch);
+ 			}
+ 		}
+ 		if (op == GFX_OP_END || !sz)
+@@ -4160,6 +4162,10 @@ int main(int argc, char **argv)
+ 		fprintf(stderr, "salsa64-run: ritmo del RCP %s (SALSA64_RITMO_RCP=%u)\n",
+ 			n64.bus.rsp.gfx_model ? "activo" : "apagado", n64.bus.rsp.gfx_model);
+ 	}
++	if (getenv("SALSA64_RELLENO_MS")) {  /* (ManaGunZ) ms de N64 del RDP en las tareas grandes */
++		n64.bus.rsp.gfx_fill = (uint32_t)(strtod(getenv("SALSA64_RELLENO_MS"), NULL) * 93750.0);
++		n64.bus.rsp.gfx_fill_min = getenv("SALSA64_RELLENO_MIN") ? (uint32_t)strtoul(getenv("SALSA64_RELLENO_MIN"), NULL, 0) : 140000;
++	}
+ 	if (getenv("SALSA64_DP_CYCLES"))
+ 		n64.bus.rsp.dp_cycles = (uint32_t)strtoul(getenv("SALSA64_DP_CYCLES"), NULL, 0);
+ 	if (getenv("SALSA64_AUDIO_CYCLES"))
+diff --git a/src/rdp/gfxdump.c b/src/rdp/gfxdump.c
+index 7911451..9fd76b4 100644
+--- a/src/rdp/gfxdump.c
++++ b/src/rdp/gfxdump.c
+@@ -38,14 +38,14 @@ static uint32_t plan(const struct gfx_dump_src *s, const struct gfx_dump_work *w
+ 			}
+ 			for (int i = 0; i < d->ntex && i < 2; i++) {
+ 				struct gfx_tex *t = &d->tex[i];
+-				if (t->where == GFX_TEX_ARENA)
++				if ((t->where & ~GFX_TEX_ZLUT) == GFX_TEX_ARENA)
+ 					continue;
+ 				bool target = t->where == GFX_TEX_TARGET;
+ 				uint32_t k = 0, dst = arena;
+ 				while (k < n && (target || w->tgt[k] || w->src[k] != t->offset))
+ 					dst += PAD128(w->len[k++]);
+ 				if (k == n) {
+-					uint32_t len = (uint32_t)t->pitch * t->height;
++					uint32_t len = t->where & GFX_TEX_ZLUT ? t->pitch : (uint32_t)t->pitch * t->height;
+ 					if (n >= w->cap || len > (target ? GFX_TEX_MAX : s->cache_bytes) ||
+ 					    (!target && (!s->cache || t->offset > s->cache_bytes - len)))
+ 						return UINT32_MAX;
+@@ -55,7 +55,7 @@ static uint32_t plan(const struct gfx_dump_src *s, const struct gfx_dump_work *w
+ 					total += PAD128(len);
+ 				}
+ 				if (rw) {
+-					t->where = GFX_TEX_ARENA;
++					t->where = GFX_TEX_ARENA | (t->where & GFX_TEX_ZLUT);
+ 					t->offset = dst;
+ 				}
+ 			}
+diff --git a/src/rdp/layer8.c b/src/rdp/layer8.c
+index a4d69bb..7116777 100644
+--- a/src/rdp/layer8.c
++++ b/src/rdp/layer8.c
+@@ -51,7 +51,7 @@ bool layer8_draw_ok(const struct gfx_draw *d, const struct gfx_vertex *v)
+ 		return false;
+ 	if (d->ntex == 1) {
+ 		const struct gfx_tex *t = &d->tex[0];
+-		if (t->where == GFX_TEX_TARGET || (t->flags & GFX_TEX_BILINEAR) || !t->width || !t->height ||
++		if (t->where >= GFX_TEX_TARGET || (t->flags & GFX_TEX_BILINEAR) || !t->width || !t->height ||
+ 		    GFX_TEX_WRAP_S(t->flags) == GFX_WRAP_MIRROR_ONCE || GFX_TEX_WRAP_T(t->flags) == GFX_WRAP_MIRROR_ONCE)
+ 			return false;
+ 	}
+diff --git a/src/rdp/mask32.c b/src/rdp/mask32.c
+index ef3ad5e..bc80ea0 100644
+--- a/src/rdp/mask32.c
++++ b/src/rdp/mask32.c
+@@ -130,7 +130,7 @@ bool mask32_draw_ok(const struct gfx_draw *d, const struct gfx_vertex *v, uint32
+ 	for (int i = 0; i < d->ntex; i++) {
+ 		const struct gfx_tex *t = &d->tex[i];
+ 		uint32_t bpp, x0, y0;
+-		if (!t->width || !t->height)
++		if (!t->width || !t->height || (t->where & GFX_TEX_ZLUT))
+ 			return false;
+ 		if (from_image(t, addr, width, &bpp, &x0, &y0)) {
+ 			if (!bpp || (t->flags & (GFX_TEX_ONCE_S | GFX_TEX_ONCE_T)))
+diff --git a/src/rdp/rdp.c b/src/rdp/rdp.c
+index 6f2d878..6cde061 100644
+--- a/src/rdp/rdp.c
++++ b/src/rdp/rdp.c
+@@ -301,6 +301,10 @@ static struct {
+ 	uint32_t scratch_scale;      /* escala de la superficie copiada (la del scratch) */
+ 	int scratch_slot;            /* ranura copiada en esta tarea, o -1 */
+ 	struct rdp_box scratch_dirty;  /* lo dibujado en esa ranura después de copiarla */
++	/* (ManaGunZ) La z image leída como textura (texture_from_depth): la
++	 * última tabla armada en el arena y si la z cambió desde la última sincronía. */
++	uint32_t zlut_key, zlut_off;
++	bool zlut_ok, z_dirty;
+ 	uint32_t ppe_tex_off;        /* arena de la tarea en traducción: hasta dónde está ocupado */
+ 	struct depth depths[MAX_DEPTHS];
+ 	/* Últimos borrados de la z por dirección (tarea de rdp.tg), para saber
+@@ -1681,7 +1685,7 @@ static bool set_sw8(const struct set *s, uint32_t addr, uint32_t width)
+ static void ppe_copy(const struct gfx_draw *g, const struct set *s, uint32_t addr, uint32_t width)
+ {
+ 	const struct gfx_tex *gt = &g->tex[0];
+-	if (gt->where == GFX_TEX_TARGET || !gt->width || !gt->height)
++	if (gt->where >= GFX_TEX_TARGET || !gt->width || !gt->height)
+ 		return;
+ 	const uint8_t *tex = (gt->where == GFX_TEX_CACHE ? rdp.cache : s->tex) + gt->offset;
+ 	const struct gfx_vertex *v = (const struct gfx_vertex *)(s->vtx) + g->h.a;
+@@ -2188,6 +2192,7 @@ static bool bind(int slot, struct depth *d)
+ 	rdp.bound_t = slot;
+ 	rdp.bound_d = d;
+ 	if (d && d->clear_pending) {
++		rdp.z_dirty = true;
+ 		for (uint32_t i = 0; i < d->clear_pending; i++)
+ 			rsxkit_clear(RSXKIT_CLEAR_DEPTH, 0, d->clear_value[i], d->clear_rect[i]);
+ 		d->clear_pending = 0;
+@@ -2239,6 +2244,7 @@ static void zclear(const struct gfx_zclear *z)
+ 			rdp.zc_full[k] = rdp.tg.task;
+ 	}
+ 	if (d && d == rdp.bound_d && !rdp.zclear_target) {
++		rdp.z_dirty = true;
+ 		rsxkit_clear(RSXKIT_CLEAR_DEPTH, 0, value, rect);
+ 		return;
+ 	}
+@@ -2426,6 +2432,91 @@ static bool texture_from_rdram(const struct gfx_tex *gt, struct set *s, rsxkit_t
+ 	return true;
+ }
+ 
++/* (ManaGunZ) Un dibujo con una franja de la z image leída con paleta
++ * (GFX_TEX_ZLUT: la niebla de Beetle Adventure Racing, 80 franjas de
++ * 320 × 3 por cuadro). El RSX lee su propia profundidad y busca el color en
++ * una tabla de RDP_ZLUT_N entradas armada con la paleta del juego. false si
++ * no se puede (el dibujo se salta: sin niebla, no todo tapado de niebla). */
++static bool bind(int slot, struct depth *d);
++static bool texture_from_depth(const struct gfx_draw *g, struct set *s, int cur, rsxkit_draw *d, bool *sync)
++{
++	const struct gfx_tex *gt = &g->tex[0];
++	struct depth *z = NULL;
++	for (int i = 0; i < MAX_DEPTHS; i++)
++		if (rdp.depths[i].used && rdp.depths[i].addr == g->zimg)
++			z = &rdp.depths[i];
++	if (cur < 0 || !z || !z->d || g->ntex != 1 || !gt->src_pitch || g->nterms >= RSXKIT_FP_MAX_TERMS)
++		return false;
++	const struct rdp_target *tg = &rdp.tg.t[cur];
++	uint32_t sc = rdp.surf_scale[cur] ? rdp.surf_scale[cur] : 1;
++	uint32_t px = (gt->src_addr - g->zimg) / 2, x0 = px % gt->src_pitch, y0 = px / gt->src_pitch;
++	struct rdp_tex_map map;
++	rdp_target_tex_map(sc, tg->lw, x0, y0, gt->width, gt->height, gt->xf[0], gt->xf[2], &map);
++	rsxkit_texture *t = &d->tex[0];
++	rsxkit_depth_texture(z->d, map.row0, map.rows, tg->lw * sc, t);
++	if (!t->height)
++		return false;
++	t->wrap_s = t->wrap_t = RSXKIT_WRAP_CLAMP;
++	memcpy(t->xf, gt->xf, sizeof t->xf);
++	t->xf[0] = map.xf0;
++	t->xf[2] = map.xf2;
++	/* La tabla: una por paleta y tarea. */
++	if (!rdp.zlut_ok || rdp.zlut_key != gt->key) {
++		uint32_t off = (rdp.ppe_tex_off + 127) & ~127u;
++		if (off + RDP_ZLUT_N * 4 > TEX_BYTES)
++			return false;
++		uint8_t *base = (gt->where & 1) == GFX_TEX_CACHE ? rdp.cache : s->tex;
++		const uint32_t *pal = (const uint32_t *)(const void *)(base + gt->offset);
++		uint32_t *out = (uint32_t *)(void *)(s->tex + off);
++		for (uint32_t i = 0; i < RDP_ZLUT_N; i++)
++			out[i] = pal[4u * rdp_z12_to_index(i)];
++		rdp.ppe_tex_off = off + RDP_ZLUT_N * 4;
++		rdp.zlut_off = off;
++		rdp.zlut_key = gt->key;
++		rdp.zlut_ok = true;
++		*sync = true;
++	}
++	rsxkit_texture *l = &d->tex[1];
++	memset(l, 0, sizeof *l);
++	l->offset = s->tex_off + rdp.zlut_off;
++	l->pitch = RDP_ZLUT_N * 4;
++	l->width = RDP_ZLUT_N;
++	l->height = 1;
++	l->location = RSXKIT_MEM_MAIN;
++	l->format = RSXKIT_RGBA8888;
++	l->filter = RSXKIT_FILTER_NEAREST;
++	l->wrap_s = l->wrap_t = RSXKIT_WRAP_CLAMP;
++	/* Primero los borrados pendientes; después, sin ella ligada. */
++	if (z->clear_pending && !bind(cur, z))
++		return false;
++	if (rdp.bound_t != cur || rdp.bound_d) {
++		if (!bind(cur, NULL))
++			return false;
++	}
++	if (rdp.z_dirty)
++		*sync = true;
++	rdp.z_dirty = false;
++	d->ntex = 2;
++	d->zlut = 1;
++	memcpy(d->k, g->k, sizeof d->k);
++	if (!g->nterms) {
++		/* La combinación lineal fija, como términos: T0, T0A y constante. */
++		memset(d->factors, 0, sizeof d->factors);
++		d->factors[0][0] = RSXKIT_FP_T0;
++		d->factors[1][0] = RSXKIT_FP_T0A;
++		memcpy(d->k[2], g->k[GFX_K_ONE], sizeof d->k[2]);
++		d->nterms = 3;
++	}
++	/* u = z / 2^24, un poco por encima para que el redondeo no baje un
++	 * escalón: cada canal llega como byte / 255. */
++	memset(d->k[RSXKIT_FP_MAX_TERMS - 1], 0, sizeof d->k[0]);
++	const float one = 255.0f / 16777216.0f * (1.0f + 1.0f / 2097152.0f);
++	d->k[RSXKIT_FP_MAX_TERMS - 1][0][0] = 65536.0f * one;
++	d->k[RSXKIT_FP_MAX_TERMS - 1][0][1] = 256.0f * one;
++	d->k[RSXKIT_FP_MAX_TERMS - 1][0][2] = one;
++	return true;
++}
++
+ /* Algún dibujo traducido leyó una textura de un destino (o de la RDRAM por
+  * venir de uno): esa tarea no se interpola (redibujada más tarde, leería lo
+  * que el destino tenga entonces). Lo baja translate. */
+@@ -2477,6 +2568,8 @@ static bool to_rsxkit(const struct gfx_draw *g, struct set *s, int cur, rsxkit_d
+ 	}
+ 	for (int i = 0; i < d->ntex; i++) {
+ 		const struct gfx_tex *gt = &g->tex[i];
++		if (gt->where & GFX_TEX_ZLUT)
++			continue;  /* texture_from_depth, abajo */
+ 		rsxkit_texture *t = &d->tex[i];
+ 		t->offset = (gt->where == GFX_TEX_CACHE ? rdp.cache_off : s->tex_off) + gt->offset;
+ 		t->pitch = gt->pitch;
+@@ -2505,6 +2598,13 @@ static bool to_rsxkit(const struct gfx_draw *g, struct set *s, int cur, rsxkit_d
+ 			return false;
+ 	}
+ 	memcpy(d->k, g->k, sizeof d->k);
++	for (int i = 0; i < g->ntex && i < 2; i++)
++		if (g->tex[i].where & GFX_TEX_ZLUT) {
++			to_rsxkit_fb = true;
++			if (!texture_from_depth(g, s, cur, d, sync))
++				return false;
++			break;
++		}
+ 	/* Destino con alfa: el bit de alfa que el RDP deja en lo que escribe. En
+ 	 * un relleno, el del color (gfx_draw.aref); en una copia, el del texel
+ 	 * (copia los 16 bits tal cual); en los ciclos 1 y 2, la cobertura y no
+@@ -2972,6 +3072,8 @@ static void translate(uint32_t n)
+ 	s->tg_task = rdp.tg.task;
+ 	rdp.scratch_slot = -1;
+ 	rdp.ppe_tex_off = res->tex_bytes;
++	rdp.zlut_ok = false;
++	rdp.z_dirty = true;
+ 	readbacks_finish(false);
+ 	rsxkit_fp_stats fp0 = { 0 };
+ 	if (perf_hook) {
+@@ -3188,6 +3290,8 @@ static void translate(uint32_t n)
+ 				rdp_box_add(&r, x0, y0, x1, y1, front, g->scissor, t->lw, t->lh);
+ 				rdp_box_union(&drawn_box[cur], &r);
+ 				rdp_box_union(&rdp.tg.t[cur].box, &r);
++			if (g->depth & GFX_DEPTH_WRITE)
++				rdp.z_dirty = true;
+ 			if (d && (g->depth & GFX_DEPTH_WRITE))
+ 				rdp_box_union(&d->zdirty, &r);
+ 			rdp_box_union(&rdp.alias_dirty[cur], &r);
+diff --git a/src/rdp/targets.c b/src/rdp/targets.c
+index 9684455..72bd860 100644
+--- a/src/rdp/targets.c
++++ b/src/rdp/targets.c
+@@ -115,6 +115,14 @@ uint32_t rdp_z16_to_z24(uint16_t v)
+ 	return z18 << 6 | z18 >> 12;
+ }
+ 
++uint8_t rdp_z12_to_index(uint32_t z12)
++{
++	uint32_t z18 = (z12 & 0xFFFu) << 6, e = 0;
++	while (e < 7 && (z18 & (0x20000u >> e)))
++		e++;
++	return (uint8_t)(e << 5 | ((z18 >> (e < 6 ? 6 - e : 0)) & 0x7FFu) >> 6);
++}
++
+ bool rdp_present_integer(uint32_t src_w, uint32_t src_h, uint32_t screen_w, uint32_t screen_h)
+ {
+ 	if (!src_w || !src_h || src_w > screen_w || src_h > screen_h)
+diff --git a/src/rdp/targets.h b/src/rdp/targets.h
+index b76cbaa..51c29d4 100644
+--- a/src/rdp/targets.h
++++ b/src/rdp/targets.h
+@@ -253,6 +253,11 @@ void rdp_decode_i8(const uint8_t *rdram, uint32_t rdram_size, uint32_t addr, uin
+  * de 18 bits descomprimida, de 0 a 0x3FFFF, a escala de 0 a 0xFFFFFF (la
+  * misma de z/w en [0, 1] de los vértices de la HLE; 0xFFFC da 0xFFFFFF). */
+ uint32_t rdp_z16_to_z24(uint16_t v);
++/* (ManaGunZ) Lo contrario, solo el byte alto (exponente y 5 bits de la
++ * mantisa: el índice de una CI16 leída de la z image) y desde los 12 bits
++ * altos de la z, que bastan: el escalón más fino es de 2^6 en 18 bits. */
++#define RDP_ZLUT_N 4096u
++uint8_t rdp_z12_to_index(uint32_t z12);
+ 
+ /* ¿La región de src_w × src_h píxeles de superficie se presenta a un
+  * múltiplo entero (sin el estiramiento fraccionario que repetía filas con
+diff --git a/src/rsp/gfx/gfx.h b/src/rsp/gfx/gfx.h
+index a45271d..304cf3e 100644
+--- a/src/rsp/gfx/gfx.h
++++ b/src/rsp/gfx/gfx.h
+@@ -354,6 +354,14 @@ struct gfx_tex {
+ #define GFX_TEX_ONCE_S      0x40u
+ #define GFX_TEX_ONCE_T      0x80u
+ enum { GFX_TEX_ARENA = 0, GFX_TEX_CACHE = 1, GFX_TEX_TARGET = 2 };
++/* (ManaGunZ) Bit de gfx_tex.where, con ARENA o CACHE: la textura es una
++ * franja CI16 de la z image en uso leída con paleta (la niebla de Beetle
++ * Adventure Racing: el RDP indexa la paleta con el byte alto de la z). Los
++ * bytes de `offset` son la paleta: GFX_ZLUT_TEXELS texels RGBA8888, la
++ * entrada i en el texel 4 i; la z la pone el consumidor desde su propia
++ * profundidad. width y height son los de la franja. */
++#define GFX_TEX_ZLUT 4u
++#define GFX_ZLUT_TEXELS 1024u
+ /* Ninguna textura pasa de tantos bytes (pitch × height): las que no caben
+  * pierden filas (el área de decodificación del SPE). */
+ #define GFX_TEX_MAX 32768u
+diff --git a/src/rsp/gfx/tmem.c b/src/rsp/gfx/tmem.c
+index 4724ee8..833cf80 100644
+--- a/src/rsp/gfx/tmem.c
++++ b/src/rsp/gfx/tmem.c
+@@ -644,6 +644,39 @@ static __attribute__((noinline)) bool from_target(const struct gfx_state *g, con
+ 	return false;
+ }
+ 
++/* (ManaGunZ) ¿La tile es una franja de la z image de 16 bits leída con
++ * paleta? Con la paleta activa el RDP no mira el formato de la tile (Beetle
++ * Adventure Racing la declara CI en unas escenas e IA en otras). La z que dibuja el RSX no está en la RDRAM: el consumidor la lee
++ * de su profundidad y aquí solo se decodifica la paleta (GFX_TEX_ZLUT). */
++#ifdef __SPU__
++#define ZLUT_COLD __attribute__((noinline, optimize("Os")))
++#else
++#define ZLUT_COLD __attribute__((noinline))
++#endif
++static bool resolve_content(struct gfx_state *g, const struct gfx_tile *t, unsigned tt, bool premul, uint32_t w,
++			    uint32_t h, uint32_t x0, uint32_t y0, uint8_t once, struct gfx_tex *tex);
++static ZLUT_COLD bool from_zimage(struct gfx_state *g, const struct gfx_tile *t, uint32_t odd, const struct tex_src *src,
++				  struct gfx_tex *tex)
++{
++	uint32_t tlut_mode = (g->oh >> G_MDSFT_TEXTLUT) & 3;
++	/* odd: premultiplicada, repite en s o decodificada en un periodo. */
++	if (odd | (t->siz ^ G_IM_SIZ_16b) | (src->src_siz ^ G_IM_SIZ_16b) |
++	    !(g->job->flags & GFX_JOB_FBTEX))
++		return false;
++	if (tlut_mode < G_TT_RGBA16 || !g->zimg_addr || src->src_addr - g->zimg_addr >= 640u * 480u)
++		return false;
++	/* La paleta, como una textura de 16 bits de una fila: cada entrada
++	 * ocupa cuatro texels de la mitad alta de la TMEM. */
++	struct gfx_tile p = *t;
++	p.tmem = 0x800;
++	p.masks = p.maskt = 0;
++	p.fmt = tlut_mode == G_TT_IA16 ? G_IM_FMT_IA : G_IM_FMT_RGBA;
++	if (!resolve_content(g, &p, G_TT_NONE, false, GFX_ZLUT_TEXELS, 1, 0, 0, 0, tex))
++		return false;
++	tex->where |= GFX_TEX_ZLUT;
++	return true;
++}
++
+ /* La textura de la tile (contenido, de la caché o decodificado) y de
+  * dónde vino. El origen se pone aparte: dos tiles con el mismo contenido
+  * comparten textura pero pueden venir de distinto lugar. Si el consumidor
+@@ -675,6 +708,11 @@ static bool resolve(struct gfx_state *g, const struct gfx_tile *t, unsigned tt,
+ 	if (from_target(g, t, tt, premul, clamp_s, w, h, &src)) {
+ 		tex->where = GFX_TEX_TARGET;
+ 		g->res->tex_target++;
++	} else if (from_zimage(g, t, premul | !clamp_s | once, &src, tex)) {
++		tex->flags = 0;
++		tex->width = (uint16_t)w;
++		tex->height = (uint16_t)h;
++		tex->pitch = GFX_ZLUT_TEXELS * 4;
+ 	} else if (!resolve_content(g, t, tt, premul, w, h, x0, y0, once, tex)) {
+ 		return false;
+ 	}
+@@ -775,6 +813,8 @@ bool gfx_tile_texture(struct gfx_state *g, int tile, struct gfx_tex *tex, bool p
+ 	}
+ 	if (!resolve(g, t, tt, premul, lim, clamp_s, tex))
+ 		return false;
++	if (tex->where & GFX_TEX_ZLUT)
++		return true;  /* depende también de la z image y del modo de paleta: sin memoria */
+ 	m->ok = 1;
+ 	m->gen = g->tex_gen;
+ 	m->tt = (uint8_t)tt;
+diff --git a/tests/unit/test_fpgen.c b/tests/unit/test_fpgen.c
+index 8718d76..8b08156 100644
+--- a/tests/unit/test_fpgen.c
++++ b/tests/unit/test_fpgen.c
+@@ -91,6 +91,7 @@ static int fp_run(struct fp_sim *s, const uint32_t *w, unsigned nwords)
+ 		case 0x02: for (int k = 0; k < 4; k++) res[k] = a[k] * b[k]; break;
+ 		case 0x03: for (int k = 0; k < 4; k++) res[k] = a[k] + b[k]; break;
+ 		case 0x04: for (int k = 0; k < 4; k++) res[k] = a[k] * b[k] + c[k]; break;
++		case 0x05: res[0] = res[1] = res[2] = res[3] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; break;
+ 		case 0x17: texel(s, unit, a[0], a[1], res); break;
+ 		default: s->bad = 1; return 0;
+ 		}
+@@ -363,6 +364,45 @@ static void check_desc(const rsxkit_fp_desc *d)
+ 	}
+ }
+ 
++/* (ManaGunZ) La z leída como textura: T0 sale de la unidad 1 en la
++ * coordenada z.arg · X_7, en fp32. */
++static void fpgen_zlut(void)
++{
++	for (int affine = 0; affine < 2; affine++) {
++		rsxkit_fp_desc d = { 2, 3, (uint8_t)affine, 1, { { RSXKIT_FP_T0 }, { RSXKIT_FP_T0A }, { 0 } } };
++		uint32_t words[RSXKIT_FP_MAX_WORDS];
++		rsxkit_fp_info info;
++		int n = rsxkit_fpgen_emit(&d, words, RSXKIT_FP_MAX_WORDS, &info);
++		CHECK_EQ(n, 6 * 4);
++		if (n != 24)
++			return;
++		CHECK_EQ(info.num_regs, 4);
++		CHECK_EQ(info.texcoords, 0x8F);
++		for (int i = 0; i < 3; i++)
++			CHECK_EQ((words[4 * i] >> 22) & 3, 0);          /* fp32 */
++		CHECK_EQ((words[0] >> 7) & 1, 0);                       /* a R3, no a H */
++		CHECK_EQ((words[4] >> 7) & 1, 0);
++		CHECK_EQ(words[7] >> 31, (uint32_t)affine);
++		struct fp_sim s;
++		fill_inputs(&s, 5);
++		float u = 0.0f, want[4], z[4], t[4];
++		texel(&s, 0, s.in[IN_TC(0)][0], s.in[IN_TC(0)][1], z);
++		u = z[3] * s.in[IN_TC(7)][0] + z[0] * s.in[IN_TC(7)][1] + z[1] * s.in[IN_TC(7)][2];
++		texel(&s, 1, u, u, t);
++		for (int k = 0; k < 4; k++) {
++			want[k] = t[k] * s.in[IN_TC(1)][k] + t[3] * s.in[IN_TC(2)][k] + s.in[IN_TC(3)][k];
++			want[k] = fminf(fmaxf(want[k], 0.0f), 1.0f);
++		}
++		CHECK(fp_run(&s, words, (unsigned)n));
++		CHECK(!s.bad);
++		CHECK(close4(s.r[0], want));
++	}
++	rsxkit_fp_desc bad = { 1, 1, 0, 1, { { RSXKIT_FP_T0 } } };
++	CHECK(rsxkit_fp_desc_canon(&bad) != 0);
++	rsxkit_fp_desc bad2 = { 2, 1, 0, 1, { { RSXKIT_FP_T1 } } };
++	CHECK(rsxkit_fp_desc_canon(&bad2) != 0);
++}
++
+ static void fpgen_emit_forms(void)
+ {
+ 	/* Un término de cada clase, al principio, en medio y al final. */
+@@ -430,7 +470,7 @@ static void fpgen_desc_rules(void)
+ 	da.affine = 2;
+ 	CHECK_EQ(rsxkit_fp_desc_canon(&da), (uint64_t)RSXKIT_FP_EDESC);
+ 	da.affine = 0;
+-	da.pad = 1;
++	da.zlut = 2;
+ 	CHECK_EQ(rsxkit_fp_desc_canon(&da), (uint64_t)RSXKIT_FP_EDESC);
+ 
+ 	uint32_t words[RSXKIT_FP_MAX_WORDS];
+@@ -569,5 +609,6 @@ void t_suite_fpgen(void)
+ 	RUN(fpgen_refs_lincomb);
+ 	RUN(fpgen_refs_products);
+ 	RUN(fpgen_emit_forms);
++	RUN(fpgen_zlut);
+ 	RUN(fpgen_desc_rules);
+ }
+diff --git a/tests/unit/test_gfx.c b/tests/unit/test_gfx.c
+index 2b39297..028c5fc 100644
+--- a/tests/unit/test_gfx.c
++++ b/tests/unit/test_gfx.c
+@@ -3294,6 +3294,60 @@ static void draw_on(uint32_t fb)
+  * las franjas de Zelda sobre su propio framebuffer). Se decodifica como
+  * siempre sin la bandera, de una imagen sin dibujar desde hace más tareas,
+  * con otro paso, o si la tile no es RGBA16. */
++/* (ManaGunZ) Una franja CI16 de la z image con paleta (la niebla de Beetle
++ * Adventure Racing): sale marcada GFX_TEX_ZLUT con la paleta como texels. */
++static void gfx_texture_from_zimage(void)
++{
++	const uint32_t FB_A = 0x100000, ZB = 0x180000;
++	for (int mode = 0; mode < 4; mode++) {   /* 0: paleta IA16; 1: RGBA16; 2: la imagen no es la z; 3: tile IA16 */
++		start();
++		job_flags = GFX_JOB_FBTEX;
++		next_task();
++		draw_on(FB_A);
++		dl(0xFE000000, mode == 2 ? 0x300000 : ZB);
++		for (int i = 0; i < 256; i++)
++			salsa64_wr16(t_n64.bus.rdram + TEX_PA + 2 * i, (uint16_t)(mode == 1 ? (i & 31) << 1 | 1 : i << 8 | (255 - i)));
++		dl(0xFD100000, TEX_PA);
++		dl(0xF5000100, 0x07000000);
++		dl(0xF0000000, 0x07000000 | (255 << 2) << 12);
++		/* LOADTILE de 320 x 3 desde la fila 30, tile CI16 */
++		dl(0xFD100000 | 319, ZB);
++		dl(0xF5100000 | 80 << 9, 0x07000000);
++		dl(0xF4000000 | 30 << 2, 0x07000000 | (319 << 2) << 12 | (32 << 2));
++		dl((mode == 3 ? 0xF5700000 : 0xF5500000) | 80 << 9, 0);
++		dl(0xF2000000 | 30 << 2, (319 << 2) << 12 | (32 << 2));
++		dl(0xE3000000 | (32 - 14 - 2) << 8 | 1, (mode == 1 ? 2u : 3u) << 14);
++		set_cycle(G_CYC_1CYCLE);
++		set_combine(CC(CC_ZERO, CC_ZERO, CC_C_ZERO, CC_T0), CC(CC_A_ZERO, CC_A_ZERO, 7, 1));
++		dl(0xE4000000 | 320u << 14 | 33 << 2, 30 << 2);
++		dl(0xE1000000, 30u << 5);
++		dl(0xF1000000, 0x04000400);
++		run();
++		const struct gfx_draw *d = draw_n(1);
++		CHECK(d && d->ntex == 1);
++		if (!d || d->ntex != 1)
++			return;
++		const struct gfx_tex *t = &d->tex[0];
++		CHECK_EQ(!!(t->where & GFX_TEX_ZLUT), mode != 2);
++		if (mode == 2)
++			continue;
++		CHECK_EQ(d->zimg, ZB);
++		CHECK_EQ(t->width, 320);
++		CHECK_EQ(t->height, 3);
++		CHECK_EQ(t->src_addr, ZB + 30 * 640);
++		CHECK_EQ(t->src_pitch, 320);
++		CHECK_EQ(t->pitch, GFX_ZLUT_TEXELS * 4);
++		struct gfx_tex p = *t;
++		p.where &= ~GFX_TEX_ZLUT;
++		const uint8_t *c = tex_of(&p);
++		for (int i = 0; i < 256; i++) {
++			CHECK_EQ(c[16 * i + 3], mode == 1 ? 255 : 255 - i);
++			CHECK_EQ(c[16 * i + 2], mode == 1 ? (uint32_t)ref_c5(i & 31) : (uint32_t)i);
++		}
++	}
++	job_flags = 0;
++}
++
+ static void gfx_texture_from_target(void)
+ {
+ 	const uint32_t FB_A = 0x100000, FB_B = 0x140000;
+@@ -3563,6 +3617,7 @@ void t_suite_gfx(void)
+ 	RUN(gfx_texcache_hash);
+ 	RUN(gfx_texture_provenance);
+ 	RUN(gfx_texture_from_target);
++	RUN(gfx_texture_from_zimage);
+ 	RUN(gfx_viscvg_flag);
+ 	RUN(gfx_aa_flag);
+ 	RUN(gfx_tile_clamp_mirror_mask);
+diff --git a/tests/unit/test_pausectl.c b/tests/unit/test_pausectl.c
+index bd5c4f3..96b5070 100644
+--- a/tests/unit/test_pausectl.c
++++ b/tests/unit/test_pausectl.c
+@@ -705,8 +705,25 @@ static void cheat_panel(void)
+ 	CHECK_EQ(pausectl_panel_top(3, 5), 0);
+ }
+ 
++/* ManaGunZ Mod : L1 + L2 + R1 + R2 held leaves ; three of them, a short press, or outside a game don't */
++static void hold_leaves(void)
++{
++	uint32_t k = (1u << SALSA64_DS3_L1) | (1u << SALSA64_DS3_L2) | (1u << SALSA64_DS3_R1) | (1u << SALSA64_DS3_R2);
++	int n = 0;
++	pausectl_init(&pc, true);
++	for (int i = 0; i < 30; i++) n += poll1(k, false, true) == PAUSECTL_EXIT;
++	poll1(0, false, true);
++	for (int i = 0; i < 200; i++) n += poll1(k & ~(1u << SALSA64_DS3_L2), false, true) == PAUSECTL_EXIT;
++	for (int i = 0; i < 200; i++) n += poll1(k, false, false) == PAUSECTL_EXIT;
++	poll1(0, false, true);
++	CHECK_EQ(n, 0);
++	for (int i = 0; i < 200; i++) n += poll1(k, false, true) == PAUSECTL_EXIT;
++	CHECK_EQ(n, 1);
++}
++
+ void t_suite_pausectl(void)
+ {
++	RUN(hold_leaves);
+ 	RUN(system_menu_pauses_and_releases);
+ 	RUN(cheat_panel);
+ 	RUN(intercept_alone_pauses);
+diff --git a/tests/unit/test_pif.c b/tests/unit/test_pif.c
+index 0c29c98..98bb5eb 100644
+--- a/tests/unit/test_pif.c
++++ b/tests/unit/test_pif.c
+@@ -599,8 +599,12 @@ static void padmap_buttons(void)
+ 			    SALSA64_PAD_L | SALSA64_PAD_R | SALSA64_PAD_D_UP | SALSA64_PAD_D_RIGHT);
+ 	CHECK_EQ(p.x, 0);
+ 	CHECK_EQ(p.y, 0);
++	/* ManaGunZ Mod : R2 = Z, Triangle = C up, Circle = C down */
++	in = ds3(DS3(CIRCLE) | DS3(TRIANGLE) | DS3(R2), 128, 128, 128, 128);
++	salsa64_padmap_apply(&m, &in, &p);
++	CHECK_EQ(p.buttons, SALSA64_PAD_C_DOWN | SALSA64_PAD_C_UP | SALSA64_PAD_Z);
+ 	/* Lo que no está asignado no hace nada. */
+-	in = ds3(DS3(CIRCLE) | DS3(TRIANGLE) | DS3(R2) | DS3(SELECT) | DS3(L3) | DS3(R3), 128, 128, 128, 128);
++	in = ds3(DS3(SELECT) | DS3(L3) | DS3(R3), 128, 128, 128, 128);
+ 	salsa64_padmap_apply(&m, &in, &p);
+ 	CHECK_EQ(p.buttons, 0);
+ }
+@@ -738,7 +742,7 @@ static void padmap_config(void)
+ 	CHECK_EQ(p.buttons, SALSA64_PAD_Z);
+ 	in = ds3(DS3(TRIANGLE), 128, 128, 128, 128);
+ 	salsa64_padmap_apply(&m, &in, &p);
+-	CHECK_EQ(p.buttons, SALSA64_PAD_L);
++	CHECK_EQ(p.buttons, SALSA64_PAD_L | SALSA64_PAD_C_UP);
+ 	static const char one[] = "Z = R2";
+ 	CHECK_EQ(salsa64_padmap_parse(&m, one, sizeof one - 1, NULL, 0), 0);
+ 	CHECK_EQ(m.source2[SALSA64_IN_Z], SALSA64_DS3_NONE);
+diff --git a/tests/unit/test_rsp.c b/tests/unit/test_rsp.c
+index 85f56c3..3a797bf 100644
+--- a/tests/unit/test_rsp.c
++++ b/tests/unit/test_rsp.c
+@@ -327,6 +327,39 @@ static void rsp_gfx_model(void)
+ 	salsa64_rsp_set_gfx(bus, NULL);
+ }
+ 
++/* (ManaGunZ) gfx_fill: el RSP termina a su hora y la interrupción del DP de
++ * una tarea grande espera al relleno; la de una chica no. */
++static void rsp_gfx_fill(void)
++{
++	struct salsa64_bus *bus = &t_n64.bus;
++	memset(&fake, 0, sizeof fake);
++	salsa64_rsp_set_gfx(bus, &model_backend);
++	salsa64_mi_clear(bus, SALSA64_IRQ_SP);
++	salsa64_mi_clear(bus, SALSA64_IRQ_DP);
++	put_text(0x5000 + 0x123, "Salsa64 GBI F3DEX2");
++	put_task(SALSA64_TASK_GFX, 0x5000, 0x6000);
++	bus->rsp.gfx_model = 0;
++	bus->rsp.gfx_fill = 1687500;
++	bus->rsp.gfx_fill_min = 140000;
++	for (int big = 1; big >= 0; big--) {
++		fake_model = big ? 140000 : 139999;
++		wr(SP_REG(SALSA64_SP_STATUS), 0x8);
++		wr(SP_REG(SALSA64_SP_STATUS), 0x1 | 0x4 | 0x100);
++		uint64_t t0 = CPU->cycles;
++		salsa64_sched_dispatch(&t_n64.sched, t0 + bus->rsp.gfx_cycles);
++		CHECK_EQ(bus->rsp.busy, 0);
++		CHECK_EQ(bus->mi.intr, 1u << SALSA64_IRQ_SP);
++		uint64_t dp = t0 + (big ? 1687500 : bus->rsp.gfx_cycles) + bus->rsp.dp_cycles;
++		CHECK_EQ(t_n64.sched.when[SALSA64_EV_DP_SYNC], dp);
++		salsa64_sched_dispatch(&t_n64.sched, dp);
++		CHECK_EQ(bus->mi.intr, (1u << SALSA64_IRQ_SP) | (1u << SALSA64_IRQ_DP));
++		wr(SP_REG(SALSA64_SP_STATUS), 0x8);
++		salsa64_mi_clear(bus, SALSA64_IRQ_DP);
++	}
++	bus->rsp.gfx_fill = 0;
++	salsa64_rsp_set_gfx(bus, NULL);
++}
++
+ /* El modelo crece con lo que hace la tarea y una tarea vacía no cuesta nada. */
+ static void rsp_gfx_model_cycles(void)
+ {
+@@ -1012,6 +1045,7 @@ void t_suite_rsp(void)
+ 	RUN(rsp_gfx_task_polls);
+ 	RUN(rsp_gfx_task_cut);
+ 	RUN(rsp_gfx_model);
++	RUN(rsp_gfx_fill);
+ 	RUN(rsp_gfx_model_cycles);
+ 	RUN(rsp_audio_task);
+ 	RUN(rsp_other_task);
+diff --git a/tests/unit/test_targets.c b/tests/unit/test_targets.c
+index b6f51b7..76a39ac 100644
+--- a/tests/unit/test_targets.c
++++ b/tests/unit/test_targets.c
+@@ -762,6 +762,8 @@ static void targets_z16_to_z24(void)
+ 		uint32_t z = rdp_z16_to_z24((uint16_t)v);
+ 		CHECK(z >= prev);
+ 		CHECK_EQ(rdp_z16_to_z24((uint16_t)(v | 3)), z);
++		/* (ManaGunZ) el índice de la CI16 vuelve de los 12 bits altos */
++		CHECK_EQ(rdp_z12_to_index(z >> 12), (uint32_t)v >> 8);
+ 		prev = z;
+ 	}
+ }

@@ -115,20 +115,23 @@ void exFAT_get_size(char *path, u64 *freesize, u64 *totalsize)
 	
 	if( exFAT_is_mounted(idx) == NO ) return;
 	
-    u32 fre_clust, fre_sect, tot_sect;
+    u32 fre_clust;
+    u64 fre_sect, tot_sect;
 	
     /* Get volume information and free clusters of drive 1 */
     int res = f_getfree(path, &fre_clust, &fso[idx]);
     if (res) return;
 
     /* Get total sectors and free sectors */
-    tot_sect = (fso[idx]->n_fatent - 2) * fso[idx]->csize;
-    fre_sect = fre_clust * fso[idx]->csize;
+    tot_sect = (u64) (fso[idx]->n_fatent - 2) * fso[idx]->csize;
+    fre_sect = (u64) fre_clust * fso[idx]->csize;
 	
 	int ss = fflib_ss_get(idx);
 	
-	*freesize = tot_sect * ss;
-	*totalsize = fre_sect * ss;
+	if(ss <= 0) ss = 512;
+	
+	*freesize = (u64) fre_sect * ss;
+	*totalsize = (u64) tot_sect * ss;
 }
 
 void exFAT_get_label(char *path, char *label)

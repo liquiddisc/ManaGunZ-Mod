@@ -7,6 +7,40 @@ The full history is in the git log (162 commits since the fork). This page sums 
 
 ---
 
+## New in build 637
+
+- **Drastically improved speed of building XMB game entries.** ROMs share mount scripts instead of having one file each, and work already done is remembered. Progress is labelled Part 1/4 to Part 4/4, and stopping with Circle keeps what is already done.
+- Far fewer files: games share their scripts, so a big library makes a few thousand small files instead of tens of thousands.
+- PS2 games picked on the XMB mount by themselves after the copy to the internal HDD.
+- Nothing starts by itself on the XMB any more: a game is mounted, and you start it from its disc icon.
+- **Deleting ManaGunZ** is much quicker and cleaner: everything it put outside its own folder is removed at the next start, with a message when it's finished.
+- **XMB cover sizes fixed.** PS1, PS2 and PS3 covers, and PSP games that show the picture from the game, are no longer stretched on the XMB. **This needs the XMB folders rebuilt once after updating:** Settings > XMB & webMAN > Build XMB games-list entries/shortcuts > the "Faster" option. The covers are fixed one time only, at about 280 a minute. Circle stops it, and the next run carries on from there.
+- **Recently mounted:** games of every system mounted from the XMB are added the next time ManaGunZ opens (the last 200 mounts).
+- **External drives:** ROMs, PS1, PS3 and PSP games run from FAT32, exFAT and NTFS drives. exFAT cards in the PS3's own SD / CompactFlash slots are read too. PS2 games are still copied to the internal HDD first.
+- **New emulators in the pkg:** Nintendo 64 (Salsa64), Commodore 64, SuperGrafx, Vectrex, Channel F, Game & Watch, ZX81, Quake and Cave Story.
+- **Nintendo 64:** changes to Salsa64: missing pictures behind the fog and wrong timing in Beetle Adventure Racing!, big ROM hacks (B3313) that didn't start, ROMs read from exFAT and NTFS drives, 240p. Holding L1 + L2 + R1 + R2 for about a second goes back to ManaGunZ.
+- **Quake:** each Quake and mission pack has its own entry and name. The freeze at "New Game" in Quoth is fixed. All Quakes share one settings file, and so do all Dooms.
+- **Controls** redone for Doom, Quake, Heretic, Hexen, Channel F, Vectrex, Virtual Boy, WonderSwan, Odyssey², Commodore 64, Amiga, Nintendo 64, Atari 2600 paddles, ZX81, Game & Watch and Cave Story. On the Amiga, the left stick moves the mouse.
+- **PS3 game data on a USB drive:** one setting makes PS3 games install their game data to a FAT32 USB drive instead of the internal HDD, also when they're started from the XMB, and another deletes a game's data. ManaGunZ asks once, then gets the games ready: it turns on each game's permission to use USB drives and, for Unreal Engine 3 games, makes odd seconds in the ISO's file dates even (FAT32 can't store them). Encrypted ISOs stay encrypted, but need their `.dkey` file in a folder named `Keys` on a drive. Games added later are done after a scan. Games that read their data in a way that only works on the internal HDD get a changed copy of the PS3's own `libfs.sprx`, made on your PS3 and used by redirect: nothing in dev_flash is changed. Cobra only. Tested with Hot Shots Golf: Out of Bounds and 50 Cent: Blood on the Sand; other games may still refuse. There is no undo option yet, but the old values are saved in ManaGunZ's `setting` folder.
+- **Controller 2 only plays.** It no longer opens keyboards, pauses, resets, swaps controllers or presses console keys (Commodore 64, Amiga, Amstrad CPC, ZX Spectrum, Atari 800 / 5200, Intellivision, Channel F). Player 2 has the same playing buttons as player 1.
+- **Commodore 64:** controller 1 follows the joystick port the game reads, so games made for port 1 work without pressing R3. Square also fires, L2 is F7, and clicking the left stick no longer types a key.
+- **Commodore 64 folder:** the folder can be named `COMMODORE 64`. The sides, disks and tapes of a game are one entry; hold R1+R2 or L1+L2 for 3 seconds to switch.
+- **PS3 games without a cover** show the picture from inside the game on the XMB, and missing PS3 pictures are fixed.
+- **Last game after leaving ManaGunZ:** mounted again once, without repeated tries or messages during play.
+- **Direct boot (new setting):** turn it on once, and every PS3 game launched from ManaGunZ starts right away without going to the XMB first. No need to set it for each game. A game that needs its disc icon goes to the XMB instead.
+- **240p choices:** Off, On, On except Vectrex and Game & Watch, or only the consoles you tick.
+- **Remove a drive's games from the list,** for a drive you no longer use. No file is deleted.
+- **BIOS screens:** which files each console needs, which are there, and a backup of them.
+- **Covers:** the new consoles are included, names are matched better for Vectrex and Channel F, and the lists come from GitHub when libretro's server has none.
+- **PC tool:** also finds Doom and Quake files that won't run, and makes XMB covers in the right size (covers pkgs from older versions have stretched ones).
+- **Doom:** maps saved with ZDoom's compressed and GL node formats now load. Heretic mods find `heretic.wad` in their folder.
+- **Fixed:** ROMs of many consoles didn't mount from the XMB. Their entries pointed at title files that had moved. Build the XMB games list once after updating to repair them.
+- **Fixed:** PS1 games on NTFS drives didn't mount from the XMB with webMAN MOD 1.47.50. ManaGunZ replaces its disc reader (`raw_iso.sprx`) with a working one and keeps a copy of the original.
+- **Fixed:** the disc mounted at the time could show up as a stray entry in the PS3 folder on the XMB.
+- **Fixed:** the start-up script was cut at 64 KB on big libraries, so the jump to the Game column, the fan setting and the remount of the last game didn't run.
+- **Fixed:** a memory error when writing some of ManaGunZ's own files, which could freeze it.
+- **Fixed:** moving a folder on the same drive in the file explorer no longer adds up every file's size first.
+
 ## Game list and scans
 
 - **Saved game list.** ManaGunZ starts from the list saved last time (`USRDIR/setting/gamelist.bin`) instead of scanning every drive at every start.
@@ -84,7 +118,7 @@ The full history is in the git log (162 commits since the fork). This page sums 
   - letter folders past 250 games, and pages past 250 games per letter (the XMB won't open bigger lists).
 - **Mounting from it:** webMAN's XMB proxy mounts a game right where it is selected. NTFS and exFAT games are included through webMAN's mapping files, which ManaGunZ makes.
 - **PSP:**
-  - games are grouped by how they run on the PS3 PSP emulator (Playable, Minor issues, Not rated, Major issues, Unplayable), from the psdevwiki list;
+  - games are grouped by how they run on the PS3 PSP emulator (Playable, Minor issues, Not rated, Major issues, Unplayable), from the psdevwiki list. The groups are only a guide: a game in Major issues or Unplayable may still launch, and some or all of it may work;
   - selecting one mounts it and opens the PSP Launcher folder (no auto-start).
 - **ROMS:** a folder per system, with RetroArch's icons. webMAN starts the ROMs through RetroArch.
   - mounting a ROM moves the XMB only once, to the PLAYSTATION 3 spot (glass icon and the game's title), and the disc spot shows the new game instead of the previous one. On a firmware without the PLAYSTATION 3 spot, the XMB goes to the disc spot instead (not tested).
@@ -132,6 +166,10 @@ The full history is in the git log (162 commits since the fork). This page sums 
 These are built but not yet confirmed on real hardware:
 - the HTTPS cover downloads;
 - the BIOS placement;
+- Commodore 64, SuperGrafx and Cave Story;
+- PS1, PS3 and PSP games from an exFAT card in the SD / CompactFlash slots (Nintendo 64 ROMs from an SD card work);
+- the new controls of build 637 apart from the Nintendo 64's, and the 240p choices;
+- the Quake mission packs other than Quoth;
 - ROM launching through every core;
 - "Jump to mounted game XMB listing";
 - the new "Scan for new games" that removes missing games.

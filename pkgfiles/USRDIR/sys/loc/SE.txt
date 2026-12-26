@@ -450,7 +450,7 @@ STR_RA_43_HELP				{På: RetroArch bild är 4:3 (för SD-TV: komposit / komponent
 STR_ROM_240P_HELP				{På: medan en ROM spelar, PS3 480i (576i) på AV Multi Out (SCART, komposit, komponent) skickas som 240p (288p), som de gamla konsolerna gjorde, för en CRT TV. Tillbaka till normalt när ManaGunZ Mod är tillbaka (ett spel sluta till XMB går igenom ManaGunZ Mod för det), eller vid nästa omstart. Behov Evilnat 4.93 CEX + Cobra och PS3 inställd på 480i / 576i på AV Multi; HDMI: ingenting förändras. EXPERIMENTAL: Ingen bild? Starta PS3. Baserat på Gabarsolon:s CRT Toolset-forskning. Under ett spel: håll Select + L2 + R2 i 1 sekund för att stänga av 240p, och igen för att slå på det.}
 STR_XMB_MOUNT_JUMP_HELP				{På: montering av ett spel från webMAN-mapparna flyttar XMB till det en gång (skivapunkten; PSP: launcher). ROMs: PS3 själv flyttar alltid till PLAYSTATION 3 plats, ingenting mer läggs till. Kör webMAN-mapparna igen efter att ha ändrat den.}
 STR_BOOT_GAMECOL_HELP				{På: XMB går till Spel-kolumnen vid start. När enheterna är monterade: ett hopp efter långsamma enheter (t.ex. NTFS bakom en hubb), inget andra hopp, men lite senare. Av: inget hopp.}
-STR_FAN35_HELP				{På: webMANs dynamiska fan, som hålls mellan 20% och 35% (i spel också; webMAN 1.47.48 är lappad i minnet vid varje start; dess överhettningsvarning stannar). Av: webMAN egna 25% till 80%. VARNING : endast för slim och super slim PS3. En fat PS3 (CECHA till CECHQ) blir mycket varmare : med fläkten begränsad till 35% kan den överhettas och gå sönder (YLOD). Har du en fat PS3 : låt detta vara av.}
+STR_FAN35_HELP				{På: webMANs dynamiska fan, som hålls mellan 25% och 35% (i spel också; webMAN 1.47.48 är lappad i minnet vid varje start; dess överhettningsvarning stannar). Av: webMAN egna 25% till 80%. VARNING : endast för slim och super slim PS3. En fat PS3 (CECHA till CECHQ) blir mycket varmare : med fläkten begränsad till 35% kan den överhettas och gå sönder (YLOD). Har du en fat PS3 : låt detta vara av.}
 STR_BG_LOG_HELP				{På: visar den lilla aktivitetsloggen i toppen höger om spellistan (Loading covers, Checking covers...). Av: dold (de uppgifter som fortfarande körs).}
 STR_RA_COMBO_HELP				{På: i en arkad eller 32X spel, håll L1+L2+R1+R2 för en sekund för att spara och gå tillbaka till ManaGunZ Mod. Av: knapparna gör ingenting extra.}
 STR_RA_QUIT_MGZ_HELP				{Där Quit RetroArch går i ManaGunZ egna kärnor: tillbaka där spelet startades, alltid XMB, eller alltid ManaGunZ. L1+L2+R1+R2 combo går alltid till ManaGunZ. PS > Avsluta spelet går alltid till XMB.}
@@ -487,8 +487,8 @@ MGZ_D57BBF9B				{Scan spel}
 MGZ_D7CEAF66				{%d genväg pkgs (ca 100 KB vardera): det är en hel del XMB ikoner, och varje pkg installeras en efter en. Gå vidare?}
 MGZ_9A81FE3A				{O : Avbryt}
 MGZ_BBB78B05				{webMAN XMB mappar: monteringskript}
-MGZ_888A22AA				{Varje spel skript gjort igen (en gång efter ManaGunZ uppdateras).}
-MGZ_CDB4C9BF				{Endast nya och förändrade spelskript skrivs, resten hålls. Snabbare.}
+MGZ_48443D95				{Varje spels skript görs om. Långsammare: behövs bara om spel slutar monteras från XMB. Den nuvarande spellistan används: kör "Scan spel" först om du har lagt till, flyttat eller tagit bort spel.}
+MGZ_6EF4E304				{Bara skript för nya och ändrade spel skrivs, resten behålls. Snabbare. Den nuvarande spellistan används: kör "Scan spel" först om du har lagt till, flyttat eller tagit bort spel.}
 MGZ_835E1A22				{Gör alla nya skript}
 MGZ_DC857831				{Gör skript endast för ändrade spelvägar (Added/Deleted titelbanor) (Faster)}
 MGZ_70258037				{XMB genvägar}
@@ -988,3 +988,56 @@ MGZ_03F2F96A				{Hoppa till det monterade spelet i XMB}
 MGZ_24A4308C				{Nyligen monterade mappar: %d / 7 filer%s}
 MGZ_9423FFFB				{Fungerar inte spelen? Prova att reparera enheten på en dator (i Windows, chkdsk /f).}
 MGZ_B3D9DE4B				{Prova också enhetsalternativen ovan.}
+MGZ_17B747ED				{Avbryt (förloppet sparas)}
+MGZ_ABBC3D42				{Avbryter: förloppet sparas}
+MGZ_66128A84				{O: stoppar sökningen (förloppet sparas)}
+MGZ_6F271438				{Väntar på USB-enheterna... %d}
+MGZ_D7CF2704				{Välj vilka enheter som ska genomsökas efter omslag. Avmarkera dem som ska hoppas över.}
+MGZ_61F97EA2				{Läser nycklarna till dina PS3-skivor (bara en gång): %d}
+MGZ_2150E98E				{Denna ISO är krypterad och Cobra kan inte använda dess nyckel (den börjar med 00). Dekryptera ISO-filen på en dator.}
+MGZ_745AA531				{Denna ISO är trasig: den har dekrypterats två gånger och dess EBOOT.BIN är oanvändbar. Den måste ersättas eller repareras på en dator.}
+MGZ_9BBFF864				{Cobra var avstängt (så webMAN och insticksprogrammen laddades inte): ManaGunZ har slagit på det igen.\n\nStarta om PS3:an för att ladda det.}
+MGZ_48990171				{[behövs inte] }
+MGZ_0D0DF5DF				{Spel i ROMS/%s. Den här konsolen fungerar utan BIOS-fil.}
+MGZ_1EB09342				{BIOS-filer som behövs}
+MGZ_61FEAD4E				{BIOS-säkerhetskopia: %s}
+MGZ_805BF5F7				{BIOS-säkerhetskopia till %s}
+MGZ_CF07F3F8				{Denna ROM hittades inte.\n\nSök igenom spelen igen (Inställningar, Sök spel) och välj sedan spelet på nytt i Games MGZmod.}
+MGZ_06AFDEE5				{Konsoler att spela i 240p}
+MGZ_6A0A1E04				{240p används bara för de markerade konsolerna (Fyrkant: alla / inga).}
+MGZ_4D2D5D68				{Spara}
+MGZ_8A6979E4				{Sparat}
+MGZ_FB1948FE				{240p: av}
+MGZ_BB997E5F				{Kontrollerar om spelet kan starta direkt (bara första gången)}
+MGZ_39721EC7				{Inget har säkerhetskopierats, så det finns inget att återställa.}
+MGZ_8DC21305				{Kopierad}
+MGZ_3E43E2F2				{redan samma}
+MGZ_E0ACCFB4				{misslyckades}
+MGZ_3AADB4A5				{Ändringen syns nästa gång ett spel startas.}
+MGZ_B83E58C1				{På: ett PS3-spel som väljs i ManaGunZ startar direkt när det har monterats, utan att gå till XMB. Av: det monteras bara. Om ett spel fastnar på svart skärm, stäng av detta och starta spelet från XMB. Direktstart stänger av installation av speldata: starta spelet från XMB först för att installera dem.}
+MGZ_BA3A46B7				{På: det valda spelets ikon förblir lika stor som när du trycker på Triangel. Av: normal storlek.}
+MGZ_26998AAF				{På: XMB-vyn behåller det valda spelets stora omslag till höger. Av: bara de små ikonerna visas.}
+MGZ_C1894670				{På: väljer automatiskt PS3-, PS2- eller PS1-skivans ikon i XMB efter montering (startar inte spelet).}
+MGZ_061879AB				{Tryck på X på 'Valda konsoler' för att markera konsolerna som ska spelas i 240p. Game & Watch-spel har inte 240p, så de finns inte i listan.}
+MGZ_BE62FD0C				{+ Lägg till en mapp (tryck på X)}
+MGZ_0DC6B4AA				{Av}
+MGZ_60E47DF0				{På}
+MGZ_7770D9AC				{På utom Vectrex och Game & Watch}
+MGZ_53DBF267				{Valda konsoler}
+MGZ_31346A7B				{Spellistan är tom.}
+MGZ_3B6FCB0C				{ (inte ansluten)}
+MGZ_ADED23A5				{Bara listan ändras: ingen fil raderas}
+MGZ_78CDBC28				{Ta bort från listan}
+MGZ_CE2292BA				{Ta bort %d spel från listan?\n\nIngen fil raderas. En säkerhetskopia av den nuvarande listan sparas.}
+MGZ_E272C266				{En av dessa enheter är ansluten: dess spel kommer tillbaka vid nästa sökning som omfattar den.}
+MGZ_AF7DEF9A				{%d spel borttagna från listan, %d kvar.}
+MGZ_CB5E96A1				{Alla spel har omslag: ingen lista behövs.}
+MGZ_23AB41D7				{Omslagslista för datorverktyget}
+MGZ_AC83BEEC				{Spelet är monterat. Startar nu.}
+MGZ_0A5AD54A				{Ta bort en enhets spel från listan}
+MGZ_732F919F				{Tar bort alla spel på de markerade enheterna från ManaGunZ lista, för en enhet eller ett kort du inte använder längre. Filerna ligger kvar på enheten: inget raderas. En säkerhetskopia av den gamla listan sparas.}
+MGZ_62DF896A				{Direktstarta PS3-spel}
+MGZ_5A66859A				{Behåll vald ikon stor i XMB-vyn}
+MGZ_40926B63				{Behåll det stora omslaget i XMB-vyn}
+MGZ_E42956E4				{Engelska namn i XMB om spelet har ett}
+MGZ_BA00DA8B				{Starta detta spel från XMB}

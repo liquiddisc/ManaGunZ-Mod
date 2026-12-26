@@ -1,0 +1,11 @@
+--- Makefile.orig
++++ Makefile
+@@ -247,7 +247,7 @@
+ 	TARGET := $(TARGET_NAME)_libretro_$(platform).$(EXT)
+ 	CC = $(PS3DEV)/ppu/bin/ppu-$(COMMONLV)gcc$(EXE_EXT)
+ 	AR = $(PS3DEV)/ppu/bin/ppu-$(COMMONLV)ar$(EXE_EXT)
+-	CFLAGS += -D__PS3__
++	CFLAGS += -D__PS3__ -DMSB_FIRST
+ 	STATIC_LINKING = 1
+ 	ifeq ($(platform), psl1ght)
+ 		PLATFORM_DEFINES += -D__PSL1GHT__ -DHAVE_STRLWR -I$(PS3DEV)/ppu/include

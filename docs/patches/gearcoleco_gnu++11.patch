@@ -1,0 +1,11 @@
+--- Gearcoleco-main/platforms/libretro/Makefile.orig
++++ Gearcoleco-main/platforms/libretro/Makefile
+@@ -375,7 +375,7 @@
+ endif
+ 
+ %.o: %.cpp
+-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++11 -c -o $@ $<
++	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=gnu++11 -c -o $@ $<
+ 
+ %.o: %.c
+ 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu99 -c -o $@ $<

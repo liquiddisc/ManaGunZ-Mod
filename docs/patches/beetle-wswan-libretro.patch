@@ -1,0 +1,30 @@
+--- a/libretro.c
++++ b/libretro.c
+@@ -1175,6 +1175,8 @@
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B" },
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Start" },
+       { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Rotate screen + active D-Pad" },
++      { 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X, "Y Cursor X" },
++      { 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y, "Y Cursor Y" },
+ 
+       { 0 },
+    };
+@@ -1376,6 +1378,18 @@
+    for (i = 0; i < MAX_BUTTONS; i++)
+       input_buf |= map[joymap][i] != -1u && ((1 << map[joymap][i]) & bitmask) ? (1 << i) : 0;
+ 
++   {
++      /* ManaGunZ Mod : the right stick is the other pad : the Y cursor, or the X one with the screen upright
++       * (turned as the d-pad is then) */
++      int x = input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
++      int y = input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
++      const int dead = 0x4000;
++      if (joymap)
++         input_buf |= (x < -dead ? 1 : 0) | (y < -dead ? 2 : 0) | (x > dead ? 4 : 0) | (y > dead ? 8 : 0);
++      else
++         input_buf |= ((y < -dead ? 1 : 0) | (x > dead ? 2 : 0) | (y > dead ? 4 : 0) | (x < -dead ? 8 : 0)) << 4;
++   }
++
+ #ifdef MSB_FIRST
+    u.s = input_buf;
+    input_buf = u.b[0] | u.b[1] << 8;

@@ -1,0 +1,116 @@
+diff --git a/include/PS3_include.h b/include/PS3_include.h
+index c6ace2e..8ac1818 100644
+--- a/include/PS3_include.h
++++ b/include/PS3_include.h
+@@ -1,3 +1,11 @@
++/* (ManaGunZ Mod) PSL1GHT : its own C library has these calls ; the rest below is for Sony's old SDK */
++#ifdef __PSL1GHT__
++#include <sys/types.h>
++#include <sys/time.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <string.h>
++#else
+ #include <sys/sys_time.h>
+ #include <sys/timer.h>
+ #include <sys/types.h>
+@@ -59,3 +67,5 @@
+ int access(const char *fpath, int mode);
+ 
+ #endif
++
++#endif
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+index 48b5338..adc9637 100644
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -4528,7 +4528,7 @@ static void retro_set_core_options()
+          NULL,
+          "retropad",
+          {{ NULL, NULL }},
+-         "---"
++         "RETROK_F1"
+       },
+       {
+          "vice_mapper_l",
+@@ -4538,7 +4538,7 @@ static void retro_set_core_options()
+          NULL,
+          "retropad",
+          {{ NULL, NULL }},
+-         "---"
++         "RETROK_F3"
+       },
+       {
+          "vice_mapper_r",
+@@ -4548,7 +4548,7 @@ static void retro_set_core_options()
+          NULL,
+          "retropad",
+          {{ NULL, NULL }},
+-         "---"
++         "RETROK_F5"
+       },
+       {
+          "vice_mapper_l2",
+@@ -4578,7 +4578,7 @@ static void retro_set_core_options()
+          NULL,
+          "retropad",
+          {{ NULL, NULL }},
+-         "---"
++         "RETROK_F7"
+       },
+       {
+          "vice_mapper_r3",
+@@ -4588,7 +4588,7 @@ static void retro_set_core_options()
+          NULL,
+          "retropad",
+          {{ NULL, NULL }},
+-         "---"
++         "SWITCH_JOYPORT"
+       },
+       /* Left Stick */
+       {
+@@ -4810,7 +4810,7 @@ static void retro_set_core_options()
+             { "rotate_jump", "Y = Fire, B = Up" },
+             { NULL, NULL },
+          },
+-         "disabled"
++         "jump"
+       },
+ #endif
+       { NULL, NULL, NULL, NULL, NULL, NULL, {{0}}, NULL },
+diff --git a/retrodep/archdep.c b/retrodep/archdep.c
+index 9768aab..c139e2e 100644
+--- a/retrodep/archdep.c
++++ b/retrodep/archdep.c
+@@ -129,7 +129,9 @@ int chdir(const char* path)
+ #endif /* __SWITCH__ */
+ 
+ #ifdef __PS3__
++#ifndef __PSL1GHT__
+ #include <pthread_types.h>
++#endif
+ #ifndef __PSL1GHT__
+ #define sysGetCurrentTime sys_time_get_current_time
+ int gettimeofday(struct timeval* x, int unused)
+diff --git a/retrodep/archdep.h b/retrodep/archdep.h
+index 570e42f..1a4dcc4 100644
+--- a/retrodep/archdep.h
++++ b/retrodep/archdep.h
+@@ -205,7 +205,7 @@ extern char retro_save_directory[512];
+ #define DOCDIR          LIBDIR "./doc"
+ #endif
+ 
+-#ifdef __PS3__
++#if defined(__PS3__) && !defined(__PSL1GHT__)
+ #define F_OK	0
+ #define W_OK	0
+ #define R_OK	0
+@@ -219,6 +219,8 @@ extern char retro_save_directory[512];
+ #define getenv(...) (NULL)
+ #define VICEUSERDIR     "/dev_hdd0/game/RETROARCH/USRDIR/system/vice"
+ int access(const char *fpath, int mode);
++#elif defined(__PSL1GHT__)
++#define VICEUSERDIR     "/dev_hdd0/game/SSNE10001/USRDIR/system/vice"
+ #else
+ #define VICEUSERDIR     ".vice"
+ #endif

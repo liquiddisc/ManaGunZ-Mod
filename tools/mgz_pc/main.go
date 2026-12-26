@@ -282,7 +282,19 @@ var romRepos = map[string]string{
 	"SPECTRUM": "Sinclair_-_ZX_Spectrum", "ZX81": "Sinclair_-_ZX_81", "CPC": "Amstrad_-_CPC", "THOMSON": "Thomson_-_MOTO",
 	"AMIGA": "Commodore_-_Amiga", "C64": "Commodore_-_64", "VICE": "Commodore_-_64", "PRBOOM": "DOOM", "DOOM": "DOOM",
 	"VECTREX": "GCE_-_Vectrex", "VECX": "GCE_-_Vectrex", "DOS": "DOS", "DOSBOX": "DOS",
+	"SUPERGRAFX": "NEC_-_PC_Engine_SuperGrafx", "COMMODORE64": "Commodore_-_64", "COMMODORE 64": "Commodore_-_64", "CHANNELF": "Fairchild_-_Channel_F",
+	"FAIRCHILD": "Fairchild_-_Channel_F", "GW": "Handheld_Electronic_Game", "GAMEANDWATCH": "Handheld_Electronic_Game",
+	"GAME & WATCH": "Handheld_Electronic_Game", "QUAKE": "Quake", "TYRQUAKE": "Quake", "CAVESTORY": "Cave_Story", "NXENGINE": "Cave_Story",
 }
+
+// (12-25) the systems added last : few boxes, so their screenshots too
+var snapRepos = map[string]bool{"GCE_-_Vectrex": true, "Commodore_-_64": true, "Sinclair_-_ZX_81": true, "NEC_-_PC_Engine_SuperGrafx": true,
+	"Fairchild_-_Channel_F": true, "Handheld_Electronic_Game": true, "Quake": true, "Cave_Story": true}
+
+// ManaGunZ's titles for Quake's folders and Cave Story : libretro's names
+var folderGameNames = map[string]string{"Quake": "Quake (v1.06)", "Quake - Scourge of Armagon": "Quake Mission Pack 1: Scourge of Armagon",
+	"Quake - Dissolution of Eternity": "Quake Mission Pack 2: Dissolution of Eternity", "Quake - Dimension of the Past": "Quake Mission Pack 3: Dimension of the Past",
+	"Quake - Dimension of the Machine": "Quake Mission Pack 4: Dimension of the Machine", "Cave Story": "Cave Story (En)"}
 
 func isROM(system string) bool { return strings.HasPrefix(system, "ROM-") }
 
@@ -308,6 +320,12 @@ func findROMKinds(g game, kinds []string) (image.Image, string) {
 		return nil, ""
 	}
 	names := []string{g.title}
+	if n := folderGameNames[g.title]; n != "" && (repo == "Quake" || repo == "Cave_Story") {
+		names = []string{n}
+	}
+	if snapRepos[repo] && len(kinds) == 2 {
+		kinds = append(kinds[:2:2], "Named_Snaps")
+	}
 	// its official name first (its checksum in libretro's game list, as RetroArch does : crcname.go)
 	if on := officialName(g, repo); on != "" && on != g.title {
 		names = append([]string{on}, names...)
@@ -337,6 +355,17 @@ func findROMKinds(g game, kinds []string) (image.Image, string) {
 		}
 	}
 	for _, kind := range kinds {
+		if snapRepos[repo] { // (the files really there, matched loosely)
+			tried := map[string]bool{}
+			for _, n := range names {
+				if m := listMatch(n, g.title, repo, kind); m != "" && !tried[m] {
+					tried[m] = true
+					if img := fetch(thumbsURL(repo, kind) + url.PathEscape(m) + ".png"); img != nil {
+						return img, "libretro " + kind
+					}
+				}
+			}
+		}
 		for _, n := range names {
 			u := "https://raw.githubusercontent.com/libretro-thumbnails/" + repo + "/master/" + kind + "/" + url.PathEscape(libretroName(n)) + ".png"
 			if img := fetch(u); img != nil {

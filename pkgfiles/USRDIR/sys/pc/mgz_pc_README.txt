@@ -8,7 +8,7 @@ Double-click the program (mgz_windows.exe on Windows ; mgz_linux on Linux, or ./
 opens in your web browser. It has two tabs :
 
   Download covers                   : the covers ManaGunZ Mod is missing, in MGZModCovers.pkg to install on the PS3.
-  MAME ROMs & fragmented games      : finds MAME ROMs that won't run, and fixes games split in many pieces on a drive.
+  MAME / Doom / Quake & fragmented games : finds MAME ROMs, Doom files and Quake games that won't run, and fixes games split in many pieces on a drive.
 
 Press Quit on the page (or close the black window) when you're done.
 
@@ -60,7 +60,7 @@ Build : go build (Linux) ; GOOS=windows GOARCH=amd64 go build (Windows), CGO_ENA
 Fragmented games
 ================
 
-In the "MAME ROMs & fragmented games" tab, under the drives : "Fix fragmented games".
+In the "MAME / Doom / Quake & fragmented games" tab, under the drives : "Fix fragmented games".
 A game split in many pieces on a drive can fail to mount or stutter on the PS3 (NTFS drives especially).
 
 1. Plug the drives into the PC, tick them, press "Fix fragmented games" ("Scan only" : just the list).

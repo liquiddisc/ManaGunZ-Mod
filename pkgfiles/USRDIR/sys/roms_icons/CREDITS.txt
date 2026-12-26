@@ -1,2 +1,4 @@
 ROMS column icons : RetroArch XMB "monochrome" icons, libretro/retroarch-assets,
 https://github.com/libretro/retroarch-assets (CC-BY 4.0), resized to 64x64.
+"GCE - Vectrex.png" : drawn for ManaGunZ Mod (the console, in the same style ; RetroArch's is its control panel).
+"Game & Watch.png" : its "Nintendo - Game & Watch".

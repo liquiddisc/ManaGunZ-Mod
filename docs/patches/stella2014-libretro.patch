@@ -1,0 +1,18 @@
+--- a/libretro.cxx
++++ b/libretro.cxx
+@@ -1046,13 +1046,13 @@
+             {
+                /* Events for left player's paddle */
+                ev.set(Event::Type(MouseAxisValue0), paddle);
+-               ev.set(Event::Type(MouseButtonValue0), joy_bits & (1 << RETRO_DEVICE_ID_JOYPAD_Y));
++               ev.set(Event::Type(MouseButtonValue0), joy_bits & ((1 << RETRO_DEVICE_ID_JOYPAD_Y) | (1 << RETRO_DEVICE_ID_JOYPAD_B))); /* ManaGunZ Mod : Cross fires in the paddle games too */
+             }
+             else
+             {
+                /* Events for right player's paddle */
+                ev.set(Event::Type(MouseAxisValue1), paddle);
+-               ev.set(Event::Type(MouseButtonValue1), joy_bits & (1 << RETRO_DEVICE_ID_JOYPAD_Y));
++               ev.set(Event::Type(MouseButtonValue1), joy_bits & ((1 << RETRO_DEVICE_ID_JOYPAD_Y) | (1 << RETRO_DEVICE_ID_JOYPAD_B))); /* ManaGunZ Mod : Cross fires in the paddle games too */
+             }
+          }
+       }

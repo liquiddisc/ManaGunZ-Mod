@@ -450,7 +450,7 @@ STR_RA_43_HELP				{On: L'image de RetroArch est 4:3 (pour les téléviseurs SD: 
 STR_ROM_240P_HELP				{On: pendant qu'un ROM joue, le 480i (576i) du PS3 sur le AV Multi Out (SCART, composite, composant) est envoyé comme 240p (288p), comme les anciennes consoles, pour un téléviseur CRT. Retour à la normale lorsque ManaGunZ Mod est de retour (un jeu quitte vers le XMB passe par ManaGunZ Mod pour cela), ou au prochain redémarrage. Besoins Evilnat 4.93 CEX + Cobra et le PS3 réglé à 480i / 576i sur AV Multi; HDMI : rien ne change. EXPERIMENTAL : pas de photo ? Redémarrez le PS3. Basé sur la recherche Gabarsolon de CRT Toolset. Pendant un jeu : maintenez Select + L2 + R2 pendant 1 seconde pour couper le 240p, et encore pour le remettre.}
 STR_XMB_MOUNT_JUMP_HELP				{On: monter un jeu à partir des dossiers webMAN déplace le XMB vers lui une fois (le spot disque; PSP: le lanceur). ROMs : le PS3 se déplace toujours vers le point PLAYSTATION 3, rien de plus n'est ajouté. Exécutez de nouveau les dossiers webMAN après l'avoir modifié.}
 STR_BOOT_GAMECOL_HELP				{On : le XMB va à la colonne de jeu au démarrage. Une fois les disques montés : un seul saut après les disques lents (ex. NTFS derrière un hub), pas de second saut, mais un peu plus tard. Off : pas de saut.}
-STR_FAN35_HELP				{On: le ventilateur dynamique de webMAN, tenu entre 20% et 35% (en jeux aussi; webMAN 1.47.48 est patché en mémoire à chaque départ; son avertissement de surchauffe reste). Off: webMAN possède 25 à 80 %. ATTENTION : seulement pour les PS3 slim et super slim. Une PS3 fat (CECHA à CECHQ) chauffe beaucoup plus : avec le ventilateur limité à 35% elle peut surchauffer et tomber en panne (le YLOD). Propriétaires de PS3 fat : laissez-le désactivé.}
+STR_FAN35_HELP				{On: le ventilateur dynamique de webMAN, tenu entre 25% et 35% (en jeux aussi; webMAN 1.47.48 est patché en mémoire à chaque départ; son avertissement de surchauffe reste). Off: webMAN possède 25 à 80 %. ATTENTION : seulement pour les PS3 slim et super slim. Une PS3 fat (CECHA à CECHQ) chauffe beaucoup plus : avec le ventilateur limité à 35% elle peut surchauffer et tomber en panne (le YLOD). Propriétaires de PS3 fat : laissez-le désactivé.}
 STR_BG_LOG_HELP				{On: montre le petit journal d'activité en haut à droite de la liste des jeux (Couvertures de chargement, Couvertures de vérification...). Off: caché (les tâches sont toujours en cours).}
 STR_RA_COMBO_HELP				{On: dans un jeu d'arcade ou 32X, maintenez L1+L2+R1+R2 pendant une seconde pour enregistrer et retourner à ManaGunZ Mod. Off: les boutons ne font rien de plus.}
 STR_RA_QUIT_MGZ_HELP				{Où Quit RetroArch va dans les cœurs de ManaGunZ : retour où le jeu a été lancé, toujours le XMB, ou toujours le ManaGunZ. Le combo L1+L2+R1+R2 va toujours à ManaGunZ. PS > Quitter le jeu revient toujours au XMB.}
@@ -487,8 +487,8 @@ MGZ_D57BBF9B				{Scan games}
 MGZ_D7CEAF66				{Raccourci %d pkgs (environ 100 KB chacun) : c'est beaucoup d'icônes XMB, et chaque pkg est installé un par un. Continuez ?}
 MGZ_9A81FE3A				{O : annuler}
 MGZ_BBB78B05				{Dossiers webMAN XMB : les scripts de montage}
-MGZ_888A22AA				{Chaque script de jeu fait à nouveau (une fois après ManaGunZ est mis à jour).}
-MGZ_CDB4C9BF				{Seuls les scripts de jeux nouveaux et modifiés sont écrits, les autres sont conservés. Plus vite.}
+MGZ_48443D95				{Le script de chaque jeu est refait. Plus lent : utile seulement si des jeux ne se montent plus depuis le XMB. La liste de jeux actuelle est utilisée : lancez d'abord « Scan games » si vous avez ajouté, déplacé ou supprimé des jeux.}
+MGZ_6EF4E304				{Seuls les scripts des jeux nouveaux ou modifiés sont écrits, les autres sont conservés. Plus rapide. La liste de jeux actuelle est utilisée : lancez d'abord « Scan games » si vous avez ajouté, déplacé ou supprimé des jeux.}
 MGZ_835E1A22				{Faire tous les nouveaux scripts}
 MGZ_DC857831				{Faire des scripts uniquement pour les chemins de jeu modifiés (Ajout des chemins de titre /Deleted) (Faster)}
 MGZ_70258037				{Raccourcis XMB}
@@ -988,3 +988,56 @@ MGZ_03F2F96A				{Aller au jeu monté sur le XMB}
 MGZ_24A4308C				{Dossiers récemment montés : %d / 7 fichiers%s}
 MGZ_9423FFFB				{Les jeux ne se lancent pas ? Essayez de réparer le disque sur un PC (sous Windows, chkdsk /f).}
 MGZ_B3D9DE4B				{Essayez aussi les options de disque ci-dessus.}
+MGZ_17B747ED				{Annuler (la progression sera sauvegardée)}
+MGZ_ABBC3D42				{Annulation : sauvegarde de la progression}
+MGZ_66128A84				{O : arrêt du scan (sauvegarde de la progression)}
+MGZ_6F271438				{Attente des disques USB... %d}
+MGZ_D7CF2704				{Choisissez les disques où chercher les jaquettes. Décochez ceux à ignorer.}
+MGZ_61F97EA2				{Lecture des clés de vos disques PS3 (une seule fois) : %d}
+MGZ_2150E98E				{Cet ISO est chiffré et Cobra ne peut pas utiliser sa clé (elle commence par 00). Déchiffrez l'ISO sur un PC.}
+MGZ_745AA531				{Cet ISO est abîmé : il a été déchiffré deux fois, son EBOOT.BIN est inutilisable. Il faut le remplacer ou le réparer sur un PC.}
+MGZ_9BBFF864				{Cobra était désactivé (webMAN et les plugins n'ont donc pas été chargés) : ManaGunZ l'a réactivé.\n\nRedémarrez la PS3 pour le charger.}
+MGZ_48990171				{[pas nécessaire] }
+MGZ_0D0DF5DF				{Jeux dans ROMS/%s. Cette console fonctionne sans fichier BIOS.}
+MGZ_1EB09342				{Fichiers BIOS nécessaires}
+MGZ_61FEAD4E				{Sauvegarde des BIOS : %s}
+MGZ_805BF5F7				{Sauvegarde des BIOS vers %s}
+MGZ_CF07F3F8				{Cette ROM est introuvable.\n\nRelancez un scan des jeux (Réglages, Scanner les jeux), puis choisissez à nouveau le jeu dans Games MGZmod.}
+MGZ_06AFDEE5				{Consoles à jouer en 240p}
+MGZ_6A0A1E04				{Le 240p ne sert que pour les consoles cochées (Carré : toutes / aucune).}
+MGZ_4D2D5D68				{Enregistrer}
+MGZ_8A6979E4				{Enregistré}
+MGZ_FB1948FE				{240p : non}
+MGZ_BB997E5F				{Vérification du démarrage direct du jeu (la première fois seulement)}
+MGZ_39721EC7				{Rien n'avait été sauvegardé, il n'y a donc rien à remettre.}
+MGZ_8DC21305				{Copié}
+MGZ_3E43E2F2				{déjà identique}
+MGZ_E0ACCFB4				{échec}
+MGZ_3AADB4A5				{Le changement sera visible au prochain lancement d'un jeu.}
+MGZ_B83E58C1				{Oui : un jeu PS3 choisi dans ManaGunZ démarre dès qu'il est monté, sans passer par le XMB. Non : il est seulement monté. Si un jeu reste sur un écran noir, désactivez cette option et lancez-le depuis le XMB. Le démarrage direct désactive l'installation des données de jeu : pour les installer, lancez d'abord le jeu depuis le XMB.}
+MGZ_BA3A46B7				{Oui : l'icône du jeu choisi reste aussi grande que lorsqu'on appuie sur Triangle. Non : taille normale.}
+MGZ_26998AAF				{Oui : la vue XMB garde la grande jaquette du jeu choisi à droite. Non : seules les petites icônes sont affichées.}
+MGZ_C1894670				{Oui : après le montage, sélectionne automatiquement l'icône du disque PS3, PS2 ou PS1 sur le XMB (sans lancer le jeu).}
+MGZ_061879AB				{Appuyez sur X sur 'Consoles choisies' pour cocher les consoles à jouer en 240p. Les jeux Game & Watch n'ont pas de 240p, ils ne sont donc pas dans la liste.}
+MGZ_BE62FD0C				{+ Ajouter un dossier (appuyez sur X)}
+MGZ_0DC6B4AA				{Non}
+MGZ_60E47DF0				{Oui}
+MGZ_7770D9AC				{Oui sauf Vectrex et Game & Watch}
+MGZ_53DBF267				{Consoles choisies}
+MGZ_31346A7B				{La liste des jeux est vide.}
+MGZ_3B6FCB0C				{ (non connecté)}
+MGZ_ADED23A5				{Seule la liste change : aucun fichier n'est supprimé}
+MGZ_78CDBC28				{Retirer de la liste}
+MGZ_CE2292BA				{Retirer %d jeux de la liste ?\n\nAucun fichier n'est supprimé. Une copie de la liste actuelle est conservée.}
+MGZ_E272C266				{Un de ces disques est connecté : ses jeux reviendront au prochain scan qui l'inclut.}
+MGZ_AF7DEF9A				{%d jeux retirés de la liste, il en reste %d.}
+MGZ_CB5E96A1				{Tous les jeux ont leur jaquette : aucune liste nécessaire.}
+MGZ_23AB41D7				{Liste des jaquettes pour l'outil PC}
+MGZ_AC83BEEC				{Jeu monté. Lancement en cours.}
+MGZ_0A5AD54A				{Retirer de la liste les jeux d'un disque}
+MGZ_732F919F				{Retire de la liste de ManaGunZ tous les jeux des disques cochés, pour un disque ou une carte que vous n'utilisez plus. Les fichiers restent sur le disque : rien n'est supprimé. Une copie de l'ancienne liste est conservée.}
+MGZ_62DF896A				{Démarrage direct des jeux PS3}
+MGZ_5A66859A				{Garder l'icône choisie en grand dans la vue XMB}
+MGZ_40926B63				{Garder la grande jaquette dans la vue XMB}
+MGZ_E42956E4				{Noms anglais dans le XMB si le jeu en a un}
+MGZ_BA00DA8B				{Lancer ce jeu depuis le XMB}
