@@ -7,6 +7,10 @@ The full history is in the git log (162 commits since the fork). This page sums 
 
 ---
 
+## New in build 638
+
+- **PSP launchers:** installed only when there are PSP games in the list, one after the other, and tried by itself two times at most. Before, a failed install was asked for again at each return to the XMB and left entries with a generic icon.
+
 ## New in build 637
 
 - **Drastically improved speed of building XMB game entries.** ROMs share mount scripts instead of having one file each, and work already done is remembered. Progress is labelled Part 1/4 to Part 4/4, and stopping with Circle keeps what is already done.

@@ -35862,7 +35862,7 @@ static void mgz_uninstall_run_i()
 	if(path_info("/dev_hdd0/tmp/onxmb.bat") == _FILE && uninst_file_has("/dev_hdd0/tmp/onxmb.bat", "ManaGunZ")) uninst_del(&b, &o, &cap, "/dev_hdd0/tmp/onxmb.bat");
 	uninst_del(&b, &o, &cap, MGZ_UNINST_BAT);
 	{ char *t = realloc(b, o + 64); if(t == NULL) { free(b); return; } b = t; cap = o + 64; }
-	o += snprintf(b + o, 64, "popup ManaGunZ Mod cleanup finished\n");
+	o += snprintf(b + o, 64, "popup ManaGunZ Mod cleanup finished. PSP launchers still in the Game column? Rebuild the database.\n");
 	uninst_save(MGZ_UNINST_BAT, b, o);
 	free(b);
 	mgz_uninstall_ensure();
@@ -39635,6 +39635,27 @@ static u8 rv_mame_core(const char *core) { return core && strstr(core, "/mame200
 #define RV_XMB		"/dev_hdd0/tmp/mgz_xmb.txt"
 #define RV_XMB_PREV	"/dev_hdd0/tmp/mgz_xmb_prev.txt"
 static void xl_hook(const char *path, const char *txt);
+#define MGZ_PSPL_WANT	"/dev_hdd0/tmp/mgz_pspl_want"
+// asks webMAN to install our PSP launchers at the next return to the XMB : a PSP game in the list (or just mounted : now),
+// one of them missing ; by itself 2 times at most
+void pspl_want(u8 now)
+{
+	char p[160]; int i, n = 0, sz = 0;
+	snprintf(p, sizeof(p), "/dev_hdd0/game/%s/USRDIR/setting/pspl_tried.txt", ManaGunZ_id);
+	if(pspl_installed("MGZP00001") && pspl_installed("MGZM00001")) { Delete(p); Delete(MGZ_PSPL_WANT); return; }
+	if(path_info(MGZ_PSPL_WANT) == _FILE) return;
+	if(!now) {
+		for(i = 0; i <= game_number; i++) if(list_game_platform[i] == ISO_PSP || list_game_platform[i] == JB_PSP) break;
+		if(i > game_number) return;
+		char *m = path_info(p) == _FILE ? LoadFile(p, &sz) : NULL;
+		if(m && sz > 0) n = m[0] - '0';
+		FREE(m);
+		if(n >= 2) return;
+		char c = '0' + n + 1; SaveFile(p, &c, 1);
+	}
+	SaveFile(MGZ_PSPL_WANT, "1", 1);
+	flow_log("PSP launchers missing : asked for at the next return to the XMB (%s)", now ? "a PSP game mounted" : "PSP games in the list");
+}
 static void rv_xmb_hook()
 {
 	Delete(RV_XMB_SRC); Delete(RV_XMB); Delete(RV_XMB_PREV); // (the run check's marks : not needed any more)
@@ -39648,20 +39669,26 @@ static void rv_xmb_hook()
 		// /dev_hdd0/game or hidden (no "if" inside another : goto) ; (user 12-11, setting on) the Minis one moved out again
 		// once it was started (MGZ_PSPL_USED), the Remasters one always (a fresh install lands in /dev_hdd0/game) ; webMAN's
 		// PSPC66820 (deleted) mapped to the Remasters one : webMAN's PSP mount refuses without PSP Remasters or PSP Minis
-		static char pt[2400];
+		static char pt[3600];
 		char hP[128], hM[128], tg[128];
 		pspl_dir(hP, "MGZP00001"); pspl_dir(hM, "MGZM00001"); pspl_pspc_target(tg);
 		int pl = 0;
 		pl += snprintf(pt + pl, sizeof(pt) - pl,
+			// (12-26 : asked again at each return to the XMB while they were missing : installs that failed piled up in the Game
+			// column. Now only when ManaGunZ asked (MGZ_PSPL_WANT : pspl_want), once, the 2nd only when the 1st is there)
+			"if not exist " MGZ_PSPL_WANT "\ngoto mgzpl_m_ok\nend if\ndel " MGZ_PSPL_WANT "\n"
 			"if exist " WMPSP_PATH3 "/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_p_ok\nend if\nif exist %s/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_p_ok\nend if\n"
-			"/install_ps3/dev_hdd0/game/%s/USRDIR/sys/" MGZ_PSPL_PKG "\nlwait " WMPSP_PATH3 "/USRDIR/CONTENT/EBOOT.PBP\nwait 6\n:mgzpl_p_ok\n" // (12-25 user : "shouldnt they be 1 after another" : the 2nd was asked for while the 1st still installed, refused until the next XMB load)
+			"/install_ps3/dev_hdd0/game/%s/USRDIR/sys/" MGZ_PSPL_PKG "\nlwait " WMPSP_PATH3 "/USRDIR/CONTENT/EBOOT.PBP\nif not exist " WMPSP_PATH3 "/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_m_ok\nend if\nwait 6\n:mgzpl_p_ok\n" // (12-25 user : "shouldnt they be 1 after another" : the 2nd was asked for while the 1st still installed, refused until the next XMB load)
 			"if exist " WMPSP_PATH4 "/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_m_ok\nend if\nif exist %s/USRDIR/CONTENT/EBOOT.PBP\ngoto mgzpl_m_ok\nend if\n"
 			"/install_ps3/dev_hdd0/game/%s/USRDIR/sys/" MGZ_PSPM_PKG "\n:mgzpl_m_ok\n"
-			"if not exist " WMPSP_PATH2 "/PARAM.SFO\nmap " WMPSP_PATH2 "=%s\nmap /dev_hdd0//game/PSPC66820=%s\nend if\n" // (webMAN's library : 2 slashes)
-			"if not exist " WMPSP_PATH1 "/PARAM.SFO\nmap " WMPSP_PATH1 "=" WMPSP_PATH4 "\nmap /dev_hdd0//game/PSPM66820=" WMPSP_PATH4 "\nend if\n"
+			// (12-26 : the stock launchers' names pointed at ours only when ours are there)
+			"if not exist %s/PARAM.SFO\ngoto mgzpl_c_ok\nend if\n"
+			"if not exist " WMPSP_PATH2 "/PARAM.SFO\nmap " WMPSP_PATH2 "=%s\nmap /dev_hdd0//game/PSPC66820=%s\nend if\n:mgzpl_c_ok\n" // (webMAN's library : 2 slashes)
+			"if not exist " WMPSP_PATH4 "/PARAM.SFO\ngoto mgzpl_n_ok\nend if\n"
+			"if not exist " WMPSP_PATH1 "/PARAM.SFO\nmap " WMPSP_PATH1 "=" WMPSP_PATH4 "\nmap /dev_hdd0//game/PSPM66820=" WMPSP_PATH4 "\nend if\n:mgzpl_n_ok\n"
 			"",
-			hP, ManaGunZ_id, hM, ManaGunZ_id, tg, tg);
-		char ob[4096];
+			hP, ManaGunZ_id, hM, ManaGunZ_id, tg, tg, tg);
+		static char ob[7000];
 		snprintf(ob, sizeof(ob), "%s"
 			"%s"
 			// (Settings "Games MGZ Mod folder in the Game column" : webMAN writes its Game column file again at its refreshes)
@@ -39679,7 +39706,7 @@ static void rv_xmb_hook()
 		// the restart (12-03). Another game webMAN mounted : at ManaGunZ's next start (rom_last_check))
 		"if not exist /dev_hdd0/tmp/wmtmp/last_game.txt\ndel /dev_hdd0/tmp/mgz_rom_last\nend if\n", pt);
 		// (12-11 : every one : the 2nd stayed "@MGZID@" ; the start after a game's quit came too early for the XMB : wait 4 s, tested idle)
-		char *q; while((q = strstr(ob, "@MGZID@")) != NULL) { char tail[2048]; snprintf(tail, sizeof(tail), "%s", q + 7); snprintf(q, sizeof(ob) - (q - ob), "%s%s", ManaGunZ_id, tail); }
+		char *q; while((q = strstr(ob, "@MGZID@")) != NULL) { static char tail[7000]; snprintf(tail, sizeof(tail), "%s", q + 7); snprintf(q, sizeof(ob) - (q - ob), "%s%s", ManaGunZ_id, tail); }
 		xl_hook("/dev_hdd0/onxmb.bat", ob);
 	}
 	// webMAN's last game isn't the copy any more (another game mounted from the XMB) : the copy deleted
@@ -51917,6 +51944,7 @@ end:
 		flow_log("webMAN folders : mgz_items.txt : %s", cok ? "the new one" : xmb_items_whole ? "NOT written" : "stopped : the old one kept");
 		if(cok) xmb_items_idx_write(); else { FREE(xmb_idx); xmb_idx_n = xmb_idx_cap = 0; } }
 	if(xd_after_folders) { xd_after_folders = NO; xmb_drives_quiet = YES; xmb_drives_check(); xmb_drives_quiet = NO; }
+	{ void pspl_want(u8 now); pspl_want(NO); }
 	// (in the background : it took 7 min on Frankie to change 2 of its 161 files, Settings waited for it)
 	// (12-03 : it read the 95 MB items file under Settings, every small read waited minutes : left for the next start, the
 	// restart the job asks for ; made at once there, in the background)
@@ -72808,6 +72836,7 @@ void input_MAIN()
 					u8 installed = NO;
 					psp_launcher_eboot(&installed); // (writes psp_launch.txt)
 					if(pspl_installed("MGZP00001") || pspl_installed("MGZM00001")) installed = YES;
+					if(!pspl_installed("MGZM00001")) { void pspl_want(u8 now); pspl_want(YES); }
 					if(!installed) {
 						DrawDialogOK(MTR("PSP game mounted, but no PSP launcher was found in /dev_hdd0/game "
 							"(PSPC66820 or PSPM66820).\n\nStart the game from your PSP launcher on the XMB."));
@@ -74667,6 +74696,7 @@ int main(int argc, char *argv[])
 		FREE(m);
 	}
 	{ void xmb_drives_check(); xmb_drives_check(); }
+	{ void pspl_want(u8 now); pspl_want(NO); }
 	{ void mgz_ra_migrate(); mgz_ra_migrate(); }
 	{ void boot_gamecol_drop(); boot_gamecol_drop(); }
 	{ void xl_link_boot_check(); xl_link_boot_check(); void extd_start(); extd_start(); void fan35_autoexec_pub(); fan35_autoexec_pub(); } // (the drives' links at a boot : link_boot.bat in autoexec.bat) // (the "Boot to the Game column" option is gone : its line out of autoexec.bat)
@@ -74725,6 +74755,7 @@ int main(int argc, char *argv[])
 		}
 
 		scene = SCENE_MAIN;
+		{ static int pw_n = -2; if(MENU == NO && filter == NO && (int) game_number != pw_n) { pw_n = game_number; void pspl_want(u8 now); pspl_want(NO); } } // (12-26 : a scan just found PSP games)
 		if(MENU == NO && filter == NO) { void extr_ask(); extr_ask(); } // (PS3 games not ready for USB installs)
 		
 		MAIN_STEP("cls");
