@@ -7,6 +7,10 @@ The full history is in the git log (162 commits since the fork). This page sums 
 
 ---
 
+## New in build 639
+
+- **BIOS import:** MSX system files lying loose in the BIOS folder are put in the right subfolders (Machines/Shared Roms), with the machines' config files. Any Neo Geo `neogeo.zip` is copied too.
+
 ## New in build 638
 
 - **PSP launchers:** installed only when there are PSP games in the list, one after the other, and tried by itself two times at most. Before, a failed install was asked for again at each return to the XMB and left entries with a generic icon.

@@ -37023,6 +37023,64 @@ static u8 bios_named(const char *n)
 
 static u8 bios_only_named = NO;
 
+// (12-26 user) blueMSX's system ROMs lying loose in the BIOS folder : by name and size into Machines/Shared Roms, where its
+// machines read them, with the machines' config.ini (USRDIR/sys/msx_machines) when they aren't there
+static u8 bios_msx_loose(char *path, const char *name)
+{
+	static const struct { const char *n; int size; } R[] = { {"KANJI.rom", 262144}, {"MOONSOUND.rom", 2097152}, {"MSX.rom", 32768}, {"MSX2.rom", 32768}, {"MSX2EXT.rom", 16384}, {"MSX2P.rom", 32768}, {"MSX2PEXT.rom", 16384}, {"MSX2PMUS.rom", 16384}, {"MSXDOS23.ROM", 65536}, {"MSXKANJI.rom", 32768}, {"MSXTR.ROM", 32768}, {"MSXTREXT.ROM", 16384}, {"MSXTRMUS.ROM", 16384}, {"MSXTROPT.ROM", 16384}, {"PANASONICDISK.rom", 16384}, {"PHILIPSDISK.rom", 16384}, {"XBASIC2.rom", 16384}, };
+	int i, k, d;
+	struct stat st, ds;
+	char t[300], q[300];
+	for(i = 0; i < (int) (sizeof(R) / sizeof(R[0])); i++) if(strcasecmp(R[i].n, name) == 0) break;
+	if(i == (int) (sizeof(R) / sizeof(R[0])) || stat(path, &st) != 0 || (int) st.st_size != R[i].size) return NO;
+	bios_seen++;
+	u8 placed = NO;
+	for(d = 0; d < bios_ndst; d++) {
+		static const char *M[] = {"MSX", "MSX2", "MSX2+", "MSXturboR"};
+		for(k = 0; k < 4; k++) {
+			snprintf(t, sizeof(t), "%s/Machines/%s/config.ini", bios_dst[d], M[k]);
+			snprintf(q, sizeof(q), "/dev_hdd0/game/%s/USRDIR/sys/msx_machines/%s/config.ini", ManaGunZ_id, M[k]);
+			if(path_info(t) != _FILE && path_info(q) == _FILE) { bios_mkdirs(t); CopyFile(q, t); }
+		}
+		snprintf(t, sizeof(t), "%s/Machines/Shared Roms/%s", bios_dst[d], R[i].n);
+		if(stat(t, &ds) == 0 && ds.st_size == st.st_size) { bios_had++; continue; }
+		bios_mkdirs(t);
+		if(CopyFile(path, t) == SUCCESS) placed = YES;
+	}
+	if(placed) {
+		bios_placed++;
+		if(bios_log_n < (int) sizeof(bios_log) - 120) bios_log_n += snprintf(bios_log + bios_log_n, sizeof(bios_log) - bios_log_n, "%s%s", bios_log_n ? ", " : "", R[i].n);
+		flow_log("BIOS : %s -> Machines/Shared Roms/%s", path, R[i].n);
+	}
+	return YES;
+}
+
+// (12-26 user) neogeo.zip in the BIOS folder, whichever set it is (UniBIOS added...) : where FBNeo looks (system/fbneo, system)
+static u8 bios_neogeo(char *path, const char *name)
+{
+	struct stat st, ds;
+	int d, k, sz = 0, i;
+	if(strcasecmp(name, "neogeo.zip") != 0 || stat(path, &st) != 0 || st.st_size > 8 * 1024 * 1024) return NO;
+	char *m = LoadFile(path, &sz); u8 ok = NO, placed = NO;
+	for(i = 0; m && i + 9 <= sz && !ok; i++) if(m[i] == '0' && memcmp(m + i, "000-lo.lo", 9) == 0) ok = YES; // (a Neo Geo set)
+	FREE(m);
+	if(!ok) return NO;
+	bios_seen++;
+	for(d = 0; d < bios_ndst; d++) for(k = 0; k < 2; k++) {
+		char t[300];
+		snprintf(t, sizeof(t), "%s/%sneogeo.zip", bios_dst[d], k ? "fbneo/" : "");
+		if(stat(t, &ds) == 0 && ds.st_size == st.st_size) { bios_had++; continue; }
+		bios_mkdirs(t);
+		if(CopyFile(path, t) == SUCCESS) placed = YES;
+	}
+	if(placed) {
+		bios_placed++;
+		if(bios_log_n < (int) sizeof(bios_log) - 120) bios_log_n += snprintf(bios_log + bios_log_n, sizeof(bios_log) - bios_log_n, "%sneogeo.zip", bios_log_n ? ", " : "");
+		flow_log("BIOS : %s -> neogeo.zip", path);
+	}
+	return YES;
+}
+
 // files : depth 0 = this folder's files only ; folders up to depth
 static void bios_scan(char *dir, int depth)
 {
@@ -37045,6 +37103,7 @@ static void bios_scan(char *dir, int depth)
 			continue;
 		}
 		if(bios_only_named && !bios_named(e->d_name)) continue;
+		if(!bios_only_named && (bios_msx_loose(p, e->d_name) || bios_neogeo(p, e->d_name))) continue;
 		bios_check_file(p);
 	}
 	closedir(d);

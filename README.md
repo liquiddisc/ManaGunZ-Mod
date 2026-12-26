@@ -97,6 +97,12 @@ Some systems need a BIOS file to start their games. They aren't included (they'r
 
 Systems not listed need no BIOS.
 
+Put all the files straight into the `BIOS` folder. No subfolders are needed: ManaGunZ puts each file where its emulator looks for it.
+
+MSX games run without a BIOS (C-BIOS is included). If you have the original MSX system files, put them in the same `BIOS` folder under their usual names (MSX.rom, MSX2.rom, MSX2EXT.rom...).
+
+`neogeo.zip` goes in the `BIOS` folder too. It also works next to your Neo Geo games.
+
 The full checklist with every accepted MD5 is in [`pkgfiles/USRDIR/sys/pc/ManaGunZ_BIOS_checklist.txt`](pkgfiles/USRDIR/sys/pc/ManaGunZ_BIOS_checklist.txt), shipped next to the PC tool (`tools/make_bios_checklist.py` makes it from `sys/bios_list.txt`).
 
 ## Needs
